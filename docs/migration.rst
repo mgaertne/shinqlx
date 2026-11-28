@@ -244,8 +244,10 @@ Texts
   factory or path with ``;``, ``"`` or a line break. :func:`console_command` is not changed: it runs what it gets.
 * The built-in Rust plugins keep the texts of the Python plugins. The deviations are listed with each plugin in
   :ref:`native_plugins`: ``ban``, ``silence`` and ``essentials`` accept names where the original took only client ids,
-  answer with the usage on an invalid length, and a name that matches nobody or several players ends the processing
-  with ``RET_STOP_ALL``.
+  ``ban`` and ``silence`` answer with the usage on an invalid length, some commands also find players who are not
+  connected by name, and a name that matches nobody or several players ends the processing with ``RET_STOP_ALL``. The
+  processing goes on after ``!unban``, ``!checkban``, ``!getperm`` and ``!seen`` have started to search the database for
+  a name that no connected player has.
 
 Loading plugins
 ---------------

@@ -2,7 +2,10 @@ use alloc::{ffi::CString, sync::Arc};
 use core::{any::Any, ffi::CStr};
 
 use parking_lot::Mutex;
-use pyo3::{prelude::*, types::PyDict};
+use pyo3::{
+    prelude::*,
+    types::{PyDict, PySet},
+};
 
 use crate::{
     hooks::mock_hooks::{
@@ -80,6 +83,9 @@ class Pipeline:
     def incr(self, key):
         self.queued.append(('incr', key))
 
+    def lrange(self, key, start, stop):
+        self.queued.append(('lrange', key, start, stop))
+
     def sadd(self, key, *members):
         self.queued.append(('sadd', key, members))
 
@@ -90,8 +96,11 @@ class Pipeline:
         self.queued.append(('ltrim', key, start, stop))
 
     def execute(self):
+        replies = []
         for command, key, *args in self.queued:
-            if command == 'zadd':
+            if command == 'lrange':
+                replies.append(self.database.lrange(key, *args))
+            elif command == 'zadd':
                 scores = self.database.zsets.setdefault(key, {})
                 for member, score in args[0].items():
                     scores[str(member)] = score
@@ -108,6 +117,7 @@ class Pipeline:
             else:
                 self.database.hashes[key] = {k: str(v) for k, v in args[0].items()}
         self.queued = []
+        return replies
 
 
 class Database:
@@ -185,6 +195,19 @@ pub(super) fn fixture_module<'py>(py: Python<'py>, fixtures: &CStr) -> Bound<'py
 /// Builds a module with the fake `Database` and `Pipeline` only.
 pub(super) fn database_module(py: Python<'_>) -> Bound<'_, PyModule> {
     fixture_module(py, c"")
+}
+
+/// Lets the fake database know the player by the names, the latest first.
+pub(super) fn know_player(database: &Bound<'_, PyAny>, steam_id: i64, names: &[&str]) {
+    database
+        .getattr("sets")
+        .and_then(|sets| {
+            sets.call_method1("setdefault", ("minqlx:players", PySet::empty(sets.py())?))?
+                .call_method1("add", (steam_id.to_string(),))
+        })
+        .and_then(|_| database.getattr("lists"))
+        .and_then(|lists| lists.set_item(format!("minqlx:players:{steam_id}"), names))
+        .expect("could not store the names");
 }
 
 /// A real player with the steam id, name and ip. An empty ip leaves the user info empty.

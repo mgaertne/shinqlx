@@ -12,7 +12,8 @@ use pyo3::{
 use tap::TapOptional;
 
 mod lookup;
-use self::lookup::{TargetLookup, lookup_target, players_matching_name};
+use self::lookup::players_matching_name;
+pub(super) use self::lookup::{TargetLookup, lookup_target};
 use super::{
     BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvokerMethods,
     EVENT_DISPATCHERS, RED_TEAM_CHAT_CHANNEL, Teams, abort, addadmin, addmod, addscore,

@@ -37,8 +37,15 @@ they are loaded. That works the same for the built-in plugins.
    Texts shown to players keep the wording of the Python plugins. Where a built-in plugin deviates from its original, it
    is mentioned in the section of the plugin.
 
-Commands that act on a player take a client id, a Steam ID or a part of the player's name. If a name matches nobody or
-several players, the caller is told so and no further command processing takes place.
+Commands that act on a player take a client id, a Steam ID or a part of the player's name, ignoring case and colors. If a
+name matches nobody or several players, the caller is told so and nothing happens. A connected player goes first. Some
+commands also know players who are not connected:
+
+* ``!ban``, ``!forgive``, ``!silence``, ``!unsilence`` and ``!checksilence`` know the 20 players who left last, as long
+  as their plugin was loaded when they left. If several of them match, their Steam IDs are listed.
+* ``!unban``, ``!checkban``, ``!getperm`` and ``!seen`` search every name that ``essentials`` has stored in the database,
+  former names included. The search runs on a thread of its own, one at a time, so the answer follows a moment later.
+  If several players match, up to ten are listed with their Steam IDs, those with exactly that name first.
 
 plugin_manager
 ==============
@@ -134,7 +141,7 @@ command                                    level   description
 ``!disconnects``, ``!dcs``                 1       Shows the most recent player disconnects.
 ``!commands``, ``!cmds``                   2       Shows the most recent commands that were executed.
 ``!db <key>``                              5       Prints a value of the database.
-``!seen <steam_id>``                       0       Tells when a player was last seen.
+``!seen <steam_id>|<name>``                0       Tells when a player was last seen.
 ``!time [timezone_offset]``                0       Tells the current time.
 ``!help``, ``!about``, ``!version``        0       Tells the version of shinqlx.
 ``!rcon <command>``                        5       Runs a console command, with the output sent to you.

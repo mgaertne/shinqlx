@@ -19,7 +19,8 @@ use crate::{
         AbstractChannel, CHAT_CHANNEL, Player, PlayerInfo, Plugin, PythonReturnCodes,
         TeamChatChannel,
         native_plugins::test_support::{
-            FakeRedis, REDIS_5, ServerCommands, database_module, real_player, real_player_with_id,
+            FakeRedis, REDIS_5, ServerCommands, database_module, know_player, real_player,
+            real_player_with_id,
         },
         plugin::PluginMethods,
         pyshinqlx_setup_fixture::pyshinqlx_setup,
@@ -769,7 +770,6 @@ fn db_prints_the_value_depending_on_its_type(
 
 #[rstest]
 #[case(&["seen"], Some(USAGE), &[])]
-#[case(&["seen", "abc"], None, &["Unintelligible SteamID64."])]
 #[case(&["seen", "12"], None, &["Invalid SteamID64."])]
 #[case(&["seen", "1003"], None, &["That would be Eve^7^7, who is currently on this very server!"])]
 #[case(&["seen", "76561198000000042"], None, &["^7I have never seen that player before."])]
@@ -792,6 +792,53 @@ fn seen_reports_where_a_steam_id_was_last_seen(
 
         assert_eq!(result.ok(), Some(expected_code));
         assert_eq!(fixtures.replies(), expected);
+    });
+}
+
+#[rstest]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn seen_finds_a_player_who_is_away_by_name(_pyshinqlx_setup: ()) {
+    with_essentials(&NO_VOTEPASS, None, |fixtures| {
+        know_player(&fixtures.database, 76_561_198_000_000_042, &["Mallory^7"]);
+
+        let result = Essentials::cmd_seen(
+            &fixtures.plugin,
+            &fixtures.caller,
+            msg(&["seen", "mall"]),
+            &fixtures.channel,
+        );
+
+        assert_eq!(result.ok(), Some(None));
+        assert!(fixtures.told(&fixtures.caller).is_empty());
+        assert_eq!(
+            fixtures.replies(),
+            ["^7I have never seen Mallory^7 (^676561198000000042^7) before."]
+        );
+    });
+}
+
+#[rstest]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn seen_by_name_tells_that_the_player_is_here(_pyshinqlx_setup: ()) {
+    with_essentials(&NO_VOTEPASS, None, |fixtures| {
+        let result = Essentials::cmd_seen(
+            &fixtures.plugin,
+            &fixtures.caller,
+            msg(&["seen", "eve"]),
+            &fixtures.channel,
+        );
+
+        assert_eq!(result.ok(), Some(None));
+        let replies = fixtures.replies();
+        assert!(
+            replies
+                .iter()
+                .all(|reply| reply.contains("currently on this very server")),
+            "{replies:?}"
+        );
+        assert_eq!(replies.len(), 1);
     });
 }
 
@@ -1193,6 +1240,21 @@ fn player_commands_reject_unknown_ids(_pyshinqlx_setup: (), #[case] ident: &str)
 
         assert_eq!(result, Some(None));
         assert_eq!(fixtures.replies(), ["Invalid ID."]);
+    });
+}
+
+#[rstest]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn a_name_that_nobody_has_is_reported_to_the_caller(_pyshinqlx_setup: ()) {
+    with_essentials(&NO_VOTEPASS, None, |fixtures| {
+        let result = fixtures.run("kick", &fixtures.caller, &["kick", "nobody"]);
+
+        assert_eq!(result, Some(Some(STOP_ALL)));
+        assert_eq!(
+            fixtures.told(&fixtures.caller),
+            ["Sorry, but no players matched your tokens: nobody."]
+        );
     });
 }
 

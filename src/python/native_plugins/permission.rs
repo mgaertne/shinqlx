@@ -1,8 +1,11 @@
 use pyo3::{intern, prelude::*, types::PyTuple};
 
 use super::{
+    name_search::with_known_player,
     register_command,
-    target::{INVALID_CLIENT_ID, Resolution, display_name, reply, resolve_text, stop_all, usage},
+    target::{
+        INVALID_CLIENT_ID, Resolution, Target, display_name, reply, resolve_text, stop_all, usage,
+    },
 };
 use crate::python::{
     AbstractChannel, Player, PlayerMethods, Plugin, plugin::PluginMethods, pyshinqlx_owner,
@@ -63,31 +66,14 @@ impl Permission {
         if msg.len() < 2 {
             return usage();
         }
-        let target = match resolve_text(slf.py(), player, &msg[1])? {
-            Resolution::Target(target) => target,
-            Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
-            Resolution::Reported => return stop_all(),
-        };
-
-        if pyshinqlx_owner(slf.py())? == Some(target.steam_id()) {
-            return reply(channel, "That's my master.");
-        }
-
-        let permission = slf
-            .as_super()
-            .get_db()?
-            .call_method1(intern!(slf.py(), "get_permission"), (target.steam_id(),))?;
-        if permission.is_none() {
-            return reply(channel, &format!("I do not know ^6{}^7.", msg[1]));
-        }
-
-        reply(
+        let database = slf.as_super().get_db()?;
+        let asked = msg[1].clone();
+        with_known_player(
+            player,
             channel,
-            &format!(
-                "^6{}^7 has permission level ^6{}^7.",
-                display_name(&target)?,
-                permission.str()?
-            ),
+            database,
+            &msg[1],
+            move |database, channel, target| show_permission(database, channel, target, &asked),
         )
     }
 
@@ -115,6 +101,32 @@ impl Permission {
             &format!("You have permission level ^6{}^7.", permission.str()?),
         )
     }
+}
+
+fn show_permission(
+    database: &Bound<'_, PyAny>,
+    channel: &Bound<'_, AbstractChannel>,
+    target: &Target<'_>,
+    asked: &str,
+) -> PyResult<Option<i32>> {
+    let py = database.py();
+    if pyshinqlx_owner(py)? == Some(target.steam_id()) {
+        return reply(channel, "That's my master.");
+    }
+
+    let permission = database.call_method1(intern!(py, "get_permission"), (target.steam_id(),))?;
+    if permission.is_none() {
+        return reply(channel, &format!("I do not know ^6{asked}^7."));
+    }
+
+    reply(
+        channel,
+        &format!(
+            "^6{}^7 has permission level ^6{}^7.",
+            display_name(target)?,
+            permission.str()?
+        ),
+    )
 }
 
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
@@ -244,10 +256,29 @@ mod permission_tests {
                 let module = PyModule::from_code(
                     py,
                     c"
+class Pipeline:
+    def __init__(self, database):
+        self.database = database
+        self.keys = []
+
+    def lrange(self, key, start, stop):
+        self.keys.append(key)
+
+    def execute(self):
+        return [self.database.names[key.split(':')[-1]] for key in self.keys]
+
+
 class Database:
     def __init__(self, plugin):
         self.permissions = {}
         self.calls = []
+        self.names = {}
+
+    def smembers(self, key):
+        return set(self.names)
+
+    def pipeline(self):
+        return Pipeline(self)
 
     def get_permission(self, who):
         return self.permissions.get(getattr(who, 'steam_id', who))
@@ -490,7 +521,7 @@ class Database:
                 &fixtures.channel,
             );
 
-            assert_eq!(result.ok(), Some(Some(STOP_ALL)));
+            assert_eq!(result.ok(), Some(None));
             assert_eq!(
                 fixtures.told(),
                 ["Sorry, but no players matched your tokens: abc."]
@@ -541,6 +572,51 @@ class Database:
                 fixtures.replies(),
                 ["^676561198000000002^7 has permission level ^64^7."]
             );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn getperm_finds_a_player_who_is_away_by_name(_pyshinqlx_setup: ()) {
+        with_fixtures(OTHER_ID, &[], |fixtures| {
+            fixtures.know(OTHER_ID, 4);
+            fixtures
+                .database
+                .getattr("names")
+                .and_then(|names| names.set_item(OTHER_ID.to_string(), ["^1Mallory^7"]))
+                .expect("could not store the name");
+
+            let result = Permission::cmd_getperm(
+                &fixtures.plugin,
+                &fixtures.player,
+                msg(&["getperm", "mall"]),
+                &fixtures.channel,
+            );
+
+            assert_eq!(result.ok(), Some(None));
+            assert!(fixtures.told().is_empty());
+            assert_eq!(
+                fixtures.replies(),
+                ["^6^1Mallory^7 (^676561198000000002^7)^7 has permission level ^64^7."]
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn setperm_of_an_unknown_client_id_changes_nothing(_pyshinqlx_setup: ()) {
+        with_fixtures(OTHER_ID, &[], |fixtures| {
+            let result = Permission::cmd_setperm(
+                &fixtures.plugin,
+                &fixtures.player,
+                msg(&["setperm", "42", "3"]),
+                &fixtures.channel,
+            );
+
+            assert_eq!(result.ok(), Some(None));
+            assert!(fixtures.calls().is_empty());
         });
     }
 

@@ -4,8 +4,12 @@ use parking_lot::Mutex;
 use pyo3::{intern, prelude::*, types::PyDict};
 
 use super::{
+    departures::RecentDepartures,
     register_command, register_hook,
-    target::{INVALID_CLIENT_ID, Resolution, display_name, reply, resolve_text, stop_all, usage},
+    target::{
+        INVALID_CLIENT_ID, Resolution, display_name, reply, resolve_with_departures, stop_all,
+        usage,
+    },
     timed_entries::{
         Entry, active_entries, expiry_datetime, latest_entry, length_in_seconds, now,
         revoke_entries, store_entry,
@@ -24,6 +28,7 @@ const MINIMUM_PERMISSION_TO_BE_PROTECTED: i32 = 2;
 #[pyclass(name = "silence", module = "shinqlx", extends = Plugin, frozen)]
 pub(super) struct Silence {
     silenced: Mutex<HashMap<i64, Silenced>>,
+    departures: RecentDepartures,
 }
 
 type Silenced = Entry;
@@ -81,6 +86,7 @@ impl Silence {
         player: &Bound<'_, Player>,
         _reason: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
+        self.departures.remember(player);
         self.silenced.lock().remove(&player.get_steam_id());
         Ok(())
     }
@@ -148,7 +154,7 @@ impl Silence {
             return usage();
         }
         let py = slf.py();
-        let target = match resolve_text(py, player, &msg[1])? {
+        let target = match resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
             Resolution::Target(target) => target,
             Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
             Resolution::Reported => return stop_all(),
@@ -206,7 +212,7 @@ impl Silence {
             return usage();
         }
         let py = slf.py();
-        let target = match resolve_text(py, player, &msg[1])? {
+        let target = match resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
             Resolution::Target(target) => target,
             Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
             Resolution::Reported => return stop_all(),
@@ -239,7 +245,7 @@ impl Silence {
             return usage();
         }
         let py = slf.py();
-        let target = match resolve_text(py, player, &msg[1])? {
+        let target = match resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
             Resolution::Target(target) => target,
             Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
             Resolution::Reported => return stop_all(),
@@ -266,6 +272,7 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
         py,
         PyClassInitializer::from(Plugin::py_new(py)).add_subclass(Silence {
             silenced: Mutex::new(HashMap::new()),
+            departures: RecentDepartures::default(),
         }),
     )?;
 
@@ -316,7 +323,7 @@ mod silence_tests {
 
     use pyo3::{
         prelude::*,
-        types::{IntoPyDict, PyDict, PyDictMethods},
+        types::{IntoPyDict, PyDict, PyDictMethods, PyString},
     };
     use rstest::rstest;
 
@@ -463,6 +470,7 @@ mod silence_tests {
                     py,
                     PyClassInitializer::from(Plugin::py_new(py)).add_subclass(Silence {
                         silenced: Default::default(),
+                        departures: Default::default(),
                     }),
                 )
                 .expect("could not create the plugin");
@@ -494,6 +502,133 @@ mod silence_tests {
         };
 
         assert_eq!(silenced.notice(), expected);
+    }
+
+    fn leave(fixtures: &Fixtures<'_>, steam_id: i64, name: &str) {
+        let player = real_player_with_id(fixtures.plugin.py(), 9, steam_id, name, "");
+        let reason = PyString::new(fixtures.plugin.py(), "quit");
+        fixtures
+            .plugin
+            .get()
+            .handle_player_disconnect(&player, reason.as_any())
+            .expect("could not handle the disconnect");
+    }
+
+    fn silence(fixtures: &Fixtures<'_>, target: &str) -> Option<Option<i32>> {
+        Silence::cmd_silence(
+            &fixtures.plugin,
+            &fixtures.caller,
+            msg(&["silence", target, "1", "day"]),
+            &fixtures.channel,
+        )
+        .ok()
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_player_who_left_lately_is_silenced_by_name(_pyshinqlx_setup: ()) {
+        with_silence(REDIS_5, &[], |fixtures| {
+            leave(&fixtures, 76_561, "^1Mallory^7");
+
+            let result = silence(&fixtures, "mall");
+
+            assert_eq!(result, Some(None));
+            assert!(fixtures.zsets().contains_key(&silences_key(76_561)));
+            let replies = fixtures.replies();
+            assert!(
+                replies[0].starts_with("^6^1Mallory^7 (^676561^7) ^7has been silenced."),
+                "{replies:?}"
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn several_players_who_left_are_listed_and_none_is_silenced(_pyshinqlx_setup: ()) {
+        with_silence(REDIS_5, &[], |fixtures| {
+            leave(&fixtures, 76_561, "Mallory^7");
+            leave(&fixtures, 76_562, "Mallet^7");
+
+            let result = silence(&fixtures, "mall");
+
+            assert_eq!(result, Some(Some(PythonReturnCodes::RET_STOP_ALL as i32)));
+            assert!(fixtures.zsets().is_empty());
+            assert_eq!(
+                fixtures.printed(),
+                [
+                    "A total of ^62^7 players matched for mall:",
+                    "  76562^6:^7 Mallet\n  76561^6:^7 Mallory"
+                ]
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_connected_player_goes_before_one_who_left(_pyshinqlx_setup: ()) {
+        with_silence_engine(
+            MockEngineBuilder::default().with_execute_console_command("mute 3", 1),
+            REDIS_5,
+            &[],
+            |fixtures| {
+                leave(&fixtures, 76_561, "Evelyn^7");
+
+                let result = silence(&fixtures, "eve");
+
+                assert_eq!(result, Some(None));
+                assert!(fixtures.zsets().contains_key(&silences_key(TARGET_ID)));
+                assert!(!fixtures.zsets().contains_key(&silences_key(76_561)));
+            },
+        );
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn someone_who_is_back_under_another_name_is_a_connected_player(_pyshinqlx_setup: ()) {
+        with_silence_engine(
+            MockEngineBuilder::default().with_execute_console_command("mute 3", 1),
+            REDIS_5,
+            &[],
+            |fixtures| {
+                leave(&fixtures, TARGET_ID, "Mallory^7");
+
+                let result = silence(&fixtures, "mallory");
+
+                assert_eq!(result, Some(None));
+                assert!(fixtures.remembered(TARGET_ID).is_some());
+            },
+        );
+    }
+
+    #[rstest]
+    #[case("cmd_unsilence")]
+    #[case("cmd_checksilence")]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn an_unknown_client_id_is_reported(_pyshinqlx_setup: (), #[case] command: &str) {
+        with_silence(REDIS_5, &[], |fixtures| {
+            let command = match command {
+                "cmd_unsilence" => Silence::cmd_unsilence,
+                _ => Silence::cmd_checksilence,
+            };
+
+            let result = command(
+                &fixtures.plugin,
+                &fixtures.caller,
+                msg(&["command", "42"]),
+                &fixtures.channel,
+            );
+
+            assert_eq!(result.ok(), Some(None));
+            assert_eq!(
+                fixtures.replies(),
+                ["Invalid client ID. Use either a client ID or a SteamID64."]
+            );
+        });
     }
 
     #[rstest]

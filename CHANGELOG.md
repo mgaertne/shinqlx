@@ -174,6 +174,11 @@ Changes since 0.8.0.
   calls that handler after it has armed the timer.
 * **Stubs:** `ReplyKwargs` is exported from the stubs of `shinqlx` and `minqlx`. `CvarFlags` and `DamageFlags` return
   flags from the operators and have `__init__`, `__xor__`, `__invert__`, `__contains__` and `__iter__`.
+* **Built-in plugins know players by name who are not connected.** `!ban`, `!forgive`, `!silence`, `!unsilence` and
+  `!checksilence` also know the 20 players who left last. For a name that no connected player has, `!unban`, `!checkban`,
+  `!getperm` and `!seen` (which only took a SteamID64 before) search all names stored in the database on a thread of
+  their own, one search at a time, and answer a moment later. A connected player goes first, and nothing happens if
+  several players match; for players who are not connected, the caller gets their SteamID64s instead.
 * **Built-in plugins answer the server console.** A command of a Rust plugin that tells its caller something, such as
   `qlx !players` or `qlx !id` of `essentials`, failed from the console with `ValueError: client_id needs to be a number`
   in the log and no reply.

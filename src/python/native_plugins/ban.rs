@@ -11,9 +11,14 @@ use pyo3::{
 };
 
 use super::{
-    create_cvar, create_cvar_limit, cvar_flag, cvar_float, cvar_int, register_command,
-    register_hook,
-    target::{INVALID_CLIENT_ID, Resolution, display_name, reply, resolve_text, stop_all, usage},
+    create_cvar, create_cvar_limit, cvar_flag, cvar_float, cvar_int,
+    departures::RecentDepartures,
+    name_search::with_known_player,
+    register_command, register_hook,
+    target::{
+        INVALID_CLIENT_ID, Resolution, Target, display_name, reply, resolve_with_departures,
+        stop_all, usage,
+    },
     timed_entries::{
         Entry, active_entries, expiry_datetime, latest_entry, length_in_seconds, revoke_entries,
         store_entry,
@@ -42,6 +47,7 @@ enum LeaveAction {
 pub(super) struct Ban {
     players_start: Mutex<Vec<(i64, Py<Player>)>>,
     pending_warnings: Mutex<HashMap<i64, f64>>,
+    departures: RecentDepartures,
 }
 
 fn bans_key(steam_id: i64) -> String {
@@ -255,6 +261,7 @@ impl Ban {
         player: &Bound<'_, Player>,
         _reason: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
+        self.departures.remember(player);
         let steam_id = player.get_steam_id();
         if playing(player.py())?.len() % 2 != 0 {
             self.players_start.lock().retain(|(id, _)| *id != steam_id);
@@ -385,7 +392,7 @@ impl Ban {
             return usage();
         }
         let py = slf.py();
-        let target = match resolve_text(py, player, &msg[1])? {
+        let target = match resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
             Resolution::Target(target) => target,
             Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
             Resolution::Reported => return stop_all(),
@@ -447,22 +454,8 @@ impl Ban {
         if msg.len() < 2 {
             return usage();
         }
-        let py = slf.py();
-        let target = match resolve_text(py, player, &msg[1])? {
-            Resolution::Target(target) => target,
-            Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
-            Resolution::Reported => return stop_all(),
-        };
-        let name = display_name(&target)?;
-
         let database = slf.as_super().get_db()?;
-        let key = bans_key(target.steam_id());
-        let bans = active_entries(&database, &key)?;
-        if bans.is_empty() {
-            return reply(channel, &format!("No active bans on ^6{name}^7 found."));
-        }
-        revoke_entries(&database, &key, &bans)?;
-        reply(channel, &format!("^6{name}^7 has been unbanned."))
+        with_known_player(player, channel, database, &msg[1], unban)
     }
 
     fn cmd_checkban(
@@ -474,34 +467,8 @@ impl Ban {
         if msg.len() < 2 {
             return usage();
         }
-        let py = slf.py();
-        let target = match resolve_text(py, player, &msg[1])? {
-            Resolution::Target(target) => target,
-            Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
-            Resolution::Reported => return stop_all(),
-        };
-        let name = display_name(&target)?;
-        let steam_id = target.steam_id();
         let database = slf.as_super().get_db()?;
-
-        let message = match latest_entry(&database, &bans_key(steam_id))? {
-            Some(banned) if banned.reason.is_empty() => {
-                format!("^6{name}^7 is banned until ^6{}^7.", banned.expires)
-            }
-            Some(banned) => format!(
-                "^6{name}^7 is banned until ^6{}^7 for the following reason:^6 {}",
-                banned.expires, banned.reason
-            ),
-            None if matches!(
-                leave_status(&database, steam_id)?,
-                Some((Some(LeaveAction::Ban), _))
-            ) =>
-            {
-                format!("^6{name} ^7is banned for having left too many games.")
-            }
-            None => format!("^6{name} ^7is not banned."),
-        };
-        reply(channel, &message)
+        with_known_player(player, channel, database, &msg[1], check_ban)
     }
 
     fn cmd_forgive(
@@ -514,7 +481,7 @@ impl Ban {
             return usage();
         }
         let py = slf.py();
-        let target = match resolve_text(py, player, &msg[1])? {
+        let target = match resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
             Resolution::Target(target) => target,
             Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
             Resolution::Reported => return stop_all(),
@@ -568,12 +535,55 @@ impl Ban {
     }
 }
 
+fn unban(
+    database: &Bound<'_, PyAny>,
+    channel: &Bound<'_, AbstractChannel>,
+    target: &Target<'_>,
+) -> PyResult<Option<i32>> {
+    let name = display_name(target)?;
+    let key = bans_key(target.steam_id());
+    let bans = active_entries(database, &key)?;
+    if bans.is_empty() {
+        return reply(channel, &format!("No active bans on ^6{name}^7 found."));
+    }
+    revoke_entries(database, &key, &bans)?;
+    reply(channel, &format!("^6{name}^7 has been unbanned."))
+}
+
+fn check_ban(
+    database: &Bound<'_, PyAny>,
+    channel: &Bound<'_, AbstractChannel>,
+    target: &Target<'_>,
+) -> PyResult<Option<i32>> {
+    let name = display_name(target)?;
+    let steam_id = target.steam_id();
+    let message = match latest_entry(database, &bans_key(steam_id))? {
+        Some(banned) if banned.reason.is_empty() => {
+            format!("^6{name}^7 is banned until ^6{}^7.", banned.expires)
+        }
+        Some(banned) => format!(
+            "^6{name}^7 is banned until ^6{}^7 for the following reason:^6 {}",
+            banned.expires, banned.reason
+        ),
+        None if matches!(
+            leave_status(database, steam_id)?,
+            Some((Some(LeaveAction::Ban), _))
+        ) =>
+        {
+            format!("^6{name} ^7is banned for having left too many games.")
+        }
+        None => format!("^6{name} ^7is not banned."),
+    };
+    reply(channel, &message)
+}
+
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
     let plugin = Bound::new(
         py,
         PyClassInitializer::from(Plugin::py_new(py)).add_subclass(Ban {
             players_start: Mutex::new(vec![]),
             pending_warnings: Mutex::new(HashMap::new()),
+            departures: RecentDepartures::default(),
         }),
     )?;
 
@@ -649,7 +659,7 @@ mod ban_tests {
 
     use pyo3::{
         prelude::*,
-        types::{PyDict, PyTuple},
+        types::{PyDict, PyString, PyTuple},
     };
     use rstest::rstest;
 
@@ -663,7 +673,7 @@ mod ban_tests {
             AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
             native_plugins::{
                 test_support::{
-                    FakeRedis, REDIS_2, REDIS_5, ServerCommands, database_module,
+                    FakeRedis, REDIS_2, REDIS_5, ServerCommands, database_module, know_player,
                     real_player_with_id,
                 },
                 timed_entries::{Entry, now},
@@ -855,6 +865,7 @@ mod ban_tests {
                     PyClassInitializer::from(Plugin::py_new(py)).add_subclass(Ban {
                         players_start: Default::default(),
                         pending_warnings: Default::default(),
+                        departures: Default::default(),
                     }),
                 )
                 .expect("could not create the plugin");
@@ -1016,8 +1027,6 @@ mod ban_tests {
 
     #[rstest]
     #[case(&["ban", "nobody", "1", "day"])]
-    #[case(&["unban", "nobody"])]
-    #[case(&["checkban", "nobody"])]
     #[case(&["forgive", "nobody"])]
     #[cfg_attr(miri, ignore)]
     #[serial]
@@ -1028,8 +1037,6 @@ mod ban_tests {
         with_ban(REDIS_5, &[], |fixtures| {
             let command = match words[0] {
                 "ban" => Ban::cmd_ban,
-                "unban" => Ban::cmd_unban,
-                "checkban" => Ban::cmd_checkban,
                 _ => Ban::cmd_forgive,
             };
 
@@ -1184,6 +1191,188 @@ mod ban_tests {
             ] {
                 assert_eq!(result.ok(), Some(Some(USAGE)));
             }
+        });
+    }
+
+    fn unban(fixtures: &Fixtures<'_>, target: &str) -> Option<Option<i32>> {
+        Ban::cmd_unban(
+            &fixtures.plugin,
+            &fixtures.caller,
+            msg(&["unban", target]),
+            &fixtures.channel,
+        )
+        .ok()
+    }
+
+    #[rstest]
+    #[case(REDIS_5)]
+    #[case(REDIS_2)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn unban_finds_a_player_by_any_former_name(_pyshinqlx_setup: (), #[case] redis: &'static CStr) {
+        with_ban(redis, &[], |fixtures| {
+            know_player(&fixtures.database, 76_561, &["Alice^7", "^2Mallrat^7"]);
+            know_player(&fixtures.database, 76_562, &["Bob^7"]);
+            fixtures.ban(76_561, 0, FAR_FUTURE, "2096-10-02 12:00:00", "");
+
+            let result = unban(&fixtures, "mallr");
+
+            assert_eq!(result, Some(None));
+            assert!(fixtures.printed().is_empty());
+            assert_eq!(fixtures.zsets()[&bans_key(76_561)]["0"], 0.0);
+            assert_eq!(
+                fixtures.replies(),
+                ["^6^2Mallrat^7, last known as Alice^7 (^676561^7)^7 has been unbanned."]
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn unban_lists_the_known_players_if_several_have_the_name(_pyshinqlx_setup: ()) {
+        with_ban(REDIS_5, &[], |fixtures| {
+            know_player(&fixtures.database, 76_561, &["Joey^7"]);
+            know_player(&fixtures.database, 76_563, &["Joe^7"]);
+            fixtures.ban(76_563, 0, FAR_FUTURE, "2096-10-02 12:00:00", "");
+
+            let result = unban(&fixtures, "joe");
+
+            assert_eq!(result, Some(None));
+            assert_eq!(
+                fixtures.printed(),
+                [
+                    "A total of ^62^7 players matched for joe:",
+                    "  76563^6:^7 Joe\n  76561^6:^7 Joey"
+                ]
+            );
+            assert_eq!(fixtures.zsets()[&bans_key(76_563)]["0"], FAR_FUTURE);
+            assert!(fixtures.replies().is_empty());
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_long_list_of_matches_is_cut_short(_pyshinqlx_setup: ()) {
+        with_ban(REDIS_5, &[], |fixtures| {
+            (0..1203).for_each(|number| {
+                know_player(&fixtures.database, 76_000 + number, &["Joe^7"]);
+            });
+
+            unban(&fixtures, "joe");
+
+            let printed = fixtures.printed().join("\n");
+            assert!(printed.contains("A total of ^61203^7 players"), "{printed}");
+            assert!(printed.contains("  76009^6:^7 Joe"), "{printed}");
+            assert!(!printed.contains("  76010^6:"), "{printed}");
+            assert!(printed.contains("and ^61193^7 more"), "{printed}");
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn unban_with_a_name_nobody_ever_had_says_so(_pyshinqlx_setup: ()) {
+        with_ban(REDIS_5, &[], |fixtures| {
+            let result = unban(&fixtures, "nobody");
+
+            assert_eq!(result, Some(None));
+            assert_eq!(
+                fixtures.printed(),
+                ["Sorry, but no players matched your tokens: nobody."]
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_player_who_left_lately_is_banned_by_name(_pyshinqlx_setup: ()) {
+        with_ban(REDIS_5, &[], |fixtures| {
+            let py = fixtures.plugin.py();
+            let gone = real_player_with_id(py, 9, 76_561, "Trudy^7", "");
+            fixtures
+                .plugin
+                .get()
+                .handle_player_disconnect(&gone, PyString::new(py, "quit").as_any())
+                .expect("could not handle the disconnect");
+
+            let result = Ban::cmd_ban(
+                &fixtures.plugin,
+                &fixtures.caller,
+                msg(&["ban", "trud", "1", "day"]),
+                &fixtures.channel,
+            );
+
+            assert_eq!(result.ok(), Some(None));
+            assert!(fixtures.zsets().contains_key(&bans_key(76_561)));
+        });
+    }
+
+    #[rstest]
+    #[case::unknown_client_id(
+        "42",
+        None,
+        "Invalid client ID. Use either a client ID or a SteamID64."
+    )]
+    #[case::several_connected_players("l", Some(PythonReturnCodes::RET_STOP_ALL as i32), "")]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn checkban_does_not_search_for_what_the_server_can_tell(
+        _pyshinqlx_setup: (),
+        #[case] target: &str,
+        #[case] code: Option<i32>,
+        #[case] reply: &str,
+    ) {
+        with_ban(REDIS_5, &[], |fixtures| {
+            know_player(&fixtures.database, 76_561, &["l^7", "42^7"]);
+
+            let result = Ban::cmd_checkban(
+                &fixtures.plugin,
+                &fixtures.caller,
+                msg(&["checkban", target]),
+                &fixtures.channel,
+            );
+
+            assert_eq!(result.ok(), Some(code));
+            assert_eq!(fixtures.replies().join(""), reply);
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn forgive_of_an_unknown_client_id_says_so(_pyshinqlx_setup: ()) {
+        with_ban(REDIS_5, &[], |fixtures| {
+            let result = Ban::cmd_forgive(
+                &fixtures.plugin,
+                &fixtures.caller,
+                msg(&["forgive", "42"]),
+                &fixtures.channel,
+            );
+
+            assert_eq!(result.ok(), Some(None));
+            assert_eq!(
+                fixtures.replies(),
+                ["Invalid client ID. Use either a client ID or a SteamID64."]
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_name_of_color_codes_only_matches_nobody(_pyshinqlx_setup: ()) {
+        with_ban(REDIS_5, &[], |fixtures| {
+            know_player(&fixtures.database, 76_561, &["Alice^7"]);
+            let words = msg(&["unban", "^3"]);
+
+            let result =
+                Ban::cmd_unban(&fixtures.plugin, &fixtures.caller, words, &fixtures.channel);
+
+            assert!(result.is_ok());
+            assert!(fixtures.replies().is_empty());
         });
     }
 

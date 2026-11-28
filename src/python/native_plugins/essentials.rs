@@ -12,9 +12,10 @@ use pyo3::{
 use rand::RngExt;
 
 use super::{
-    create_cvar, create_cvar_limit, cvar_flag, cvar_float, cvar_int, register_client_command,
-    register_command, register_hook,
-    target::{find_player, reply, stop_all, usage},
+    create_cvar, create_cvar_limit, cvar_flag, cvar_float, cvar_int,
+    name_search::with_known_player,
+    register_client_command, register_command, register_hook,
+    target::{Target, display_name, find_player, reply, stop_all, usage},
     tell,
     timed_entries::{local_time, now},
 };
@@ -176,6 +177,57 @@ impl Essentials {
         };
         change(team).map(|()| None)
     }
+}
+
+fn report_last_seen(
+    database: &Bound<'_, PyAny>,
+    channel: &Bound<'_, AbstractChannel>,
+    target: &Target<'_>,
+) -> PyResult<Option<i32>> {
+    if let Some(online) = target.player() {
+        return reply(
+            channel,
+            &format!(
+                "That would be {}^7, who is currently on this very server!",
+                online.str()?
+            ),
+        );
+    }
+
+    let steam_id = target.steam_id();
+    let name = if pyshinqlx_owner(database.py())? == Some(steam_id) {
+        "my ^6master^7".to_owned()
+    } else if matches!(target, Target::Offline(..)) {
+        display_name(target)?
+    } else {
+        "that player".to_owned()
+    };
+
+    let key = format!("{}:last_seen", player_key(steam_id));
+    if !database.contains(&key)? {
+        return reply(channel, &format!("^7I have never seen {name} before."));
+    }
+
+    let last_seen = database.get_item(&key)?.extract::<String>()?;
+    let then = NaiveDateTime::parse_from_str(&last_seen, DATETIME_FORMAT).map_err(|_| {
+        PyValueError::new_err(format!(
+            "time data '{last_seen}' does not match format '{DATETIME_FORMAT}'"
+        ))
+    })?;
+    let elapsed = Local::now().naive_local() - then;
+    let days = elapsed.num_days();
+    let seconds = elapsed.num_seconds() - days * 86_400;
+    let (hours, minutes) = (seconds / 3600, seconds % 3600 / 60);
+
+    let days = if days == 0 {
+        String::new()
+    } else {
+        format!("^6{days}^7 day(s), ")
+    };
+    reply(
+        channel,
+        &format!("^7I saw {name} {days}^6{hours}^7 hour(s) and ^6{minutes}^7 minute(s) ago."),
+    )
 }
 
 #[pymethods]
@@ -513,7 +565,7 @@ impl Essentials {
 
     fn cmd_seen(
         slf: &Bound<'_, Self>,
-        _player: &Bound<'_, Player>,
+        player: &Bound<'_, Player>,
         msg: Vec<String>,
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
@@ -523,62 +575,17 @@ impl Essentials {
         let py = slf.py();
 
         let Ok(steam_id) = ident.parse::<i64>() else {
-            return reply(channel, "Unintelligible SteamID64.");
+            let database = slf.as_super().get_db()?;
+            return with_known_player(player, channel, database, ident, report_last_seen);
         };
         if steam_id < 64 {
             return reply(channel, "Invalid SteamID64.");
         }
 
-        if let Some(online) = find_player(py, steam_id)? {
-            return reply(
-                channel,
-                &format!(
-                    "That would be {}^7, who is currently on this very server!",
-                    online.str()?
-                ),
-            );
-        }
-
-        let name = if pyshinqlx_owner(py)? == Some(steam_id) {
-            "my ^6master^7"
-        } else {
-            "that player"
-        };
-
-        let database = slf.as_super().get_db()?;
-        let key = format!("{}:last_seen", player_key(steam_id));
-        if !database.contains(&key)? {
-            return reply(channel, &format!("^7I have never seen {name} before."));
-        }
-
-        let last_seen = database.get_item(&key)?.extract::<String>()?;
-        let then = NaiveDateTime::parse_from_str(&last_seen, DATETIME_FORMAT).map_err(|_| {
-            PyValueError::new_err(format!(
-                "time data '{last_seen}' does not match format '{DATETIME_FORMAT}'"
-            ))
-        })?;
-        let elapsed = Local::now().naive_local() - then;
-        let days = elapsed.num_days();
-        let seconds = elapsed.num_seconds() - days * 86_400;
-        let (hours, minutes) = (seconds / 3600, seconds % 3600 / 60);
-
-        if days != 0 {
-            reply(
-                channel,
-                &format!(
-                    "^7I saw {name} ^6{days}^7 day(s), ^6{hours}^7 hour(s) \
-                    and ^6{minutes}^7 minute(s) ago."
-                ),
-            )
-        } else {
-            reply(
-                channel,
-                &format!(
-                    "^7I saw {name} ^6{hours}^7 hour(s) \
-                    and ^6{minutes}^7 minute(s) ago."
-                ),
-            )
-        }
+        let target = find_player(py, steam_id)?.map_or(Target::Id(steam_id), |online| {
+            Target::Player(steam_id, online)
+        });
+        report_last_seen(&slf.as_super().get_db()?, channel, &target)
     }
 
     fn cmd_time(
@@ -1146,7 +1153,7 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
         (&["map", "changemap"], "cmd_map", 2, "<mapname> [factory]"),
         (&["teamsize", "ts"], "cmd_teamsize", 2, "<size>"),
         (&["db"], "cmd_db", 5, "<key> [value]"),
-        (&["seen"], "cmd_seen", 0, "<steam_id>"),
+        (&["seen"], "cmd_seen", 0, "<steam_id>|<name>"),
         (&["time"], "cmd_time", 0, "[timezone_offset]"),
         (&["help", "about", "version"], "cmd_help", 0, ""),
         (&["rcon"], "cmd_rcon", 5, ""),

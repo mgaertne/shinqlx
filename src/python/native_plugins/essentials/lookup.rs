@@ -21,11 +21,11 @@ pub(super) fn lookup_player<'py>(
     match resolve_text(caller.py(), caller, text)? {
         Resolution::Target(Target::Player(_, player)) => Ok(Lookup::Found(player)),
         Resolution::Reported => stop_all().map(Lookup::Finished),
-        Resolution::Target(Target::Id(_)) | Resolution::UnknownClientId if tell_caller => {
+        Resolution::Target(_) | Resolution::UnknownClientId if tell_caller => {
             tell(caller, invalid)?;
             stop_all().map(Lookup::Finished)
         }
-        Resolution::Target(Target::Id(_)) | Resolution::UnknownClientId => {
+        Resolution::Target(_) | Resolution::UnknownClientId => {
             reply(channel, invalid).map(Lookup::Finished)
         }
     }

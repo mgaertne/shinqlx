@@ -18,7 +18,7 @@ pub(super) fn players_matching_name(players: Vec<Player>, name: &str) -> Vec<Pla
         .collect()
 }
 
-pub(super) enum TargetLookup {
+pub(in crate::python) enum TargetLookup {
     Found(Player),
     NotFound,
     Ambiguous(Vec<Player>),
@@ -35,7 +35,7 @@ fn client_id_of_target(target: &str) -> Option<i32> {
     digits.parse().ok().filter(|id| (0..64).contains(id))
 }
 
-pub(super) fn lookup_target(players: Vec<Player>, target: &str) -> TargetLookup {
+pub(in crate::python) fn lookup_target(players: Vec<Player>, target: &str) -> TargetLookup {
     if let Some(found) =
         client_id_of_target(target).and_then(|id| players.iter().find(|player| player.id == id))
     {
