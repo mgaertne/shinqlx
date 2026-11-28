@@ -58,8 +58,8 @@ Changes since 0.8.0.
   the hook stays silent then. The warning "Some events will not work because ZMQ stats is not enabled" is gone.
 * **More string enumerations:** `GameTypes` (the short names of `Game.type_short`, with `long_name`), `VoteTypes` (the votes of
   the game), `StatsTypes` (`TYPE` of the stats data), `ChatChannels` (the names of the channels) and `EntityTypes` (the
-  types of the entities, for the coming entity API). Like `Events` and `Medal` they are `str` enumerations: a member
-  equals and hashes like its string, and the API keeps returning plain strings.
+  types of the entities, as `shinqlx.entities` reports and filters them). Like `Events` and `Medal` they are `str`
+  enumerations: a member equals and hashes like its string, and the API keeps returning plain strings.
 * **Text cannot start a second console command:** `opsay` replaces `;` and line breaks, `center_print` replaces `"`,
   and `change_map`, `play_sound` and `play_music` raise a `ValueError` for a map name, factory or path with `;`, `"` or
   a line break. `console_command` stays as it is. See "Changes in behaviour" of the migration guide.
