@@ -159,6 +159,9 @@ Its `README <https://github.com/mgaertne/shinqlx/blob/main/ql_demo/README.md>`_ 
 copying it into the ``demos`` folder of the client and entering ``demo <name>`` in the console. The ``ql_demo`` of
 another build than the server may not be able to read a recording.
 
+An exported demo deliberately shows more than one that the game client records: the entities outside the view of its
+player, and the health, armor and location of the opponents. That makes it easier to check for wall hacks.
+
 Plugins can do the same on the server with :func:`export_demo`, and the event ``demo_finished``
 (:class:`DemoFinishedDispatcher`) tells them about each finished recording:
 

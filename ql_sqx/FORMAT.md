@@ -46,7 +46,8 @@ Key frames are written for the first frame, whenever the server time has advance
 To start reading in the middle of a file, skip records by their length up to a key frame, apply every configstring
 record before it, and continue from there.
 
-Damage records tell about hits on living players only.
+Damage records tell about hits on living players only. The health lost is the drop of the health: a fatal hit takes it
+below zero, so the value includes the overkill and can be more than the player had.
 
 ## Inputs
 

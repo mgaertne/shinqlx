@@ -40,10 +40,14 @@ client    from   until  name
   fails, the others are still converted and the exit code is not zero.
 - A recording that was cut off, for example by a crash, is converted up to its last complete record.
 
-A demo runs from the moment its player joins until the player leaves. It contains what that player got from the server,
-including team chat and tells, which `--no-private` leaves out. Other messages sent to this player alone, such as the
-answers of server plugins, stay in the demo, so look at a demo before passing it on. A recording contains all messages
-of *all* players.
+A demo runs from the moment its player joins until the player leaves. It contains the messages that player got from the
+server, including team chat and tells, which `--no-private` leaves out. Other messages sent to this player alone, such as
+the answers of server plugins, stay in the demo, so look at a demo before passing it on. A recording contains all
+messages of *all* players.
+
+The picture of the game in a demo is deliberately fuller than in one that the game client records: it holds the entities
+outside the view of its player, and the health, armor and location of the opponents. That makes it easier to check for
+wall hacks, for which a demo of the client may lack the players who could not be seen.
 
 Play a demo by copying it into the `demos` folder of the client and entering `demo <name>` in the console.
 

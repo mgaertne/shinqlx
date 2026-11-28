@@ -86,7 +86,8 @@ pub struct Damage {
     pub flags: u32,
     /// The number of the means of death, see [`Damage::means`].
     pub means_number: u32,
-    /// The health the player lost.
+    /// How much the health dropped. A fatal hit takes it below zero, so this includes the overkill and can be more
+    /// than the player had.
     pub health_lost: i32,
     /// The armor the player lost.
     pub armor_lost: i32,
