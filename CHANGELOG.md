@@ -215,7 +215,8 @@ Check these when you upgrade.
   completes cvar names, after `set <cvar>` or a cvar itself the default and the values (from the usage of the console
   guide, as a vanilla server reports them and for the `qlx_` cvars of shinqlx), and after `map`, `devmap` and `callvote map` the
   maps and factories. The `qlx_` cvars, the console commands of shinqlx and, after `qlx `, the commands of the standard
-  plugins are completed without asking the server; the commands that a server reported replace the standard ones.
+  plugins are completed without asking the server; the commands that a server reported replace the standard ones. The
+  fixed arguments of these commands are completed too, such as `qlx !workshop remove 7 purge` or `reliable reset`.
 * **Descriptions in the completion menu.** Tab opens a menu with one entry per line and its description next to it, also
   for the commands of the standard plugins after `qlx `, the console commands and the `qlx_` cvars of shinqlx. It tells
   what a value means (`g_gametype`: `4  Clan Arena`, 107 cvars with values or bits from the console guide, such as

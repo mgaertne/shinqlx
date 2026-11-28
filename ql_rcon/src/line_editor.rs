@@ -28,6 +28,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 use crate::{
+    arguments::{console_arguments, plugin_arguments},
     cmd_line::CommandLineOptions,
     fetch::Fetched,
     guide::{
@@ -152,6 +153,8 @@ fn describe(
                 (!parts.is_empty()).then(|| parts.join(" "))
             } else if matches!(words.as_slice(), [qlx] if qlx.eq_ignore_ascii_case("qlx")) {
                 plugin_command_help(&item).map(str::to_string)
+            } else if matches!(words.as_slice(), [help] if help.eq_ignore_ascii_case("help")) {
+                help_for(&item).map(str::to_string)
             } else {
                 cvar.and_then(|cvar| {
                     value_label(cvar, &item, user).or_else(|| help_for(cvar).map(str::to_string))
@@ -322,17 +325,48 @@ fn argument_completions(before: &str, word: &str, user: &UserLists) -> Vec<Strin
                 })
                 .collect()
         }
+        [qlx, command, given @ ..] if qlx.eq_ignore_ascii_case("qlx") => {
+            plugin_argument_completions(command, given, user)
+                .into_iter()
+                .filter(|argument| starts_with_word(argument))
+                .collect()
+        }
         [help] if help.eq_ignore_ascii_case("help") => HELP_TOPICS
-            .iter()
+            .into_iter()
+            .chain(shinqlx_command_names())
             .filter(|topic| starts_with_word(topic))
-            .map(|topic| (*topic).to_string())
+            .map(str::to_string)
             .collect(),
+        [command, given @ ..] if !console_arguments(command, given).is_empty() => {
+            console_arguments(command, given)
+                .iter()
+                .filter(|argument| starts_with_word(argument))
+                .map(|argument| (*argument).to_string())
+                .collect()
+        }
         [cvar] => known_values(cvar, user)
             .into_iter()
             .filter(|value| starts_with_word(value))
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// The maps and factories for the commands that change the map, the fixed words for the others.
+fn plugin_argument_completions(command: &str, given: &[&str], user: &UserLists) -> Vec<String> {
+    let name = command.trim_start_matches(|c: char| !c.is_alphanumeric());
+    if name.eq_ignore_ascii_case("map") || name.eq_ignore_ascii_case("changemap") {
+        return match given.len() {
+            0 => user.maps.clone(),
+            1 => user.factories.clone(),
+            _ => Vec::new(),
+        };
+    }
+
+    plugin_arguments(command, given)
+        .iter()
+        .map(|argument| (*argument).to_string())
+        .collect()
 }
 
 /// History entries starting with `buffer` come first, followed by the known commands and cvars that start with `word`
@@ -1130,6 +1164,33 @@ mod line_editor_tests {
         assert_eq!(first, ["qlx_demoRecord"]);
         assert_eq!(set, ["qlx_demoRecord"]);
         assert_eq!(values, ["1", "0", "2"]);
+    }
+
+    #[test]
+    fn the_arguments_of_plugin_and_console_commands_complete() {
+        let user = UserLists {
+            maps: vec!["aerowalk".to_string(), "campgrounds".to_string()],
+            factories: vec!["ca".to_string(), "ctf".to_string()],
+            ..UserLists::default()
+        };
+        let complete = |buffer: &str, word: &str| {
+            completions(
+                buffer,
+                word,
+                buffer.len() - word.len(),
+                [].into_iter(),
+                &user,
+            )
+        };
+
+        assert_eq!(complete("qlx !workshop re", "re"), ["remove"]);
+        assert_eq!(complete("qlx !ban 3 1 d", "d"), ["days"]);
+        assert_eq!(complete("qlx !map camp", "camp"), ["campgrounds"]);
+        assert_eq!(complete("qlx !map campgrounds ", ""), ["ca", "ctf"]);
+        assert!(complete("qlx !map campgrounds ca ", "").is_empty());
+        assert_eq!(complete("reliable ", ""), ["reset"]);
+        assert_eq!(complete("help plug", "plug"), ["plugincmds"]);
+        assert!(complete("qlx !kick 3 ", "").is_empty());
     }
 
     #[test]

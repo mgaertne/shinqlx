@@ -1149,8 +1149,8 @@ weapon_gravity_pg	Sets the gravity that acts on plasma cells.
 weapon_gravity_rl	Sets the gravity that acts on rockets.
 weapon_reload_gh	Controls the weapon reload time (in milliseconds) for the grappling hook.
 weapon_reload_hmg	Controls the weapon reload time (in milliseconds) for the heavy machinegun.
+arch	Displays the OS architecture.
 # Derived from the names, the defaults of a vanilla server and the cvars of Quake III Arena, not from a description.
-arch	Operating system and processor architecture of the server build.
 bot_autoReady	1 lets bots ready up by themselves in the warm-up.
 bot_debugVar	Debug value of the bot library.
 bot_itemDelayTime	Delay before bots go for an item.

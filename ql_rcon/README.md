@@ -98,6 +98,21 @@ Without a fetch, the completion knows the console commands of shinqlx (`plugincm
 `help <command>` answers locally for the console commands of shinqlx. Once a server has reported its plugin commands,
 the completion after `qlx ` offers those instead; commands of other plugins are listed without a description.
 
+Arguments are completed as well:
+
+| Line | Completion |
+|---|---|
+| `qlx !load`, `!unload`, `!reload` | the standard plugins |
+| `qlx !workshop` | `add`, `remove`, `list`; then `all` after `list`, `keep` and `purge` after `remove <id>` |
+| `qlx !map`, `!changemap` | the maps, then the factories, as far as the server reported them |
+| `qlx !ban <id> <length>`, `!silence` | the time units |
+| `qlx !lock`, `!unlock` | `red`, `blue`, `spectator` |
+| `qlx !setperm <id>` | the levels `0` to `5` |
+| `qlx !request` | `demo` |
+| `reliable`, `scoreboard` | `reset` |
+| `plugincmds` | the standard plugins |
+| `help` | `cvarflags` and the console commands of shinqlx |
+
 When you type `cvarlist` yourself, the flag letters of the server are put at the end of their cvar line,
 `sv_hostname "A New Server"  [SA]`, and a line below the list explains them. `help cvarflags` shows the meaning of each
 letter; `ql_rcon` answers it itself and does not send it to the server.
