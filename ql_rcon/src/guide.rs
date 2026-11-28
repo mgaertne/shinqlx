@@ -32,7 +32,82 @@ struct ShinqlxCommand {
     help: &'static [&'static str],
 }
 
-const SHINQLX_COMMANDS: [ShinqlxCommand; 2] = [
+const SHINQLX_COMMANDS: [ShinqlxCommand; 11] = [
+    ShinqlxCommand {
+        name: "cmd",
+        short: "Sends a server command to all clients of a shinqlx server.",
+        help: &[
+            "cmd <server command>",
+            "  Sends the server command to all clients of a shinqlx server.",
+        ],
+    },
+    ShinqlxCommand {
+        name: "cp",
+        short: "Prints a text in the center of the screen of all players.",
+        help: &[
+            "cp <text>",
+            "  Prints the text in the center of the screen of all players of a shinqlx server.",
+        ],
+    },
+    ShinqlxCommand {
+        name: "print",
+        short: "Prints a line into the console of all players.",
+        help: &[
+            "print <text>",
+            "  Prints the line into the console of all players of a shinqlx server.",
+        ],
+    },
+    ShinqlxCommand {
+        name: "slap",
+        short: "Slaps a player, optionally with damage: slap <client_id> [damage].",
+        help: &[
+            "slap <client_id> [damage]",
+            "  Slaps the player with the client id on a shinqlx server, optionally with damage.",
+        ],
+    },
+    ShinqlxCommand {
+        name: "slay",
+        short: "Kills a player: slay <client_id>.",
+        help: &[
+            "slay <client_id>",
+            "  Kills the player with the client id on a shinqlx server.",
+        ],
+    },
+    ShinqlxCommand {
+        name: "pycmd",
+        short: "Hands its arguments to the handler of the console commands that plugins added.",
+        help: &[
+            "pycmd [arguments]",
+            "  Hands the line to the handler of the console commands that the plugins of a shinqlx",
+            "  server added.",
+        ],
+    },
+    ShinqlxCommand {
+        name: "pyrestart",
+        short: "Restarts Python and loads the plugins of a shinqlx server again.",
+        help: &[
+            "pyrestart",
+            "  Restarts Python on a shinqlx server and loads the plugins again.",
+        ],
+    },
+    ShinqlxCommand {
+        name: "reliable",
+        short: "Shows the counters of the reliable guard; reliable reset clears them.",
+        help: &[
+            "reliable [reset]",
+            "  Shows the counters of the guard of shinqlx against overflowing reliable command rings.",
+            "  reliable reset   clears the counters",
+        ],
+    },
+    ShinqlxCommand {
+        name: "scoreboard",
+        short: "Shows the counters of the scoreboard trim; scoreboard reset clears them.",
+        help: &[
+            "scoreboard [reset]",
+            "  Shows the counters of the scoreboard trim of shinqlx.",
+            "  scoreboard reset   clears the counters",
+        ],
+    },
     ShinqlxCommand {
         name: "plugincmds",
         short: "Lists the commands of the loaded plugins of a shinqlx server, as they are typed after qlx.",
@@ -164,16 +239,31 @@ pub(crate) fn plugin_command_help(name: &str) -> Option<&'static str> {
     )
 }
 
-/// The first line of the description of a command or cvar.
+/// The names of the `qlx_` cvars of shinqlx.
+pub(crate) fn qlx_cvar_names<'a>() -> impl Iterator<Item = &'a str> {
+    names_in(QLX_CVARS)
+}
+
+/// The commands of the plugins that shinqlx brings, as they are typed after `qlx` with the default prefix.
+pub(crate) fn plugin_command_names() -> impl Iterator<Item = String> {
+    names_in(PLUGIN_COMMANDS).map(|name| format!("!{name}"))
+}
+
+fn names_in<'a>(table: &'static str) -> impl Iterator<Item = &'a str> {
+    table
+        .lines()
+        .filter_map(|line| line.split_once('\t').map(|(name, _)| name))
+}
+
+/// The first line of the description of a command or cvar. A command of shinqlx replaces the one of the game with the
+/// same name.
 pub(crate) fn help_for(name: &str) -> Option<&'static str> {
-    description_in(HELP, name)
+    SHINQLX_COMMANDS
+        .iter()
+        .find(|command| command.name.eq_ignore_ascii_case(name))
+        .map(|command| command.short)
+        .or_else(|| description_in(HELP, name))
         .or_else(|| description_in(QLX_CVARS, name))
-        .or_else(|| {
-            SHINQLX_COMMANDS
-                .iter()
-                .find(|command| command.name.eq_ignore_ascii_case(name))
-                .map(|command| command.short)
-        })
 }
 
 #[cfg(test)]
@@ -328,6 +418,36 @@ mod guide_tests {
         assert!(help_for("QLX").is_some());
         assert!(super::local_help("help plugincmds").is_some_and(|lines| lines.len() > 2));
         assert!(super::local_help("Help  qlx").is_some());
+    }
+
+    #[test]
+    fn every_command_and_cvar_of_the_completion_has_a_description() {
+        let missing = include_str!("commands.txt")
+            .lines()
+            .chain(include_str!("cvars.txt").lines())
+            .chain(super::qlx_cvar_names())
+            .chain(super::shinqlx_command_names())
+            .filter(|name| help_for(name).is_none())
+            .collect::<Vec<_>>();
+
+        assert_eq!(missing, Vec::<&str>::new());
+    }
+
+    #[test]
+    fn every_command_of_shinqlx_has_a_local_help() {
+        for name in super::shinqlx_command_names() {
+            assert!(
+                super::local_help(&format!("help {name}")).is_some(),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_plugin_command_of_shinqlx_has_a_description() {
+        assert!(
+            super::plugin_command_names().all(|name| super::plugin_command_help(&name).is_some())
+        );
     }
 
     #[test]

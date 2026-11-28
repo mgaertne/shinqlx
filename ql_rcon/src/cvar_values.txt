@@ -925,3 +925,205 @@ fs_restrict		0|1
 journal	0	0|1
 sv_premium	0	0|1
 sv_ranked	0	0|1
+bot_autoReady	1	0|1
+close_stdout	0
+com_crashed	0
+com_idleSleep	1	0|1
+com_ignorecrash	0	0|1
+fs_copyfiles	0
+fs_skipWorkshop	0	0|1
+g_accessFile	access.txt
+g_adCaptureScoreBonus	3
+g_adElimScoreBonus	2
+g_adTouchScoreBonus	1
+g_allowCustomHeadmodels	0
+g_allTalk	0
+g_ammoPack	0	0|1
+g_ammoPackHack	0
+g_ammoRespawn	40
+g_bestStartingWeapons	gh bfg rl lg rg hmg cg sg pg mg ng gl g pl
+g_customSettings	0
+g_damage_gh	10
+g_damage_hmg	8
+g_damagePlums	2
+g_debugInactivity	0
+g_debugVampiricDamage	0
+g_disableLoadout	0	0|1
+g_dmgThroughSurfaceAngularThreshold	0.5f
+g_dmgThroughSurfaceDampening	0.5f
+g_domDistressThreshold	75
+g_domEnableContention	1	0|1
+g_domNeutralFlag	0
+g_domTeammateCapScale	0.5
+g_dropInactive	1
+g_droppedFlagBonus	1
+g_droppedPowerupsDecay	1	0|1
+g_dropSkulls	1	0|1
+g_forceSendConfigstring	0
+g_forceSmallScoreboardMessage	0	0|1
+g_freezeProtectedSpawnTime	0
+g_friendlyFire	0
+g_gauntletSpeedFactor	1.0
+g_headShotDamage_rg	0
+g_inactivityWarning	10
+g_itemHeight	35
+g_itemTimers	1	0|1
+g_kickBadUserinfo	1	0|1
+g_knockback_gh	-5
+g_knockback_gl	1.10
+g_knockback_hmg	1
+g_knockback_z_self	24
+g_latchedHookOffset	-2.0f
+g_lightningDischarge	0	0|1
+g_loadout	0	0|1
+g_midAirMinHeight	96
+g_neutralFlagPingRate	2400
+g_powerupRespawn	120
+g_quadHogPingRate	1500
+g_regenArmorAfterHealth	0	0|1
+g_returnFlagOnSuicide	0	0|1
+g_roundDrawHealthCount	1	0|1
+g_roundDrawLivingCount	1	0|1
+g_roundWarmupDelay	10000
+g_rrAllowNegativeScores	0	0|1
+g_rrDamageScoreBonus	0
+g_rrDeathScorePenalty	-1
+g_rrInfected	0	0|1
+g_rrInfectedSpreadTime	40
+g_rrInfectedSpreadWarningTime	10
+g_rrInfectedSurvivorMinSpeed	500.0f
+g_rrInfectedSurvivorPingRate	2000
+g_rrInfectedSurvivorScoreBonus	1
+g_rrInfectedSurvivorScoreMethod	2
+g_rrInfectedSurvivorScoreRate	30
+g_rrInfectedZombieFragBonus	2
+g_rrInfectedZombieHealthBonus	50
+g_rrInfectedZombieSpeed	1.15
+g_rrRoundScoreBonus	0
+g_runes	0	0|1
+g_spawnDelay_key	30
+g_spawnDelay_powerup	45
+g_spawnDelayRandom_key	15
+g_spawnDelayRandom_powerup	15
+g_specItemTimers	1	0|1
+g_startingAmmo_bfg	10
+g_startingAmmo_cg	100
+g_startingAmmo_g	-1
+g_startingAmmo_gh	-1
+g_startingAmmo_gl	10
+g_startingAmmo_hmg	50
+g_startingAmmo_lg	100
+g_startingAmmo_mg	100
+g_startingAmmo_ng	10
+g_startingAmmo_pg	50
+g_startingAmmo_pl	5
+g_startingAmmo_rg	5
+g_startingAmmo_rl	5
+g_startingAmmo_sg	10
+g_suddenDeathRespawnIncrement	1
+g_switchTeamDelay	3
+g_teamForcePresent	1	0|1
+g_teamSpawnAsSpec	0	0|1
+g_vampiricDamage	0
+g_velocity_gh	1800
+g_warmupReadyDelay	0
+g_warmupReadyDelayAction	1
+g_weaponRespawn	5
+in_flush	0
+pmove_AirControl	0
+pmove_AirStepFriction	0.03f
+pmove_AirStopAccel	1.0f
+pmove_AutoHop	1	0|1
+pmove_BunnyHop	1	0|1
+pmove_ChainJump	1	0|1
+pmove_ChainJumpVelocity	110.0f
+pmove_CircleStrafeFriction	6.0f
+pmove_CrouchSlide	0	0|1
+pmove_CrouchSlideFriction	0.5
+pmove_CrouchSlideTime	2000
+pmove_CrouchStepJump	1	0|1
+pmove_DoubleJump	0	0|1
+pmove_JumpVelocityMax	700.0f
+pmove_JumpVelocityTimeThreshold	500.0f
+pmove_JumpVelocityTimeThresholdOffset	0.6f
+pmove_noPlayerClip	0	0|1
+pmove_StepJumpVelocity	48.0f
+pmove_StrafeAccel	1.0f
+pmove_velocity_gh	800
+pmove_WaterSwimScale	0.6f
+pmove_WaterWadeScale	0.8f
+pmove_WishSpeed	400.0f
+scorelimit	150
+serverstartup	startRandomMap
+sv_dumpEntities	0	0|1
+sv_floodprotect	10
+sv_idleRestart	1	0|1
+sv_includeCurrentMapInVote	0	0|1
+sv_mapPoolFile	mappool.txt
+sv_maxclients	8
+sv_serverType	2
+sv_vac	1	0|1
+sv_workshopFile	workshop.txt
+ttycon	1	0|1
+weapon_reload_gh	100
+weapon_reload_hmg	75
+web_browserActive	0
+zmq_rcon_enable	0
+zmq_rcon_ip	0.0.0.0
+zmq_rcon_port	28960
+zmq_stats_enable	0
+qlx_owner	-1
+qlx_plugins	DEFAULT
+qlx_pluginsPath	shinqlx-plugins
+qlx_database	Redis
+qlx_commandPrefix	!
+qlx_logs	2
+qlx_logsSize	3000000
+qlx_mapsScan	1	0|1|2
+qlx_redisAddress	127.0.0.1
+qlx_redisDatabase	0
+qlx_redisUnixSocket	0	0|1
+qlx_reliableGuard	1	0|1
+qlx_reliableWatermark	32
+qlx_reliableBurst	8
+qlx_reliableGlobalBurst	64
+qlx_reliableRing	64
+qlx_reliableMergePrints	1	0|1
+qlx_scoreboardTrim	1	0|1
+qlx_scoreboardBudget	1000
+qlx_scoreboardFullPerTeam	8
+qlx_scoreboardLightPerTeam	12
+qlx_scoreboardMinPerTeam	4
+qlx_steamQueryRate	1
+qlx_steamQueryBurst	10
+qlx_steamQueryGlobalRate	10
+qlx_steamQueryRulesRate	0.1
+qlx_steamQueryRulesBurst	2
+qlx_steamQueryRulesGlobalRate	10
+qlx_steamQueryDropRules	0	0|1
+qlx_zmqRconSendTimeout	25
+qlx_votepass	1	0|1
+qlx_votepassThreshold	0.33
+qlx_teamsizeMinimum	1
+qlx_teamsizeMaximum	8
+qlx_enforceMappool	0	0|1
+qlx_enforceSteamName	1	0|1
+qlx_leaverBan	0	0|1
+qlx_leaverBanThreshold	0.63
+qlx_leaverBanWarnThreshold	0.78
+qlx_leaverBanMinimumGames	15
+qlx_motdSound	sound/vo/crash_new/37b_07_alt.wav
+qlx_chatlogs	3
+qlx_chatlogsSize	3000000
+qlx_workshopPurge	0	0|1
+qlx_workshopWarnPk3	350
+qlx_workshopPermission	5	0|1|2|3|4|5
+qlx_demoRecord	0	0|1
+qlx_demoRequireHuman	1	0|1
+qlx_demoMaxMinutes	90
+qlx_demoKeepUnrequestedHours	24
+qlx_demoKeepRequestedDays	30
+qlx_demoMaxTotalMB	5120
+qlx_demoMinFreeMB	1024
+qlx_demoUsercmds	1	0|1
+qlx_demoRequestPermission	1	0|1|2|3|4|5

@@ -53,9 +53,6 @@ unknown `format` or `color` stops the start with a message that names the key. T
 `--timestamp` and `--no-timestamp` wins. `ql_stats crimson-arena --save-server crimson-arena --host … --password …`
 writes `[stats]`.
 
-Earlier versions kept `host`, `password`, `identity` and `color` at the top of the file and the files in
-`~/.config/ql_rcon/`; move the directory to `~/.config/ql_zmq/` and the values into the table `[rcon]` by hand.
-
 **The password is stored as plain text, so keep the file private.** `--save-server` creates it readable for the owner
 only (`chmod 600`), and `ql_rcon` warns at the start if a server file with a password can be read by other users. When
 you create or copy the file yourself, restrict it with `chmod 600 ~/.config/ql_zmq/servers/crimson-arena.toml`. Leave the
@@ -89,10 +86,17 @@ maximum = ""
 The lists grow when you type `cmdlist`, `cvarlist`, `plugincmds` or `dir maps .bsp` yourself, or when you start
 with `--fetch-completions`. `plugincmds` lists the commands of the plugins of a shinqlx server, as they are typed after
 `qlx` (`qlx !version`); after `qlx ` the completion offers them. A server without `plugincmds` is not troubled by the
-request. `plugincmds` and `qlx` are completed without a fetch and have a description in the completion menu;
-`help plugincmds` and `help qlx` answer locally. The commands of the standard plugins (`qlx !bl<TAB>`) and the `qlx_`
-cvars of shinqlx have a description in the menu too; commands of other plugins are listed without one. Without a server file the same data goes into `completions-<host>.txt` and
-`learned-<host>.txt` next to it (the flags only go into a server file).
+request. Without a server file the same data goes into `completions-<host>.txt`, `completions-maps-<host>.txt`,
+`completions-plugins-<host>.txt` and `learned-<host>.txt` in the config directory (the flags only go into a server
+file).
+
+### What shinqlx brings
+
+Without a fetch, the completion knows the console commands of shinqlx (`plugincmds`, `qlx`, `cmd`, `cp`, `print`,
+`slap`, `slay`, `pycmd`, `pyrestart`, `reliable`, `scoreboard`), the `qlx_` cvars with their default values and, after
+`qlx `, the commands of the standard plugins with the prefix `!` (`qlx !bl<TAB>`), all with a description in the menu.
+`help <command>` answers locally for the console commands of shinqlx. Once a server has reported its plugin commands,
+the completion after `qlx ` offers those instead; commands of other plugins are listed without a description.
 
 When you type `cvarlist` yourself, the flag letters of the server are put at the end of their cvar line,
 `sv_hostname "A New Server"  [SA]`, and a line below the list explains them. `help cvarflags` shows the meaning of each
@@ -101,8 +105,9 @@ letter; `ql_rcon` answers it itself and does not send it to the server.
 ## Own completions
 
 `commands.txt` (all servers) and `commands-<host>.txt` in the config directory hold your own command and cvar names,
-one per line; empty lines and lines starting with `#` are skipped. The same works for `maps.txt` and `values.txt`
-(`cvar<TAB>value<TAB>meaning`).
+one per line; empty lines and lines starting with `#` are skipped. The same works for `maps.txt`,
+`plugin-commands.txt` (the commands after `qlx `) and `values.txt` (`cvar<TAB>value<TAB>meaning`), each also with
+`-<host>`.
 
 ## History
 

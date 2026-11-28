@@ -18,6 +18,7 @@ High-level classes and functions
 * :ref:`Database <database>`
 * :ref:`Built-in Rust plugins <native_plugins>`
 * :ref:`Recording matches <demos>`
+* :ref:`Reliable commands and scoreboards <reliable_commands>`
 * :ref:`Plugin examples <examples>`
 * :ref:`Logging <logging>`
 * :ref:`Migration from minqlx <migration>`

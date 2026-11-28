@@ -42,6 +42,10 @@
 //!   default.
 //! * `fps-patch`: registers `sv_fps` latched with the default 125 instead of the read-only 40, in the engine and the
 //!   game. Values from 10 to 250 are accepted and take effect with the next map. Experimental, disabled by default.
+//! * `race-hooks`: for race maps, touching a start point again keeps the run time and `target_init` triggers honour
+//!   their KEEP* spawnflags. Experimental, disabled by default.
+//! * `demo-recording`: records matches with the view of every player, which `ql_demo` converts to demos.
+//!   Experimental, disabled by default.
 //! * `bench-support`: exposes internals to the benchmarks. Not meant for production builds.
 
 #![cfg_attr(not(test), no_main)]

@@ -143,9 +143,9 @@ zmq-rcon-fix = []
 zmq-stats = ["dep:arzmq", "dep:async-io", "dep:futures"]
 # race maps: keep the run time on repeated touches and let target_init triggers honour their KEEP* spawnflags, experimental
 race-hooks = []
-# the patches and fixes except fps-patch
+# clientkick-fix, zmq-rcon-fix and steam-query-limit
 patches = ["clientkick-fix", "zmq-rcon-fix", "steam-query-limit"]
-# server side recording of demos, in development
+# server side recording of demos, experimental
 demo-recording = ["dep:ql_sqx"]
 # expose internals to the benchmarks, not meant for production builds
 bench-support = []

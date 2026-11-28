@@ -50,7 +50,6 @@ bot_testsolid
 bot_thinktime
 bot_training
 bot_visualizejumppads
-campgrounds
 capturelimit
 close_stdout
 cl_paused

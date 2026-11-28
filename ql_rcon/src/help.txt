@@ -1149,3 +1149,167 @@ weapon_gravity_pg	Sets the gravity that acts on plasma cells.
 weapon_gravity_rl	Sets the gravity that acts on rockets.
 weapon_reload_gh	Controls the weapon reload time (in milliseconds) for the grappling hook.
 weapon_reload_hmg	Controls the weapon reload time (in milliseconds) for the heavy machinegun.
+# Derived from the names, the defaults of a vanilla server and the cvars of Quake III Arena, not from a description.
+arch	Operating system and processor architecture of the server build.
+bot_autoReady	1 lets bots ready up by themselves in the warm-up.
+bot_debugVar	Debug value of the bot library.
+bot_itemDelayTime	Delay before bots go for an item.
+bot_saveroutingcache	1 saves the routing cache of the bot library for the map.
+bot_showAreaNumber	Debug: shows the number of the AAS area a player is in.
+bot_showAreas	Debug: draws the AAS areas of the bot library.
+bot_showAvoidSpots	Debug: draws the spots that bots avoid.
+bot_showPath	Debug: draws the paths of the bots.
+bot_showTourPoints	Debug: draws the tour points of the bots.
+close_stdout	Closes the standard output of the server process.
+cm_noAreas	1 ignores the area portals of the map, so closed doors no longer limit visibility.
+com_crashed	Set by the engine after a crash.
+com_errormessage	Message of the last error of the engine.
+com_idleSleep	1 lets the server sleep while it has nothing to do.
+com_ignorecrash	1 ignores the mark of an earlier crash at startup.
+com_pid	Process id of the server.
+fs_copypath	Directory that files are copied from while they are loaded, a developer setting of the engine.
+fs_skipWorkshop	1 starts without loading the workshop items.
+g_accelFactor_bfg	Factor by which BFG projectiles accelerate.
+g_accelFactor_pg	Factor by which plasma projectiles accelerate.
+g_accelFactor_rl	Factor by which rockets accelerate.
+g_accelRate_bfg	Rate at which BFG projectiles accelerate.
+g_accelRate_pg	Rate at which plasma projectiles accelerate.
+g_accelRate_rl	Rate at which rockets accelerate.
+g_adCaptureScoreBonus	Points for capturing the flag in Attack and Defend.
+g_adElimScoreBonus	Points for eliminating the other team in Attack and Defend.
+g_adTouchScoreBonus	Points for touching the flag in Attack and Defend.
+g_ammoPack	1 uses ammo packs that hold ammo for several weapons.
+g_ammoPackHack	Switches a special handling of ammo packs.
+g_ammoRespawn	Seconds until picked up ammo comes back.
+g_bestStartingWeapons	Order of preference of the weapons for the weapon a player holds at spawn.
+g_botSpawnList	List for the spawning of bots.
+g_customSettings	Bit field that tells which game settings differ from the standard.
+g_damagePlums	Controls the damage numbers shown above players who are hit.
+g_debugFlags	Debug output for the flags.
+g_debugInactivity	Debug output of the inactivity check.
+g_debugVampiricDamage	Debug output of the vampiric damage.
+g_disableLoadout	1 disables the choice of loadouts.
+g_dmgThroughSurfaceAngularThreshold	Angle limit for damage that goes through a surface.
+g_dmgThroughSurfaceDampening	Share of the damage that is left after going through a surface.
+g_dmgThroughSurfaceDistance	Distance limit for damage that goes through a surface.
+g_domDistressThreshold	Threshold at which a domination point counts as in danger.
+g_domEnableContention	1 lets enemies on a domination point hold up its capture.
+g_domNeutralFlag	Controls whether domination points start neutral.
+g_domTeammateCapScale	How much each further teammate speeds up capturing a domination point.
+g_dropDamagedHealth	Controls whether damaged players drop health.
+g_droppedFlagBonus	Bonus that concerns dropped flags.
+g_droppedPowerupsDecay	1 lets the remaining time of dropped powerups run down.
+g_dropSkulls	1 lets killed players drop skulls in Harvester.
+g_enableDebugTrace	Debug output of the traces of the game.
+g_enemyTeamRespawnRatio	Ratio that sets the respawn delay relative to the enemy team.
+g_factory	Id of the factory the game runs with.
+g_factoryTitle	Title of the factory the game runs with.
+g_flagPhysics	Controls the physics of dropped flags.
+g_flightRefuelRate	Rate at which the fuel of the flight powerup refills.
+g_forceAtmosphericEffects	Weather effects that are forced on every map.
+g_forceSendConfigstring	Debug: forces configstrings to be sent.
+g_forceSmallScoreboardMessage	1 forces the short form of the scoreboard message.
+g_freezeProtectedSpawnTime	Time players are protected after being thawed or spawned in Freeze Tag.
+g_gauntletSpeedFactor	Factor on the speed of a player who holds the gauntlet.
+g_headShotDamage_rg	Damage of a railgun hit on the head; 0 switches the head shot off.
+g_inactivityWarning	Seconds before the inactivity limit at which a player is warned.
+g_ironsights_mg	Factor of the machinegun while aiming down the sights.
+g_itemHeight	Height at which items are placed.
+g_itemTimers	1 shows the respawn timers of items.
+g_kamiAttenuate	Distance over which the kamikaze loses strength.
+g_kamiMinRatio	Smallest share of the kamikaze damage that is dealt.
+g_kickBadUserinfo	1 kicks clients whose userinfo is invalid.
+g_knockback_cripple	Controls the crippling effect of knock back.
+g_knockback_z_self	Upward knock back of a player from the own weapons.
+g_lagHaxHistory	Number of past player positions kept for lag compensation.
+g_lagHaxMs	Largest time in milliseconds that lag compensation goes back.
+g_latchedHookOffset	Offset of a grappling hook that is attached.
+g_levelStartTime	Time at which the level started, as seconds since 1970.
+g_lightningDischarge	1 lets the lightning gun discharge when it is fired in water.
+g_loadout	1 lets players choose their loadout.
+g_maxDeferredSpawns	Largest number of spawns that are put off to a later frame.
+g_midAirMinHeight	Smallest height above the ground at which a hit counts as a midair.
+g_neutralFlagPingRate	Interval in milliseconds in which the neutral flag is announced.
+g_playerheadScaleOffset	Offset on the size of the player heads.
+g_powerupRespawn	Seconds until a powerup comes back.
+g_quadHogPingRate	Interval in milliseconds in which the holder of the quad is announced in Quad Hog.
+g_regenArmorAfterHealth	1 regenerates armor only after the health.
+g_returnFlagOnSuicide	1 returns the flag when its carrier kills themselves.
+g_roundDrawHealthCount	1 decides a drawn round by the remaining health.
+g_roundDrawLivingCount	1 decides a drawn round by the number of living players.
+g_roundWarmupDelay	Milliseconds of the warm-up before a round.
+g_rrAllowNegativeScores	1 lets scores drop below zero in Red Rover.
+g_rrDamageScoreBonus	Points for damage in Red Rover.
+g_rrDeathScorePenalty	Points for dying in Red Rover.
+g_rrInfected	1 turns Red Rover into the infection mode.
+g_rrInfectedSpreadTime	Seconds after which the infection spreads to another player.
+g_rrInfectedSpreadWarningTime	Seconds of warning before the infection spreads.
+g_rrInfectedSurvivorMinSpeed	Smallest speed a survivor of the infection mode has to keep up.
+g_rrInfectedSurvivorPingRate	Interval in milliseconds in which survivors are revealed to the infected.
+g_rrInfectedSurvivorScoreBonus	Points of a survivor in the infection mode.
+g_rrInfectedSurvivorScoreMethod	How survivors score in the infection mode.
+g_rrInfectedSurvivorScoreRate	Interval in which survivors score in the infection mode.
+g_rrInfectedZombieFragBonus	Points of an infected player for a frag.
+g_rrInfectedZombieHealthBonus	Additional health of infected players.
+g_rrInfectedZombieSpeed	Speed factor of infected players.
+g_rrRoundScoreBonus	Points for winning a round in Red Rover.
+g_runes	1 enables the runes.
+g_shuffle_automatic_minplayers	Smallest number of players for the automatic shuffle.
+g_shuffle_timedelay	Milliseconds before the teams are shuffled.
+g_spawnArmorDmgScale	Factor on the damage while the protection after a spawn lasts.
+g_spawnDelay_key	Seconds until a key appears for the first time.
+g_spawnDelay_powerup	Seconds until a powerup appears for the first time.
+g_spawnDelayRandom_key	Random spread of the first appearance of keys in seconds.
+g_spawnDelayRandom_powerup	Random spread of the first appearance of powerups in seconds.
+g_specItemTimers	1 shows the item timers to spectators.
+g_splashdamageOffset	Offset used in the calculation of splash damage.
+g_suddenDeathRespawnIncrement	Seconds by which the respawn delay grows in sudden death.
+g_switchTeamDelay	Seconds a player has to wait between two team changes.
+g_teamForcePresent	1 requires players in both teams for a team game.
+g_teamSizeMin	Smallest team size needed for a game.
+g_teamSpawnAsSpec	1 lets players of a team join as spectators first.
+g_throwFlagForwardMult	Factor on the forward speed of a thrown flag.
+g_throwFlagVelocity	Speed of a thrown flag.
+g_vampiricDamage	Share of the damage dealt that heals the attacker.
+in_flush	Discards pending input events.
+nextmaps	Info string of the maps that are offered in the vote after a match.
+pmove_AirControl	Controls steering in the air as in CPM.
+pmove_AirStepFriction	Friction of a step taken in the air.
+pmove_AirSteps	Number of stairs that can be climbed in the air.
+pmove_AirStopAccel	Acceleration against the movement in the air.
+pmove_AutoHop	1 keeps a player jumping while the jump key is held.
+pmove_BunnyHop	1 enables bunny hopping.
+pmove_ChainJump	1 lets jumps that follow each other gain height.
+pmove_ChainJumpVelocity	Upward speed that a chained jump adds.
+pmove_CircleStrafeFriction	Friction while circle strafing.
+pmove_CrouchSlide	1 lets a player slide while crouching.
+pmove_CrouchSlideFriction	Friction of a crouch slide.
+pmove_CrouchSlideTime	Longest time of a crouch slide in milliseconds.
+pmove_CrouchStepJump	1 allows step jumps while crouching.
+pmove_DoubleJump	1 lets a second jump shortly after the first go higher.
+pmove_JumpTimeDeltaMin	Smallest time in milliseconds between two jumps.
+pmove_JumpVelocityMax	Largest upward speed of a jump.
+pmove_JumpVelocityScaleAdd	Factor on the speed that a following jump adds.
+pmove_JumpVelocityTimeThreshold	Time in milliseconds within which a following jump gains speed.
+pmove_JumpVelocityTimeThresholdOffset	Offset of the time limit of a following jump.
+pmove_noPlayerClip	1 lets players move through each other.
+pmove_StepJumpVelocity	Upward speed that a step jump adds.
+pmove_StrafeAccel	Acceleration while strafing in the air.
+pmove_velocity_gh	Speed of a player who is pulled by the grappling hook.
+pmove_WaterSwimScale	Factor on the speed while swimming.
+pmove_WaterWadeScale	Factor on the speed while wading.
+pmove_WishSpeed	Limit of the wished speed for strafing in the air.
+scorelimit	Score at which the match ends.
+session	Game type of the session data that the game keeps across map changes.
+sv_altEntDir	Directory with entity files that replace the entities of the maps.
+sv_dumpEntities	1 writes the entities of the map to a file.
+sv_errorExit	1 ends the server process after an error that would only end the game.
+sv_gtid	Match identifier of the server.
+sv_idleRestart	1 restarts the game while no player is connected.
+sv_includeCurrentMapInVote	1 offers the current map again in the vote after a match.
+sv_referencedSteamworks	Workshop items that connecting clients are told to load.
+sv_vac	1 secures the server with Valve Anti-Cheat; set on the command line.
+sv_workshopFile	Name of the file that lists the workshop items of the server.
+ttycon	1 enables the terminal console of the server process.
+web_browserActive	Tells whether the web browser of the user interface is active.
+globalservers	Queries the master server for the list of internet servers.

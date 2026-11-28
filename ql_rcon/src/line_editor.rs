@@ -30,7 +30,10 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     cmd_line::CommandLineOptions,
     fetch::Fetched,
-    guide::{flags_for, help_for, plugin_command_help, shinqlx_command_names, value_labels},
+    guide::{
+        flags_for, help_for, plugin_command_help, plugin_command_names, qlx_cvar_names,
+        shinqlx_command_names, value_labels,
+    },
     learn::Learned,
     profile::{ServerFile, config_dir, server_file_in},
 };
@@ -294,22 +297,31 @@ fn argument_completions(before: &str, word: &str, user: &UserLists) -> Vec<Strin
                 .collect()
         }
         [command] if is_set_command(command) => matching_names(
-            user.names.iter().map(String::as_str).chain(CVARS.lines()),
+            user.names
+                .iter()
+                .map(String::as_str)
+                .chain(CVARS.lines())
+                .chain(qlx_cvar_names()),
             &word,
         ),
         [command, cvar] if is_set_command(command) => known_values(cvar, user)
             .into_iter()
             .filter(|value| starts_with_word(value))
             .collect(),
-        [qlx] if qlx.eq_ignore_ascii_case("qlx") => user
-            .plugin_commands
-            .iter()
-            .filter(|name| {
-                let bare = name.trim_start_matches(|c: char| !c.is_alphanumeric());
-                starts_with_word(name) || starts_with_word(bare)
-            })
-            .cloned()
-            .collect(),
+        [qlx] if qlx.eq_ignore_ascii_case("qlx") => {
+            let known = if user.plugin_commands.is_empty() {
+                plugin_command_names().collect()
+            } else {
+                user.plugin_commands.clone()
+            };
+            known
+                .into_iter()
+                .filter(|name| {
+                    let bare = name.trim_start_matches(|c: char| !c.is_alphanumeric());
+                    starts_with_word(name) || starts_with_word(bare)
+                })
+                .collect()
+        }
         [help] if help.eq_ignore_ascii_case("help") => HELP_TOPICS
             .iter()
             .filter(|topic| starts_with_word(topic))
@@ -345,6 +357,7 @@ fn completions<'a>(
                 .chain(COMMANDS.lines())
                 .chain(shinqlx_command_names())
                 .chain(CVARS.lines())
+                .chain(qlx_cvar_names())
                 .chain(["help"]),
             word,
         )
@@ -1104,6 +1117,28 @@ mod line_editor_tests {
 
         assert!(plugin.iter().any(|name| name == "plugincmds"), "{plugin:?}");
         assert!(qlx.iter().any(|name| name == "qlx"), "{qlx:?}");
+    }
+
+    #[test]
+    fn the_cvars_of_shinqlx_complete_with_their_values_without_a_fetch() {
+        let user = UserLists::default();
+
+        let first = completions("qlx_demoRec", "qlx_demoRec", 0, [].into_iter(), &user);
+        let set = completions("set demoRec", "demoRec", 4, [].into_iter(), &user);
+        let values = completions("qlx_mapsScan ", "", 13, [].into_iter(), &user);
+
+        assert_eq!(first, ["qlx_demoRecord"]);
+        assert_eq!(set, ["qlx_demoRecord"]);
+        assert_eq!(values, ["1", "0", "2"]);
+    }
+
+    #[test]
+    fn qlx_completes_the_standard_plugins_as_long_as_the_server_reported_none() {
+        let user = UserLists::default();
+
+        let found = completions("qlx checkb", "checkb", 4, [].into_iter(), &user);
+
+        assert_eq!(found, ["!checkban"]);
     }
 
     #[test]

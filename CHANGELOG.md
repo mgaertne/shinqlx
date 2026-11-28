@@ -4,6 +4,48 @@
 
 Changes since 0.8.0.
 
+### Changed behaviour
+
+Check these when you upgrade.
+
+* **The feature `patches` no longer enables `fps-patch`.** Name `fps-patch` itself to keep it. With it, `sv_fps` of
+  `server.cfg` now applies, and the `server.cfg` that comes with the server sets 40.
+* **The `StatsListener` is off by default:** `stats_listener()`, `_stats` and the cvars `zmq_stats_*` moved behind the
+  new Cargo feature `zmq-stats`; `minqlx.StatsListener` and `minqlx.stats_listener` are gone without it. The stats
+  events work without it, see below.
+* **`hiredis` is optional.** `pip install shinqlx` no longer installs it; `pip install "shinqlx[hiredis]"` or
+  `pip install hiredis` does, and `redis` then uses its C parser as before. Without it `redis` falls back to its own
+  Python parser, which only matters for replies of about ten thousand entries and more (a third faster with
+  `hiredis` in a local measurement; a reply of ten fields takes the same time). The whole range of the commands that the
+  wrapper and the plugin collections use (strings, hashes, sets, lists, sorted sets, `scan_iter`, pipelines,
+  `WATCH`/`MULTI`) behaves the same with `redis` 5.0.8, 8.1.0 and 8.2.0, with and without `hiredis`.
+* **`CvarFlags` and `DamageFlags` are real bit flags** (built on the `bitflags` crate). A value is a set of flags like
+  `enum.IntFlag`: `CvarFlags.ARCHIVE | CvarFlags.LATCH` is a `CvarFlags`, `CvarFlags(33)` creates the same value from an
+  integer, `flag in flags` tests a flag, iterating gives the members that are set, `^` and `~` work too, and `print`
+  shows `ARCHIVE | LATCH`. They still convert to `int` (`int(flags)`, `__index__`) and compare equal to their integer, so
+  `set_cvar(..., flags)` and the constants `CVAR_*` and `DAMAGE_*` keep working. The result of `|` and `&` is no longer
+  an `int`, so `isinstance(flags, int)` is `False`.
+* **Text cannot start a second console command:** `opsay` replaces `;` and line breaks, `center_print` replaces `"`,
+  and `change_map`, `play_sound` and `play_music` raise a `ValueError` for a map name, factory or path with `;`, `"` or
+  a line break. `console_command` stays as it is. See "Changes in behaviour" of the migration guide.
+* **`load_plugin` and `unload_plugin` log no error for a wrong request**, as in minqlx and in 0.7.0: they only raise when
+  the plugin is not loaded (`PluginUnloadError`) or does not exist, so a caller that catches the exception no longer
+  produces an `ERROR` line for it. Errors of the plugin code (import, constructor, missing class, no `Plugin`
+  subclass) are still logged once with their traceback and raised. `reload_plugin` logs every failure once. The start
+  and `!loadall` keep logging every plugin from `qlx_plugins` that cannot be loaded, also a missing one, followed by
+  the line `Plugin 'x' from qlx_plugins could not be loaded, see the error above.`
+* **Records of shinqlx itself no longer pass through the Python logger.** Messages such as `Loading plugin '…'...`,
+  `Unloading plugin '…'...`, the messages of `late_init`, the warning for an unknown return value of a handler or
+  command and the unknown game state go straight to the log configuration. A handler that a plugin attaches to the
+  logger `shinqlx` no longer receives them; records of plugins and libraries still reach the log through the handler of
+  shinqlx, with their traceback. `shinqlx.log_exception(plugin)` writes under the logger of the plugin as before.
+  Records carry the Python name of the function in `func`.
+* **The name of a command in the warning for an unknown return value** is written as `["name"]` instead of `['name']`.
+* **`Plugin.tell` calls `TellChannel.reply` directly**, so a Python override of `TellChannel.reply` no longer sees
+  these tells. `Plugin.add_hook` and `Plugin.remove_hook` both call the method of the event dispatcher, so a subclass of
+  `EventDispatcher` can override either of them.
+* **`ql_rcon --color always-ansi` is not accepted any more**, use `always`.
+
 ### shinqlx
 
 * **`fps-patch` allows other frame rates:** `sv_fps` is no longer read-only but latched. Values from 10 to 250 can be
@@ -11,8 +53,6 @@ Changes since 0.8.0.
   Other values are rejected. Note that the `server.cfg` that comes with the server sets 40, which now applies. It also
   fixes that the server stayed at 40 with `+set sv_fps` on the command line: the cvar is changed where the engine
   registers it, for the engine and the game alike, instead of patching the memory of the game module.
-* **The feature `patches` no longer enables `fps-patch`.** Name `fps-patch` itself to keep it.
-
 * **Scoreboard trim for `scores_ca`, `scores_tdm`, `scores_ctf`, `scores_ft`, `scores_ffa` and `scores_rr`:** the engine throws away a server command of 1023 bytes or more, and the game then
   sends a stub without players. With many players the trim cuts the scoreboard back in steps (values of spectators and
   of the ranks beyond `qlx_scoreboardFullPerTeam` set to zero, ranks beyond `qlx_scoreboardLightPerTeam` and spectators
@@ -27,7 +67,7 @@ Changes since 0.8.0.
   never drops one: a command that waited 40 frames goes out regardless, and with 128 commands waiting for a client
   further ones are sent straight through. Everything else, configstrings included, is sent immediately.
   `qlx_reliableGuard 0` switches it off, `qlx_reliableRing` lowers the assumed ring size for test rigs. The console
-  command `reliable` shows the counters, `reliable reset` clears them. See the new page "Reliable commands" in the
+  command `reliable` shows the counters, `reliable reset` clears them. See the new page "Reliable commands and scoreboards" in the
   documentation. Waiting `print` commands of one client are merged into one command of up to 980 characters, so a burst
   of console lines takes fewer places of the ring (`qlx_reliableMergePrints 0` switches that off). In the test rig with
   48 bots and a ring of 16 the guard cut the commands that arrive at a full ring from about 4000 to about 900 without losing any.
@@ -52,17 +92,13 @@ Changes since 0.8.0.
   `FastWriter` of the game module and hands the message to the plugins in the next frame. With `zmq_stats_enable` set
   the messages still come from the socket, so nothing is dispatched twice. `game_end` follows the same way: the
   game module reports the match through a second function of the engine, which is hooked as well. No event needs
-  `zmq_stats_enable` any more. **Breaking:** the `StatsListener` (`stats_listener()`, `_stats`, the cvars `zmq_stats_*`)
-  moved behind the new Cargo feature `zmq-stats`, which is off by default; `minqlx.StatsListener` and
-  `minqlx.stats_listener` are gone without it. With the feature the listener runs when `zmq_stats_enable` is set, and
-  the hook stays silent then. The warning "Some events will not work because ZMQ stats is not enabled" is gone.
+  `zmq_stats_enable` any more. With the new Cargo feature `zmq-stats` the `StatsListener` runs when `zmq_stats_enable`
+  is set, and the hook stays silent then. The warning "Some events will not work because ZMQ stats is not enabled" is
+  gone.
 * **More string enumerations:** `GameTypes` (the short names of `Game.type_short`, with `long_name`), `VoteTypes` (the votes of
   the game), `StatsTypes` (`TYPE` of the stats data), `ChatChannels` (the names of the channels) and `EntityTypes` (the
   types of the entities, as `shinqlx.entities` reports and filters them). Like `Events` and `Medal` they are `str`
   enumerations: a member equals and hashes like its string, and the API keeps returning plain strings.
-* **Text cannot start a second console command:** `opsay` replaces `;` and line breaks, `center_print` replaces `"`,
-  and `change_map`, `play_sound` and `play_music` raise a `ValueError` for a map name, factory or path with `;`, `"` or
-  a line break. `console_command` stays as it is. See "Changes in behaviour" of the migration guide.
 * **Entities at runtime:** `shinqlx.entities(in_use=True, etype=None)` returns frozen `EntityInfo` snapshots (`id`,
   `classname`, `etype`, `type_id`, `position`, `in_use`), and `shinqlx.remove_entity(entity_id)` frees an entity from
   number 64 on, and `shinqlx.move_entity(entity_id, x, y, z)` puts an entity at a standstill at a new position and
@@ -129,43 +165,15 @@ Changes since 0.8.0.
   keeps them (1 armor, 2 health, 4 weapons, 8 powerups, 16 holdable item, 32 removes the machine gun). Checked in the
   test rig on `campgrounds`: the function is found at the same place as in the fork and 14 entities are replaced; the
   behaviour with players on a race server is not tested yet.
-* **`hiredis` is optional.** `pip install shinqlx` no longer installs it; `pip install "shinqlx[hiredis]"` or
-  `pip install hiredis` does, and `redis` then uses its C parser as before. Without it `redis` falls back to its own
-  Python parser, which only matters for replies of about ten thousand entries and more (a third faster with
-  `hiredis` in a local measurement; a reply of ten fields takes the same time). The whole range of the commands that the wrapper and the
-  plugin collections use (strings, hashes, sets, lists, sorted sets, `scan_iter`, pipelines, `WATCH`/`MULTI`) behaves
-  the same with `redis` 5.0.8, 8.1.0 and 8.2.0, with and without `hiredis`.
-* **`CvarFlags` and `DamageFlags` are real bit flags** (built on the `bitflags` crate). A value is a set of flags like
-  `enum.IntFlag`: `CvarFlags.ARCHIVE | CvarFlags.LATCH` is a `CvarFlags`, `CvarFlags(33)` creates the same value from an
-  integer, `flag in flags` tests a flag, iterating gives the members that are set, `^` and `~` work too, and `print`
-  shows `ARCHIVE | LATCH`. They still convert to `int` (`int(flags)`, `__index__`) and compare equal to their integer, so
-  `set_cvar(..., flags)` and the constants `CVAR_*` and `DAMAGE_*` keep working. **Changed:** the result of `|` and `&`
-  is no longer an `int`, so `isinstance(flags, int)` is `False`.
 * **The stats listener sets the ZAP domain only together with a stats password.** Without a password the subscriber
   no longer announces the domain `stats`; with the draft build of libzmq (`draft-api`, as used by `ql_rcon` and
   `ql_stats`) no stats arrived otherwise. The same applies to `ql_stats`.
-* **`load_plugin` and `unload_plugin` log no error for a wrong request**, as in minqlx and in 0.7.0: they only raise when
-  the plugin is not loaded (`PluginUnloadError`) or does not exist, so a caller that catches the exception no longer
-  produces an `ERROR` line for it. Errors of the plugin code (import, constructor, missing class, no `Plugin`
-  subclass) are still logged once with their traceback and raised. `reload_plugin` logs every failure once. The start
-  and `!loadall` keep logging every plugin from `qlx_plugins` that cannot be loaded, also a missing one, followed by
-  the line `Plugin 'x' from qlx_plugins could not be loaded, see the error above.`
-* **Records of shinqlx itself no longer pass through the Python logger.** Messages such as `Loading plugin '…'...`,
-  `Unloading plugin '…'...`, the messages of `late_init`, the warning for an unknown return value of a handler or
-  command, the unknown game state and the missing ZMQ stats warning go straight to the log configuration. A handler that
-  a plugin attaches to the logger `shinqlx` no longer receives them; records of plugins and libraries still reach the
-  log through the handler of shinqlx, with their traceback. `shinqlx.log_exception(plugin)` writes under the logger of
-  the plugin as before. Records carry the Python name of the function in `func`.
-* **The name of a command in the warning for an unknown return value** is written as `["name"]` instead of `['name']`.
 * **`Game.round_state` and the enumeration `RoundStates`** give the round state of the engine: `pregame`,
   `round_warmup`, `round_shuffle`, `round_begun`, `round_over` and `postgame`. The property is read-only and, like
   `Game.state`, equal to its member. It is read from the game module on every access, so it needs neither
   `zmq_stats_enable` nor an event; game types without rounds stay in `pregame`. Only in the `shinqlx` namespace.
 * **The level structure of the game module** lacked the field `timeInitialKeySpawn`, so every field behind it was read
   eight bytes too early. This affected `mapIsTrainingMap`, which `allow_single_player` writes.
-* **`Plugin.tell` calls `TellChannel.reply` directly**, so a Python override of `TellChannel.reply` no longer sees
-  these tells. `Plugin.add_hook` and `Plugin.remove_hook` both
-  call the method of the event dispatcher, so a subclass of `EventDispatcher` can override either of them.
 * **A dispatched event is only described in the debug log if debug logging is enabled.** Before, `str()` of every
   argument ran for each event that is not on the list of silent events, also with debug logging off.
 * **A crashed server that hangs in the cleanup of the engine now ends** after 10 seconds with the signal and a core
@@ -186,7 +194,6 @@ Changes since 0.8.0.
   the Rust side read `0`: bans and silences from the console were stored as issued by `0`, the chat log named the console
   `RconDummyPlayer:0`, and the database took it for a player without permissions, for example in
   `self.db.has_permission(player, 5)` of a plugin command. The same went for the flags and settings stored per player.
-
 * **`SIGTERM` and `SIGINT` end the server.** The engine only sets two flags on these signals, and with
   `zmq_rcon_enable 1` the server kept running, so a supervisor had to wait for its kill timeout. Now the next frame
   executes `quit`, and if the server does not end within 30 seconds (for example while it loads a map), the process is
@@ -201,123 +208,100 @@ Changes since 0.8.0.
 
 ### ql_rcon
 
+* **`ql_rcon` completes commands, cvars, maps and values.** The first word is completed with the commands and cvars of
+  Quake Live (164 commands from the console guide at https://www.euere.eu/ql/ and the 529 cvars that a vanilla dedicated
+  server lists with `cvarlist`, with their flags), anywhere in the name and without regard to case: `gametype` offers
+  `g_gametype`, and the names that start with the typed text come first. After `set`, `seta`, `sets` and `setu` it
+  completes cvar names, after `set <cvar>` or a cvar itself the default and the values (from the usage of the console
+  guide, as a vanilla server reports them and for the `qlx_` cvars of shinqlx), and after `map`, `devmap` and `callvote map` the
+  maps and factories. The `qlx_` cvars, the console commands of shinqlx and, after `qlx `, the commands of the standard
+  plugins are completed without asking the server; the commands that a server reported replace the standard ones.
+* **Descriptions in the completion menu.** Tab opens a menu with one entry per line and its description next to it, also
+  for the commands of the standard plugins after `qlx `, the console commands and the `qlx_` cvars of shinqlx. It tells
+  what a value means (`g_gametype`: `4  Clan Arena`, 107 cvars with values or bits from the console guide, such as
+  `g_voteFlags`) and, for up to 20 names, the first line of their description. Cvars carry `[cheat]`, `[init only]`,
+  `[latched]`, `[read-only]` or `[write-protected]`. Where the guide has no text, for the per-weapon cvars such as `g_startingAmmo_*` and for many
+  cvars of the server such as `pmove_*` and `g_rr*`, the description comes from the name, the default and Quake III
+  Arena; comment lines in `help.txt` mark them.
+* **`ql_rcon` learns from the server.** `ql_rcon --fetch-completions` asks once for `cmdlist`, `cvarlist`, `plugincmds`
+  and `dir maps .bsp` without showing the output (`--no-fetch-completions` turns it off when the server file asks for
+  it), and the names are also added when you type these commands yourself. `ql_rcon` remembers what the server reports
+  on its own: the `usage:` line of a command, the default and the `minimum`/`maximum` of a cvar that was queried, the
+  factories that `map` without arguments prints, and the cvars that are latched (`<cvar> will be changed to <value> upon
+  restarting.`) or read-only (`<cvar> is read only.`).
+* **`ql_rcon` keeps a file per server:** `ql_rcon crimson-arena` reads `servers/crimson-arena.toml` from the config
+  directory (`~/.config/ql_zmq/` on Linux) and connects with the `host`, `password`, `identity` and `color` of its table
+  `[rcon]`; options on the command line win. `--save-server <name>` creates the file (readable for the owner only,
+  `ql_rcon` warns about a readable file with a password). Without a password in the options and the file, `ql_rcon` asks
+  for it on the terminal. What the server reports is kept in tables of the same file; comments in the file stay. Without
+  a server file it goes into the files `completions-<host>.txt`, `completions-maps-<host>.txt`,
+  `completions-plugins-<host>.txt` and `learned-<host>.txt` of the config directory. See `ql_rcon/README.md`.
+* **Own completions** go into `commands.txt` (all servers) and `commands-<host>.txt` (for example
+  `commands-10_0_0_1_27961.txt`) in the config directory, one name per line; empty lines and lines starting with `#` are
+  skipped. `maps.txt` and `maps-<host>.txt` do the same for maps, `plugin-commands.txt` and
+  `plugin-commands-<host>.txt` for the commands after `qlx `, and `values.txt` and `values-<host>.txt` take lines
+  `cvar<TAB>value<TAB>meaning`, which win over the guide. The files are read on every Tab.
 * The new console command `plugincmds` of shinqlx lists the commands of the loaded plugins, sorted by plugin and name,
   as they are typed after `qlx` (with `qlx_commandPrefix` where needed), with plugin, permission and usage; the list ends
-  with the count. `plugincmds <plugin>` limits it to one plugin. `ql_rcon` reads the list along when you type it, asks for
-  it with `--fetch-completions` and completes the commands after `qlx `. They are kept in the server file as
-  `completions.plugin_commands`. `plugincmds` and `qlx` themselves are completed without a fetch, with a description,
-  and `help plugincmds` and `help qlx` are answered by the console. The server prints the list line by line, so a long
-  list is no longer cut off. The completion menu describes the commands of the standard plugins after `qlx ` and the
-  `qlx_` cvars of shinqlx by name.
+  with the count. `plugincmds <plugin>` limits it to one plugin. `ql_rcon` completes these commands after `qlx `, and
+  `help <command>` for a console command of shinqlx is answered by the console. The server prints the list line by line, so a long list
+  is not cut off.
 * When the server answers a cvar query (`"g_startingWeapons" is:"4100^7" default:...`), a line below names what the
   value stands for: the set bits of a bit field (`= Shotgun + Chaingun`) or the label of an enumeration (`= Clan Arena`),
   as far as the console guide lists them. Bits the guide does not know show up as `unknown bits 0x...`.
 * The output of `cvarlist` is easier to read: the flag letters of the server are put at the end of their cvar line
   (`sv_hostname "..."  [SA]`), and a line below the list explains the letters; `help cvarflags` lists them in full. The
-  flags are kept in the `[flags]` table of the server file and show up as `[SA]` in front of the description of a cvar
-  in the completion menu, next to the notes (`[latched]`, `[read-only]`, `[cheat]`).
-* Commands and cvars (also after `set`) match anywhere in the name: `gametype` offers `g_gametype`. The names that start
-  with the typed text come first.
+  flags are kept in the `[flags]` table of the server file and show up as `[SA]` in front of the description of a cvar in
+  the completion menu.
+* **`ql_rcon` uses `reedline` instead of `linefeed`.** Besides the completion menu the history shows the rest of the
+  matching earlier command as a grey hint, and server output still appears above the input line. The history files keep
+  their names.
 * The Quake color codes `^1` to `^7` use the RGB values of the 8 color palette in the console guide (`^1` is
   `0xFF0000`, `^6` is `0xFF00FF` and so on) instead of the 16 terminal colors, so the terminal theme no longer changes
-  them; `^0` stays the black of the terminal theme to remain readable. The brighter shade for `print` lines is gone, because it only existed for the terminal colors. The terminal
-  needs true color support, otherwise it picks the nearest color.
-* **`ql_rcon` uses `reedline` instead of `linefeed`.** Tab opens a menu with one entry per line and its description or
-  meaning next to it (the old list padded the text into the entry), the history shows the rest of the matching earlier
-  command as a grey hint, and server output still appears above the input line. The history files keep their names.
-  Ctrl-C with text in the line clears it, with an empty line it ends the session. `ql_stats` has no line editor, so
-  there is nothing to switch there.
+  them; `^0` stays the black of the terminal theme to remain readable. The brighter shade for `print` lines is gone,
+  because it only existed for the terminal colors. The terminal needs true color support, otherwise it picks the nearest
+  color.
+* **`ql_rcon --timestamp`** puts the time of receipt before every line of the output; `--no-timestamp` turns it off when
+  the server file turns it on.
 * **`ql_rcon` connects to a server without rcon password.** It always asked for the `PLAIN` security with the ZAP
-  domain `rcon`, and libzmq rejects an empty password (`Invalid argument`). Without a password neither is set now, as in
-  `ql_stats`; with a password nothing changes.
-* **A command shows up once in the history.** The history file is cleaned of repeated commands when `ql_rcon` starts
-  and after each sent line; the newest entry stays. Before, the older ones were meant to be deleted, but the file
-  history of `reedline` cannot delete single entries, so repeated commands stayed.
+  domain `rcon`, and libzmq rejects an empty password (`Invalid argument`). Without a password neither is set now; with
+  a password nothing changes.
 * **`ql_rcon` shows a `^` that is no color code (such as `^8`) as text** and no longer drops the text up to the next
-  color code. `ql_stats` uses the same decoding.
+  color code.
 * **`ql_rcon` no longer keeps a CPU core busy while idle** (about 100 % before, about 0.1 % now). The ZMQ socket is
   polled every 25 ms, one server frame, and received lines are shown at once instead of after up to 250 ms. The input
   is read on its own blocking thread, and the tool runs on a single-threaded Tokio runtime without the `RwLock`s and
   `unsafe impl Send/Sync` around the sockets.
-* **`ql_rcon` keeps a file per server**: `ql_rcon crimson-arena` reads `servers/crimson-arena.toml` from the config directory and
-  connects with the `host`, `password`, `identity` and `color` of its table `[rcon]`; options on the command line win. `--save-server <name>`
-  creates the file (readable for the owner only, `ql_rcon` warns about a readable file with a password). Without a
-  password in the options and the file, `ql_rcon` asks for it on the terminal. What the server reports (names, maps,
-  factories, latched and read-only cvars, usages, defaults and ranges) is kept in tables of the same file instead of
-  the `completions-<host>.txt` and `learned-<host>.txt` files; comments in the file stay. See `ql_rcon/README.md`.
-* **`ql_rcon` reads along when you type `cmdlist`, `cvarlist` or `dir maps .bsp`** and adds the names to the same
-  `completions-<host>.txt` files as `--fetch-completions`, without hiding the output and without the flag.
-* **`ql_rcon` notes in the completion list how a cvar can be set**: `[cheat]`, `[init only]`, `[latched]`,
-  `[read-only]` (and `[write-protected]` where the guide has it), taken from the flags that the server lists with `cvarlist`. When the server answers a change
-  with `<cvar> will be changed to <value> upon restarting.`, `ql_rcon` remembers the cvar as latched in
-  `learned-<host>.txt`, which replaces a read-only note (for example for `bot_enable`); the same goes for
-  `<cvar> is read only.` (for example for `sv_cheats`). The name of a cvar
-  that was queried alone is completed too.
-* **`ql_rcon` completes the first word with the commands and cvars of Quake Live** (164 commands from the console
-  guide at https://www.euere.eu/ql/ and the 530 cvars that a vanilla dedicated server lists with `cvarlist`, with their
-  flags), after the matching history entries; the case is ignored.
-  Own names go into `commands.txt` (all servers) and `commands-<host>.txt` (for example `commands-10_0_0_1_27961.txt`)
-  in the config directory (`~/.config/ql_zmq/` on Linux), one name per line; empty lines and lines starting with `#` are
-  skipped. `ql_rcon --fetch-completions` asks the server once for `cmdlist` and `cvarlist` (without showing the output),
-  and keeps the names in `completions-<host>.txt` of the same directory. The completion reads the files on every Tab, so
-  new names and edits are used at once. After `set`, `seta`, `sets` and `setu` it completes cvar names, and after
-  `set <cvar>` or after a cvar itself the default and the values from the usage of the console guide (923 cvars).
-  `--fetch-completions` also asks for `dir maps .bsp`; the maps are kept in `completions-maps-<host>.txt` and completed
-  after `map`, `devmap` and `callvote map`. Own maps go into `maps.txt` and `maps-<host>.txt`.
-  `ql_rcon` also remembers what the server reports on its own, in `learned-<host>.txt`: the `usage:` line of a command
-  (shown on Tab after the command when nothing else fits) and the default and the `minimum`/`maximum` of a cvar that
-  was queried (offered as values). The list of factories that `map` without arguments prints is remembered too and
-  completed after the map name of `map`, `devmap` and `callvote map`.
-  The list of the completion tells what a value means (`g_gametype`: `4  Clan Arena`, 107 cvars with values or bits
-  from the console guide, such as `g_voteFlags`) and, for up to 20 names, the first line of their description. Own
-  meanings go into `values.txt` and `values-<host>.txt` as lines `cvar<TAB>value<TAB>meaning`; they win over the guide.
-* The descriptions of the completion gain the server cvars `sv_tags`, `sv_mapPoolFile`, `sv_idleExit`, `sv_serverType`,
-  `sv_master`, `g_accessFile`, `g_allTalk`, the flood protection, timeout and warmup cvars, `serverstartup`, the eight
-  `zmq_rcon_*`/`zmq_stats_*` cvars and the commands `setenv`, `setenemycolor` and `setteamcolor`, worded after community server configurations. The
-  per-weapon cvars `g_startingAmmo_*`, `weapon_gravity_*` and a few more are described from their names alone; a
-  comment line in `help.txt` marks them.
 
 ### ql_rcon and ql_stats
 
-* **One config directory and one format for both tools.** The server files and the completion files of
-  `ql_rcon` and the server files of `ql_stats` live in `~/.config/ql_zmq/` on Linux; move the directory `~/.config/ql_rcon/`
-  of earlier versions there by hand. A server file has the tables `[rcon]`
-  (`host`, `port`, `password`, `identity`, `color`) and `[stats]` (`host`, `port`, `password`); without a `host` each takes
-  the host of the other table with its own `port`. Move the values `host`, `password`, `identity` and `color` at the top
-  of an older file into `[rcon]` by hand. `ql_zmq/servers.example.toml` is a sample with every key commented.
-* **More settings in the server file.** `[stats]` takes `format`, `color`, `timestamp`, `types` and `exclude`, which
-  are the options `--format`, `--color`, `--timestamp`, `--type` and `--exclude` of `ql_stats`; `[rcon]` takes
-  `timestamp` and `fetch_completions`. Options on the command line win. A value of the wrong type or an unknown
-  `format` or `color` stops the start with a message that names the key.
-* **`--no-timestamp` and `--no-fetch-completions`** turn the switches off for one run when the server file turns them
-  on; the last of `--timestamp` and `--no-timestamp` wins.
-* **`ql_rcon --timestamp`** puts the time of receipt before every line of the output, as `ql_stats --timestamp` does
-  before every message.
+* **One config directory and one format for both tools.** The server files and the completion files live in
+  `~/.config/ql_zmq/` on Linux. A server file has the tables `[rcon]` (`host`, `port`, `password`, `identity`, `color`,
+  `timestamp`, `fetch_completions`) and `[stats]` (`host`, `port`, `password`, `format`, `color`, `timestamp`, `types`,
+  `exclude`); without a `host` each takes the host of the other table with its own `port`. Options on the command line
+  win. A value of the wrong type or an unknown `format` or `color` stops the start with a message that names the key.
+  `ql_zmq/servers.example.toml` is a sample with every key commented.
 * **`--color` and `color` take the same values in `ql_rcon` and `ql_stats`:** `auto`, `always` and `never`, without
-  regard to case. `ql_rcon` used the values of the `termcolor` crate (`always-ansi` as a fourth one, which was the same
-  as `always`; the help and README wrongly named it `ansi`), `ql_stats` had its own three. `always-ansi` is not accepted
-  any more, use `always`. `auto` now means the same in both: a terminal and no `NO_COLOR` in the environment, where
-  `ql_rcon` looked only at the terminal before.
+  regard to case. `auto` means a terminal and no `NO_COLOR` in the environment; `ql_rcon` looked only at the terminal
+  before.
 
 ### ql_stats
 
-* `--format summary` shows `FLAG_STATUS` (`red flag taken by Alice`, `blue flag at base`), which every flag mode sends
-  and which was only printed as json before, and a `PLAYER_DEATH` without killer, for example from `trigger_hurt`, as
-  `Bob <- world (HURT)` instead of falling back to json. The check ran every game mode (ca, tdm, ctf, 1f, har, ad, dom,
-  ft, rr, ffa, duel) in the test rig; all other types it sent were already shown.
+* **Output options:** `--format json|pretty|summary` (`summary` prints one readable line for the common event types such
+  as `PLAYER_DEATH`, `PLAYER_CONNECT`, `PLAYER_DISCONNECT`, `ROUND_OVER`, `FLAG_STATUS` and `MATCH_REPORT`, other types
+  stay json; `--pretty-print` still works), `--type A,B` and `--exclude A,B` filter by message type,
+  `--color auto|always|never` colors the output, and `--timestamp` (`--no-timestamp`) puts the time of receipt before
+  each message. The keys of the json output keep the order of the server instead of being sorted. With color, the player
+  names of `summary` appear in their colors of the game (`^1` to `^7`); without color the codes are removed. See
+  `ql_stats/README.md`.
+* **`ql_stats <name>` reads a server file** (`servers/<name>.toml`, shared with `ql_rcon`). The table `[stats]` holds
+  `port` (the host of the `[rcon]` table with this port), or `host` as a whole URI, and `password`; options on the
+  command line win. `--save-server <name>` writes the table, readable for the owner only, and a warning appears when a
+  server file with a password can be read by other users. Without a password `ql_stats` does not ask, as the stats
+  interface often has none.
 * **`ql_stats` no longer keeps a CPU core busy while idle** (about 100 % before, about 0.1 % now). The ZMQ socket is
   polled every 25 ms, one server frame, the output waits for the next line instead of looking every 100 ms, and the
   tool runs on a single-threaded Tokio runtime without the `RwLock`s and `unsafe impl Send/Sync` around the sockets.
-* **Output options for `ql_stats`:** `--format json|pretty|summary` (`summary` prints one readable line for the common
-  event types such as `PLAYER_DEATH`, `PLAYER_CONNECT`, `PLAYER_DISCONNECT`, `ROUND_OVER` and `MATCH_REPORT`, other types stay json; `--pretty-print` still
-  works), `--type A,B` and `--exclude A,B` filter by message type, `--color auto|always|never` colors the output
-  (`auto` only on a terminal and without `NO_COLOR`), and `--timestamp` puts the time of receipt before each message.
-  The keys of the json output keep the order of the server instead of being sorted. With color, the player names of
-  `summary` appear in their colors of the game (`^1` to `^7`, decoded as in `ql_rcon`); without color the codes are removed.
-* **`ql_stats <name>` reads the server file of `ql_rcon`** (`servers/<name>.toml`). The table `[stats]` holds `port` (the
-  host of the `[rcon]` table with this port), or `host` as a whole URI, and `password`; options on the command line
-  win. `--save-server <name>` writes the table, readable for the owner only, and a warning appears when a server file with
-  a password can be read by other users. Without a password `ql_stats` does not ask, as the stats interface often has none.
 
 ### ql_demo
 

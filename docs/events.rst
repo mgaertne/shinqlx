@@ -387,6 +387,8 @@ Concrete Event dispatchers
 
 .. class:: DemoFinishedDispatcher
 
+   .. shinqlx-only::
+
    ``name = "demo_finished"``
 
    ``need_zmq_stats_enabled = False``
@@ -532,6 +534,8 @@ Concrete Event dispatchers
 
 .. class:: ObjectiveDispatcher
 
+   .. shinqlx-only::
+
    ``name = "objective"``
 
    Event that goes off when a player scores an objective in a team mode. It cannot be cancelled. The server compares
@@ -548,11 +552,15 @@ Concrete Event dispatchers
 
 .. class:: Objective
 
+   .. shinqlx-only::
+
    String enumeration of the objectives: ``CAPTURE = "capture"``, ``RETURN = "return"``, ``ASSIST = "assist"``,
    ``BASE_DEFENSE = "base_defense"``, ``CARRIER_DEFENSE = "carrier_defense"``, ``FRAG_CARRIER = "frag_carrier"`` and
    ``UNKNOWN = "unknown"``, which stands for a counter that this build cannot name and is not reported at the moment.
 
 .. class:: MedalDispatcher
+
+   .. shinqlx-only::
 
    ``name = "medal"``
 
@@ -570,6 +578,8 @@ Concrete Event dispatchers
 
 .. class:: FlagStatusDispatcher
 
+   .. shinqlx-only::
+
    ``name = "flag_status"``
 
    Event that goes off when a flag changes its state in a flag mode. It cannot be cancelled. It is raised by the
@@ -585,9 +595,13 @@ Concrete Event dispatchers
 
 .. class:: FlagTeam
 
+   .. shinqlx-only::
+
    String enumeration of the flags: ``RED = "red"``, ``BLUE = "blue"`` and ``NEUTRAL = "neutral"``.
 
 .. class:: Medal
+
+   .. shinqlx-only::
 
    String enumeration of the medals, named as the game module names them: ``ACCURACY``, ``ASSIST``, ``COMBOKILL``,
    ``DEFENSE``, ``EXCELLENT``, ``FIRSTFRAG``, ``HUMILIATION``, ``IMPRESSIVE``, ``MIDAIR``, ``PERFECT``,
@@ -595,9 +609,13 @@ Concrete Event dispatchers
 
 .. class:: FlagStatus
 
+   .. shinqlx-only::
+
    String enumeration of the states of a flag: ``AT_BASE = "at_base"``, ``TAKEN = "taken"`` and ``DROPPED = "dropped"``.
 
 .. class:: WeaponFiredDispatcher
+
+   .. shinqlx-only::
 
    ``name = "weapon_fired"``
 
@@ -612,6 +630,8 @@ Concrete Event dispatchers
       :return: Always ``True``.
 
 .. class:: CvarChangedDispatcher
+
+   .. shinqlx-only::
 
    ``name = "cvar_changed"``
 
@@ -630,6 +650,8 @@ Concrete Event dispatchers
 
 .. class:: ItemPickupDispatcher
 
+   .. shinqlx-only::
+
    ``name = "item_pickup"``
 
    Event that goes off after a player has picked an item up. The game module already took the item away by then, so
@@ -644,6 +666,8 @@ Concrete Event dispatchers
       :return: Always ``True``.
 
 .. class:: ItemTouchDispatcher
+
+   .. shinqlx-only::
 
    ``name = "item_touch"``
 

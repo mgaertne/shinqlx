@@ -4,6 +4,10 @@
 Reliable commands and scoreboards
 *********************************
 
+.. shinqlx-only::
+
+   The whole page: minqlx has neither the reliable guard nor the scoreboard trim.
+
 The server sends texts and statistics to a client as *reliable commands*: ``print``, ``chat``, ``tchat``, ``cp``, the
 scoreboards (``scores_ca`` and the like) and, at the end of a Clan Arena match, one ``castats`` command per player. The
 engine keeps 64 of them per client until the client acknowledges them. A client for which more than 64 commands wait is

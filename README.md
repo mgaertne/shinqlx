@@ -21,7 +21,9 @@ Some limitations apply for certain minqlx functions maybe used in plugins.
 The documentation is at [shinqlx.readthedocs.io](https://shinqlx.readthedocs.io/). It has a page "Migration from
 minqlx" that lists all deviations. The tool `plugin_migration` (see
 [plugin_migration/README.md](plugin_migration/README.md)) migrates a whole folder of minqlx plugins. The tool `ql_demo`
-(see [ql_demo/README.md](ql_demo/README.md)) converts the match recordings of shinqlx to Quake Live demos.
+(see [ql_demo/README.md](ql_demo/README.md)) converts the match recordings of shinqlx to Quake Live demos. The console
+tool `ql_rcon` (see [ql_rcon/README.md](ql_rcon/README.md)) and the stats viewer `ql_stats` (see
+[ql_stats/README.md](ql_stats/README.md)) talk to the ZMQ interfaces of a server.
 
 # Compilation and installation
 
@@ -110,7 +112,7 @@ exec $basepath/run_server_shinqlx.sh \
 +set net_port $gameport \
 +set fs_homepath ~/.quakelive/$gameport \
 +set zmq_rcon_password "<a super secret rcon password that no one will ever guess>" \
-+set rmq_rcon_port $rconport \
++set zmq_rcon_port $rconport \
 +set zmq_stats_password "<a super secret stats password that sites like qlstats.net will need to know to gather stats from your server>" \
 +set zmq_stats_port $gameport
 ```
