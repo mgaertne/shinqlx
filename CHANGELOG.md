@@ -19,7 +19,8 @@ Changes since 0.9.0.
 ### Internal
 
 * The layout of the client structure of the engine is taken from the instructions of the dedicated server throughout;
-  an ignored test compares it with a server binary (`src/engine/client_layout_tests.rs`).
+  an ignored test compares it with a server binary (`src/engine/engine_layout_tests.rs`). The message and network
+  buffer structures follow the server in the same way.
 
 ## 0.9.0 (2026-11-29)
 

@@ -1077,9 +1077,8 @@ pub type cvar_t = cvar_s;
 #[repr(C)]
 #[derive(Debug, PartialEq)]
 pub struct msg_t {
-    pub allowoverflow: qboolean, // if false, do a Com_Error
-    pub overflowed: qboolean,    // set to true if the buffer size failed (with allowoverflow set)
-    pub oob: qboolean,           // set to true if the buffer size failed (with allowoverflow set)
+    pub overflowed: qboolean, // set to true if the data did not fit into the buffer
+    pub oob: qboolean,        // set while the message is read without compression
     pub data: *mut byte,
     pub maxsize: c_int,
     pub cursize: c_int,
@@ -1436,7 +1435,7 @@ pub struct clientSnapshot_t {
 #[repr(C)]
 pub struct netchan_buffer_s {
     pub msg: msg_t,
-    pub msgBuffer: [byte; MAX_MSGLEN as usize],
+    pub msgBuffer: [byte; NETCHAN_MSGLEN as usize],
     pub next: *mut netchan_buffer_s,
 }
 

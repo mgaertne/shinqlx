@@ -7,10 +7,7 @@
 //! The per-source state lives in a fixed table without heap allocation, so a flood from many
 //! spoofed addresses cannot grow the memory of the server.
 
-use core::{
-    ffi::c_int,
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
-};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::{sync::LazyLock, time::Instant};
 
 use log::warn;
@@ -287,20 +284,9 @@ const STEAM_RULES_OPCODE: u8 = b'V';
 static QUERY_DROP_RULES: AtomicBool = AtomicBool::new(false);
 static QUERY_DROP_RULES_REFRESHED_MS: AtomicU64 = AtomicU64::new(0);
 
-/// The message buffer as the engine hands it to Steam; it has no `oob` field between the two
-/// flags and `data`, unlike `msg_t`.
-#[repr(C)]
-pub(crate) struct SteamPacketBuffer {
-    pub(crate) allowoverflow: c_int,
-    pub(crate) overflowed: c_int,
-    pub(crate) data: *const u8,
-    pub(crate) maxsize: c_int,
-    pub(crate) cursize: c_int,
-}
-
 fn steam_query_opcode(msg: *const msg_t) -> Option<u8> {
     // SAFETY: a non-null pointer from the engine points to a valid structure, null yields None.
-    let msg = unsafe { msg.cast::<SteamPacketBuffer>().as_ref() }?;
+    let msg = unsafe { msg.as_ref() }?;
     let size = usize::try_from(msg.cursize).ok()?;
     let fits_buffer = msg.cursize <= msg.maxsize;
     if msg.data.is_null() || !fits_buffer || size <= STEAM_QUERY_HEADER.len() {

@@ -1633,7 +1633,7 @@ mod hooks_tests {
     };
     use crate::{
         engine::prelude::*,
-        fixes::query_rate_limiter::{SteamPacketBuffer, reset_query_gates},
+        fixes::query_rate_limiter::reset_query_gates,
         prelude::*,
         python::{
             mock_python_tests::{
@@ -3465,22 +3465,20 @@ mod hooks_tests {
 
     const A2S_INFO: &[u8] = b"\xff\xff\xff\xffTSource Engine Query\0";
 
-    fn packet_buffer(payload: &[u8], maxsize: usize) -> SteamPacketBuffer {
-        SteamPacketBuffer {
-            allowoverflow: 0,
-            overflowed: 0,
-            data: payload.as_ptr(),
+    fn packet_buffer(payload: &[u8], maxsize: usize) -> msg_t {
+        msg_t {
+            overflowed: qboolean::qfalse,
+            oob: qboolean::qfalse,
+            data: payload.as_ptr().cast_mut(),
             maxsize: maxsize as c_int,
             cursize: payload.len() as c_int,
+            readcount: 0,
+            bit: 0,
         }
     }
 
-    fn send_buffers(
-        from: *const netadr_t,
-        buffer: &SteamPacketBuffer,
-        packets: usize,
-    ) -> Vec<c_int> {
-        let msg = ptr::from_ref(buffer).cast::<msg_t>();
+    fn send_buffers(from: *const netadr_t, buffer: &msg_t, packets: usize) -> Vec<c_int> {
+        let msg = ptr::from_ref(buffer);
         (0..packets)
             .map(|_| shinqlx_sv_handlesteampacket(from, msg))
             .collect()
@@ -3488,13 +3486,6 @@ mod hooks_tests {
 
     fn send_packets(from: *const netadr_t, payload: &[u8], packets: usize) -> Vec<c_int> {
         send_buffers(from, &packet_buffer(payload, payload.len()), packets)
-    }
-
-    #[test]
-    fn the_packet_buffer_matches_the_layout_the_engine_reads() {
-        assert_eq!(mem::offset_of!(SteamPacketBuffer, data), 0x8);
-        assert_eq!(mem::offset_of!(SteamPacketBuffer, maxsize), 0x10);
-        assert_eq!(mem::offset_of!(SteamPacketBuffer, cursize), 0x14);
     }
 
     fn send_query_packets(from: *const netadr_t, packets: usize) -> Vec<c_int> {
@@ -3877,7 +3868,7 @@ mod hooks_tests {
     fn sv_handlesteampacket_does_not_trust_messages_with_negative_size() {
         reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
-        let buffer = SteamPacketBuffer {
+        let buffer = msg_t {
             cursize: -1,
             ..packet_buffer(A2S_INFO, A2S_INFO.len())
         };

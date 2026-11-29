@@ -1,9 +1,9 @@
-//! The layout of `client_t` is taken from the instructions of the engine that use its fields.
+//! The layouts of `client_t`, `msg_t` and `netchan_buffer_t` are taken from the instructions of the engine that use their fields.
 //!
-//! After an update of the dedicated server, compare the structure with the new binary:
+//! After an update of the dedicated server, compare the structures with the new binary:
 //!
 //! ```text
-//! QL_ENGINE=/path/to/qzeroded.x64 cargo test --lib client_layout -- --include-ignored
+//! QL_ENGINE=/path/to/qzeroded.x64 cargo test --lib engine_layout -- --include-ignored
 //! ```
 //!
 //! A field that has moved is reported with its old and new offset. An instruction sequence that is no longer found
@@ -103,6 +103,18 @@ macro_rules! frame {
             stringify!(frames.$field),
             offset_of!(client_t, frames) + offset_of!(clientSnapshot_t, $field),
         )
+    };
+}
+
+macro_rules! message {
+    ($field:ident) => {
+        (stringify!(msg.$field), offset_of!(msg_t, $field))
+    };
+}
+
+macro_rules! buffer {
+    ($($field:tt)+) => {
+        (stringify!($($field)+), offset_of!(netchan_buffer_t, $($field)+))
     };
 }
 
@@ -257,6 +269,47 @@ const ANCHORS: &[Anchor] = &[
         code: "44 39 ab <4> 74 ?? 66 39 ab <4>",
         numbers: &[client!(netchan.qport), client!(netchan.remoteAddress.port)],
     },
+    Anchor {
+        site: "a message is copied",
+        code: "ba <4> e8 ?? ?? ?? ?? 49 89 6c 24 <1> 48 63 53 <1> 48 89 ef 48 8b 73 <1>",
+        numbers: &[
+            ("size of msg_t", size_of::<msg_t>()),
+            message!(data),
+            message!(cursize),
+            message!(data),
+        ],
+    },
+    Anchor {
+        site: "a message is cleared",
+        code: "c7 47 <1> 00 00 00 00 c7 07 00 00 00 00 c7 47 <1> 00 00 00 00 c3",
+        numbers: &[message!(cursize), message!(bit)],
+    },
+    Anchor {
+        site: "a message is read without compression",
+        code: "c7 47 <1> 00 00 00 00 c7 47 <1> 00 00 00 00 c7 47 <1> 01 00 00 00 c3",
+        numbers: &[message!(readcount), message!(bit), message!(oob)],
+    },
+    Anchor {
+        site: "the room in a message is checked",
+        code: "8b 47 <1> 2b 47 <1> 01 15 ?? ?? ?? ?? 83 f8 03",
+        numbers: &[message!(maxsize), message!(cursize)],
+    },
+    Anchor {
+        site: "a message is queued for later",
+        code: "bf <4> e8 ?? ?? ?? ?? 48 8d 70 <1> 49 89 c4 48 89 c7 48 89 d9 ba <4> e8 ?? ?? ?? ?? \
+               49 c7 84 24 <4>",
+        numbers: &[
+            ("size of netchan_buffer_t", size_of::<netchan_buffer_t>()),
+            buffer!(msgBuffer),
+            ("NETCHAN_MSGLEN", NETCHAN_MSGLEN as usize),
+            buffer!(next),
+        ],
+    },
+    Anchor {
+        site: "a queued message is sent",
+        code: "48 8b 55 <1> 4c 89 e7 e8 ?? ?? ?? ?? 48 8b 85 <4>",
+        numbers: &[buffer!(msg.data), buffer!(next)],
+    },
 ];
 
 #[test]
@@ -281,6 +334,21 @@ fn the_client_structure_keeps_the_measured_layout() {
             0x26a78
         ]
     );
+}
+
+#[test]
+fn the_message_structures_keep_the_measured_layout() {
+    let offsets = [
+        offset_of!(msg_t, overflowed),
+        offset_of!(msg_t, data),
+        offset_of!(msg_t, maxsize),
+        offset_of!(msg_t, cursize),
+        size_of::<msg_t>(),
+        offset_of!(netchan_buffer_t, next),
+        size_of::<netchan_buffer_t>(),
+    ];
+
+    assert_eq!(offsets, [0, 0x8, 0x10, 0x14, 0x20, 0x8020, 0x8028]);
 }
 
 #[test]
@@ -313,7 +381,7 @@ fn every_number_of_an_anchor_has_an_expectation() {
 
 #[test]
 #[ignore = "reads the engine binary named by QL_ENGINE"]
-fn the_client_structure_matches_the_engine() {
+fn the_structures_match_the_engine() {
     let path = std::env::var_os("QL_ENGINE").expect("QL_ENGINE names the engine binary");
     let engine = std::fs::read(path).expect("the engine binary can be read");
 
