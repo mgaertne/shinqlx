@@ -7,6 +7,8 @@ mod actions;
 mod archive;
 mod bits;
 mod capture;
+#[cfg(test)]
+mod compatibility_tests;
 mod delta;
 mod demo_files;
 mod error;
@@ -29,7 +31,7 @@ mod view;
 mod writer;
 
 pub use actions::{Damage, Input, Shot};
-pub use archive::{ArchiveError, ArchiveReader, ArchiveWriter, Record};
+pub use archive::{ArchiveError, ArchiveReader, ArchiveWriter, FORMAT_VERSION, Record};
 pub use capture::{CapturedEntity, Frame, Visibility};
 pub use demo_files::{DemoFile, DemoFileError, DemoFiles, demo_file_name, write_demo_files};
 pub use error::DemoError;

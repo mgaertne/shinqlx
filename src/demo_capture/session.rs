@@ -9,7 +9,7 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-use ql_sqx::{ArchiveWriter, DemoWriter, Event};
+use ql_sqx::{ArchiveWriter, DemoWriter, Event, FORMAT_VERSION};
 
 use super::{
     catalog::catalog,
@@ -79,6 +79,7 @@ impl Session {
             map,
             factory: engine_state::cvar(main_engine, "g_factory").unwrap_or_default(),
             gametype: engine_state::gametype(main_engine),
+            format: Some(FORMAT_VERSION),
             started: seconds_since_epoch(now),
             ..Sidecar::default()
         };

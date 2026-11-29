@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Changes since 0.9.0.
+
+### ql_demo
+
+* **Recordings stay readable:** the version of the format of a recording only rises with incompatible changes, and
+  `ql_demo` reads every version from that of 0.9.0 up to its own; for a newer one it asks for a newer build
+  ([ql_sqx/FORMAT.md](ql_sqx/FORMAT.md)). The `.json` file next to a new recording names the version as `format`.
+
 ## 0.9.0 (2026-11-29)
 
 Changes since 0.8.0.

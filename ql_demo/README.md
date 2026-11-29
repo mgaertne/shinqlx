@@ -61,7 +61,8 @@ its cvars, which recordings are kept and for how long, and what to consider for 
 
 [FORMAT.md](../ql_sqx/FORMAT.md) describes the format of the recordings. The library
 [`ql_sqx`](../ql_sqx) reads and writes the recordings, for the server as well as for `ql_demo`. The format
-is not stable yet: a recording may only be readable by the `ql_demo` of the same build as the server.
+is versioned: `ql_demo` reads every version from 2, that of shinqlx 0.9.0, up to its own, and asks for a newer build
+for a recording of a newer version.
 
 To analyze a recording, feed every record of `ArchiveReader` to a `Timeline`. It tells kills, shots, damage, rounds,
 scores, teams and the warmup with their server times; the states in the frames give positions, view angles, health,

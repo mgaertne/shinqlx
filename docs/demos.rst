@@ -16,7 +16,7 @@ admin can look at a match again after someone has reported a suspected cheater. 
 Live demos (``.dm_91``) afterwards.
 
 The feature is experimental. It has been tried with bots and exported demos have been played in wolfcamql, but not yet
-verified in the game client, and the format of the recordings may still change.
+verified in the game client.
 
 Setting it up
 =============
@@ -80,10 +80,11 @@ messages sent to the players. With ``qlx_demoUsercmds`` it also holds the inputs
 angles are only known as often as the server runs frames (``sv_fps``, 40 by default) and at every shot.
 
 Next to each recording the server keeps a file of the same name ending in ``.json`` with the map, the factory, start
-and end, the game type, whether a match was played, who was in the game with their SteamIDs, and the requests to keep
-the recording. Of a match it also holds the identifier the stats of the game give it (``match_guid``), how it ended
-(``result``) and the scores. Who is in the game is looked up once a second. The recording itself contains the stats
-messages of the game, as the ZMQ stats socket carries them, whether that socket is enabled or not.
+and end, the game type, the version of the format (``format``), whether a match was played, who was in the game with
+their SteamIDs, and the requests to keep the recording. Of a match it also holds the identifier the stats of the game
+give it (``match_guid``), how it ended (``result``) and the scores. Who is in the game is looked up once a second. The
+recording itself contains the stats messages of the game, as the ZMQ stats socket carries them, whether that socket is
+enabled or not.
 
 Cvars
 =====
@@ -177,8 +178,10 @@ tree with ``cargo build --release -p ql_demo``:
    ql_demo export -p alice -d demos 20260101_200000_campgrounds.dm_sqx
 
 Its `README <https://github.com/mgaertne/shinqlx/blob/main/ql_demo/README.md>`_ describes all options. Play a demo by
-copying it into the ``demos`` folder of the client and entering ``demo <name>`` in the console. The ``ql_demo`` of
-another build than the server may not be able to read a recording.
+copying it into the ``demos`` folder of the client and entering ``demo <name>`` in the console.
+
+The recordings carry the version of their format. ``ql_demo`` reads the recordings of older versions as well; for a
+recording of a newer version than it knows, it asks for a newer build.
 
 An exported demo deliberately shows more than one that the game client records: the entities outside the view of its
 player, and the health, armor and location of the opponents. That makes it easier to check for wall hacks.

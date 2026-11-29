@@ -2,6 +2,7 @@
 
 use alloc::{
     collections::{BTreeMap, VecDeque},
+    format,
     string::{String, ToString},
     vec::Vec,
 };
@@ -18,7 +19,10 @@ use super::{
 };
 
 const MAGIC: &[u8; 8] = b"dm_sqx\r\n";
-const VERSION: u16 = 2;
+/// The version of the format this library writes. It only rises with changes that readers of the version before cannot
+/// follow.
+pub const FORMAT_VERSION: u16 = 2;
+const OLDEST_FORMAT_VERSION: u16 = 2;
 const MAX_RECORD_LENGTH: usize = 1 << 24;
 /// A full frame this often limits what a damaged file loses.
 const KEY_FRAME_INTERVAL: i32 = 10_000;
@@ -43,8 +47,8 @@ pub enum ArchiveError {
     /// The file does not start like a recording.
     #[display("this is not a dm_sqx recording")]
     NotARecording,
-    /// The recording was written by a newer version.
-    #[display("version {_0} of the format is not supported")]
+    /// The recording has a version of the format this library does not read.
+    #[display("{}", unsupported_version(*_0))]
     UnsupportedVersion(u16),
     /// A record does not contain what its kind promises.
     #[display("damaged record: {_0}")]
@@ -55,6 +59,17 @@ pub enum ArchiveError {
 }
 
 impl core::error::Error for ArchiveError {}
+
+fn unsupported_version(version: u16) -> String {
+    if version > FORMAT_VERSION {
+        format!(
+            "the recording has version {version} of the format, newer than version {FORMAT_VERSION} that this \
+             program reads; use a newer build"
+        )
+    } else {
+        format!("version {version} of the format is not supported")
+    }
+}
 
 impl From<DemoError> for ArchiveError {
     fn from(error: DemoError) -> Self {
@@ -117,7 +132,7 @@ impl<W: Write> ArchiveWriter<W> {
             written: 0,
         };
         writer.output.write_all(MAGIC)?;
-        writer.output.write_all(&VERSION.to_le_bytes())?;
+        writer.output.write_all(&FORMAT_VERSION.to_le_bytes())?;
         writer.written += (MAGIC.len() + size_of::<u16>()) as u64;
 
         let mut payload = Vec::new();
@@ -254,7 +269,7 @@ impl<R: Read> ArchiveReader<R> {
             return Err(ArchiveError::NotARecording);
         }
         let version = u16::from_le_bytes([version[0], version[1]]);
-        if version != VERSION {
+        if !(OLDEST_FORMAT_VERSION..=FORMAT_VERSION).contains(&version) {
             return Err(ArchiveError::UnsupportedVersion(version));
         }
         Ok(Self {
@@ -468,6 +483,7 @@ fn read_start(rest: &mut &[u8]) -> Result<Record, DemoError> {
 #[cfg(test)]
 mod archive_tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::*;
     use crate::{
@@ -666,14 +682,50 @@ mod archive_tests {
     }
 
     #[test]
+    fn bytes_appended_to_start_shot_and_damage_records_are_ignored() {
+        let (complete, _) = read_all(&recording());
+        let extensible = [KIND_START, KIND_SHOT, KIND_DAMAGE];
+        let data = recording();
+        let (header, mut records) = data.split_at(10);
+        let mut extended = header.to_vec();
+        while let Some((&[kind, a, b, c, d], rest)) = records.split_first_chunk() {
+            let (payload, rest) = rest.split_at(u32::from_le_bytes([a, b, c, d]) as usize);
+            let appended: &[u8] = if extensible.contains(&kind) {
+                &[1, 2, 3]
+            } else {
+                &[]
+            };
+            extended.push(kind);
+            extended.extend_from_slice(&((payload.len() + appended.len()) as u32).to_le_bytes());
+            extended.extend_from_slice(payload);
+            extended.extend_from_slice(appended);
+            records = rest;
+        }
+
+        let (records, truncated) = read_all(&extended);
+
+        assert!(extended.len() > data.len());
+        assert_eq!(records, complete);
+        assert!(!truncated);
+    }
+
+    #[test]
     fn other_files_are_rejected() {
         assert!(matches!(
             ArchiveReader::new(&b"0123456789abc"[..]),
             Err(ArchiveError::NotARecording)
         ));
-        assert!(matches!(
-            ArchiveReader::new(&b"dm_sqx\r\n\x63\x00"[..]),
-            Err(ArchiveError::UnsupportedVersion(99))
-        ));
+    }
+
+    #[rstest]
+    #[case::older(1, "version 1 of the format is not supported")]
+    #[case::newer(99, "newer than version 2 that this program reads; use a newer build")]
+    fn other_versions_are_rejected(#[case] version: u16, #[case] message: &str) {
+        let data = [&MAGIC[..], &version.to_le_bytes()].concat();
+
+        let error = ArchiveReader::new(&data[..]).expect_err("rejected");
+
+        assert!(matches!(error, ArchiveError::UnsupportedVersion(found) if found == version));
+        assert!(error.to_string().contains(message), "{error}");
     }
 }

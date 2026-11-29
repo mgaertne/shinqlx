@@ -20,6 +20,10 @@ pub(crate) struct Sidecar {
     /// The short name like `ca`.
     #[serde(default)]
     pub(crate) gametype: String,
+    /// The version of the format of the recording. Missing for recordings of 0.9.0 and for those
+    /// described only after the fact; the header of the recording is authoritative.
+    #[serde(default)]
+    pub(crate) format: Option<u16>,
     /// Seconds since the Unix epoch, like all times here.
     pub(crate) started: u64,
     #[serde(default)]
@@ -297,6 +301,7 @@ mod sidecar_tests {
                 time: 15,
             }],
             gametype: "duel".into(),
+            format: Some(2),
             match_guid: Some("guid".into()),
             result: Some(MatchResult {
                 aborted: false,
@@ -320,6 +325,15 @@ mod sidecar_tests {
 
     fn stats(kind: &str, data: &str) -> String {
         format!(r#"{{"DATA":{{{data}}},"TYPE":"{kind}"}}"#)
+    }
+
+    #[test]
+    fn a_sidecar_of_0_9_0_names_no_format() {
+        let sidecar: Sidecar =
+            serde_json::from_str(r#"{"map":"campgrounds","started":1767297600}"#)
+                .expect("a sidecar");
+
+        assert_eq!(sidecar.format, None);
     }
 
     #[test]

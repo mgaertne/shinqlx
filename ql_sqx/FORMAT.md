@@ -1,7 +1,25 @@
 # The format of `.dm_sqx` recordings
 
-This describes version 2. Until the first release with recordings the format may change without a new version number.
-The code of `ql_sqx` is the reference; this is the map to it.
+This describes version 2, which shinqlx 0.9.0 writes. The code of `ql_sqx` is the reference; this is the map to it.
+
+## Versions
+
+The version in the header only rises with changes that a reader of the version before cannot follow. A reader reads
+every version from 2 up to its own, a writer writes only its own, and the way an old version is decoded does not change.
+
+These changes keep the version, because older readers pass over them:
+
+* new kinds of records,
+* new descriptions in the start record,
+* further bytes at the end of the start, shot and damage records; a reader that knows them also accepts records
+  without them.
+
+Everything else needs a new version, for example a change of the field tables, of the coding or the prediction of
+frames, of the Huffman codes, or of any other record.
+
+For every released version `ql_sqx/testdata` holds a recording `version<N>.dm_sqx` and its content `version<N>.txt`,
+which the tests compare. These files are never rewritten. Those of a new version are written once with
+`cargo test -p ql_sqx write_the_test_files -- --ignored`.
 
 ## Container
 
