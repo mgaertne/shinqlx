@@ -9,19 +9,7 @@ use pyo3::{
 
 use super::{Teams, last_color_tag, prelude::*};
 
-/// An abstract class of a chat channel. A chat channel being a source of a message.
-///
-/// Chat channels must implement reply(), since that's the whole point of having a chat channel
-/// as a class. Makes it quite convenient when dealing with commands and such, while allowing
-/// people to implement their own channels, opening the possibilites for communication with the
-/// bot through other means than just chat and console (e.g. web interface).
-///
-/// Say "ChatChannelA" and "ChatChannelB" are both subclasses of this, and "cca" and "ccb" are instances,
-/// the default implementation of "cca == ccb" is comparing __repr__(). However, when you register
-/// a command and list what channels you want it to work with, it'll use this class' __str__(). It's
-/// important to keep this in mind if you make a subclass. Say you have a web interface that
-/// supports multiple users on it simulaneously. The right way would be to set "name" to something
-/// like "webinterface", and then implement a __repr__() to return something like "webinterface user1".
+/// An abstract class of a chat channel.
 #[pyclass(module = "_commands", name = "AbstractChannel", subclass, frozen, str)]
 #[derive(Display)]
 #[display("{}", name.read())]
@@ -87,6 +75,7 @@ impl AbstractChannel {
         }
     }
 
+    /// The name of the channel.
     #[getter(name)]
     fn get_name(slf: &Bound<'_, Self>) -> String {
         slf.get_name()
@@ -94,6 +83,7 @@ impl AbstractChannel {
 
     #[pyo3(signature = (msg, limit=100, delimiter=" "), text_signature = "($self, msg, limit=100, delimiter=\" \")"
     )]
+    /// Send a message to this channel.
     fn reply(slf: &Bound<'_, Self>, msg: &str, limit: i32, delimiter: &str) -> PyResult<()> {
         slf.reply(msg, limit, delimiter)
     }
@@ -101,6 +91,7 @@ impl AbstractChannel {
     #[classmethod]
     #[pyo3(signature = (msg, limit=100, delimiter=" "), text_signature = "(msg, limit=100, delimiter=\" \")"
     )]
+    /// Helper function to split up longer messages.
     fn split_long_lines(
         cls: &Bound<'_, PyType>,
         msg: &str,
@@ -415,7 +406,7 @@ shinqlx.AbstractChannel("abstract") < 2
     }
 }
 
-/// A channel that prints to the console.
+/// A subclass of AbstractChannel that prints to the console.
 #[pyclass(
     extends = AbstractChannel,
     module = "_commands",
@@ -454,6 +445,7 @@ impl ConsoleChannel {
 
     #[pyo3(signature = (msg, limit=100, delimiter=" "), text_signature = "($self, msg, limit=100, delimiter=\" \")"
     )]
+    /// Send a message to this channel.
     pub(crate) fn reply(
         slf: &Bound<'_, Self>,
         msg: &str,
@@ -535,6 +527,7 @@ console_channel = shinqlx.ConsoleChannel()
 
 pub(crate) const MAX_MSG_LENGTH: i32 = 1000;
 
+/// An abstract subclass of AbstractChannel for chat to and from the server.
 #[pyclass(
     extends = AbstractChannel,
     module = "_commands",
@@ -578,17 +571,20 @@ impl ChatChannel {
         AbstractChannel::initialize(slf.as_super(), name);
     }
 
+    /// The format string for the messages of this channel.
     #[getter(fmt)]
     fn get_fmt(slf: Bound<'_, Self>) -> String {
         slf.get().fmt.read().to_owned()
     }
 
+    /// The ids of the recipients for this channel.
     fn recipients(slf: &Bound<'_, Self>) -> PyResult<Option<Vec<i32>>> {
         slf.recipients()
     }
 
     #[pyo3(signature = (msg, limit=100, delimiter=" "), text_signature = "($self, msg, limit=100, delimiter=\" \")"
     )]
+    /// Send a message to this channel.
     pub(crate) fn reply(
         slf: &Bound<'_, Self>,
         msg: &str,
@@ -1037,6 +1033,7 @@ test_channel.reply("asdf")
     }
 }
 
+/// A subclass of ChatChannel for private in-game messages.
 #[pyclass(
     extends = ChatChannel,
     module = "_commands",
@@ -1085,16 +1082,19 @@ impl TellChannel {
         format!("tell {}", self.client_id.read())
     }
 
+    /// The client id of the recipient.
     #[getter(client_id)]
     fn get_client_id(slf: &Bound<'_, Self>) -> i32 {
         *slf.get().client_id.read()
     }
 
+    /// The player who receives the messages.
     #[getter(recipient)]
     fn get_recipient(slf: &Bound<'_, Self>) -> PyResult<Player> {
         slf.get_recipient()
     }
 
+    /// The ids of the recipients for this channel.
     fn recipients(slf: &Bound<'_, Self>) -> PyResult<Option<Vec<i32>>> {
         slf.recipients()
     }
@@ -1243,7 +1243,7 @@ tell_channel = shinqlx.TellChannel(player)
     }
 }
 
-/// A channel for chat to and from the server.
+/// A subclass of ChatChannel for team chat to and from the server.
 #[pyclass(
     extends = ChatChannel,
     module = "_commands",
@@ -1291,11 +1291,13 @@ impl TeamChatChannel {
         ChatChannel::initialize(slf.as_super(), name, fmt);
     }
 
+    /// The team of this channel.
     #[getter(team)]
     fn get_team(slf: &Bound<'_, Self>) -> String {
         slf.get().team.read().to_owned()
     }
 
+    /// The ids of the recipients for this channel.
     fn recipients(slf: &Bound<'_, Self>) -> PyResult<Option<Vec<i32>>> {
         slf.recipients()
     }
@@ -1495,7 +1497,7 @@ tell_channel.__init__("all")
     }
 }
 
-/// Wraps a TellChannel, but with its own name.
+/// A subclass of AbstractChannel that wraps a TellChannel, but with its own name.
 #[pyclass(
     extends = AbstractChannel,
     module = "_commands",
@@ -1545,22 +1547,26 @@ impl ClientCommandChannel {
         format!("client_command {}", self.client_id.read())
     }
 
+    /// The client id of the recipient.
     #[getter(client_id)]
     fn get_client_id(slf: &Bound<'_, Self>) -> i32 {
         *slf.get().client_id.read()
     }
 
+    /// The player who receives the messages.
     #[getter(recipient)]
     fn get_recipient(slf: &Bound<'_, Self>) -> PyResult<Player> {
         slf.get_recipient()
     }
 
+    /// The tell channel that delivers the messages.
     #[getter(tell_channel)]
     fn get_tell_channel(slf: &Bound<'_, Self>) -> PyResult<Py<TellChannel>> {
         slf.get_tell_channel()
     }
 
     #[pyo3(signature = (msg, limit=100, delimiter=" "), text_signature = "($self, msg, limit=100, delimiter=\" \")")]
+    /// Send a message to this channel.
     fn reply(slf: &Bound<'_, Self>, msg: &str, limit: i32, delimiter: &str) -> PyResult<()> {
         slf.reply(msg, limit, delimiter)
     }

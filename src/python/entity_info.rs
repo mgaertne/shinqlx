@@ -3,7 +3,7 @@ use derive_more::Display;
 use super::{prelude::*, string_enums::EntityType};
 use crate::engine::prelude::*;
 
-/// A snapshot of an entity of the game; it does not change when the entity does.
+/// A snapshot of an entity.
 #[pyclass(
     module = "_shinqlx",
     name = "EntityInfo",
@@ -20,15 +20,15 @@ use crate::engine::prelude::*;
 pub(crate) struct EntityInfo {
     /// The number of the entity.
     pub(crate) id: i32,
-    /// The classname of the entity, e.g. `"item_armor_body"`.
+    /// The classname of the entity, e.g. `"item_armor_body"`; empty for a slot that is not in use.
     pub(crate) classname: String,
-    /// The type of the entity, the string of a member of `EntityTypes`.
+    /// The type of the entity, which equals a member of `EntityTypes`.
     pub(crate) etype: String,
-    /// The number of the type in the engine, which for events is `ET_EVENTS` plus the number of the event.
+    /// The number of the type in the engine; for events `ET_EVENTS` (13) plus the number of the event.
     pub(crate) type_id: i32,
     /// The position of the entity.
     pub(crate) position: Vector3,
-    /// Whether the entity is in use, unused slots of the entity list are free.
+    /// Whether the entity is in use.
     pub(crate) in_use: bool,
 }
 

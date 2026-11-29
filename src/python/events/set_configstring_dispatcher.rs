@@ -5,10 +5,7 @@ use pyo3::types::{PyBool, PyString};
 use super::prelude::*;
 use crate::python::events_enum::EventName;
 
-/// Event that triggers when the server tries to set a configstring. You can
-/// stop this event and use :func:`shinqlx.set_configstring` to modify it, but a
-/// more elegant way to do it is simply returning the new configstring in
-/// the handler, and the modified one will go down the plugin chain instead.
+/// Event that triggers when the server tries to set a configstring.
 #[pyclass(module = "_events", name = "SetConfigstringDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct SetConfigstringDispatcher {}
 

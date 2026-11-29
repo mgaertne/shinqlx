@@ -3,7 +3,7 @@ use pyo3::{intern, types::PyTuple};
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// Event that goes off when a player scores an objective of a team mode. It cannot be cancelled.
+/// Event that goes off when a player scores an objective in a team mode.
 #[pyclass(module = "_events", name = "ObjectiveDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct ObjectiveDispatcher {}
 

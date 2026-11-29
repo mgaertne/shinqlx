@@ -9,10 +9,6 @@ use pyo3::{IntoPyObjectExt, class::basic::CompareOp, types::PyInt};
 use super::prelude::*;
 
 /// The permission levels of the commands of the plugins.
-///
-/// The level of a player is stored in the database and compared with the ``permission`` of a
-/// command. Any integer is a valid level, the members name the levels that the built-in plugins
-/// use. Members compare to each other and to integers, and work as integers in the API.
 #[pyclass(module = "_shinqlx", name = "Permissions", frozen)]
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy)]
 #[repr(i32)]

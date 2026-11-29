@@ -16,9 +16,6 @@ use super::{
 use crate::{MAIN_ENGINE, engine::FindCVar};
 
 /// A class representing an input-triggered command.
-///
-/// Has information about the command itself, its usage, when and who to call when
-/// action should be taken.
 #[pyclass(module = "_commands", name = "Command", frozen)]
 #[derive(Debug)]
 pub(crate) struct Command {
@@ -186,6 +183,7 @@ impl Command {
             .collect()
     }
 
+    /// Execute this command.
     fn execute<'py>(
         slf: &Bound<'py, Self>,
         player: &Bound<'py, Player>,
@@ -195,13 +193,12 @@ impl Command {
         slf.execute(player, msg, channel)
     }
 
+    /// Checks whether the given `name` is eligible for this command to trigger.
     fn is_eligible_name(slf: &Bound<'_, Self>, name: &str) -> bool {
         slf.is_eligible_name(name)
     }
 
     /// Check if a chat channel is one this command should execute in.
-    ///
-    /// Exclude takes precedence.
     fn is_eligible_channel(slf: &Bound<'_, Self>, channel: &Bound<'_, PyAny>) -> bool {
         slf.is_eligible_channel(channel)
     }
@@ -1839,18 +1836,18 @@ impl CommandInvoker {
         });
     }
 
+    /// The commands configured in this CommandInvoker.
     #[getter(commands)]
     fn get_commands(slf: &Bound<'_, Self>) -> Vec<Command> {
         slf.get_commands()
     }
 
-    /// Check if a command is already registed.
-    ///
-    /// Commands are unique by (command.name, command.handler).
+    /// Check if a command is already registered.
     fn is_registered(slf: &Bound<'_, Self>, command: &Bound<'_, Command>) -> bool {
         slf.is_registered(command)
     }
 
+    /// Adds a command with the given priority.
     pub(crate) fn add_command(
         slf: &Bound<'_, Self>,
         command: &Bound<'_, Command>,
@@ -1859,6 +1856,7 @@ impl CommandInvoker {
         slf.add_command(command, priority)
     }
 
+    /// Removes a command that was added with `add_command`.
     pub(crate) fn remove_command(
         slf: &Bound<'_, Self>,
         command: &Bound<'_, Command>,
@@ -1866,6 +1864,7 @@ impl CommandInvoker {
         slf.remove_command(command)
     }
 
+    /// Checks all registered commands, and calls their `execute` function if they are eligible.
     pub(crate) fn handle_input(
         slf: &Bound<'_, Self>,
         player: &Bound<'_, Player>,

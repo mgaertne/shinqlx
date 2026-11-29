@@ -3,7 +3,7 @@ use tap::{TapOptional, TryConv};
 use super::validate_client_id;
 use crate::{engine::prelude::*, python::prelude::*};
 
-/// Drops player's holdable item.
+/// Drops a player's holdable item.
 #[pyfunction]
 #[pyo3(name = "drop_holdable")]
 pub(crate) fn pyshinqlx_drop_holdable(py: Python<'_>, client_id: i32) -> PyResult<bool> {

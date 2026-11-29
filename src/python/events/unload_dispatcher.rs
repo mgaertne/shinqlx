@@ -3,7 +3,7 @@ use pyo3::types::PyTuple;
 use super::prelude::*;
 use crate::python::events_enum::EventName;
 
-/// Event that triggers whenever a plugin is unloaded. Cannot be cancelled.
+/// Event that triggers whenever a plugin is unloaded.
 #[pyclass(module = "_events", name = "UnloadDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct UnloadDispatcher {}
 

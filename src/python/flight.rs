@@ -3,7 +3,7 @@ use pyo3::types::PyTuple;
 
 use super::{int_tuple::extract_int_array, prelude::*};
 
-/// A struct sequence containing parameters for the flight holdable item.
+/// A struct sequence containing the parameters of the flight holdable item.
 #[pyclass(
     module = "_shinqlx",
     name = "Flight",

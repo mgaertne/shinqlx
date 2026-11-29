@@ -3,8 +3,7 @@ use pyo3::{intern, types::PyTuple};
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// Event that goes off when a player is awarded a medal, with the name of the medal and the number of
-/// medals of this kind the player holds now. It cannot be cancelled.
+/// Event that goes off when a player is awarded a medal.
 #[pyclass(module = "_events", name = "MedalDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct MedalDispatcher {}
 

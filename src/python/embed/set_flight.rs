@@ -3,7 +3,7 @@ use tap::{TapOptional, TryConv};
 use super::validate_client_id;
 use crate::{engine::prelude::*, python::prelude::*};
 
-/// Sets a player's flight parameters, such as current fuel, max fuel and, so on.
+/// Sets a player's flight parameters, such as current fuel, max fuel and so on.
 #[pyfunction]
 #[pyo3(name = "set_flight")]
 pub(crate) fn pyshinqlx_set_flight(

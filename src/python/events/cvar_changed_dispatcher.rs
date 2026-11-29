@@ -3,7 +3,7 @@ use pyo3::types::PyTuple;
 use super::prelude::*;
 use crate::python::events_enum::EventName;
 
-/// Event that goes off after the value of a cvar changed. It cannot be cancelled, the value is set already.
+/// Event that goes off after the value of a cvar changed.
 #[pyclass(module = "_events", name = "CvarChangedDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct CvarChangedDispatcher {}
 

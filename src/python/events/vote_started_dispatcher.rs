@@ -7,8 +7,7 @@ use pyo3::{
 use super::{EventDispatcher, prelude::*};
 use crate::python::events_enum::EventName;
 
-/// Event that goes off whenever a vote starts. A vote started with Plugin.callvote()
-/// will have the caller set to None.
+/// Event that goes off whenever a vote starts.
 #[pyclass(module = "_events", name = "VoteStartedDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct VoteStartedDispatcher {
     player: parking_lot::RwLock<Py<PyAny>>,
@@ -48,6 +47,7 @@ impl VoteStartedDispatcher {
         slf.dispatch(vote, args)
     }
 
+    /// Sets the caller for the next "vote_started" event.
     fn caller(slf: &Bound<'_, Self>, player: &Bound<'_, PyAny>) {
         slf.caller(player)
     }

@@ -9,10 +9,7 @@ use pyo3::class::basic::CompareOp;
 use super::{game_enums::richcmp_with_index, prelude::*};
 use crate::engine::prelude::*;
 
-/// The indices of the configstrings of Quake Live.
-///
-/// Members can be used wherever a configstring index is expected, e.g. in
-/// :func:`shinqlx.get_configstring`.
+/// The indices of the configstrings of the server.
 #[pyclass(module = "_shinqlx", name = "ConfigString", frozen)]
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy)]
 #[repr(i32)]

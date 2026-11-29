@@ -27,9 +27,6 @@ fn without_percent_signs(cmd: &str) -> Cow<'_, str> {
 }
 
 /// Sends a server command to either one specific client or all the clients.
-///
-/// A ``%`` in commands that show text, such as ``print`` and ``cp``, is replaced by the full width percent sign
-/// ``％`` (U+FF05), because the server would otherwise take it for a placeholder and not show the text.
 #[pyfunction]
 #[pyo3(name = "send_server_command")]
 #[pyo3(signature = (client_id, cmd))]

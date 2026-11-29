@@ -182,6 +182,12 @@ Check these when you upgrade.
   calls that handler after it has armed the timer.
 * **Stubs:** `ReplyKwargs` is exported from the stubs of `shinqlx` and `minqlx`. `CvarFlags` and `DamageFlags` return
   flags from the operators and have `__init__`, `__xor__`, `__invert__`, `__contains__` and `__iter__`.
+* **Documentation in the stubs:** the stubs of `shinqlx` carry docstrings, so an editor shows the description of a name,
+  and the API reference of the documentation is generated from them. `help()` and `__doc__` show the first sentence of
+  each description.
+* **Corrected types in the stubs**, which can change what a type checker reports: the setter of `Player.colors` takes
+  two `int`, `Player.privileges` can be `None`, `Game.map_title`, `map_subtitle1` and `map_subtitle2` are `str`, and
+  the parameter of `StatsDispatcher.dispatch` is `data`, as it always was at runtime.
 * **Built-in plugins know players by name who are not connected.** `!ban`, `!forgive`, `!silence`, `!unsilence` and
   `!checksilence` also know the 20 players who left last. For a name that no connected player has, `!unban`, `!checkban`,
   `!getperm` and `!seen` (which only took a SteamID64 before) search all names stored in the database on a thread of
@@ -331,6 +337,9 @@ Check these when you upgrade.
 
 ### Internal
 
+* The API reference is built with `sphinx-autoapi` from the docstrings of the stubs. The doc comment of every item
+  that Python sees is the first sentence of its docstring, which `tools/check_docstrings.py` checks in the tox
+  environment `stubtest`.
 * The functions that walk over all entities (`dev_print_items`, `remove_dropped_items`, `force_weapon_respawn_time`,
   `destroy_kamikaze_timers`, `replace_items` with a classname, and the targetting lookup of an entity) stop at the
   number of entities that the level uses (`level.num_entities`, 204 on `campgrounds`) instead of all 1024 slots.

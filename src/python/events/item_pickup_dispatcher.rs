@@ -3,7 +3,7 @@ use pyo3::types::PyTuple;
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// Event that goes off after a player has picked an item up. It cannot be cancelled, the item is gone.
+/// Event that goes off after a player has picked an item up.
 #[pyclass(module = "_events", name = "ItemPickupDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct ItemPickupDispatcher {}
 

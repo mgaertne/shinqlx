@@ -3,7 +3,7 @@ use tap::TryConv;
 use super::validate_client_id;
 use crate::{engine::prelude::*, python::prelude::*};
 
-/// Get some player stats.
+/// Gets the score and some basic stats of a player.
 #[pyfunction]
 #[pyo3(name = "player_stats")]
 pub(crate) fn pyshinqlx_player_stats(

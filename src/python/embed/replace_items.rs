@@ -41,7 +41,7 @@ fn determine_item_id(item: &Bound<PyAny>) -> PyResult<i32> {
     }
 }
 
-/// Replaces target entity's item with specified one.
+/// Replaces the item of the target entities with another one.
 #[pyfunction]
 #[pyo3(name = "replace_items")]
 pub(crate) fn pyshinqlx_replace_items(

@@ -10,7 +10,7 @@ use crate::hooks::mock_hooks::shinqlx_drop_client;
 use crate::hooks::shinqlx_drop_client;
 use crate::{engine::prelude::*, python::prelude::*};
 
-/// Kick a player and allowing the admin to supply a reason for it.
+/// Kicks a player, optionally with a reason.
 #[pyfunction]
 #[pyo3(name = "kick")]
 #[pyo3(signature = (client_id, reason=None), text_signature = "(client_id, reason=None)")]

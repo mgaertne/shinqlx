@@ -22,7 +22,7 @@ hiredis = [ "hiredis>=3.0" ]
 ruff = [ "ruff>=0.17" ]
 mypy = [ "mypy>=0.990", "types-redis>=4.3" ]
 ty = [ "ty>=0.0.91" ]
-docs = [ "sphinx>=7" ]
+docs = [ "sphinx>=7", "sphinx-autoapi>=3" ]
 
 [project.urls]
 Homepage = "https://github.com/mgaertne/shinqlx"
@@ -81,7 +81,8 @@ fixable = [
     "PD", "PERF", "PIE", "PT", "Q", "RET", "RSE", "RUF", "SIM", "TC", "TID", "UP",
 ]
 unfixable = []
-per-file-ignores = { }
+# The API reference is generated from the docstrings of the stubs.
+per-file-ignores = { "python/shinqlx/*.pyi" = ["PYI021"] }
 dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 mccabe.max-complexity = 10
 
@@ -142,7 +143,10 @@ commands_pre = [
     [ "cargo", "build", "--no-default-features", "--features", "steam-query-limit", "--target-dir", "{env_dir}{/}target" ],
     [ "python", "-c", "import os, shutil, sys, sysconfig; runtime = sys.argv[1] + '/runtime'; os.makedirs(runtime, exist_ok=True); shutil.copyfile(sys.argv[1] + '/target/debug/libshinqlx.so', runtime + '/shinqlx' + sysconfig.get_config_var('EXT_SUFFIX'))", "{env_dir}" ],
 ]
-commands = [[ "python", "{toxinidir}{/}tools{/}run_stubtest.py", "shinqlx", "--allowlist", "{toxinidir}{/}stubtest_allowlist.txt", { replace = "posargs", default = [], extend = true } ]]
+commands = [
+    [ "python", "{toxinidir}{/}tools{/}run_stubtest.py", "shinqlx", "--allowlist", "{toxinidir}{/}stubtest_allowlist.txt", { replace = "posargs", default = [], extend = true } ],
+    [ "python", "{toxinidir}{/}tools{/}check_docstrings.py" ],
+]
 
 [tool.tox.env.stubs]
 package = "deps-only"

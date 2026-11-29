@@ -3,9 +3,7 @@ use pyo3::types::{PyString, PyTuple};
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// Event that goes off whenever a player tries to call a vote. Note that
-/// this goes off even if it's a vote command that is invalid. Use vote_started
-/// if you only need votes that actually go through. Use this one for custom votes.
+/// Event that goes off whenever a player tries to call a vote.
 #[pyclass(module = "_events", name = "VoteCalledDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct VoteCalledDispatcher {}
 

@@ -91,9 +91,6 @@ pub(super) fn richcmp_result(
 }
 
 /// The teams of Quake Live.
-///
-/// The string of a member is the name that :attr:`shinqlx.Player.team` returns. The old
-/// constants ``shinqlx.TEAM_*`` have the values of the members.
 #[pyclass(module = "_shinqlx", name = "Teams", frozen, str)]
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy, Display)]
 #[repr(i32)]
@@ -133,9 +130,6 @@ impl Team {
 }
 
 /// The privilege levels of a player.
-///
-/// The string of a member is the name that :attr:`shinqlx.Player.privileges` returns. The old
-/// constants ``shinqlx.PRIV_*`` have the values of the members.
 #[pyclass(module = "_shinqlx", name = "Privileges", frozen, str)]
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy, Display)]
 #[repr(i32)]
@@ -176,10 +170,7 @@ impl Privileges {
     }
 }
 
-/// The connection states of a client.
-///
-/// The string of a member is the name that :attr:`shinqlx.Player.state` returns. The old
-/// constants ``shinqlx.CS_*`` have the values of the members.
+/// The connection states of a client, as in `connection_state`.
 #[pyclass(module = "_shinqlx", name = "ConnectionStates", frozen, str)]
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy, Display)]
 #[repr(i32)]
@@ -220,9 +211,7 @@ impl ConnectionState {
     }
 }
 
-/// The priorities of hooks and commands, the highest priority is called first.
-///
-/// The old constants ``shinqlx.PRI_*`` have the values of the members.
+/// The priorities of hooks and commands.
 #[pyclass(module = "_shinqlx", name = "Priorities", frozen)]
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy)]
 #[repr(i32)]
@@ -255,8 +244,6 @@ impl Priority {
 }
 
 /// The values that handlers of hooks and commands can return.
-///
-/// The old constants ``shinqlx.RET_*`` have the values of the members.
 #[pyclass(module = "_shinqlx", name = "ReturnCodes", frozen)]
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy)]
 #[repr(i32)]
@@ -311,9 +298,6 @@ impl ReturnCode {
 }
 
 /// The weapons of Quake Live.
-///
-/// The string of a member is the short name that :meth:`shinqlx.Player.weapon` accepts and that
-/// the fields of :class:`shinqlx.Weapons` use.
 #[pyclass(module = "_shinqlx", name = "Weapon", frozen, str)]
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy, Display)]
 #[repr(i32)]
@@ -376,10 +360,7 @@ impl Weapon {
     }
 }
 
-/// The states of a game, as :attr:`shinqlx.Game.state` returns them.
-///
-/// The string of a member is the value of :attr:`shinqlx.Game.state`. Members compare equal to
-/// that string and have its hash, so they find the string as key of a dictionary and vice versa.
+/// The states of a game, as `state` returns them.
 #[pyclass(module = "_shinqlx", name = "GameStates", frozen, str)]
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy, Display)]
 #[repr(i32)]
@@ -417,10 +398,7 @@ impl GameState {
     }
 }
 
-/// The round state of the engine, as :attr:`shinqlx.Game.round_state` returns it.
-///
-/// The string of a member is the value of :attr:`shinqlx.Game.round_state`. Members compare equal to
-/// that string and have its hash, like the members of :class:`GameStates`.
+/// The round state of the engine, as `round_state` returns it.
 #[pyclass(module = "_shinqlx", name = "RoundStates", frozen, str)]
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy, Display)]
 #[repr(u32)]

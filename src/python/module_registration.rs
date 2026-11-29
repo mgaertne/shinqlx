@@ -64,8 +64,7 @@ fn register_handlers_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-/// Initialization that needs to be called after QLDS has finished
-/// its own initialization.
+/// Called internally when everything else has been set up.
 #[pyfunction(name = "late_init", pass_module)]
 pub(super) fn late_init(module: &Bound<'_, PyModule>) -> PyResult<()> {
     initialize_cvars(module.py())?;

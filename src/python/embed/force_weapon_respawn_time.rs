@@ -8,8 +8,7 @@ use crate::{
     python::prelude::*,
 };
 
-/// Force all weapons to have a specified respawn time,
-/// overriding custom map respawn times set for them.
+/// Forces all weapons to a respawn time, overriding custom respawn times of the map.
 #[pyfunction]
 #[pyo3(name = "force_weapon_respawn_time")]
 pub(crate) fn pyshinqlx_force_weapon_respawn_time(

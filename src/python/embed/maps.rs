@@ -6,11 +6,7 @@ use crate::{
     python::prelude::*,
 };
 
-/// The installed maps, one `MapInfo` per map sorted by name.
-///
-/// `gametype` limits the list to the maps that run in that game type, a member of `GameTypes` or its short name;
-/// maps without an arena block run in every game type. Until the first scan has finished the result is empty, so a
-/// plugin that needs it while it loads should ask later, e.g. with `shinqlx.delay`.
+/// The installed maps, one `MapInfo` per map, sorted by name.
 #[pyfunction]
 #[pyo3(name = "maps", signature = (gametype = None), text_signature = "(gametype=None)")]
 pub(crate) fn pyshinqlx_maps<'py>(
@@ -49,10 +45,7 @@ pub(crate) fn pyshinqlx_maps<'py>(
     PyTuple::new(py, infos)
 }
 
-/// The information about the map `name`, ignoring case, or `None` if no such map is installed.
-///
-/// Until the first scan has finished the answer is empty, so a plugin that needs it while it loads should ask
-/// later, e.g. with `shinqlx.delay`.
+/// The information about one map.
 #[pyfunction]
 #[pyo3(name = "map_info")]
 pub(crate) fn pyshinqlx_map_info(name: &str) -> Option<MapInfo> {
@@ -63,10 +56,7 @@ pub(crate) fn pyshinqlx_map_info(name: &str) -> Option<MapInfo> {
         .map(MapInfo)
 }
 
-/// The factories of the installed `.factories` files, the most important first.
-///
-/// Until the first scan has finished the answer is empty, so a plugin that needs it while it loads should ask
-/// later, e.g. with `shinqlx.delay`.
+/// The factories of all installed `.factories` files, the most important first.
 #[pyfunction]
 #[pyo3(name = "factories")]
 pub(crate) fn pyshinqlx_factories(py: Python<'_>) -> PyResult<Bound<'_, PyTuple>> {
@@ -85,10 +75,7 @@ pub(crate) fn pyshinqlx_factories(py: Python<'_>) -> PyResult<Bound<'_, PyTuple>
     PyTuple::new(py, factories)
 }
 
-/// The factory with the id `factory_id`, ignoring case, or `None`; if several files define it, the most important.
-///
-/// Until the first scan has finished the answer is empty, so a plugin that needs it while it loads should ask
-/// later, e.g. with `shinqlx.delay`.
+/// The factory with an id.
 #[pyfunction]
 #[pyo3(name = "factory_info")]
 pub(crate) fn pyshinqlx_factory_info(factory_id: &str) -> Option<FactoryInfo> {
@@ -100,11 +87,7 @@ pub(crate) fn pyshinqlx_factory_info(factory_id: &str) -> Option<FactoryInfo> {
         .map(FactoryInfo)
 }
 
-/// Scans the installed maps again in the background and returns at once.
-///
-/// The search paths of the game are read anew with the next frame, so workshop items that were installed since the
-/// last scan are included. The information of the last scan stays valid until the new one is complete. Returns
-/// whether the scan was requested; it is not when the search paths of the game are not known yet.
+/// Asks for a new scan of the maps in the background and returns at once.
 #[pyfunction]
 #[pyo3(name = "reload_maps")]
 pub(crate) fn pyshinqlx_reload_maps() -> bool {

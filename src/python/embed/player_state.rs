@@ -3,7 +3,7 @@ use tap::TryConv;
 use super::validate_client_id;
 use crate::{engine::prelude::*, python::prelude::*};
 
-/// Get information about the player's state in the game.
+/// Gets information about the player's state in the game.
 #[pyfunction]
 #[pyo3(name = "player_state")]
 pub(crate) fn pyshinqlx_player_state(

@@ -3,7 +3,7 @@ use pyo3::types::PyTuple;
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// Event that goes off when player uses kamikaze item.
+/// Event that goes off when a player uses the kamikaze item.
 #[pyclass(module = "_events", name = "KamikazeUseDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct KamikazeUseDispatcher {}
 

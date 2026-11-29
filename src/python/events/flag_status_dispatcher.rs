@@ -3,9 +3,7 @@ use pyo3::{intern, types::PyTuple};
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// Event that goes off when a flag changes its state: the `team` of the flag (`"red"`, `"blue"` or
-/// `"neutral"`), its `status` (`"at_base"`, `"taken"` or `"dropped"`) and the `Player` that carries
-/// or dropped it, or `None`. It cannot be cancelled.
+/// Event that goes off when a flag changes its state in a flag mode.
 #[pyclass(module = "_events", name = "FlagStatusDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct FlagStatusDispatcher {}
 

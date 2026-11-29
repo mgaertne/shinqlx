@@ -29,7 +29,7 @@ pub(crate) struct PlayerStats {
     pub(crate) damage_dealt: i32,
     /// The player's total damage taken.
     pub(crate) damage_taken: i32,
-    /// The time in milliseconds the player has on a team since the game started.
+    /// The time in milliseconds the player has been on a team since the game started.
     pub(crate) time: i32,
     /// The player's ping.
     pub(crate) ping: i32,

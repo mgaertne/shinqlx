@@ -51,9 +51,7 @@ fn try_handle_rcon(py: Python<'_>, cmd: &str) -> PyResult<Option<bool>> {
     })
 }
 
-/// Console commands that are to be processed as regular pyshinqlx
-/// commands as if the owner executes it. This allows the owner to
-/// interact with the Python part of shinqlx without having to connect.
+/// Console commands that are processed as regular shinqlx commands as if the owner executes them.
 #[pyfunction]
 pub(crate) fn handle_rcon(py: Python<'_>, cmd: &str) -> Option<bool> {
     try_handle_rcon(py, cmd).unwrap_or_else(|e| {
@@ -634,9 +632,7 @@ pub(crate) fn handle_client_command_outcome(py: Python<'_>, client_id: i32, cmd:
     })
 }
 
-/// Client commands are commands such as "say", "say_team", "scores",
-/// "disconnect" and so on. This function parses those and passes it
-/// on to the event dispatcher.
+/// Parses a client command and passes it on to the event dispatcher.
 #[pyfunction]
 pub(crate) fn handle_client_command(py: Python<'_>, client_id: i32, cmd: &str) -> Py<PyAny> {
     handle_client_command_outcome(py, client_id, cmd)
@@ -3398,6 +3394,7 @@ pub(crate) fn handle_server_command_outcome(py: Python<'_>, client_id: i32, cmd:
     })
 }
 
+/// Handles commands sent by the server.
 #[pyfunction]
 pub(crate) fn handle_server_command(py: Python<'_>, client_id: i32, cmd: &str) -> Py<PyAny> {
     handle_server_command_outcome(py, client_id, cmd)
@@ -3921,9 +3918,7 @@ fn transfer_next_frame_tasks(py: Python<'_>) {
     try_transfer_next_frame_tasks(py).unwrap_or_else(|e| log_exception(py, &e));
 }
 
-/// This will be called every frame. To allow threads to call stuff from the
-/// main thread, tasks can be scheduled using the :func:`shinqlx.next_frame` decorator
-/// and have it be executed here.
+/// This will be called every frame.
 #[pyfunction]
 pub(crate) fn handle_frame(py: Python<'_>) -> Option<bool> {
     while try_run_frame_tasks(py)
@@ -4480,6 +4475,7 @@ fn try_handle_new_game(py: Python<'_>, is_restart: bool) -> PyResult<()> {
     Ok(())
 }
 
+/// This handler is called whenever a new game is initialized.
 #[pyfunction]
 pub(crate) fn handle_new_game(py: Python<'_>, is_restart: bool) -> Option<bool> {
     match try_handle_new_game(py, is_restart).tap_err(|e| {
@@ -5295,8 +5291,7 @@ pub(crate) fn handle_set_configstring_outcome(py: Python<'_>, index: u32, value:
     })
 }
 
-/// Called whenever the server tries to set a configstring. Can return
-/// False to stop the event.
+/// Called whenever the server tries to set a configstring.
 #[pyfunction]
 pub(crate) fn handle_set_configstring(py: Python<'_>, index: u32, value: &str) -> Py<PyAny> {
     handle_set_configstring_outcome(py, index, value)
@@ -6560,10 +6555,7 @@ fn try_handle_player_connect(py: Python<'_>, client_id: i32, _is_bot: bool) -> P
     })
 }
 
-/// This will be called whenever a player tries to connect. If the dispatcher
-/// returns False, it will not allow the player to connect and instead show them
-/// a message explaining why. The default message is "You are banned from this
-/// server.", but it can be set with :func:`shinqlx.set_ban_message`.
+/// This will be called whenever a player tries to connect.
 #[pyfunction]
 pub(crate) fn handle_player_connect(py: Python<'_>, client_id: i32, is_bot: bool) -> Py<PyAny> {
     try_handle_player_connect(py, client_id, is_bot).unwrap_or_else(|e| {
@@ -6809,9 +6801,7 @@ fn try_handle_player_loaded(py: Python<'_>, client_id: i32) -> PyResult<Py<PyAny
     })
 }
 
-/// This will be called whenever a player has connected and finished loading,
-/// meaning it'll go off a bit later than the usual "X connected" messages.
-/// This will not trigger on bots.
+/// This will be called whenever a player has connected and finished loading.
 #[pyfunction]
 pub(crate) fn handle_player_loaded(py: Python<'_>, client_id: i32) -> Py<PyAny> {
     try_handle_player_loaded(py, client_id).unwrap_or_else(|e| {
@@ -7171,9 +7161,7 @@ fn try_handle_player_spawn(py: Python<'_>, client_id: i32) -> PyResult<Py<PyAny>
     })
 }
 
-/// Called when a player spawns. Note that a spectator going in free spectate mode
-/// makes the client spawn, so you'll want to check for that if you only want "actual"
-/// spawns.
+/// Called when a player spawns.
 #[pyfunction]
 pub(crate) fn handle_player_spawn(py: Python<'_>, client_id: i32) -> Py<PyAny> {
     try_handle_player_spawn(py, client_id).unwrap_or_else(|e| {
@@ -7725,8 +7713,7 @@ fn try_handle_item_pickup(
     })
 }
 
-/// This will be called whenever a player has picked an item up. The item is gone by then, so the
-/// event cannot be cancelled.
+/// This will be called whenever a player has picked an item up.
 #[pyfunction]
 pub(crate) fn handle_item_pickup(
     py: Python<'_>,
@@ -7820,8 +7807,7 @@ fn try_handle_item_touch(
     })
 }
 
-/// This will be called whenever a player touches an item, before the game decides whether the
-/// player picks it up. Returning `False` from the hooks keeps the player from picking it up.
+/// This will be called whenever a player touches an item, before the game decides whether the player picks it up.
 #[pyfunction]
 pub(crate) fn handle_item_touch(
     py: Python<'_>,
@@ -7908,7 +7894,7 @@ fn try_handle_kamikaze_use(py: Python<'_>, client_id: i32) -> PyResult<Py<PyAny>
     })
 }
 
-/// This will be called whenever player uses kamikaze item.
+/// This will be called whenever a player uses the kamikaze item.
 #[pyfunction]
 pub(crate) fn handle_kamikaze_use(py: Python<'_>, client_id: i32) -> Py<PyAny> {
     try_handle_kamikaze_use(py, client_id).unwrap_or_else(|e| {
@@ -8098,7 +8084,7 @@ fn try_handle_kamikaze_explode(
     .map(|value| value.unbind())
 }
 
-/// This will be called whenever kamikaze explodes.
+/// This will be called whenever a kamikaze explodes.
 #[pyfunction]
 pub(crate) fn handle_kamikaze_explode(
     py: Python<'_>,
@@ -8430,6 +8416,7 @@ fn try_handle_damage(
     })
 }
 
+/// This will be called whenever damage is happening in the game.
 #[pyfunction]
 #[pyo3(signature = (target_id, attacker_id, damage, dflags, means_of_death))]
 pub(crate) fn handle_damage(
@@ -9173,6 +9160,7 @@ mod handle_console_print_tests {
     }
 }
 
+/// A helper `ContextManager` for `redirect_print`.
 #[pyclass(module = "_handlers", name = "PrintRedirector", frozen)]
 pub(crate) struct PrintRedirector {
     channel: Py<PyAny>,
@@ -9215,6 +9203,7 @@ impl PrintRedirector {
         slf.context_manager_exit(exc_type, exc_value, exc_traceback)
     }
 
+    /// Flushes the print queue.
     fn flush(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.flush()
     }
@@ -9364,15 +9353,7 @@ def test_function(channel):
     }
 }
 
-/// Redirects print output to a channel. Useful for commands that execute console commands
-/// and want to redirect the output to the channel instead of letting it go to the console.
-///
-/// To use it, use the return value with the "with" statement.
-///
-/// .. code-block:: python
-///     def cmd_echo(self, player, msg, channel):
-///         with shinqlx.redirect_print(channel):
-///             shinqlx.console_command("echo {}".format(" ".join(msg)))
+/// Redirects print output to a channel.
 #[pyfunction]
 pub(crate) fn redirect_print(
     py: Python<'_>,
@@ -9405,6 +9386,7 @@ mod redirect_print_tests {
     }
 }
 
+/// Registers the main handlers once the server has been initialized properly.
 #[pyfunction]
 pub(crate) fn register_handlers() {}
 

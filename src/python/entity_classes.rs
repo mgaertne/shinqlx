@@ -615,10 +615,42 @@ class _CommonSpawnKeys(TypedDict, total=False):\n",
         "@overload\n\
         def spawn_entity(\n    classname: str,\n    keys: \
         dict[str, _SpawnValue] | None = None,\n    *,\n    strict: \
-        bool = True,\n) -> EntityInfo | None: ...\n\n",
+        bool = True,\n) -> EntityInfo | None:\n",
     );
+    stubs.push_str(CATCH_ALL_DOCSTRING);
+    stubs.push('\n');
     stubs
 }
+
+#[cfg(test)]
+const CATCH_ALL_DOCSTRING: &str = r#"    """Spawns an entity of the game like the entity string of a map does.
+
+    .. shinqlx-only::
+
+    Such an entity is e.g. an item, a trigger or an ``info_notnull`` marker. The game reads the keys as a map has
+    them, so ``origin`` is a string like ``"0 0 100"``.
+
+    .. code-block:: python
+
+       armor = shinqlx.spawn_entity("item_armor_body", {"origin": "100 200 300"})
+
+    The type stubs have one overload per entity class of the map editor, with the keys of the class, so an editor
+    completes the keys; a classname that is not in the list is accepted with any keys.
+
+    Call it from the events of the game, not from another thread. Some entities finish their set-up in the next frame:
+    an item still has the type ``general`` in the returned snapshot and is an ``item`` after that.
+
+    :param str classname: The classname of the entity, e.g. ``"item_health_large"``.
+    :param dict keys: The keys of the entity; the values are turned into strings. At most 63 keys fit, with 4000
+        characters together.
+    :param bool strict: For a classname of the map editor, refuse a key that the class does not read, e.g. a typo.
+        A classname that is not known takes any keys.
+    :return: The snapshot of the new entity, or ``None`` if the game did not create one, e.g. because it has no spawn
+        function for ``classname``, the keys do not fit or the entity is not meant for the game type.
+    :raises ValueError: if ``classname`` is empty, ``classname`` is also a key, a string has a NUL character, or
+        ``strict`` refuses a key.
+    """
+"#;
 
 #[cfg(test)]
 mod entity_classes_tests {

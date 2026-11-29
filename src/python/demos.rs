@@ -13,14 +13,15 @@ use super::{
     string_enums::DemoStates,
 };
 
-/// Someone who was in the game during a recording.
+/// A player of a recording.
 #[pyclass(module = "_shinqlx", name = "DemoPlayer", frozen, eq, get_all)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DemoPlayer {
-    /// Made up by the engine for bots.
+    /// The SteamID, which the engine makes up for a bot.
     steam_id: u64,
     /// The name with its color codes.
     name: String,
+    /// The client ID of the player.
     client_id: u8,
 }
 
@@ -34,14 +35,15 @@ impl DemoPlayer {
     }
 }
 
-/// The wish to keep a recording.
+/// A request to keep a recording.
 #[pyclass(module = "_shinqlx", name = "DemoRequest", frozen, eq, get_all)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DemoRequest {
-    /// The SteamID of who asked, if a player did.
+    /// The SteamID of the player who asked, if one is named.
     pub(super) requested_by: Option<u64>,
+    /// Why the recording was requested.
     pub(super) reason: String,
-    /// Seconds since the Unix epoch.
+    /// The time of the request, in seconds since the Unix epoch.
     pub(super) time: u64,
 }
 
@@ -57,14 +59,15 @@ impl DemoRequest {
     }
 }
 
-/// How the match of a recording ended.
+/// How a recorded match ended.
 #[pyclass(module = "_shinqlx", name = "DemoResult", frozen, eq, get_all)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct DemoResult {
+    /// Whether the match was aborted.
     aborted: bool,
-    /// Only meaningful in team games.
+    /// The score of the red team, only meaningful in team games.
     red_score: i32,
-    /// Only meaningful in team games.
+    /// The score of the blue team, only meaningful in team games.
     blue_score: i32,
 }
 
@@ -80,15 +83,17 @@ impl DemoResult {
     }
 }
 
-/// What the game reported about a player at the end of the match or when leaving it.
+/// What the game reported about a player of a recorded match.
 #[pyclass(module = "_shinqlx", name = "DemoScore", frozen, eq, get_all)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DemoScore {
-    /// `0` for bots.
+    /// The SteamID, `0` for bots.
     steam_id: u64,
+    /// The name of the player.
     name: String,
-    /// `free`, `red`, `blue` or `spectator`.
+    /// The team: `free`, `red`, `blue` or `spectator`.
     team: String,
+    /// The score of the player.
     score: i32,
 }
 
@@ -102,7 +107,7 @@ impl DemoScore {
     }
 }
 
-/// One recording, as it was when asked for.
+/// A snapshot of a recording of the matches.
 #[pyclass(module = "_shinqlx", name = "Recording", frozen, eq)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Recording {
@@ -124,40 +129,43 @@ pub(crate) struct Recording {
 
 #[pymethods]
 impl Recording {
-    /// The file name without its extension, which identifies the recording.
+    /// The file name without `.dm_sqx`, which identifies the recording.
     #[getter]
     fn name(&self) -> &str {
         &self.name
     }
 
+    /// The path of the file.
     #[getter]
     fn path(&self) -> &str {
         &self.path
     }
 
+    /// The map of the recording.
     #[getter]
     fn map(&self) -> &str {
         &self.map
     }
 
+    /// The factory of the recording.
     #[getter]
     fn factory(&self) -> &str {
         &self.factory
     }
 
-    /// The short name of the game type like `ca`.
+    /// The short name of the game type, like `ca`.
     #[getter]
     fn gametype(&self) -> &str {
         &self.gametype
     }
 
-    /// Seconds since the Unix epoch.
+    /// The start, in seconds since the Unix epoch.
     #[getter]
     fn started(&self) -> u64 {
         self.started
     }
 
-    /// `None` while the recording runs, and if the server stopped without ending it.
+    /// The end, or `None` while the recording runs and if the server stopped without ending it.
     #[getter]
     fn ended(&self) -> Option<u64> {
         self.ended
@@ -169,19 +177,19 @@ impl Recording {
         self.size
     }
 
-    /// Whether a match was played during the recording.
+    /// Whether a match was played during the recording, not only the warmup.
     #[getter]
     fn match_played(&self) -> bool {
         self.match_played
     }
 
-    /// Everyone who was in the game, spectators included, as a tuple of `DemoPlayer`.
+    /// Everyone who was in the game, spectators included.
     #[getter]
     fn players<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         tuple_of(py, self.players.iter().cloned())
     }
 
-    /// The requests to keep the recording as a tuple of `DemoRequest`.
+    /// The requests to keep the recording.
     #[getter]
     fn requests<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         tuple_of(py, self.requests.iter().cloned())
@@ -193,13 +201,13 @@ impl Recording {
         self.match_guid.as_deref()
     }
 
-    /// `None` until the game has reported the end of the match.
+    /// How the match ended, `None` until the game has reported it.
     #[getter]
     fn result(&self) -> Option<DemoResult> {
         self.result
     }
 
-    /// A tuple of `DemoScore`.
+    /// What the game reported about the players at the end of the match, or when they left it.
     #[getter]
     fn scores<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         tuple_of(py, self.scores.iter().cloned())
@@ -217,7 +225,7 @@ impl Recording {
     }
 }
 
-/// What the recorder is doing.
+/// The state of the recorder of the matches.
 #[pyclass(module = "_shinqlx", name = "DemoStatus", frozen, eq)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DemoStatus {
@@ -227,7 +235,7 @@ pub(crate) struct DemoStatus {
 
 #[pymethods]
 impl DemoStatus {
-    /// A member of `DemoStates`.
+    /// What the recorder is doing.
     #[getter]
     fn state<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         enum_member(py, "DemoStates", self.state)
@@ -248,12 +256,13 @@ impl DemoStatus {
     }
 }
 
-/// A demo that was written from a recording.
+/// A demo that an export has written.
 #[pyclass(module = "_shinqlx", name = "ExportedDemo", frozen, eq, get_all)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ExportedDemo {
+    /// The path of the demo.
     pub(super) path: String,
-    /// Whose view the demo shows.
+    /// The player whose view the demo shows.
     player: DemoPlayer,
 }
 
@@ -280,23 +289,21 @@ pub(super) fn all_recordings(py: Python<'_>) -> PyResult<Vec<Recording>> {
     library::recordings(py)
 }
 
-/// All recordings as a tuple of `Recording`, the oldest first.
+/// All recordings, the oldest first, the running one included.
 #[pyfunction]
 #[pyo3(name = "recordings")]
 pub(crate) fn pyshinqlx_recordings(py: Python<'_>) -> PyResult<Bound<'_, PyTuple>> {
     tuple_of(py, all_recordings(py)?)
 }
 
-/// The recording with this name, `None` if there is none.
+/// The recording of a name.
 #[pyfunction]
 #[pyo3(name = "recording", signature = (name), text_signature = "(name)")]
 pub(crate) fn pyshinqlx_recording(py: Python<'_>, name: &str) -> Option<Recording> {
     library::recording(py, name)
 }
 
-/// Asks to keep a recording. Without a name this is the running recording if it holds a match,
-/// otherwise the last one that does, otherwise the running one. Returns `None` if there is no such
-/// recording.
+/// Asks to keep a recording.
 #[pyfunction]
 #[pyo3(
     name = "request_demo",
@@ -312,9 +319,7 @@ pub(crate) fn pyshinqlx_request_demo(
     library::request(py, name, requested_by, reason)
 }
 
-/// Writes the demos (`.dm_91`) of a recording into a directory, by default one for every player.
-/// This takes seconds, so it must not be called from the game thread. Existing files are never
-/// overwritten. Returns a tuple of `ExportedDemo`.
+/// Writes demos (`.dm_91`) of a recording into a directory, which is created if needed.
 #[pyfunction]
 #[pyo3(
     name = "export_demo",

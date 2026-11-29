@@ -1,6 +1,6 @@
 use crate::python::{get_configstring, prelude::*};
 
-/// Get a configstring.
+/// Gets a configstring.
 #[pyfunction]
 #[pyo3(name = "get_configstring")]
 pub(crate) fn pyshinqlx_get_configstring(_py: Python<'_>, config_id: u16) -> PyResult<String> {

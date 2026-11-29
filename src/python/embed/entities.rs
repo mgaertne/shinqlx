@@ -8,10 +8,7 @@ use crate::{
     python::{entity_classes, prelude::*},
 };
 
-/// Snapshots of the entities of the game.
-///
-/// Only entities in use are listed unless `in_use` is false; `etype` limits the list to one type of
-/// `EntityTypes`.
+/// Snapshots of the entities of the game, in the order of their numbers.
 #[pyfunction]
 #[pyo3(name = "entities", signature = (in_use = true, etype = None), text_signature = "(in_use=True, etype=None)")]
 pub(crate) fn pyshinqlx_entities(
@@ -29,9 +26,7 @@ pub(crate) fn pyshinqlx_entities(
     })
 }
 
-/// Frees an entity of the game, e.g. an item or a trigger; the slots of the players cannot be freed.
-///
-/// Returns whether an entity in use was freed.
+/// Frees an entity of the game, e.g. an item or a trigger.
 #[pyfunction]
 #[pyo3(name = "remove_entity")]
 pub(crate) fn pyshinqlx_remove_entity(py: Python<'_>, entity_id: i32) -> PyResult<bool> {
@@ -56,9 +51,7 @@ pub(crate) fn pyshinqlx_remove_entity(py: Python<'_>, entity_id: i32) -> PyResul
     })
 }
 
-/// Puts an entity of the game at a standstill at a new position, e.g. an item or a trigger.
-///
-/// Returns whether an entity in use was moved and the engine was told about it.
+/// Puts an entity at a standstill at a new position, e.g. an item or a trigger.
 #[pyfunction]
 #[pyo3(name = "move_entity")]
 pub(crate) fn pyshinqlx_move_entity(
@@ -104,15 +97,6 @@ fn entity_ids_in_use() -> Vec<i32> {
 }
 
 /// Spawns an entity of the game like the entity string of a map does.
-///
-/// ``keys`` are the keys of the entity as a map has them, e.g. ``{"origin": "0 0 100", "target": "door"}``; the
-/// values are turned into strings. Returns the snapshot of the new entity, or ``None`` if the game did not
-/// create one, e.g. because it has no spawn function for ``classname``.
-///
-/// For a classname of the map editor, ``strict`` (the default) refuses a key that the class does not read, e.g.
-/// a typo. A classname that is not known takes any keys.
-///
-/// Call it from the events of the game, not from another thread.
 #[pyfunction]
 #[pyo3(
     name = "spawn_entity",

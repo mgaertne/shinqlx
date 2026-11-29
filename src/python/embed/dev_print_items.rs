@@ -5,7 +5,7 @@ use crate::{
     python::{prelude::*, with_main_engine},
 };
 
-/// Prints all items and entity numbers to server console.
+/// Prints all items and entity numbers to the server console.
 #[pyfunction]
 #[pyo3(name = "dev_print_items")]
 pub(crate) fn pyshinqlx_dev_print_items(py: Python<'_>) -> PyResult<()> {

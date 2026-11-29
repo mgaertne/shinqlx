@@ -4,7 +4,7 @@ use crate::hooks::mock_hooks::shinqlx_com_printf;
 use crate::hooks::shinqlx_com_printf;
 use crate::python::prelude::*;
 
-/// Prints text on the console. If used during an RCON command, it will be printed in the player's console.
+/// Prints text on the console.
 #[pyfunction]
 #[pyo3(name = "console_print")]
 pub(crate) fn pyshinqlx_console_print(py: Python<'_>, text: &str) {

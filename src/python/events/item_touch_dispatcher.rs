@@ -3,8 +3,7 @@ use pyo3::types::PyTuple;
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// Event that goes off when a player touches an item, before the game decides whether the player
-/// picks it up. A handler can stop the event to keep the player from picking the item up.
+/// Event that goes off when a player touches an item, before the game decides whether the player picks it up.
 #[pyclass(module = "_events", name = "ItemTouchDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct ItemTouchDispatcher {}
 

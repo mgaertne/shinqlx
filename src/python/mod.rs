@@ -540,10 +540,20 @@ impl From<clientState_t> for ConnectionStates {
     }
 }
 
-create_exception!(pyshinqlx_module, PluginLoadError, PyException);
-create_exception!(pyshinqlx_module, PluginUnloadError, PyException);
+create_exception!(
+    pyshinqlx_module,
+    PluginLoadError,
+    PyException,
+    "A plugin could not be loaded."
+);
+create_exception!(
+    pyshinqlx_module,
+    PluginUnloadError,
+    PyException,
+    "A plugin could not be unloaded."
+);
 
-/// Returns a :class:`datetime.timedelta` instance of the time since initialized.
+/// Returns the time since the initialization.
 #[pyfunction]
 fn uptime(py: Python<'_>) -> PyResult<Bound<'_, PyDelta>> {
     let (elapsed_days, elapsed_seconds, elapsed_microseconds) = {
@@ -589,7 +599,7 @@ mod uptime_tests {
     }
 }
 
-/// Returns the SteamID64 of the owner. This is set in the config.
+/// Returns the SteamID64 of the owner, as set in the config.
 #[pyfunction(name = "owner")]
 fn pyshinqlx_owner(_py: Python<'_>) -> PyResult<Option<i64>> {
     owner()
@@ -831,6 +841,7 @@ fn get_plugins_version(path: &str) -> String {
     try_get_plugins_version(path).unwrap_or_else(|_| "NOT_SET".to_string())
 }
 
+/// Gathers and sets `__plugins_version__` internally.
 #[pyfunction(name = "set_plugins_version", pass_module)]
 fn set_plugins_version(module: &Bound<'_, PyModule>, path: &str) {
     let plugins_version = module.py().detach(|| get_plugins_version(path));
@@ -1467,6 +1478,7 @@ def differences(stub_directory):
     const KNOWN_DIFFERENCES: [&str; 0] = [];
 }
 
+/// Initializes some default cvars, called internally after the server has been loaded.
 #[pyfunction(name = "initialize_cvars")]
 fn initialize_cvars(py: Python<'_>) -> PyResult<()> {
     let create = |name: &str, value: &str| set_cvar_once(py, name, value, 0).map(|_| ());
@@ -1571,6 +1583,7 @@ mod initialize_cvars_tests {
     }
 }
 
+/// Called internally when the server starts up.
 #[pyfunction(name = "initialize")]
 fn initialize(py: Python<'_>) {
     py.detach(register_handlers)

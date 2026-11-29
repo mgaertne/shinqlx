@@ -26,6 +26,7 @@ static _DUMMY_USERINFO: &str = r#"
 \rate\25000
 \country\NO"#;
 
+/// The base of players that are not on the server, such as the one that stands for rcon.
 #[pyclass(module = "_player", name = "AbstractDummyPlayer", extends = Player, subclass, frozen)]
 pub(crate) struct AbstractDummyPlayer;
 
@@ -323,6 +324,7 @@ else:
     }
 }
 
+/// A dummy player that stands for rcon and has the owner status.
 #[pyclass(module = "_player", name = "RconDummyPlayer", extends = AbstractDummyPlayer, frozen)]
 pub(crate) struct RconDummyPlayer;
 

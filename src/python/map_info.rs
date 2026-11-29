@@ -90,7 +90,7 @@ pub(super) fn tuple_of<'py, T: PyClass + Into<PyClassInitializer<T>>>(
     PyTuple::new(py, items)
 }
 
-/// The archive or directory a file of the map information comes from; the full path is only in the log.
+/// The archive or directory that a file of the map information comes from.
 #[pyclass(module = "_shinqlx", name = "MapSource", frozen, eq)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MapSource {
@@ -104,26 +104,25 @@ pub(crate) struct MapSource {
 
 #[pymethods]
 impl MapSource {
-    /// Where it lies, a member of `MapSourceKind`.
+    /// Where it lies: the base game, the home directory or a workshop item.
     #[getter]
     fn kind<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         enum_member(py, "MapSourceKind", &self.kind)
     }
 
-    /// The archive as `"pak00.pk3"`, or the directory as `"baseq3"`; for a workshop item the id and the file
-    /// name as `"123456789/map-charon3dm12.pk3"`. The directories above it are left out on purpose.
+    /// The archive, e.g. `"pak00.pk3"`, or the directory, e.g. `"baseq3"`.
     #[getter]
     fn pk3_path(&self) -> &str {
         &self.pk3_path
     }
 
-    /// The id of the workshop item for files that come from one.
+    /// The id of the workshop item, if the file comes from one.
     #[getter]
     fn workshop_id(&self) -> Option<u64> {
         self.workshop_id
     }
 
-    /// Whether the bot file `maps/<name>.aas` the game uses comes from here.
+    /// Whether the bot file of the map, as the game uses it, comes from here.
     #[getter]
     fn has_aas(&self) -> bool {
         self.has_aas
@@ -174,49 +173,55 @@ pub(crate) struct ArenaInfo(pub(crate) model::ArenaInfo);
 
 #[pymethods]
 impl ArenaInfo {
-    /// The short name of the map the block is for, as the block spells it.
+    /// The short name of the map the block is for.
     #[getter]
     fn map(&self) -> &str {
         &self.0.map
     }
 
+    /// The long name of the block, if it has one.
     #[getter]
     fn longname(&self) -> Option<&str> {
         self.0.longname.as_deref()
     }
 
+    /// The author of the block, if it has one.
     #[getter]
     fn author(&self) -> Option<&str> {
         self.0.author.as_deref()
     }
 
+    /// The second author line of the block, if it has one.
     #[getter]
     fn author2(&self) -> Option<&str> {
         self.0.author2.as_deref()
     }
 
-    /// The game types the block names that the game understands, as members of `GameTypes`.
+    /// The game types the block names that the game understands, without repeats.
     #[getter]
     fn gametypes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         gametype_members(py, &self.0.gametypes)
     }
 
-    /// All tokens of the `type` value as written, including the ones the game ignores.
+    /// All tokens of the `type` value as written.
     #[getter]
     fn type_tokens<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         PyTuple::new(py, &self.0.type_tokens)
     }
 
+    /// The frag limit of the block, if it has one.
     #[getter]
     fn fraglimit(&self) -> Option<i32> {
         self.0.fraglimit
     }
 
+    /// The time limit of the block, if it has one.
     #[getter]
     fn timelimit(&self) -> Option<i32> {
         self.0.timelimit
     }
 
+    /// The capture limit of the block, if it has one.
     #[getter]
     fn capturelimit(&self) -> Option<i32> {
         self.0.capturelimit
@@ -250,49 +255,49 @@ pub(crate) struct MapInfo(pub(crate) model::MapInfo);
 
 #[pymethods]
 impl MapInfo {
-    /// The short name of the map, as the archive spells it; the game finds it ignoring case.
+    /// The name as the archive spells it.
     #[getter]
     fn name(&self) -> &str {
         &self.0.name
     }
 
-    /// The long name; the short name if nothing names the map otherwise. It can contain colour codes.
+    /// The long name, e.g. `"Campgrounds"`; the name of the map if no file has one.
     #[getter]
     fn longname(&self) -> &str {
         &self.0.longname
     }
 
+    /// The author of the map, if a file names one.
     #[getter]
     fn author(&self) -> Option<&str> {
         self.0.author.as_deref()
     }
 
+    /// The second author line of the map, if a file has one.
     #[getter]
     fn author2(&self) -> Option<&str> {
         self.0.author2.as_deref()
     }
 
-    /// The game types the map runs in, as members of `GameTypes`; every game type for a map without an
-    /// arena block.
+    /// The game types the map runs in: those of the first arena block, every game type for a map without one.
     #[getter]
     fn gametypes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         gametype_members(py, self.0.gametypes())
     }
 
-    /// All tokens of the `type` value of the deciding arena block as written, including the ones the game ignores.
+    /// The `type` tokens of the first arena block as written, including the ones the game ignores.
     #[getter]
     fn type_tokens<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         PyTuple::new(py, self.0.type_tokens())
     }
 
-    /// All arena blocks for the map, the most important first; empty for a map without one, which runs in every
-    /// game type.
+    /// All arena blocks of the map, the most important first.
     #[getter]
     fn arenas<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         tuple_of(py, self.0.arenas.iter().cloned().map(ArenaInfo))
     }
 
-    /// The archives that contain the map, the most important first.
+    /// The archives that contain the BSP of the map, the most important first.
     #[getter]
     fn sources<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         tuple_of(py, self.0.sources.iter().map(MapSource::from))
@@ -310,7 +315,7 @@ impl MapInfo {
         self.0.has_preview
     }
 
-    /// Whether the bot file `maps/<name>.aas` exists; without it the map has no bot support.
+    /// Whether the bot file `maps/<name>.aas` exists, without which the map has no bot support.
     #[getter]
     fn has_aas(&self) -> bool {
         self.0.has_aas
@@ -331,8 +336,7 @@ pub(crate) struct FactoryInfo(pub(crate) model::FactoryInfo);
 
 #[pymethods]
 impl FactoryInfo {
-    /// The id that `map <name> <id>` takes: a member of `Factories` for a factory of the base game, otherwise the
-    /// text of the file.
+    /// The id that `map <name> <id>` takes.
     #[getter]
     fn id<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let id = self.0.factory.id.as_str();
@@ -340,23 +344,25 @@ impl FactoryInfo {
         enum_or_text(py, "Factories", known, id)
     }
 
+    /// The title of the factory, if it has one.
     #[getter]
     fn title(&self) -> Option<&str> {
         self.0.factory.title.as_deref()
     }
 
+    /// The author of the factory, if it has one.
     #[getter]
     fn author(&self) -> Option<&str> {
         self.0.factory.author.as_deref()
     }
 
+    /// The description of the factory, if it has one.
     #[getter]
     fn description(&self) -> Option<&str> {
         self.0.factory.description.as_deref()
     }
 
-    /// The game type the factory is based on: a member of `GameTypes` if the game knows it, otherwise the text of
-    /// the file.
+    /// The game type the factory is based on.
     #[getter]
     fn basegt<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
         self.0
@@ -372,7 +378,7 @@ impl FactoryInfo {
             .transpose()
     }
 
-    /// The cvars the factory sets, as a read-only mapping of strings.
+    /// The cvars the factory sets, as a read-only mapping.
     #[getter]
     fn cvars<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         read_only_mapping(py, &self.0.factory.cvars)

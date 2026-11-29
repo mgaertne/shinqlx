@@ -26,7 +26,7 @@ pub(super) fn get_logger_name(plugin: Option<Bound<'_, PyAny>>) -> String {
         )
 }
 
-/// Provides a logger that should be used by your plugin for debugging, info and error reporting. It will automatically output to both the server console as well as to a file.
+/// Provides the logger that a plugin should use for debugging, info and error reporting.
 #[pyfunction]
 #[pyo3(name = "get_logger")]
 #[pyo3(signature = (plugin = None), text_signature = "(plugin = None)")]
@@ -344,6 +344,7 @@ mod pyshinqlx_configure_logger_tests {
     }
 }
 
+/// Logs an exception using `get_logger`.
 #[pyfunction]
 #[pyo3(name = "log_exception")]
 #[pyo3(signature = (plugin = None), text_signature = "(plugin = None)")]
@@ -546,7 +547,7 @@ except ValueError:
     }
 }
 
-/// A handler for unhandled exceptions.
+/// A handler for unhandled exceptions, which replaces `excepthook`.
 #[pyfunction]
 #[pyo3(name = "handle_exception")]
 pub(super) fn pyshinqlx_handle_exception(
@@ -615,6 +616,7 @@ except ValueError as e:
     }
 }
 
+/// A handler for unhandled exceptions in threads, which replaces `excepthook`.
 #[pyfunction]
 #[pyo3(name = "threading_excepthook")]
 pub(super) fn pyshinqlx_handle_threading_exception(

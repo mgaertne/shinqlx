@@ -5,7 +5,7 @@ use tap::TryConv;
 
 use crate::{engine::prelude::*, prelude::*, python::prelude::*};
 
-/// Returns a dictionary with information about a plapub(crate) yer by ID.
+/// Returns a `PlayerInfo` with information about a player by ID.
 #[pyfunction(name = "player_info")]
 pub(crate) fn pyshinqlx_player_info(
     _py: Python<'_>,

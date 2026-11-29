@@ -3,7 +3,7 @@ use pyo3::types::{PyBool, PyTuple};
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// Event that goes off when kamikaze explodes.
+/// Event that goes off when the kamikaze of a player explodes.
 #[pyclass(module = "_events", name = "KamikazeExplodeDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct KamikazeExplodeDispatcher {}
 

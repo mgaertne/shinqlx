@@ -3,7 +3,7 @@ use tap::{TapOptional, TryConv};
 use super::validate_client_id;
 use crate::{engine::prelude::*, python::prelude::*};
 
-/// Sets a player's privileges. Does not persist.
+/// Sets the privileges of a player, which does not persist.
 #[pyfunction]
 #[pyo3(name = "set_privileges")]
 pub(crate) fn pyshinqlx_set_privileges(

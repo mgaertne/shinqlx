@@ -14,6 +14,7 @@ use pyo3::{
 use super::{owner, prelude::*, pyshinqlx_get_logger};
 use crate::{MAIN_ENGINE, engine::FindCVar};
 
+/// The base of the databases that plugins can use.
 #[pyclass(name = "AbstractDatabase", module = "database", subclass, frozen)]
 pub(crate) struct AbstractDatabase {
     plugin: Py<PyAny>,
@@ -35,12 +36,13 @@ impl AbstractDatabase {
 
     fn __clear__(&self) {}
 
+    /// The logging instance for this database instance.
     #[getter(logger)]
     fn get_logger<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
         slf.get_logger()
     }
 
-    /// Abstract method. Should set the permission of a player.
+    /// Should set the permission of a player.
     fn set_permission(
         slf: &Bound<'_, Self>,
         player: &Bound<'_, PyAny>,
@@ -49,14 +51,12 @@ impl AbstractDatabase {
         slf.set_permission(player, level)
     }
 
-    /// Abstract method. Should return the permission of a player.
+    /// Should return the permission of a player.
     fn get_permission(slf: &Bound<'_, Self>, player: &Bound<'_, PyAny>) -> PyResult<i32> {
         slf.get_permission(player)
     }
 
-    /// Abstract method. Should return whether or not a player has more than or equal
-    /// to a certain permission level. Should only take a value of 0 to 5, where 0 is
-    /// always True.
+    /// Should return whether or not a player has more than or equal to a certain permission level.
     #[pyo3(signature = (player, level=5), text_signature = "($self, player, level=5)")]
     fn has_permission(
         slf: &Bound<'_, Self>,
@@ -66,7 +66,7 @@ impl AbstractDatabase {
         slf.has_permission(player, level)
     }
 
-    /// Abstract method. Should set specified player flag to value.
+    /// Should set specified player flag to value.
     #[pyo3(signature = (player, flag, value=true), text_signature = "($self, player, flag, value=True)")]
     fn set_flag(
         slf: &Bound<'_, Self>,
@@ -77,12 +77,12 @@ impl AbstractDatabase {
         slf.set_flag(player, flag, value)
     }
 
-    /// Should clear specified player flag.
+    /// Clears the specified player flag.
     fn clear_flag(slf: &Bound<'_, Self>, player: &Bound<'_, PyAny>, flag: &str) -> PyResult<()> {
         slf.clear_flag(player, flag)
     }
 
-    /// Abstract method. Should return specified player flag
+    /// Should get specified player flag to value.
     #[pyo3(signature = (player, flag, default=false), text_signature = "($self, player, flag, default=False)")]
     fn get_flag(
         slf: &Bound<'_, Self>,
@@ -93,17 +93,12 @@ impl AbstractDatabase {
         slf.get_flag(player, flag, default)
     }
 
-    /// Abstract method. Should return a connection to the database. Exactly what a
-    /// "connection" obviously depends on the database, so the specifics will be up
-    /// to the implementation.
-    ///
-    /// A :class:`shinqlx.Plugin` subclass can set
+    /// Should return a connection to the database.
     fn connect<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
         slf.connect()
     }
 
-    /// Abstract method. If the database has a connection state, this method should
-    /// close the connection.
+    /// If the database has a connection state, this method should close the connection.
     fn close(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.close()
     }
@@ -514,7 +509,7 @@ db = AbstractDatabase(test_plugin())
     }
 }
 
-/// A subclass of :class:`shinqlx.AbstractDatabase` providing support for Redis.
+/// A subclass of `AbstractDatabase` providing support for Redis.
 #[pyclass(name = "Redis", module = "database", extends = AbstractDatabase, dict, frozen)]
 pub(crate) struct Redis {}
 
@@ -547,6 +542,7 @@ impl Redis {
         Ok(())
     }
 
+    /// Access to the underlying redis instance.
     #[getter(r)]
     fn get_redis<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
         slf.get_redis()
@@ -634,7 +630,7 @@ impl Redis {
         slf.has_permission(player, level)
     }
 
-    /// Sets specified player flag
+    /// Sets specified player flag to value.
     #[pyo3(name = "set_flag", signature = (player, flag, value = true), text_signature = "($self, player, flag, value = True)")]
     fn set_flag(
         slf: &Bound<'_, Self>,
@@ -645,7 +641,7 @@ impl Redis {
         slf.set_flag(player, flag, value)
     }
 
-    /// returns the specified player flag
+    /// Gets the specified player flag, or the default value.
     #[pyo3(name = "get_flag", signature = (player, flag, default = false), text_signature = "($self, player, flag, default=False)")]
     fn get_flag(
         slf: &Bound<'_, Self>,
@@ -656,12 +652,7 @@ impl Redis {
         slf.get_flag(player, flag, default)
     }
 
-    /// Returns a connection to a Redis database. If *host* is None, it will
-    /// fall back to the settings in the config and ignore the rest of the arguments.
-    /// It will also share the connection across any plugins using the default
-    /// configuration. Passing *host* will make it connect to a specific database
-    /// that is not shared at all. Subsequent calls to this will return the connection
-    /// initialized the first call unless it has been closed.
+    /// Returns a connection to a Redis database.
     #[pyo3(name = "connect", signature = (host = None, database = 0, unix_socket = false, password = None), text_signature = "($self, host = None, database = 0, unix_socket = False, password = None)")]
     fn connect<'py>(
         slf: &Bound<'py, Self>,
@@ -678,20 +669,17 @@ impl Redis {
         }
     }
 
-    /// Close the Redis connection if the config was overridden. Otherwise only do so
-    /// if this is the last plugin using the default connection.
+    /// Close the Redis connection if the config was overridden.
     fn close(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.close()
     }
 
-    /// Closes the connection that all plugins with the default configuration share,
-    /// no matter how many of them still use it.
+    /// Closes the connection that all plugins with the default configuration share.
     fn close_shared(slf: &Bound<'_, Self>) -> PyResult<()> {
         RedisMethods::close_shared(slf)
     }
 
-    /// Returns the specified flag for each of the *players* with a single request.
-    /// Players without the flag get *default*.
+    /// Gets the specified flag for each of the `players` with a single request, in the order of `players`.
     #[pyo3(name = "get_flags", signature = (players, flag, default = false), text_signature = "($self, players, flag, default=False)")]
     fn get_flags(
         slf: &Bound<'_, Self>,
@@ -718,6 +706,7 @@ impl Redis {
         Ok(false)
     }
 
+    /// Set multiple keys at once.
     #[pyo3(name = "mset", signature = (*args, **kwargs))]
     fn mset<'py>(
         slf: &Bound<'py, Self>,
@@ -727,6 +716,7 @@ impl Redis {
         slf.mset(args, kwargs)
     }
 
+    /// Set multiple keys at once, only if none of the keys exist yet.
     #[pyo3(name = "msetnx", signature = (*args, **kwargs))]
     fn msetnx<'py>(
         slf: &Bound<'py, Self>,
@@ -736,6 +726,7 @@ impl Redis {
         slf.msetnx(args, kwargs)
     }
 
+    /// Add members to the sorted set `name`.
     #[pyo3(name = "zadd", signature = (name, *args, **kwargs))]
     fn zadd<'py>(
         slf: &Bound<'py, Self>,
@@ -746,6 +737,7 @@ impl Redis {
         slf.zadd(name, args, kwargs)
     }
 
+    /// Increment the score of `value` in the sorted set `name` by `amount`.
     #[pyo3(name = "zincrby", signature = (name, *, value, amount = None), text_signature = "($self, name, *, value, amount = 1)")]
     fn zincrby<'py>(
         slf: &Bound<'py, Self>,
@@ -757,6 +749,7 @@ impl Redis {
         slf.zincrby(name, value, amount.unwrap_or(&default_amount))
     }
 
+    /// Set the `value` of the key `name` that expires after `time`.
     #[pyo3(name = "setex", signature = (name, *, value, time), text_signature = "($self, name, *, value, time)")]
     fn setex<'py>(
         slf: &Bound<'py, Self>,
@@ -767,6 +760,7 @@ impl Redis {
         slf.setex(name, value, time)
     }
 
+    /// Remove occurrences of `value` from the list `name`.
     #[pyo3(name = "lrem", signature = (name, *, value, count = 0), text_signature = "($self, name, *, value, count = 0)")]
     fn lrem<'py>(
         slf: &Bound<'py, Self>,

@@ -11,8 +11,7 @@ use super::{
 };
 use crate::python::events_enum::EventName;
 
-/// Event that triggers with any client command. This overlaps with
-/// other events, such as "chat".
+/// Event that triggers with any client command.
 #[pyclass(module = "_events", name = "ClientCommandDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct ClientCommandDispatcher {}
 

@@ -6,7 +6,7 @@ use tap::{TapOptional, TryConv};
 use super::validate_client_id;
 use crate::{engine::prelude::*, python::prelude::*};
 
-/// Slay player with mean of death.
+/// Kills a player in the game with a means of death.
 #[pyfunction]
 #[pyo3(name = "slay_with_mod")]
 pub(crate) fn pyshinqlx_slay_with_mod(

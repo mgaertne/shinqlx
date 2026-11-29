@@ -11,8 +11,7 @@ use super::{
 };
 use crate::python::events_enum::EventName;
 
-/// Event that triggers with the "say" command. If the handler cancels it,
-/// the message will also be cancelled.
+/// Event that triggers with the "say" command.
 #[pyclass(module = "_events", name = "ChatEventDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct ChatEventDispatcher {}
 

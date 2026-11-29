@@ -6,7 +6,7 @@ use tap::{TapOptional, TryConv};
 use super::validate_client_id;
 use crate::{engine::prelude::*, python::prelude::*};
 
-/// Sets a player's current weapon.
+/// Sets the weapon of a player.
 #[pyfunction]
 #[pyo3(name = "set_weapon")]
 pub(crate) fn pyshinqlx_set_weapon(py: Python<'_>, client_id: i32, weapon: i32) -> PyResult<bool> {

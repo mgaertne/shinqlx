@@ -4,7 +4,7 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 
 use crate::python::prelude::*;
 
-/// Register an event handler. Can be called more than once per event, but only the last one will work.
+/// Registers the handler of an engine event.
 #[pyfunction]
 #[pyo3(name = "register_handler")]
 #[pyo3(signature = (event, handler=None), text_signature = "(event, handler=None)")]

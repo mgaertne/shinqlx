@@ -8,10 +8,7 @@ use super::{
     prelude::*,
 };
 
-/// The holdable items of Quake Live.
-///
-/// The string of a member is the name that :attr:`shinqlx.Player.holdable` accepts. The integer
-/// value is the item index of the engine.
+/// The holdable items.
 #[pyclass(module = "_shinqlx", name = "Holdable", frozen, str)]
 #[derive(PartialEq, Debug, Clone, Copy, Display)]
 #[repr(i32)]

@@ -3,7 +3,7 @@ use pyo3::types::PyTuple;
 
 use super::{int_tuple::extract_int_array, prelude::*};
 
-/// A struct sequence containing all the powerups in the game.
+/// A struct sequence containing all the powerups of the game.
 #[pyclass(
     module = "_shinqlx",
     name = "Powerups",

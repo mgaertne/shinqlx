@@ -87,8 +87,6 @@ pub(super) enum CvarType {
 }
 
 impl CvarType {
-    /// The type for a Python type object. The builtin types are recognized by identity, other types
-    /// by their `__name__`. Returns the name of the type as error if cvars cannot be read as it.
     pub(super) fn from_type(python_type: &Bound<'_, PyType>) -> Result<Self, String> {
         let py = python_type.py();
         if python_type.is(py.get_type::<PyString>()) {
@@ -120,7 +118,6 @@ impl CvarType {
         Self::from_name(&type_name).ok_or(type_name)
     }
 
-    /// The type for the `__name__` of a Python type, if cvars can be read as it.
     pub(super) fn from_name(name: &str) -> Option<Self> {
         match name {
             "str" => Some(Self::Str),
@@ -234,24 +231,6 @@ pub(super) fn read_cvar_as<'py>(
 }
 
 /// The base plugin class.
-///
-/// Every plugin must inherit this or a subclass of this. It does not support any database
-/// by itself, but it has a *database* static variable that must be a subclass of the
-/// abstract class :class:`shinqlx.database.AbstractDatabase`. This abstract class requires
-/// a few methods that deal with permissions. This will make sure that simple plugins that
-/// only care about permissions can work on any database. Abstraction beyond that is hard,
-/// so any use of the database past that point will be uncharted territory, meaning the
-/// plugin will likely be database-specific unless you abstract it yourself.
-///
-/// Permissions for commands can be overriden in the config. If you have a plugin called
-/// ``my_plugin`` with a command ``my_command``, you could override its permission
-/// requirement by adding ``perm_my_command: 3`` under a ``[my_plugin]`` header.
-/// This allows users to set custom permissions without having to edit the scripts.
-///
-/// .. warning::
-///     I/O is the bane of single-threaded applications. You do **not** want blocking operations
-///     in code called by commands or events. That could make players lag. Helper decorators
-///     like :func:`shinqlx.thread` can be useful.
 #[pyclass(name = "Plugin", module = "_plugin", subclass, frozen)]
 pub(crate) struct Plugin {
     hooks: parking_lot::RwLock<Vec<(String, Py<PyAny>, i32)>>,
@@ -295,49 +274,49 @@ impl Plugin {
         slf.get_type().name().map(|value| value.to_string())
     }
 
-    /// The database instance.
+    /// Read-only accessor for the database instance.
     #[getter(db)]
     fn get_db<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
         slf.get_db()
     }
 
-    /// The name of the plugin.
+    /// The name of this plugin.
     #[getter(name)]
     fn get_name(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_name()
     }
 
-    /// A dictionary containing plugin names as keys and plugin instances
-    /// as values of all currently loaded plugins.
+    /// A dictionary of all currently loaded plugins, with the plugin names as keys and the instances as values.
     #[getter(plugins)]
     fn get_plugins<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyDict>> {
         slf.get_plugins()
     }
 
-    /// A list of all the hooks this plugin has.
+    /// The list of all the hooks this plugin has via `add_hook`.
     #[getter(hooks)]
     fn get_hooks(slf: &Bound<'_, Self>) -> Vec<(String, Py<PyAny>, i32)> {
         slf.get_hooks()
     }
 
-    /// A list of all the commands this plugin has registered.
+    /// The list of all the commands this plugin has registered via `add_command`.
     #[getter(commands)]
     fn get_commands(slf: &Bound<'_, Self>) -> Vec<Py<Command>> {
         slf.get_commands()
     }
 
-    /// A Game instance.
+    /// The current Game instance.
     #[getter(game)]
     fn get_game(slf: &Bound<'_, Self>) -> Option<Game> {
         slf.get_game()
     }
 
-    /// An instance of :class:`logging.Logger`, but initialized for this plugin.
+    /// An instance of `Logger` that is initialized for this plugin.
     #[getter(logger)]
     pub(crate) fn get_logger<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
         slf.get_logger()
     }
 
+    /// Add a hook for this plugin.
     #[pyo3(signature = (event, handler, priority = CommandPriorities::PRI_NORMAL as i32), text_signature = "($self, event, handler, priority = PRI_NORMAL)")]
     fn add_hook(
         slf: &Bound<'_, Self>,
@@ -348,6 +327,7 @@ impl Plugin {
         slf.add_hook(event, handler, priority)
     }
 
+    /// Remove a hook from this plugin.
     #[pyo3(signature = (event, handler, priority = CommandPriorities::PRI_NORMAL as i32), text_signature = "($self, event, handler, priority = PRI_NORMAL)")]
     fn remove_hook(
         slf: &Bound<'_, Self>,
@@ -358,6 +338,7 @@ impl Plugin {
         slf.remove_hook(event, handler, priority)
     }
 
+    /// Add a command for this plugin.
     #[pyo3(
     signature = (
         name,
@@ -402,6 +383,7 @@ impl Plugin {
         )
     }
 
+    /// Remove a command from this plugin.
     fn remove_command(
         slf: &Bound<'_, Self>,
         name: &Bound<'_, PyAny>,
@@ -410,7 +392,7 @@ impl Plugin {
         slf.remove_command(name, handler)
     }
 
-    /// Gets the value of a cvar as a string.
+    /// Retrieve a cvar from the server and convert it to the `return_type`.
     #[classmethod]
     #[pyo3(signature = (name, return_type = None), text_signature = "(name, return_type=str)")]
     fn get_cvar<'py>(
@@ -431,8 +413,7 @@ impl Plugin {
         read_cvar_as(cls.py(), name, cvar_type)
     }
 
-    /// Sets a cvar. If the cvar exists, it will be set as if set from the console,
-    /// otherwise create it.
+    /// Sets a cvar.
     #[classmethod]
     #[pyo3(signature = (name, value, flags = 0), text_signature = "(name, value, flags = 0)")]
     fn set_cvar(
@@ -464,8 +445,7 @@ impl Plugin {
         })
     }
 
-    /// Sets a cvar with upper and lower limits. If the cvar exists, it will be set
-    /// as if set from the console, otherwise create it.
+    /// Sets a cvar with upper and lower limits.
     #[classmethod]
     #[pyo3(signature = (name, value, minimum, maximum, flags = 0), text_signature = "(name, value, minimum, maximum, flags = 0)")]
     fn set_cvar_limit(
@@ -503,7 +483,7 @@ impl Plugin {
         })
     }
 
-    /// Sets a cvar. If the cvar exists, do nothing.
+    /// Sets a cvar unless it exists already.
     #[classmethod]
     #[pyo3(signature = (name, value, flags = 0), text_signature = "(name, value, flags = 0)")]
     fn set_cvar_once(
@@ -515,7 +495,7 @@ impl Plugin {
         pyshinqlx_set_cvar_once(cls.py(), name, value, flags)
     }
 
-    /// Sets a cvar with upper and lower limits. If the cvar exists, not do anything.
+    /// Sets a cvar with upper and lower limits unless it exists already.
     #[classmethod]
     #[pyo3(signature = (name, value, minimum, maximum, flags = 0), text_signature = "(name, value, minimum, maximum, flags = 0)")]
     fn set_cvar_limit_once(
@@ -542,9 +522,7 @@ impl Plugin {
         Player::all_players(&cls.py().get_type::<Player>())
     }
 
-    /// Get a Player instance from the name, client ID,
-    /// or Steam ID. Assumes [0, 64) to be a client ID
-    /// and [64, inf) to be a Steam ID.
+    /// Get a Player instance from the name, client ID, or Steam ID.
     #[classmethod]
     #[pyo3(signature = (name, player_list = None), text_signature = "(name, player_list = None)")]
     pub(crate) fn player(
@@ -672,7 +650,7 @@ impl Plugin {
         clean_py_text(text)
     }
 
-    /// Get the colored name of a decolored name.
+    /// Get the colored name of a decolored name if the player can be found.
     #[classmethod]
     #[pyo3(signature = (name, player_list = None), text_signature = "(name, player_list = None)")]
     fn colored_name(
@@ -701,9 +679,7 @@ impl Plugin {
         }
     }
 
-    /// Get a player's client id from the name, client ID,
-    /// Player instance, or Steam ID. Assumes [0, 64) to be
-    /// a client ID and [64, inf) to be a Steam ID.
+    /// Get a player's client id from the name, client ID, Player instance, or Steam ID.
     #[classmethod]
     #[pyo3(signature = (name, player_list = None), text_signature = "(name, player_list = None)")]
     fn client_id(
@@ -714,7 +690,7 @@ impl Plugin {
         client_id(cls.py(), name, player_list)
     }
 
-    /// Find a player based on part of a players name.
+    /// Find a player based on part of a player's name.
     #[classmethod]
     #[pyo3(signature = (name, player_list = None), text_signature = "(name, player_list = None)")]
     pub(crate) fn find_player(
@@ -727,12 +703,7 @@ impl Plugin {
         players_matching_name(players, name)
     }
 
-    /// Find a player by name or client ID and tell the caller when there is no or more than one
-    /// match.
-    ///
-    /// A client ID of a connected player, also written as ``id:5``, always wins. Otherwise,
-    /// the target is matched against part of the names of the players. Returns ``None`` if
-    /// there was not exactly one player.
+    /// Find exactly one player by client ID or by name, for commands that should accept either.
     #[classmethod]
     #[pyo3(signature = (player, target, player_list = None), text_signature = "(player, target, player_list = None)")]
     pub(crate) fn find_by_name_or_id(
@@ -797,6 +768,7 @@ impl Plugin {
             })
     }
 
+    /// Center print the provided `msg` to all players or the provided `recipient`.
     #[classmethod]
     #[pyo3(signature = (msg, recipient = None), text_signature = "(msg, recipient = None)")]
     fn center_print(
@@ -810,7 +782,7 @@ impl Plugin {
         pyshinqlx_send_server_command(cls.py(), client_id, &center_printed_cmd).map(|_| ())
     }
 
-    /// Send a tell (private message) to someone.
+    /// Send a private message (tell) to someone.
     #[classmethod]
     #[pyo3(signature = (msg, recipient, **kwargs))]
     fn tell(
@@ -838,11 +810,13 @@ impl Plugin {
         tell_channel.reply(msg, limit, &delimiter)
     }
 
+    /// Determines whether a vote is currently active on the server.
     #[classmethod]
     fn is_vote_active(_cls: &Bound<'_, PyType>) -> bool {
         is_vote_active()
     }
 
+    /// Retrieve the current vote count.
     #[classmethod]
     pub(crate) fn current_vote_count<'py>(cls: &Bound<'py, PyType>) -> PyResult<Bound<'py, PyAny>> {
         let Some(ref main_engine) = *MAIN_ENGINE.load() else {
@@ -871,6 +845,7 @@ impl Plugin {
         Ok(PyTuple::new(cls.py(), [parsed_yes_votes, parsed_no_votes])?.into_any())
     }
 
+    /// Starts a new vote if none is active at the moment.
     #[classmethod]
     #[pyo3(signature = (vote, display, time = 30), text_signature = "(vote, display, time = 30)")]
     fn callvote(cls: &Bound<'_, PyType>, vote: &str, display: &str, time: i32) -> PyResult<bool> {
@@ -907,6 +882,7 @@ impl Plugin {
         Ok(true)
     }
 
+    /// Forces a vote to pass or fail.
     #[classmethod]
     fn force_vote(cls: &Bound<'_, PyType>, pass_it: &Bound<'_, PyAny>) -> PyResult<bool> {
         pass_it
@@ -915,11 +891,13 @@ impl Plugin {
             .and_then(|vote_passed| pyshinqlx_force_vote(cls.py(), vote_passed.is_true()))
     }
 
+    /// Changes the team size to the given value.
     #[classmethod]
     fn teamsize(cls: &Bound<'_, PyType>, size: i32) -> PyResult<()> {
         cls.py().detach(|| set_teamsize(size))
     }
 
+    /// Kicks the given player with the given reason.
     #[classmethod]
     #[pyo3(signature = (player, reason = ""), text_signature = "(player, reason = \"\")")]
     fn kick(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>, reason: &str) -> PyResult<()> {
@@ -937,17 +915,20 @@ impl Plugin {
         pyshinqlx_kick(cls.py(), client_id, forwarded_reason)
     }
 
+    /// Shuffle the players.
     #[classmethod]
     fn shuffle(cls: &Bound<'_, PyType>) -> PyResult<()> {
         shuffle(cls.py())
     }
 
+    /// Change the current map.
     #[classmethod]
     #[pyo3(signature = (new_map, factory = None), text_signature = "(new_map, factory = None)")]
     fn change_map(cls: &Bound<'_, PyType>, new_map: &str, factory: Option<&str>) -> PyResult<()> {
         change_map(cls.py(), new_map, factory)
     }
 
+    /// Switch `player` with `other_player` on the respective teams.
     #[classmethod]
     fn switch(
         cls: &Bound<'_, PyType>,
@@ -966,6 +947,7 @@ impl Plugin {
         Bound::new(cls.py(), player1)?.switch(&Bound::new(cls.py(), player2)?)
     }
 
+    /// Play a sound to one player or all players.
     #[classmethod]
     #[pyo3(signature = (sound_path, player = None), text_signature = "(sound_path, player = None)")]
     pub(crate) fn play_sound(
@@ -982,6 +964,7 @@ impl Plugin {
             .map(|_| true)
     }
 
+    /// Play a music to one player or all players.
     #[classmethod]
     #[pyo3(signature = (music_path, player = None), text_signature = "(music_path, player = None)")]
     pub(crate) fn play_music(
@@ -998,6 +981,7 @@ impl Plugin {
             .map(|_| true)
     }
 
+    /// Stop sounds playing for one or all players.
     #[classmethod]
     #[pyo3(signature = (player = None), text_signature = "(player = None)")]
     pub(crate) fn stop_sound(cls: &Bound<'_, PyType>, player: Option<Player>) -> PyResult<()> {
@@ -1005,6 +989,7 @@ impl Plugin {
             .map(|_| ())
     }
 
+    /// Stop music playing for one or all players.
     #[classmethod]
     #[pyo3(signature = (player = None), text_signature = "(player = None)")]
     pub(crate) fn stop_music(cls: &Bound<'_, PyType>, player: Option<Player>) -> PyResult<()> {
@@ -1012,6 +997,7 @@ impl Plugin {
             .map(|_| ())
     }
 
+    /// Slap a player and deal the provided amount of damage.
     #[classmethod]
     #[pyo3(signature = (player, damage = 0), text_signature = "(player, damage = 0)")]
     fn slap(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>, damage: i32) -> PyResult<()> {
@@ -1026,6 +1012,7 @@ impl Plugin {
         )
     }
 
+    /// Slay (kill) a player instantly.
     #[classmethod]
     fn slay(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         client_id(cls.py(), player, None).map_or(
@@ -1039,31 +1026,37 @@ impl Plugin {
         )
     }
 
+    /// Time-out the game.
     #[classmethod]
     fn timeout(cls: &Bound<'_, PyType>) -> PyResult<()> {
         cls.py().detach(|| console_command("timeout"))
     }
 
+    /// Time-in a game that was `timeout` ed.
     #[classmethod]
     fn timein(cls: &Bound<'_, PyType>) -> PyResult<()> {
         cls.py().detach(|| console_command("timein"))
     }
 
+    /// Set all players to ready-up.
     #[classmethod]
     fn allready(cls: &Bound<'_, PyType>) -> PyResult<()> {
         allready(cls.py())
     }
 
+    /// Pause the current game.
     #[classmethod]
     fn pause(cls: &Bound<'_, PyType>) -> PyResult<()> {
         pause(cls.py())
     }
 
+    /// Unpause a `pause` ed game.
     #[classmethod]
     fn unpause(cls: &Bound<'_, PyType>) -> PyResult<()> {
         unpause(cls.py())
     }
 
+    /// Lock all teams or just the given team.
     #[classmethod]
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
     fn lock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
@@ -1072,6 +1065,7 @@ impl Plugin {
         cls.py().detach(|| lock(team))
     }
 
+    /// Unlock all teams or just the given team.
     #[classmethod]
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
     fn unlock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
@@ -1080,6 +1074,7 @@ impl Plugin {
         cls.py().detach(|| unlock(team))
     }
 
+    /// Put a player on a specific team.
     #[classmethod]
     fn put(
         cls: &Bound<'_, PyType>,
@@ -1089,67 +1084,80 @@ impl Plugin {
         put(cls.py(), player, &name_of(team)?)
     }
 
+    /// Mute the given player.
     #[classmethod]
     fn mute(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         mute(cls.py(), player)
     }
 
+    /// Unmute a `mute` ed player.
     #[classmethod]
     fn unmute(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         unmute(cls.py(), player)
     }
 
+    /// Temporarily ban a player from the server.
     #[classmethod]
     fn tempban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         tempban(cls.py(), player)
     }
 
+    /// Ban a player (permanently) from the server.
     #[classmethod]
     fn ban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         ban(cls.py(), player)
     }
 
+    /// Unban a player from the server that was `ban` ed before.
     #[classmethod]
     fn unban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         unban(cls.py(), player)
     }
 
+    /// Send a message as an operator of the server.
     #[classmethod]
     fn opsay(cls: &Bound<'_, PyType>, msg: &str) -> PyResult<()> {
         cls.py().detach(|| opsay(msg))
     }
 
+    /// Grant the given player admin permissions.
     #[classmethod]
     fn addadmin(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         addadmin(cls.py(), player)
     }
 
+    /// Grant the given player moderation permissions.
     #[classmethod]
     fn addmod(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         addmod(cls.py(), player)
     }
 
+    /// Demote a player, i.e. stripping away all their permissions.
     #[classmethod]
     fn demote(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         demote(cls.py(), player)
     }
 
+    /// Abort the current game, setting it back to warm-up.
     #[classmethod]
     fn abort(cls: &Bound<'_, PyType>) -> PyResult<()> {
         abort(cls.py())
     }
 
+    /// Add the given score to the given player.
     #[classmethod]
     fn addscore(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
         addscore(cls.py(), player, score)
     }
 
+    /// Add the given score to the given team.
     #[classmethod]
     fn addteamscore(cls: &Bound<'_, PyType>, team: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
         let team = name_of(team)?;
         cls.py().detach(|| addteamscore(&team, score))
     }
 
+    /// Set the match time to the one provided.
     #[classmethod]
     fn setmatchtime(cls: &Bound<'_, PyType>, time: i32) -> PyResult<()> {
         cls.py().detach(|| {

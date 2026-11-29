@@ -20,7 +20,7 @@ use crate::{engine::prelude::*, prelude::QuakeLiveEngineError};
     flight={flight}, is_chatting={is_chatting}, is_frozen={is_frozen})"
 )]
 pub(crate) struct PlayerState {
-    /// Whether the player's alive or not.
+    /// Whether the player is alive.
     pub(crate) is_alive: bool,
     /// The player's position.
     pub(crate) position: Vector3,
@@ -30,23 +30,23 @@ pub(crate) struct PlayerState {
     pub(crate) health: i32,
     /// The player's armor.
     pub(crate) armor: i32,
-    /// Whether the player has noclip or not.
+    /// Whether the player has noclip.
     pub(crate) noclip: bool,
     /// The weapon the player is currently using.
     pub(crate) weapon: i32,
     /// The player's weapons.
     pub(crate) weapons: Weapons,
-    /// The player's weapon ammo.
+    /// The player's ammo.
     pub(crate) ammo: Weapons,
-    ///The player's powerups.
+    /// The player's powerups.
     pub(crate) powerups: Powerups,
     /// The player's holdable item.
     pub(crate) holdable: Holdable,
-    /// A struct sequence with flight parameters.
+    /// The flight parameters.
     pub(crate) flight: Flight,
     /// Whether the player is currently chatting.
     pub(crate) is_chatting: bool,
-    /// Whether the player is frozen(freezetag).
+    /// Whether the player is frozen (Freeze Tag).
     pub(crate) is_frozen: bool,
 }
 

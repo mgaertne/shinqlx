@@ -3,11 +3,7 @@ use pyo3::types::{PyString, PyTuple};
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// For when a player switches teams. If cancelled,
-/// simply put the player back in the old team.
-///
-/// If possible, consider using team_switch_attempt for a cleaner
-/// solution if you need to cancel the event.
+/// For when a player switches teams.
 #[pyclass(module = "_events", name = "TeamSwitchDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct TeamSwitchDispatcher {}
 

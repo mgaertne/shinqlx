@@ -3,7 +3,7 @@ use pyo3::types::PyTuple;
 use super::prelude::*;
 use crate::python::{Recording, events_enum::EventName};
 
-/// Event that goes off when the file of a recording is written.
+/// Event that goes off when the file of a match recording is written.
 #[pyclass(module = "_events", name = "DemoFinishedDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct DemoFinishedDispatcher {}
 

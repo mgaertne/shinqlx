@@ -142,9 +142,7 @@ py_flags!(
     CvarFlags,
     CvarFlagSet,
     "CvarFlags",
-    "The flags of a cvar, e.g. for :func:`shinqlx.set_cvar`.\n\n\
-     ``CvarFlags(33)`` is ``CvarFlags.ARCHIVE | CvarFlags.LATCH``. The old constants ``shinqlx.CVAR_*`` are plain \
-     integers with the values of the members.",
+    "The flags of a cvar, e.g. for `set_cvar`.",
     [
         ARCHIVE = cvar_flags::CVAR_ARCHIVE as i32,
         USERINFO = cvar_flags::CVAR_USERINFO as i32,
@@ -164,9 +162,7 @@ py_flags!(
     DamageFlags,
     DamageFlagSet,
     "DamageFlags",
-    "The flags of the damage that a player takes, as passed to the ``damage`` event.\n\n\
-     ``DamageFlags(3)`` is ``DamageFlags.RADIUS | DamageFlags.NO_ARMOR``. The old constants ``shinqlx.DAMAGE_*`` are \
-     plain integers with the values of the members.",
+    "The flags of the damage that a player takes, as passed to the `damage` event.",
     [
         RADIUS = DAMAGE_RADIUS as i32,
         NO_ARMOR = DAMAGE_NO_ARMOR as i32,

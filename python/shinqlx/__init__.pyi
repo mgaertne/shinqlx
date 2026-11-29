@@ -333,18 +333,34 @@ _map_subtitle1: str | None
 _map_subtitle2: str | None
 
 __version__: str
+"""The version of the installed shinqlx."""
 __version_info__: tuple[int, int, int]
+"""The version as a tuple."""
 __plugins_version__: str
+"""The version of the installed plugins."""
 DEBUG: bool
+""".. shinqlx-only::
+
+   minqlx calls it ``IS_DEBUG``, which shinqlx does not provide.
+
+Whether shinqlx was built as a debug build.
+
+It does not control the logging: the log level is configured in the logging configuration, see :ref:`logging`.
+"""
 
 TEAMS: dict[int, str]
+"""Maps the integer teams to names."""
 
 # game types
 GAMETYPES: dict[int, str]
+"""Maps the integer game types to readable names."""
 GAMETYPES_SHORT: dict[int, str]
+"""Maps the integer game types to their short names."""
 
 CONNECTION_STATES: dict[int, str]
+"""Maps the integer connection states to names."""
 WEAPONS: dict[int, str]
+"""Maps the integer weapons to their short names; the keys are the values of :class:`Weapon`."""
 
 class UserInfo(TypedDict):
     ip: str

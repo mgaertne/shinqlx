@@ -5,7 +5,7 @@ use crate::{
     python::{prelude::*, with_main_engine},
 };
 
-/// Returns a list with dictionaries with information about all the players on the server.
+/// Returns a list with the `PlayerInfo` of all the players on the server.
 #[pyfunction(name = "players_info")]
 pub(crate) fn pyshinqlx_players_info(_py: Python<'_>) -> PyResult<Vec<Option<PlayerInfo>>> {
     {

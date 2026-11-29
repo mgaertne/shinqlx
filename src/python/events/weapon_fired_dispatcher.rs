@@ -3,7 +3,7 @@ use pyo3::types::PyTuple;
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// Event that goes off when a player fires a weapon, before the game fires it. It cannot be cancelled.
+/// Event that goes off when a player fires a weapon, before the game fires it.
 #[pyclass(module = "_events", name = "WeaponFiredDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct WeaponFiredDispatcher {}
 

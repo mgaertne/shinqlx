@@ -3,7 +3,7 @@ use crate::{
     python::{prelude::*, with_main_engine},
 };
 
-/// Sets a non-string cvar with a minimum and maximum value.
+/// Sets a cvar with minimum and maximum values if no cvar is already set.
 #[pyfunction]
 #[pyo3(name = "set_cvar_limit_once")]
 #[pyo3(

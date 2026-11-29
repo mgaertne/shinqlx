@@ -26,7 +26,12 @@ use crate::{
     engine::{GameAddEvent, GetConfigstring, SetConfigstring, prelude::*},
 };
 
-create_exception!(pyshinqlx_module, NonexistentPlayerError, PyException);
+create_exception!(
+    pyshinqlx_module,
+    NonexistentPlayerError,
+    PyException,
+    "An exception that is raised when a player that disconnected is being used as if the player were still present."
+);
 
 mod dummy;
 pub(crate) use self::dummy::{AbstractDummyPlayer, RconDummyPlayer};
@@ -75,13 +80,7 @@ impl FromStr for weapon_t {
     }
 }
 
-/// A class that represents a player on the server. As opposed to minqlbot,
-///    attributes are all the values from when the class was instantiated. This
-///    means for instance if a player is on the blue team when you check, but
-///    then moves to red, it will still be blue when you check a second time.
-///    To update it, use :meth:`~.Player.update`. Note that if you update it
-///    and the player has disconnected, it will raise a
-///    :exc:`shinqlx.NonexistentPlayerError` exception.
+/// A class that represents a player on the server.
 #[pyclass(
     module = "_player",
     name = "Player",
@@ -219,12 +218,7 @@ impl Player {
         Ok(PyBool::new(slf.py(), equal != negate).into_any())
     }
 
-    /// Update the player information with the latest data. If the player
-    /// disconnected it will raise an exception and invalidates a player.
-    /// The player's name and Steam ID can still be accessed after being
-    /// invalidated, but anything else will make it throw an exception too.
-    ///
-    /// :raises: shinqlx.NonexistentPlayerError
+    /// Update the player information with the latest data.
     fn update(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.update()
     }
@@ -238,6 +232,7 @@ impl Player {
         slf.invalidate(e)
     }
 
+    /// The cvars the player has set.
     #[getter(cvars)]
     fn get_cvars<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyDict>> {
         slf.get_cvars()
@@ -248,24 +243,25 @@ impl Player {
         slf.set_cvars(new_cvars)
     }
 
+    /// The `steam_id` of the player.
     #[getter(steam_id)]
     fn get_steam_id(slf: &Bound<'_, Self>) -> i64 {
         slf.get_steam_id()
     }
 
+    /// The `id` on the server of the player.
     #[getter(id)]
     fn get_id(slf: &Bound<'_, Self>) -> i32 {
         slf.get_id()
     }
 
+    /// The ip of the player.
     #[getter(ip)]
     fn get_ip(slf: &Bound<'_, Self>) -> String {
         slf.get_ip()
     }
 
-    /// The clan tag. Not actually supported by QL, but it used to be and
-    /// fortunately the scoreboard still properly displays it if we manually
-    /// set the configstring to use clan tags.
+    /// The clan of the player.
     #[getter(clan)]
     fn get_clan(slf: &Bound<'_, Self>) -> String {
         slf.get_clan()
@@ -276,6 +272,7 @@ impl Player {
         slf.set_clan(tag)
     }
 
+    /// The name of the player.
     #[getter(name)]
     fn get_name(slf: &Bound<'_, Self>) -> String {
         slf.get_name()
@@ -286,17 +283,19 @@ impl Player {
         slf.set_name(value)
     }
 
-    /// Removes color tags from the name.
+    /// The cleaned name of the player, stripped by color codes.
     #[getter(clean_name)]
     fn get_clean_name(slf: &Bound<'_, Self>) -> String {
         slf.get_clean_name()
     }
 
+    /// The port the player is connecting from.
     #[getter(qport)]
     fn get_qport(slf: &Bound<'_, Self>) -> i32 {
         slf.get_qport()
     }
 
+    /// The team of the player.
     #[getter(team)]
     pub(crate) fn get_team(&self, _py: Python<'_>) -> PyResult<String> {
         match Teams::from(self.player_info.read().team) {
@@ -313,6 +312,7 @@ impl Player {
         slf.set_team(&name_of(new_team)?)
     }
 
+    /// The values of `color1` and `color2` in the player's cvars.
     #[getter(colors)]
     fn get_colors(slf: &Bound<'_, Self>) -> (f32, f32) {
         slf.get_colors()
@@ -323,6 +323,7 @@ impl Player {
         slf.set_colors(new)
     }
 
+    /// The model of the player.
     #[getter(model)]
     fn get_model(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_model()
@@ -333,6 +334,7 @@ impl Player {
         slf.set_model(value)
     }
 
+    /// The headmodel of the player.
     #[getter(headmodel)]
     fn get_headmodel(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_headmodel()
@@ -343,6 +345,7 @@ impl Player {
         slf.set_headmodel(value)
     }
 
+    /// The handicap of the player.
     #[getter(handicap)]
     fn get_handicap(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_handicap()
@@ -353,6 +356,7 @@ impl Player {
         slf.set_handicap(value)
     }
 
+    /// The autohop setting of the player.
     #[getter(autohop)]
     fn get_autohop(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_autohop()
@@ -363,6 +367,7 @@ impl Player {
         slf.set_autohop(value)
     }
 
+    /// The autoaction setting of the player.
     #[getter(autoaction)]
     fn get_autoaction(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_autoaction()
@@ -373,6 +378,7 @@ impl Player {
         slf.set_autoaction(value)
     }
 
+    /// The predictitems setting of the player.
     #[getter(predictitems)]
     fn get_predictitems(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_predictitems()
@@ -383,26 +389,19 @@ impl Player {
         slf.set_predictitems(value)
     }
 
-    /// A string describing the connection state of a player.
-    ///
-    /// Possible values:
-    ///   - *free* -- The player has disconnected and the slot is free to be used by someone else.
-    ///   - *zombie* -- The player disconnected and his/her slot will be available to other players shortly.
-    ///   - *connected* -- The player connected, but is currently loading the game.
-    ///   - *primed* -- The player was sent the necessary information to play, but has yet to send commands.
-    ///   - *active* -- The player finished loading and is actively sending commands to the server.
-    ///
-    /// In other words, if you need to make sure a player is in-game, check if ``player.connection_state == "active"``.
+    /// The connection state of the player.
     #[getter(connection_state)]
     fn get_connection_state(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_connection_state()
     }
 
+    /// The `PlayerState` of the player.
     #[getter(state)]
     fn get_state(slf: &Bound<'_, Self>) -> PyResult<Option<PlayerState>> {
         slf.get_state()
     }
 
+    /// The privileges of the player, `None` without any.
     #[getter(privileges)]
     fn get_privileges(slf: &Bound<'_, Self>) -> Option<String> {
         slf.get_privileges()
@@ -414,6 +413,7 @@ impl Player {
         slf.set_privileges(value.as_deref())
     }
 
+    /// The country of the player.
     #[getter(country)]
     fn get_country(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_country()
@@ -429,22 +429,26 @@ impl Player {
         slf.get_valid()
     }
 
+    /// Whether the player is valid.
     #[getter(valid)]
     fn is_valid(slf: &Bound<'_, Self>) -> bool {
         slf.get_valid()
     }
 
+    /// The player's stats.
     #[getter(stats)]
     fn get_stats(slf: &Bound<'_, Self>) -> PyResult<Option<PlayerStats>> {
         slf.get_stats()
     }
 
+    /// The player's current ping.
     #[getter(ping)]
     fn get_ping(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_ping()
     }
 
     #[pyo3(signature = (reset = false, **kwargs), text_signature = "($self, reset = False, **kwargs)")]
+    /// Gather or set the player's position.
     fn position<'py>(
         slf: &Bound<'py, Self>,
         reset: bool,
@@ -454,6 +458,7 @@ impl Player {
     }
 
     #[pyo3(signature = (reset = false, **kwargs), text_signature = "($self, reset = False, **kwargs)")]
+    /// Gather or set the player's velocity.
     fn velocity<'py>(
         slf: &Bound<'py, Self>,
         reset: bool,
@@ -463,6 +468,7 @@ impl Player {
     }
 
     #[pyo3(signature = (reset = false, **kwargs), text_signature = "($self, reset = False, **kwargs)")]
+    /// Gather or set the player's weapons.
     fn weapons<'py>(
         slf: &Bound<'py, Self>,
         reset: bool,
@@ -472,6 +478,7 @@ impl Player {
     }
 
     #[pyo3(signature = (new_weapon = None), text_signature = "($self, new_weapon = None)")]
+    /// Gather or set the player's currently held weapon.
     fn weapon<'py>(
         slf: &Bound<'py, Self>,
         new_weapon: Option<Bound<'py, PyAny>>,
@@ -480,6 +487,7 @@ impl Player {
     }
 
     #[pyo3(signature = (reset = false, **kwargs), text_signature = "($self, reset = False, **kwargs)")]
+    /// Gather or set the player's ammos.
     fn ammo<'py>(
         slf: &Bound<'py, Self>,
         reset: bool,
@@ -489,6 +497,7 @@ impl Player {
     }
 
     #[pyo3(signature = (reset = false, **kwargs), text_signature = "($self, reset = False, **kwargs)")]
+    /// Gather or set the player's powerups.
     fn powerups<'py>(
         slf: &Bound<'py, Self>,
         reset: bool,
@@ -497,6 +506,7 @@ impl Player {
         slf.powerups(reset, kwargs)
     }
 
+    /// The holdable of the player as the name of a `Holdable`.
     #[getter(holdable)]
     fn get_holdable(slf: &Bound<'_, Self>) -> PyResult<Option<String>> {
         slf.get_holdable()
@@ -508,11 +518,13 @@ impl Player {
         slf.set_holdable(holdable.as_deref())
     }
 
+    /// Drop the player's holdable.
     fn drop_holdable(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.drop_holdable()
     }
 
     #[pyo3(signature = (reset = false, **kwargs), text_signature = "($self, reset = False, **kwargs)")]
+    /// Gather or set the player's flight parameters.
     fn flight<'py>(
         slf: &Bound<'py, Self>,
         reset: bool,
@@ -521,6 +533,7 @@ impl Player {
         slf.flight(reset, kwargs)
     }
 
+    /// Where the player is.
     #[getter(location)]
     fn get_location(slf: &Bound<'_, Self>) -> PyResult<Vector3> {
         slf.get_location()
@@ -531,6 +544,7 @@ impl Player {
         slf.set_location(&value).map(|_| ())
     }
 
+    /// The velocity of the player.
     #[getter(speed)]
     fn get_speed(slf: &Bound<'_, Self>) -> PyResult<Vector3> {
         slf.get_speed()
@@ -541,6 +555,7 @@ impl Player {
         slf.set_speed(&value).map(|_| ())
     }
 
+    /// The weapons that the player carries.
     #[getter(weapon_loadout)]
     fn get_weapon_loadout(slf: &Bound<'_, Self>) -> PyResult<Weapons> {
         slf.get_weapon_loadout()
@@ -551,6 +566,7 @@ impl Player {
         slf.set_weapon_loadout(&value).map(|_| ())
     }
 
+    /// How much ammunition the player has for each weapon.
     #[getter(ammo_counts)]
     fn get_ammo_counts(slf: &Bound<'_, Self>) -> PyResult<Weapons> {
         slf.get_ammo_counts()
@@ -561,6 +577,7 @@ impl Player {
         slf.set_ammo_counts(&value).map(|_| ())
     }
 
+    /// How long each powerup of the player lasts.
     #[getter(powerup_times)]
     fn get_powerup_times(slf: &Bound<'_, Self>) -> PyResult<Powerups> {
         slf.get_powerup_times()
@@ -571,6 +588,7 @@ impl Player {
         slf.set_powerup_times(&value).map(|_| ())
     }
 
+    /// The flight parameters of the player.
     #[getter(flight_state)]
     fn get_flight_state(slf: &Bound<'_, Self>) -> PyResult<Flight> {
         slf.get_flight_state()
@@ -581,6 +599,7 @@ impl Player {
         slf.set_flight_state(&value).map(|_| ())
     }
 
+    /// The noclip setting of the player.
     #[getter(noclip)]
     fn get_noclip(slf: &Bound<'_, Self>) -> PyResult<bool> {
         slf.get_noclip()
@@ -591,6 +610,7 @@ impl Player {
         slf.set_noclip(value)
     }
 
+    /// The health value of the player.
     #[getter(health)]
     fn get_health(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_health()
@@ -601,6 +621,7 @@ impl Player {
         slf.set_health(value)
     }
 
+    /// The armor value of the player.
     #[getter(armor)]
     fn get_armor(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_armor()
@@ -611,6 +632,7 @@ impl Player {
         slf.set_armor(value)
     }
 
+    /// Whether the player is alive or not.
     #[getter(is_alive)]
     fn get_is_alive(slf: &Bound<'_, Self>) -> PyResult<bool> {
         slf.get_is_alive()
@@ -621,16 +643,19 @@ impl Player {
         slf.set_is_alive(value)
     }
 
+    /// Whether the player is frozen.
     #[getter(is_frozen)]
     fn get_is_frozen(slf: &Bound<'_, Self>) -> PyResult<bool> {
         slf.get_is_frozen()
     }
 
+    /// Whether the player is typing a chat message.
     #[getter(is_chatting)]
     fn get_is_chatting(slf: &Bound<'_, Self>) -> PyResult<bool> {
         slf.get_is_chatting()
     }
 
+    /// The player's score.
     #[getter(score)]
     fn get_score(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_score()
@@ -641,16 +666,19 @@ impl Player {
         slf.set_score(value)
     }
 
+    /// The player's client channel.
     #[getter(channel)]
     fn get_channel<'py>(slf: &Bound<'py, Self>) -> Option<Bound<'py, TellChannel>> {
         slf.get_channel()
     }
 
+    /// Center print the provided `msg` to this player.
     fn center_print(slf: &Bound<'_, Self>, msg: &str) -> PyResult<()> {
         slf.center_print(msg)
     }
 
     #[pyo3(signature = (msg, **kwargs))]
+    /// Send this player a message only visible to them.
     fn tell<'py>(
         slf: &Bound<'py, Self>,
         msg: &str,
@@ -660,64 +688,79 @@ impl Player {
     }
 
     #[pyo3(signature = (reason = ""), text_signature = "($self, reason = \"\")")]
+    /// Kick the player with an optional reason.
     fn kick(slf: &Bound<'_, Self>, reason: &str) -> PyResult<()> {
         slf.kick(reason)
     }
 
+    /// Ban the player (permanently) from the server.
     fn ban(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.ban()
     }
 
+    /// Temporarily ban the player from the server.
     fn tempban(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.tempban()
     }
 
+    /// Grant the player admin permissions.
     fn addadmin(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.addadmin()
     }
 
+    /// Grant the player moderation permissions.
     fn addmod(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.addmod()
     }
 
+    /// Demote the player, i.e. stripping away all their permissions.
     fn demote(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.demote()
     }
 
+    /// Mute the player.
     fn mute(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.mute()
     }
 
+    /// Unmute the player.
     fn unmute(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.unmute()
     }
 
+    /// Put a player on a specific team.
     pub(crate) fn put(slf: &Bound<'_, Self>, team: &Bound<'_, PyAny>) -> PyResult<()> {
         slf.put(&name_of(team)?)
     }
 
+    /// Add the given score to the player.
     fn addscore(slf: &Bound<'_, Self>, score: i32) -> PyResult<()> {
         slf.addscore(score)
     }
 
+    /// Switch the player with `other_player` on the respective teams.
     fn switch(slf: &Bound<'_, Self>, other_player: &Bound<'_, Player>) -> PyResult<()> {
         slf.switch(other_player)
     }
 
     #[pyo3(signature = (damage = 0), text_signature = "($self, damage = 0)")]
+    /// Slap the player and deal the provided amount of damage.
     fn slap(slf: &Bound<'_, Self>, damage: i32) -> PyResult<()> {
         slf.slap(damage)
     }
 
+    /// Slay (kill) the player instantly.
     fn slay(slf: &Bound<'_, Self>) -> PyResult<()> {
         slf.slay()
     }
 
+    /// Kill the player in the game with a means of death.
     fn slay_with_mod(slf: &Bound<'_, Self>, means_of_death: i32) -> PyResult<()> {
         slf.slay_with_mod(means_of_death)
     }
 
     #[classmethod]
+    /// Retrieve all players.
     pub(crate) fn all_players(cls: &Bound<'_, PyType>) -> PyResult<Vec<Player>> {
         let players_info = pyshinqlx_players_info(cls.py())?;
         cls.py().detach(|| {

@@ -4,7 +4,7 @@ use tap::{TapFallible, TryConv};
 use super::prelude::*;
 use crate::engine::prelude::*;
 
-/// Information about a player, such as Steam ID, name, client ID, and whatnot.
+/// Information about a player, such as the name, the client ID and the SteamID.
 #[pyclass(
     module = "_shinqlx",
     name = "PlayerInfo",
@@ -24,15 +24,15 @@ pub(crate) struct PlayerInfo {
     pub(crate) client_id: i32,
     /// The player's name.
     pub(crate) name: String,
-    /// The player's connection state.
+    /// The player's connection state, see connection_states.
     pub(crate) connection_state: i32,
     /// The player's userinfo.
     pub(crate) userinfo: String,
-    /// The player's 64-bit representation of the Steam ID.
+    /// The player's 64-bit representation of the SteamID.
     pub(crate) steam_id: i64,
-    /// The player's team.
+    /// The player's team, see teams.
     pub(crate) team: i32,
-    /// The player's privileges.
+    /// The player's privileges, see privileges.
     pub(crate) privileges: i32,
 }
 

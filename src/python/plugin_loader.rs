@@ -57,6 +57,7 @@ fn log_unloadable_preset_plugin(py: Python<'_>, plugin: &str, failure: &LoadFail
     );
 }
 
+/// Loads the preset plugins, used internally during the initialization.
 #[pyfunction(name = "load_preset_plugins")]
 pub(super) fn load_preset_plugins(py: Python<'_>) -> PyResult<()> {
     try_get_plugins_path().map_err(PluginLoadError::new_err)?;
@@ -176,7 +177,7 @@ impl From<pyo3::CastError<'_, '_>> for LoadFailure {
     }
 }
 
-/// A refused request is only raised, as in minqlx; an error of the plugin code is logged with its traceback.
+/// Loads a plugin.
 #[pyfunction(name = "load_plugin")]
 pub(crate) fn load_plugin(py: Python<'_>, plugin: &str) -> PyResult<()> {
     load_plugin_with(py, plugin, true)
@@ -411,6 +412,7 @@ pub(super) fn try_unload_plugin(py: Python<'_>, plugin: &str) -> PyResult<()> {
         )
 }
 
+/// Unloads a plugin.
 #[pyfunction(name = "unload_plugin")]
 pub(crate) fn unload_plugin(py: Python<'_>, plugin: &str) -> PyResult<()> {
     info!(target: "shinqlx", func = "unload_plugin"; "Unloading plugin '{plugin}'...");
@@ -460,6 +462,7 @@ pub(super) fn try_reload_plugin(py: Python, plugin: &str, target: &str) -> PyRes
     load_plugin_with(py, target, false).map_err(LoadFailure::into_error)
 }
 
+/// Reloads a plugin.
 #[pyfunction(name = "reload_plugin")]
 pub(crate) fn reload_plugin(py: Python<'_>, plugin: &str) -> PyResult<()> {
     reload_plugin_unlogged(py, plugin).tap_err(|e| {

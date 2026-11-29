@@ -3,6 +3,8 @@
 # For the full list of built-in configuration values, see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+import re
+
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
@@ -14,8 +16,27 @@ author = "Markus 'ShiN0' Gärtner"
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
 extensions = [
+    "sphinx.ext.autodoc",
     "sphinx.ext.coverage",
     "sphinx.ext.intersphinx",
+    "autoapi.extension",
+]
+
+# The API reference is written as docstrings in the stubs.
+autoapi_dirs = ["../python/shinqlx"]
+autoapi_file_patterns = ["*.pyi"]
+# python/__init__.py would otherwise make autoapi call the package python.shinqlx.
+autoapi_python_use_implicit_namespaces = True
+autoapi_generate_api_docs = False
+autoapi_add_toctree_entry = False
+autodoc_member_order = "bysource"
+python_use_unqualified_type_names = True
+# The stubs import each other in cycles, which autoapi reports but resolves well enough.
+suppress_warnings = ["autoapi.python_import_resolution"]
+nitpick_ignore_regex = [
+    ("py:class", r"(shinqlx\._\w+\.)?\w+Kwargs"),
+    ("py:class", r"redis\.StrictRedis"),
+    ("py:class", r"ExceptHookArgs"),
 ]
 
 templates_path = ["_templates"]
@@ -49,6 +70,16 @@ maximum_signature_line_length = 48
 nitpicky = True
 
 
+def _link_public_name(app, env, node, contnode):
+    private_name = node.get("reftarget", "")
+    public_name = re.sub(r"^shinqlx\._\w+\.", "shinqlx.", private_name)
+    if public_name == private_name:
+        return None
+    return env.domains["py"].resolve_xref(
+        env, node["refdoc"], app.builder, node["reftype"], public_name, node, contnode
+    )
+
+
 def setup(app):
     from docutils import nodes
     from sphinx.util.docutils import SphinxDirective
@@ -64,5 +95,6 @@ def setup(app):
             return [badge]
 
     app.add_directive("shinqlx-only", ShinqlxOnly)
+    app.connect("missing-reference", _link_public_name)
     app.add_css_file("shinqlx.css")
     return {"parallel_read_safe": True, "parallel_write_safe": True}

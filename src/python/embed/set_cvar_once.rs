@@ -3,7 +3,7 @@ use crate::{
     python::{prelude::*, with_main_engine},
 };
 
-/// Sets a cvar.
+/// Sets a cvar if no cvar is already set.
 #[pyfunction]
 #[pyo3(name = "set_cvar_once")]
 #[pyo3(signature = (name, value, flags=0), text_signature = "(name, value, flags=0)")]

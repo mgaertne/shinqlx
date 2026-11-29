@@ -205,6 +205,7 @@ pub(crate) fn log_unexpected_return_value(
     });
 }
 
+/// The base event dispatcher.
 #[pyclass(name = "EventDispatcher", module = "_events", subclass, frozen)]
 pub(crate) struct EventDispatcher {
     #[allow(
@@ -362,33 +363,12 @@ impl EventDispatcher {
     }
 
     /// Calls all the handlers that have been registered when hooking this event.
-    /// The recommended way to use this for events that inherit this class is to
-    /// override the method with explicit arguments (as opposed to this one's)
-    /// and call this method by using ``super().dispatch()``.
-    ///
-    /// Handlers have several options for return values that can affect the flow:
-    ///     - shinqlx.RET_NONE or None -- Continue execution normally.
-    ///     - shinqlx.RET_STOP -- Stop any further handlers from being called.
-    ///     - shinqlx.RET_STOP_EVENT -- Let handlers process it, but stop the event
-    ///         at the engine-level.
-    ///     - shinqlx.RET_STOP_ALL -- Stop handlers **and** the event.
-    ///     - Any other value -- Passed on to :func:`self.handle_return`, which will
-    ///         by default simply send a warning to the logger about an unknown value
-    ///         being returned. Can be overridden so that events can have their own
-    ///         special return values.
     #[pyo3(signature = (*args))]
     fn dispatch<'py>(slf: &Bound<'py, Self>, args: &Bound<'py, PyTuple>) -> Bound<'py, PyAny> {
         slf.dispatch(args)
     }
 
-    /// Handle an unknown return value. If this returns anything but None,
-    /// it will stop execution of the event and pass the return value on
-    /// to the C-level handlers. This method can be useful to override,
-    /// because of the fact that you can edit the arguments that will be
-    /// passed on to any handler after whatever handler returned *value*
-    /// by editing *self.args*. Furthermore, *self.return_value*
-    /// is the return value that will be sent to the C-level handler if the
-    /// event isn't stopped later along the road.
+    /// Handles non-standard return values in subclasses.
     fn handle_return<'py>(
         slf: &Bound<'py, Self>,
         handler: &Bound<'py, PyAny>,
@@ -397,8 +377,7 @@ impl EventDispatcher {
         slf.handle_return(handler, value)
     }
 
-    /// Hook the event, making the handler get called with relevant arguments
-    /// whenever the event is takes place.
+    /// Hook the event, making the handler get called with relevant arguments whenever the event takes place.
     #[pyo3(signature = (plugin, handler, priority=CommandPriorities::PRI_NORMAL as i32), text_signature = "($self, plugin, handler, priority=PRI_NORMAL)")]
     fn add_hook(
         slf: &Bound<'_, Self>,
@@ -1757,9 +1736,7 @@ class NamelessDispatcher(shinqlx.EventDispatcher):
     }
 }
 
-/// Holds all the event dispatchers and provides a way to access the dispatcher
-/// instances by accessing it like a dictionary using the event name as a key.
-/// Only one dispatcher can be used per event.
+/// Holds all the event dispatchers and provides access to them by event name.
 #[pyclass(name = "EventDispatcherManager", module = "_events", mapping, frozen)]
 #[derive(Default)]
 pub(crate) struct EventDispatcherManager {
@@ -1802,6 +1779,7 @@ impl EventDispatcherManager {
         slf.__contains__(key)
     }
 
+    /// Adds a dispatcher.
     pub(crate) fn add_dispatcher(
         slf: &Bound<'_, Self>,
         dispatcher: &Bound<'_, PyType>,
@@ -1809,10 +1787,12 @@ impl EventDispatcherManager {
         slf.add_dispatcher(dispatcher)
     }
 
+    /// Removes a dispatcher.
     fn remove_dispatcher(slf: &Bound<'_, Self>, dispatcher: &Bound<'_, PyAny>) -> PyResult<()> {
         slf.remove_dispatcher(dispatcher)
     }
 
+    /// Removes a dispatcher by its event name.
     fn remove_dispatcher_by_name(slf: &Bound<'_, Self>, event_name: &str) -> PyResult<()> {
         slf.remove_dispatcher_by_name(event_name)
     }

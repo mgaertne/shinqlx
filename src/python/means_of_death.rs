@@ -9,10 +9,7 @@ use pyo3::class::basic::CompareOp;
 use super::{game_enums::richcmp_with_index, prelude::*};
 use crate::engine::prelude::*;
 
-/// The causes of a death, e.g. the ``means_of_death`` of the ``damage`` event and the argument of
-/// :meth:`shinqlx.Player.slay_with_mod`.
-///
-/// The old constants ``shinqlx.MOD_*`` have the values of the members.
+/// The causes of a death, e.g. the argument of `slay_with_mod`.
 #[pyclass(module = "_shinqlx", name = "MeansOfDeath", frozen)]
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy)]
 #[repr(i32)]

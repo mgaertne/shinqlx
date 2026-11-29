@@ -5,7 +5,7 @@ use tap::TryConv;
 
 use crate::{engine::prelude::*, python::prelude::*};
 
-/// get a list of entities that target a given entity
+/// Gets a list of the entities that target a given entity.
 #[pyfunction]
 #[pyo3(name = "get_targetting_entities")]
 pub(crate) fn pyshinqlx_get_entity_targets(py: Python<'_>, entity_id: i32) -> PyResult<Vec<u32>> {

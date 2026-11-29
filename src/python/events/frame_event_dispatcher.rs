@@ -3,7 +3,7 @@ use pyo3::types::PyTuple;
 use super::prelude::*;
 use crate::python::events_enum::EventName;
 
-/// Event that triggers every frame. Cannot be cancelled.
+/// Event that triggers every frame.
 #[pyclass(module = "_events", name = "FrameEventDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct FrameEventDispatcher {}
 

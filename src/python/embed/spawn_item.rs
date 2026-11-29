@@ -5,7 +5,7 @@ use tap::{TapFallible, TryConv};
 
 use crate::{engine::prelude::*, python::prelude::*};
 
-/// Spawns item with specified coordinates.
+/// Spawns an item at the given coordinates.
 #[pyfunction]
 #[pyo3(name = "spawn_item")]
 pub(crate) fn pyshinqlx_spawn_item(

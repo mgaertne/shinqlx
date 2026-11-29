@@ -3,7 +3,7 @@ use pyo3::types::PyTuple;
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// Event that triggers whenever a player disconnects. Cannot be cancelled.
+/// Event that triggers whenever a player disconnects.
 #[pyclass(module = "_events", name = "PlayerDisconnectDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct PlayerDisconnectDispatcher {}
 

@@ -147,12 +147,7 @@ fn markers<'py>(declared: &Bound<'py, PyAny>, marker: &str) -> Vec<Bound<'py, Py
         .unwrap_or_default()
 }
 
-/// Hooks the decorated method of a plugin to an event. The hook is registered automatically when
-/// the plugin is loaded, so the plugin does not need to call :meth:`Plugin.add_hook` itself.
-///
-/// :param event: The name of the event to hook the method to.
-/// :param priority: The priority of the hook, one of the ``PRI_*`` constants. Defaults to
-///     :data:`PRI_NORMAL`.
+/// Hooks the decorated method to an event.
 #[pyfunction]
 #[pyo3(signature = (event, priority = None), text_signature = "(event, priority=None)")]
 fn hook(py: Python<'_>, event: String, priority: Option<i32>) -> PyResult<Bound<'_, PyCFunction>> {
@@ -173,20 +168,7 @@ fn hook(py: Python<'_>, event: String, priority: Option<i32>) -> PyResult<Bound<
     )
 }
 
-/// Makes the decorated method of a plugin a command. The command is registered automatically when
-/// the plugin is loaded, so the plugin does not need to call :meth:`Plugin.add_command` itself.
-///
-/// :param name: The name of the command, or a list of names.
-/// :param options: The optional arguments of :meth:`Plugin.add_command`, such as ``permission``,
-///     ``channels``, ``exclude_channels``, ``priority``, ``client_cmd_pass``, ``client_cmd_perm``,
-///     ``prefix`` and ``usage``, and the following two.
-/// :param args: The types of the arguments of the command, a sequence of ``int``, ``float``, ``str``
-///     and :class:`Player`. A player is found by name or id. The handler then takes the parsed
-///     arguments after ``channel``. If there are fewer arguments than ``min_args``, or an argument
-///     cannot be converted or no player is found, the handler is not called and the command returns
-///     :data:`RET_USAGE`. Further arguments are ignored and remain in ``msg``. Without ``usage``,
-///     the usage is made from the names of the parameters of the handler.
-/// :param min_args: The number of arguments that have to be given. Defaults to all of ``args``.
+/// Makes the decorated method a command.
 #[pyfunction]
 #[pyo3(
     signature = (name, **options),
@@ -221,17 +203,7 @@ fn command<'py>(
     )
 }
 
-/// Calls the decorated method only while a game is running, and optionally only in the given
-/// states. Otherwise the call is skipped and returns ``None``, so a skipped hook never stops an
-/// event for other plugins. A skipped command replies with ``message`` if there is one. It works
-/// with :func:`hook` and :func:`command` in any order, and just as well with a method that the
-/// plugin registers itself with :meth:`Plugin.add_hook` or :meth:`Plugin.add_command`.
-///
-/// :param state: The game state, a member of :class:`GameStates` or one of the strings ``"warmup"``,
-///     ``"countdown"`` and ``"in_progress"``, or several of them in a list, tuple or set. Without a
-///     state, any running game is enough.
-/// :param message: The reply to a skipped command. It is only sent for commands, whose handler is
-///     called with the message as a list. Hooks never reply.
+/// Runs the decorated method only while a game is running, and with `state` only in that state of the game.
 #[pyfunction]
 #[pyo3(
     signature = (state = None, message = None),
@@ -653,21 +625,7 @@ impl DecoratedHandler {
     }
 }
 
-/// The declaration of a cvar of a plugin.
-///
-/// Assigned to an attribute of a plugin class, it creates the cvar with the default value when the
-/// plugin is loaded, before the plugin is instantiated, unless the cvar exists already. The
-/// attribute is read-only and returns the current value of the cvar in the declared type on every
-/// access, so type checkers know the type of the attribute.
-///
-/// :param name: The name of the cvar.
-/// :param default: The value to create the cvar with. Without a default, the cvar is not created.
-///     ``bool`` values are written as ``1`` or ``0``, lists, tuples and sets as comma separated values.
-/// :param type: The type that the attribute returns, one of ``str``, ``int``, ``float``, ``bool``,
-///     ``list``, ``set`` and ``tuple``. Defaults to the type of the default value, or ``str``.
-/// :param flags: The cvar flags to create the cvar with, e.g. a :class:`CvarFlags` member.
-/// :param minimum: The lower limit of the value of the cvar. Needs ``maximum`` as well.
-/// :param maximum: The upper limit of the value of the cvar. Needs ``minimum`` as well.
+/// Declares a cvar of the plugin as a read-only attribute of the plugin class.
 #[pyclass(module = "_shinqlx", name = "Cvar", frozen)]
 struct Cvar {
     name: String,
@@ -927,6 +885,7 @@ pub(crate) fn register_decorated_handlers(plugin: &Bound<'_, PyAny>) -> PyResult
     Ok(())
 }
 
+/// Decorator for functions that run in the next game frame, after the engine processed the current event.
 #[pyfunction]
 pub(super) fn next_frame<'py>(func: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     if !func.is_callable() {
@@ -939,12 +898,7 @@ pub(super) fn next_frame<'py>(func: &Bound<'py, PyAny>) -> PyResult<Bound<'py, P
     DeferredCall::wrap(func, Deferral::NextFrame)
 }
 
-/// Delay a function call a certain amount of time.
-///
-///     .. note::
-///         It cannot guarantee you that it will be called right as the timer
-///         expires, but unless some plugin is for some reason blocking, then
-///         you can expect it to be called practically as soon as it expires.
+/// Decorator that delays a function call by a certain amount of time.
 #[pyfunction]
 pub(super) fn delay<'py>(py: Python<'py>, time: f64) -> PyResult<Bound<'py, PyAny>> {
     PyCFunction::new_closure(
@@ -964,10 +918,7 @@ pub(super) fn delay<'py>(py: Python<'py>, time: f64) -> PyResult<Bound<'py, PyAn
     .map(Bound::into_any)
 }
 
-/// Defer a function call by a number of seconds or by a number of game frames.
-///
-/// Exactly one of *seconds* and *frames* has to be given. One frame is the same as
-/// :func:`next_frame`, and the seconds are the same as in :func:`delay`.
+/// Decorator that defers a function call by a number of seconds or of game frames.
 #[pyfunction]
 #[pyo3(signature = (*, seconds=None, frames=None))]
 pub(super) fn later<'py>(
@@ -1024,9 +975,7 @@ pub(super) fn later<'py>(
     .map(Bound::into_any)
 }
 
-/// Starts a thread with the function passed as its target. If a function decorated
-/// with this is called within a function also decorated, it will **not** create a second
-/// thread unless told to do so with the *force* keyword.
+/// Decorator that runs the function in a new thread.
 #[pyfunction]
 pub(super) fn thread<'py>(func: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     if !func.is_callable() {

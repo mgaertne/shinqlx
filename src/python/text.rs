@@ -223,8 +223,7 @@ mod parsed_variables_tests {
     }
 }
 
-/// Parses strings of key-value pairs delimited by r"\" and puts
-/// them into a dictionary.
+/// Parses strings of key-value pairs delimited by backslashes and puts them into a dictionary.
 #[pyfunction]
 #[pyo3(name = "parse_variables")]
 #[pyo3(signature = (varstr, ordered = false), text_signature = "(varstr, ordered = False)")]

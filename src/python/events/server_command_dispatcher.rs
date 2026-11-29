@@ -5,8 +5,7 @@ use pyo3::types::{PyBool, PyString};
 use super::prelude::*;
 use crate::python::events_enum::EventName;
 
-/// Event that triggers with any server command sent by the server,
-/// including :func:`shinqlx.send_server_command`. Can be cancelled.
+/// Event that triggers with any server command sent by the server.
 #[pyclass(module = "_events", name = "ServerCommandDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct ServerCommandDispatcher {}
 

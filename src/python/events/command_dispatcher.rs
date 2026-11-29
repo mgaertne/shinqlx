@@ -3,8 +3,7 @@ use pyo3::types::{PyString, PyTuple};
 use super::prelude::*;
 use crate::python::{Command, Player, events_enum::EventName};
 
-/// Event that goes off when a command is executed. This can be used
-/// to for instance keep a log of all the commands admins have used.
+/// Event that goes off when a command is executed.
 #[pyclass(module = "_events", name = "CommandDispatcher", extends = EventDispatcher, frozen)]
 #[derive(Clone)]
 pub(crate) struct CommandDispatcher {}

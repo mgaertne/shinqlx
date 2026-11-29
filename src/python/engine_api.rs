@@ -499,8 +499,7 @@ pub(crate) fn store_map_titles(titles: MapTitles) {
     *MAP_TITLES.write() = titles;
 }
 
-/// Keeps the titles of the running map and, for plugins that read them, the module attributes `_map_title`,
-/// `_map_subtitle1` and `_map_subtitle2`.
+/// Internally sets the long map name, the map author and the second subline.
 #[pyfunction]
 #[pyo3(pass_module)]
 pub(crate) fn set_map_subtitles(module: &Bound<'_, PyModule>) -> PyResult<()> {

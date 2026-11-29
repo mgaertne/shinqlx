@@ -3,7 +3,7 @@ use pyo3::types::PyTuple;
 use super::prelude::*;
 use crate::python::{Player, events_enum::EventName};
 
-/// Event that triggers when a player spawns. Cannot be cancelled.
+/// Event that triggers when a player spawns.
 #[pyclass(module = "_events", name = "PlayerSpawnDispatcher", extends = EventDispatcher, frozen)]
 pub(crate) struct PlayerSpawnDispatcher {}
 

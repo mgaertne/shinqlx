@@ -23,7 +23,12 @@ use crate::{
     python::{game_enums::RoundState, with_main_engine},
 };
 
-create_exception!(pyshinqlx_module, NonexistentGameError, PyException);
+create_exception!(
+    pyshinqlx_module,
+    NonexistentGameError,
+    PyException,
+    "An exception raised when accessing properties on an invalid game."
+);
 
 /// The cvar value `"1"` or `"0"` for a `bool`, `1` or `0`; `name` is the attribute in the error message.
 /// The items of a sequence as text, joined with the separator. A string is not a sequence of items.
@@ -59,9 +64,7 @@ fn flag_cvar_value(value: &Bound<'_, PyAny>, name: &str) -> PyResult<&'static st
     }
 }
 
-/// A class representing the game. That is, stuff like what map is being played,
-/// if it's in warmup, and so on. It also has methods to call in timeins, aborts,
-/// pauses, and so on.
+/// A class representing the game.
 #[pyclass(module = "_game", name = "Game", frozen)]
 #[derive(Debug)]
 pub(crate) struct Game {
@@ -141,6 +144,7 @@ impl Game {
         slf.cvar(item)
     }
 
+    /// Whether this instance was created with `cached = True`.
     #[getter(cached)]
     fn get_cached(slf: &Bound<'_, Self>) -> bool {
         slf.get_cached()
@@ -151,29 +155,32 @@ impl Game {
         slf.get_valid()
     }
 
-    /// A dictionary of unprocessed cvars. Use attributes whenever possible, but since some cvars
-    /// might not have attributes on this class, this could be useful.
+    /// A dictionary of unprocessed cvars.
     #[getter(cvars)]
     fn get_cvars<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyDict>> {
         slf.get_cvars()
     }
 
     #[getter]
+    /// The same as type, the (long) gametype of this game.
     fn get_gametype(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_gametype()
     }
 
     #[getter]
     #[pyo3(name = "type")]
+    /// The (long) gametype of this game.
     fn get_type(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_gametype()
     }
 
+    /// The (short) gametype of this game.
     #[getter(type_short)]
     fn get_gametype_short(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_gametype_short()
     }
 
+    /// The (short) map name of the game.
     #[getter(map)]
     fn get_map(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_map()
@@ -184,50 +191,55 @@ impl Game {
         slf.set_map(value)
     }
 
-    /// The information about the running map, or ``None`` if it is not among the installed maps.
+    /// What the installed files say about the running map.
     #[getter(map_info)]
     fn get_map_info(slf: &Bound<'_, Self>) -> PyResult<Option<MapInfo>> {
         slf.get_map_info()
     }
 
-    /// The full name of the map. Ex.: ``Longest Yard``.
+    /// The full name of the map.
     #[getter(map_title)]
     fn get_map_title(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_map_title()
     }
 
-    /// The map's subtitle. Usually either empty or has the author's name.
+    /// The map's subtitle.
     #[getter(map_subtitle1)]
     fn get_map_subtitle1(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_map_subtitle1()
     }
 
-    /// The map's second subtitle. Usually either empty or has the author's name.
+    /// The map's second subtitle.
     #[getter(map_subtitle2)]
     fn get_map_subtitle2(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_map_subtitle2()
     }
 
+    /// The current score for the red team.
     #[getter(red_score)]
     fn get_red_score(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_red_score()
     }
 
+    /// The current score for the blue team.
     #[getter(blue_score)]
     fn get_blue_score(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_blue_score()
     }
 
+    /// A string describing the state of the game, equal to the member of `GameStates`.
     #[getter(state)]
     fn get_state(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_state()
     }
 
+    /// A string with the round state of the engine, equal to the member of `RoundStates`.
     #[getter(round_state)]
     fn get_round_state(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_round_state()
     }
 
+    /// The (short) factory the current game runs on.
     #[getter(factory)]
     fn get_factory(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_factory()
@@ -238,11 +250,13 @@ impl Game {
         slf.set_factory(value)
     }
 
+    /// The (long) factory title the current game runs on.
     #[getter(factory_title)]
     fn get_factory_title(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_factory_title()
     }
 
+    /// The hostname as set in `sv_hostname`.
     #[getter(hostname)]
     fn get_hostname(slf: &Bound<'_, Self>) -> PyResult<String> {
         slf.get_hostname()
@@ -253,6 +267,7 @@ impl Game {
         slf.set_hostname(value)
     }
 
+    /// The instagib setting in the current game.
     #[getter(instagib)]
     fn get_instagib(slf: &Bound<'_, Self>) -> PyResult<bool> {
         slf.get_instagib()
@@ -263,6 +278,7 @@ impl Game {
         slf.set_instagib(value)
     }
 
+    /// The loadout setting in the current game.
     #[getter(loadout)]
     fn get_loadout(slf: &Bound<'_, Self>) -> PyResult<bool> {
         slf.get_loadout()
@@ -273,6 +289,7 @@ impl Game {
         slf.set_loadout(value)
     }
 
+    /// The maximum amount of players allowed on the server.
     #[getter(maxclients)]
     fn get_maxclients(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_maxclients()
@@ -283,6 +300,7 @@ impl Game {
         slf.set_maxclients(value)
     }
 
+    /// The time limit for the current game.
     #[getter(timelimit)]
     fn get_timelimit(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_timelimit()
@@ -293,6 +311,7 @@ impl Game {
         slf.set_timelimit(value)
     }
 
+    /// The frag limit for the current game.
     #[getter(fraglimit)]
     fn get_fraglimit(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_fraglimit()
@@ -303,6 +322,7 @@ impl Game {
         slf.set_fraglimit(value)
     }
 
+    /// The round limit for the current game.
     #[getter(roundlimit)]
     fn get_roundlimit(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_roundlimit()
@@ -313,6 +333,7 @@ impl Game {
         slf.set_roundlimit(value)
     }
 
+    /// The round time limit for the current game.
     #[getter(roundtimelimit)]
     fn get_roundtimelimit(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_roundtimelimit()
@@ -323,6 +344,7 @@ impl Game {
         slf.set_roundtimelimit(value)
     }
 
+    /// The score limit for the current game.
     #[getter(scorelimit)]
     fn get_scorelimit(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_scorelimit()
@@ -333,6 +355,7 @@ impl Game {
         slf.set_scorelimit(value)
     }
 
+    /// The capture limit for the current game.
     #[getter(capturelimit)]
     fn get_capturelimit(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_capturelimit()
@@ -343,6 +366,7 @@ impl Game {
         slf.set_capturelimit(value)
     }
 
+    /// The team size for the current game.
     #[getter(teamsize)]
     fn get_teamsize(slf: &Bound<'_, Self>) -> PyResult<i32> {
         slf.get_teamsize()
@@ -353,6 +377,7 @@ impl Game {
         slf.set_teamsize(value)
     }
 
+    /// The tags for the current game.
     #[getter(tags)]
     fn get_tags(slf: &Bound<'_, Self>) -> PyResult<Vec<String>> {
         slf.get_tags()
@@ -363,6 +388,7 @@ impl Game {
         slf.set_tags(value)
     }
 
+    /// The workshop items currently in use.
     #[getter(workshop_items)]
     fn get_workshop_items(slf: &Bound<'_, Self>) -> PyResult<Vec<u64>> {
         slf.get_workshop_items()
@@ -374,37 +400,44 @@ impl Game {
     }
 
     #[classmethod]
+    /// Shuffle the players.
     pub(crate) fn shuffle(cls: &Bound<'_, PyType>) -> PyResult<()> {
         cls.py().detach(|| console_command("forceshuffle"))
     }
 
     #[classmethod]
+    /// Time-out the game.
     fn timeout(cls: &Bound<'_, PyType>) -> PyResult<()> {
         cls.py().detach(|| console_command("timeout"))
     }
 
     #[classmethod]
+    /// Time-in a game that was timeout ed.
     fn timein(cls: &Bound<'_, PyType>) -> PyResult<()> {
         cls.py().detach(|| console_command("timein"))
     }
 
     #[classmethod]
+    /// Set all players to ready-up.
     fn allready(cls: &Bound<'_, PyType>) -> PyResult<()> {
         cls.py().detach(|| console_command("allready"))
     }
 
     #[classmethod]
+    /// Pause the current game.
     fn pause(cls: &Bound<'_, PyType>) -> PyResult<()> {
         cls.py().detach(|| console_command("pause"))
     }
 
     #[classmethod]
+    /// Unpause a pause ed game.
     fn unpause(cls: &Bound<'_, PyType>) -> PyResult<()> {
         cls.py().detach(|| console_command("unpause"))
     }
 
     #[classmethod]
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
+    /// Lock all teams or just the given team.
     fn lock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
         let team = team.map(name_of).transpose()?;
         let team = team.as_deref();
@@ -413,6 +446,7 @@ impl Game {
 
     #[classmethod]
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
+    /// Unlock all teams or just the given team.
     fn unlock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
         let team = team.map(name_of).transpose()?;
         let team = team.as_deref();
@@ -420,6 +454,7 @@ impl Game {
     }
 
     #[classmethod]
+    /// Put a player on a specific team.
     fn put(
         cls: &Bound<'_, PyType>,
         player: &Bound<'_, PyAny>,
@@ -429,67 +464,80 @@ impl Game {
     }
 
     #[classmethod]
+    /// Mute the given player.
     fn mute(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         mute(cls.py(), player)
     }
 
     #[classmethod]
+    /// Unmute a mute ed player.
     fn unmute(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         unmute(cls.py(), player)
     }
 
     #[classmethod]
+    /// Temporarily ban a player from the server.
     fn tempban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         tempban(cls.py(), player)
     }
 
     #[classmethod]
+    /// Ban a player (permanently) from the server.
     fn ban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         ban(cls.py(), player)
     }
 
     #[classmethod]
+    /// Unban a player from the server that was ban ed before.
     fn unban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         unban(cls.py(), player)
     }
 
     #[classmethod]
+    /// Send a message as an operator of the server.
     fn opsay(cls: &Bound<'_, PyType>, msg: &str) -> PyResult<()> {
         cls.py().detach(|| opsay(msg))
     }
 
     #[classmethod]
+    /// Grant the given player admin permissions.
     fn addadmin(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         addadmin(cls.py(), player)
     }
 
     #[classmethod]
+    /// Grant the given player moderation permissions.
     fn addmod(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         addmod(cls.py(), player)
     }
 
     #[classmethod]
+    /// Demote a player, i.e. stripping away all their permissions.
     fn demote(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
         demote(cls.py(), player)
     }
 
     #[classmethod]
+    /// Abort the current game, setting it back to warm-up.
     fn abort(cls: &Bound<'_, PyType>) -> PyResult<()> {
         cls.py().detach(|| console_command("map_restart"))
     }
 
     #[classmethod]
+    /// Add the given score to the given player.
     fn addscore(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
         addscore(cls.py(), player, score)
     }
 
     #[classmethod]
+    /// Add the given score to the given team.
     fn addteamscore(cls: &Bound<'_, PyType>, team: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
         let team = name_of(team)?;
         cls.py().detach(|| addteamscore(&team, score))
     }
 
     #[classmethod]
+    /// Set the match time to the one provided.
     fn setmatchtime(cls: &Bound<'_, PyType>, time: i32) -> PyResult<()> {
         cls.py().detach(|| {
             let setmatchtime_cmd = format!("setmatchtime {time}");
