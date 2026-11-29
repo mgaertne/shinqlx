@@ -2,8 +2,8 @@ id	Shows the ids of the players whose name contains the given parts, or of all p
 players	Lists the players with their id, team and Steam ID.
 disconnects	Lists the players who disconnected recently.
 dcs	Lists the players who disconnected recently.
-commands	Lists the commands that the plugins offer to you.
-cmds	Lists the commands that the plugins offer to you.
+commands	Shows the most recent commands that were executed.
+cmds	Shows the most recent commands that were executed.
 shuffle	Shuffles the teams.
 pause	Pauses the game.
 timeout	Pauses the game.

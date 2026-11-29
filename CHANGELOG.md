@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Changes since 0.9.1.
+
+### ql_rcon
+
+* **Fixed:** the local help of `!commands` and `!cmds` says that they show the most recently executed commands, not the
+  commands that the plugins offer.
+
 ## 0.9.1 (2026-11-29)
 
 Changes since 0.9.0.
