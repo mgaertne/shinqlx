@@ -6,7 +6,7 @@ members = ["ql_rcon", "ql_stats", "ql_zmq", "plugin_migration", "ql_sqx", "ql_de
 [workspace.package]
 rust-version = "1.95"
 edition = "2024"
-version = "0.9.0"
+version = "0.9.1-alpha.1"
 authors = ["Markus 'ShiN0' Gaertner"]
 
 [workspace.dependencies]
