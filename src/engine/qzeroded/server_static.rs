@@ -232,21 +232,13 @@ mod server_static_tests {
 
     #[test]
     fn server_static_try_get_client_by_id_from_ok_client_not_first_position() {
-        #[allow(
-            clippy::useless_vec,
-            reason = "client_t is too large for the stack of the test thread"
-        )]
-        let mut clients = vec![
+        let mut clients: Vec<client_t> = core::iter::repeat_with(|| {
             ClientBuilder::default()
                 .build()
-                .expect("this should not happen"),
-            ClientBuilder::default()
-                .build()
-                .expect("this should not happen"),
-            ClientBuilder::default()
-                .build()
-                .expect("this should not happen"),
-        ];
+                .expect("this should not happen")
+        })
+        .take(3)
+        .collect();
         let mut server_static = ServerStaticBuilder::default()
             .clients(clients[0].borrow_mut())
             .build()
@@ -293,21 +285,13 @@ mod server_static_tests {
 
     #[test]
     fn server_static_determine_client_id_from_ok_client_not_first_position() {
-        #[allow(
-            clippy::useless_vec,
-            reason = "client_t is too large for the stack of the test thread"
-        )]
-        let mut clients = vec![
+        let mut clients: Vec<client_t> = core::iter::repeat_with(|| {
             ClientBuilder::default()
                 .build()
-                .expect("this should not happen"),
-            ClientBuilder::default()
-                .build()
-                .expect("this should not happen"),
-            ClientBuilder::default()
-                .build()
-                .expect("this should not happen"),
-        ];
+                .expect("this should not happen")
+        })
+        .take(3)
+        .collect();
         let mut server_static = ServerStaticBuilder::default()
             .clients(clients[0].borrow_mut())
             .build()

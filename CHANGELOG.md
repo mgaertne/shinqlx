@@ -4,11 +4,22 @@
 
 Changes since 0.9.0.
 
+### shinqlx
+
+* **Fixed:** with `qlx_demoRequireHuman 1`, the default, recordings did not recognize human players, because the
+  address of a client was read from the wrong place; nothing was recorded although someone was playing.
+* **Fixed:** `uptime()` is measured with the monotonic clock, so a change of the system time no longer distorts it.
+
 ### ql_demo
 
 * **Recordings stay readable:** the version of the format of a recording only rises with incompatible changes, and
   `ql_demo` reads every version from that of 0.9.0 up to its own; for a newer one it asks for a newer build
   ([ql_sqx/FORMAT.md](ql_sqx/FORMAT.md)). The `.json` file next to a new recording names the version as `format`.
+
+### Internal
+
+* The layout of the client structure of the engine is taken from the instructions of the dedicated server throughout;
+  an ignored test compares it with a server binary (`src/engine/client_layout_tests.rs`).
 
 ## 0.9.0 (2026-11-29)
 

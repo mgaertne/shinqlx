@@ -112,6 +112,7 @@ pub const MAX_CLIENTS: u32 = 64;
 pub const MAX_LOCATIONS: u32 = 64;
 pub const MAX_CHALLENGES: u32 = 1024;
 pub const MAX_MSGLEN: u32 = 16384;
+pub const NETCHAN_MSGLEN: u32 = 32768; // Quake Live doubled the buffers of the network channel
 pub const MAX_PS_EVENTS: u32 = 2;
 pub const MAX_MAP_AREA_BYTES: u32 = 32; // bit vector of area visibility
 pub const MAX_INFO_STRING: u32 = 1024;
@@ -119,7 +120,6 @@ pub const MAX_RELIABLE_COMMANDS: u32 = 64; // max string commands buffered for r
 pub const MAX_STRING_CHARS: u32 = 1024; // max length of a string passed to Cmd_TokenizeString
 pub const MAX_NAME_LENGTH: u32 = 32; // max length of a client name
 pub const MAX_QPATH: u32 = 64; // max length of a quake game pathname
-pub const MAX_DOWNLOAD_WINDOW: u32 = 8; // max of eight download frames
 pub const MAX_NETNAME: u32 = 36;
 pub const PACKET_BACKUP: u32 = 32; // number of old messages that must be kept on client and
 // server for delta comrpession and ping estimation
@@ -1181,8 +1181,8 @@ pub struct netchan_t {
     pub fragmentSequence: c_int,
     #[builder(default)]
     pub fragmentLength: c_int,
-    #[builder(default = "[0; MAX_MSGLEN as usize]")]
-    pub fragmentBuffer: [byte; MAX_MSGLEN as usize],
+    #[builder(default = "[0; NETCHAN_MSGLEN as usize]")]
+    pub fragmentBuffer: [byte; NETCHAN_MSGLEN as usize],
     // outgoing fragment buffer
     // we need to space out the sending of large fragmented messages
     #[builder(default = "qboolean::qfalse")]
@@ -1191,8 +1191,8 @@ pub struct netchan_t {
     pub unsentFragmentStart: c_int,
     #[builder(default)]
     pub unsentLength: c_int,
-    #[builder(default = "[0; MAX_MSGLEN as usize]")]
-    pub unsentBuffer: [byte; MAX_MSGLEN as usize],
+    #[builder(default = "[0; NETCHAN_MSGLEN as usize]")]
+    pub unsentBuffer: [byte; NETCHAN_MSGLEN as usize],
 }
 
 #[repr(C)]
@@ -1629,35 +1629,18 @@ pub struct client_s {
     #[builder(default = "[0; MAX_NAME_LENGTH as usize]")]
     pub name: [c_char; MAX_NAME_LENGTH as usize], // extracted from userinfo, high bits masked
 
-    // Mino: I think everything above this is correct. Below is a mess.
-
-    // downloading
+    #[builder(default = "[0; 8]")]
+    pub _unknown_after_name: [u8; 8],
     #[builder(default = "[0; MAX_QPATH as usize]")]
-    pub downloadName: [c_char; MAX_QPATH as usize], // if not empty string, we are downloading
-    #[builder(default)]
-    pub download: fileHandle_t, // file being downloaded
-    #[builder(default)]
-    pub downloadSize: c_int, // total bytes (can't use EOF because of paks)
-    #[builder(default)]
-    pub downloadCount: c_int, // bytes sent
-    #[builder(default)]
-    pub downloadClientBlock: c_int, // last block we sent to the client, awaiting ack
-    #[builder(default)]
-    pub downloadCurrentBlock: c_int, // current block number
-    #[builder(default)]
-    pub downloadXmitBlock: c_int, // last block we xmited
-    #[builder(default = "[core::ptr::null_mut() as *mut c_uchar; MAX_DOWNLOAD_WINDOW as usize]")]
-    pub downloadBlocks: [*mut c_uchar; MAX_DOWNLOAD_WINDOW as usize], // the buffers for the download blocks
-    #[builder(default = "[0; MAX_DOWNLOAD_WINDOW as usize]")]
-    pub downloadBlockSize: [c_int; MAX_DOWNLOAD_WINDOW as usize],
-    #[builder(default = "qboolean::qfalse")]
-    pub downloadEOF: qboolean, // We have sent the EOF block
-    #[builder(default)]
-    pub downloadSendTime: c_int, // time we last got an ack from the client
+    pub downloadName: [c_char; MAX_QPATH as usize], // the engine only tests whether it is empty
+    #[builder(default = "[0; 0x1004]")]
+    pub _unknown_download: [u8; 0x1004],
     #[builder(default)]
     pub deltaMessage: c_int, // frame last client usercmd message
     #[builder(default)]
-    pub nextReliableTime: c_int, // svs.time when another reliable command will be allowed
+    pub floodCheckTime: c_int, // svs.time of the last command that counted against flooding
+    #[builder(default)]
+    pub floodCount: f32, // grows with every command and decays by one per second
     #[builder(default)]
     pub lastPacketTime: c_int, // svs.time when packet was last received
     #[builder(default)]
@@ -1690,11 +1673,8 @@ pub struct client_s {
     pub netchan_start_queue: *mut netchan_buffer_t,
     #[builder(default = "core::ptr::null_mut()")]
     pub netchan_end_queue: *mut *mut netchan_buffer_t,
-    // Mino: Holy crap. A bunch of data was added. I have no idea where it actually goes,
-    // but this will at least correct sizeof(client_t).
-    #[builder(default = "[0; 36808usize]")]
-    pub _unknown2: [u8; 36808usize],
-    // Mino: Woohoo! How nice of them to put the SteamID last.
+    #[builder(default = "[0; 0x38]")]
+    pub _unknown_before_steam_id: [u8; 0x38],
     #[builder(default)]
     pub steam_id: u64,
 }

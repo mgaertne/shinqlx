@@ -2,6 +2,8 @@
 //! them and calling them.
 
 pub(crate) mod callbacks;
+#[cfg(test)]
+mod client_layout_tests;
 mod error;
 mod instance;
 #[cfg(test)]
