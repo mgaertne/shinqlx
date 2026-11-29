@@ -178,6 +178,8 @@ change.
 
 .. shinqlx-only::
 
+.. cargo-feature:: demo-recording
+
 A server built with the Cargo feature ``demo-recording`` (off by default and experimental) records the matches
 into files ending in ``.dm_sqx`` when the cvar ``qlx_demoRecord`` is ``1``, see :ref:`Recording matches <demos>`.
 A recording that nobody asked for is deleted after a while, so a plugin that wants

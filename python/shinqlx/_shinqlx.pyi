@@ -871,6 +871,8 @@ class DemoStates(str, Enum):
     """
     .. shinqlx-only::
 
+    .. cargo-feature:: demo-recording
+
     What the recorder of the matches is doing, as :attr:`~shinqlx.DemoStatus.state` reports it.
 
     ``UNAVAILABLE`` (``"unavailable"``, built without the feature), ``DISABLED`` (``"disabled"``), ``WAITING``
@@ -1257,6 +1259,8 @@ class DemoPlayer:
     """A player of a recording.
 
     .. shinqlx-only::
+
+    .. cargo-feature:: demo-recording
     """
 
     @property
@@ -1274,6 +1278,8 @@ class DemoRequest:
     """A request to keep a recording.
 
     .. shinqlx-only::
+
+    .. cargo-feature:: demo-recording
     """
 
     @property
@@ -1291,6 +1297,8 @@ class DemoResult:
     """How a recorded match ended.
 
     .. shinqlx-only::
+
+    .. cargo-feature:: demo-recording
     """
 
     @property
@@ -1308,6 +1316,8 @@ class DemoScore:
     """What the game reported about a player of a recorded match.
 
     .. shinqlx-only::
+
+    .. cargo-feature:: demo-recording
     """
 
     @property
@@ -1328,6 +1338,8 @@ class Recording:
     """A snapshot of a recording of the matches.
 
     .. shinqlx-only::
+
+    .. cargo-feature:: demo-recording
     """
 
     @property
@@ -1381,6 +1393,8 @@ class DemoStatus:
     """The state of the recorder of the matches.
 
     .. shinqlx-only::
+
+    .. cargo-feature:: demo-recording
     """
 
     @property
@@ -1395,6 +1409,8 @@ class ExportedDemo:
     """A demo that an export has written.
 
     .. shinqlx-only::
+
+    .. cargo-feature:: demo-recording
     """
 
     @property
@@ -2202,11 +2218,15 @@ def reload_maps() -> bool:
 def demo_status() -> DemoStatus:
     """.. shinqlx-only::
 
+    .. cargo-feature:: demo-recording
+
     What the recorder is doing.
     """
 
 def recordings() -> tuple[Recording, ...]:
     """.. shinqlx-only::
+
+    .. cargo-feature:: demo-recording
 
     All recordings, the oldest first, the running one included.
 
@@ -2216,6 +2236,8 @@ def recordings() -> tuple[Recording, ...]:
 def recording(name: str) -> Recording | None:
     """.. shinqlx-only::
 
+    .. cargo-feature:: demo-recording
+
     The recording of a name.
 
     :param str name: The file name without ``.dm_sqx``, as :attr:`Recording.name` returns it.
@@ -2224,6 +2246,8 @@ def recording(name: str) -> Recording | None:
 
 def request_demo(name: str | None = None, *, requested_by: int | None = None, reason: str = "") -> Recording | None:
     """.. shinqlx-only::
+
+    .. cargo-feature:: demo-recording
 
     Asks to keep a recording.
 
@@ -2246,6 +2270,8 @@ def export_demo(
     include_private: bool = True,
 ) -> tuple[ExportedDemo, ...]:
     """.. shinqlx-only::
+
+    .. cargo-feature:: demo-recording
 
     Writes demos (``.dm_91``) of a recording into a directory, which is created if needed.
 

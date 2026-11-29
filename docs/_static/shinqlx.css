@@ -17,3 +17,23 @@ div.shinqlx-only > p {
     display: inline;
     margin-left: 0.5em;
 }
+
+div.cargo-feature {
+    margin: 0.3em 0 0.8em;
+}
+
+div.cargo-feature .cargo-feature-label {
+    display: inline-block;
+    padding: 0 0.6em;
+    border-radius: 0.8em;
+    background: #8a4b08;
+    color: #fff;
+    font-size: 0.8em;
+    font-weight: bold;
+    letter-spacing: 0.02em;
+}
+
+div.cargo-feature .cargo-feature-label a {
+    border-bottom-color: currentcolor;
+    color: inherit;
+}

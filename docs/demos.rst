@@ -9,6 +9,8 @@ Recording matches
 
    The whole page: minqlx does not record demos.
 
+.. cargo-feature:: demo-recording
+
 shinqlx can record the matches of a server on the server itself, with the view of every player, for example so that an
 admin can look at a match again after someone has reported a suspected cheater. The recordings are converted to Quake
 Live demos (``.dm_91``) afterwards.
@@ -20,12 +22,31 @@ Setting it up
 =============
 
 #. Build shinqlx with the Cargo feature ``demo-recording``, which is off by default. A plain ``pip install shinqlx``
-   does not contain it. In the source tree, and in the Python environment of the server:
+   does not contain it. The build needs the Rust nightly toolchain with the component ``rust-src``; if nightly is not
+   your default toolchain, set ``RUSTUP_TOOLCHAIN=nightly``. To build and install the release from PyPI, in the Python
+   environment of the server with `uv <https://docs.astral.sh/uv/>`_:
+
+   .. code-block:: shell
+
+      uv pip install --no-binary shinqlx --refresh-package shinqlx --reinstall-package shinqlx \
+        --config-settings 'build-args=--features demo-recording' shinqlx
+
+   or with ``pip``:
+
+   .. code-block:: shell
+
+      pip install --no-binary shinqlx --no-cache-dir --force-reinstall \
+        --config-settings 'build-args=--features demo-recording' shinqlx
+
+   To build from the source tree instead:
 
    .. code-block:: shell
 
       maturin build --release --features demo-recording
       pip install --force-reinstall target/wheels/shinqlx-*.whl
+
+   The same is needed after every update of shinqlx. Restart the server afterwards. How to combine it with other
+   features is described in :ref:`Optional features <features-install>`.
 
 #. Switch recording on in the server configuration:
 
@@ -133,7 +154,7 @@ clients may send more inputs than bots do. When a recording ends, the log shows 
 Recommendations for ``sv_fps`` 125
 ----------------------------------
 
-The feature ``fps-patch`` raises the default of ``sv_fps`` to 125 and accepts rates up to 250. Recording at 125 is no
+The feature :ref:`fps-patch <feature-fps-patch>` raises the default of ``sv_fps`` to 125 and accepts rates up to 250. Recording at 125 is no
 problem for the processor, but plan the disk space:
 
 * The default of ``qlx_demoMaxTotalMB`` holds only about 9 hours of recordings of 32 players, compared to 22 hours at

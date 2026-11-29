@@ -185,6 +185,8 @@ Check these when you upgrade.
 * **Documentation in the stubs:** the stubs of `shinqlx` carry docstrings, so an editor shows the description of a name,
   and the API reference of the documentation is generated from them. `help()` and `__doc__` show the first sentence of
   each description.
+* **Optional features in the documentation:** a new page lists the Cargo features and how to build with them, and what
+  needs a feature that is not built by default is marked with its name.
 * **Corrected types in the stubs**, which can change what a type checker reports: the setter of `Player.colors` takes
   two `int`, `Player.privileges` can be `None`, `Game.map_title`, `map_subtitle1` and `map_subtitle2` are `str`, and
   the parameter of `StatsDispatcher.dispatch` is `data`, as it always was at runtime.

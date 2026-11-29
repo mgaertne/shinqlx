@@ -680,6 +680,8 @@ class DemoFinishedDispatcher(EventDispatcher[DemoFinishedDispatcher]):
     """
     .. shinqlx-only::
 
+    .. cargo-feature:: demo-recording
+
     Event that goes off when the file of a match recording is written.
 
     See :func:`~shinqlx.request_demo`. A recording that is still open when the server stops is not reported.

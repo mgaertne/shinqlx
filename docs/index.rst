@@ -18,6 +18,7 @@ High-level classes and functions
 * :ref:`Database <database>`
 * :ref:`Built-in Rust plugins <native_plugins>`
 * :ref:`Recording matches <demos>`
+* :ref:`Optional features <features>`
 * :ref:`Reliable commands and scoreboards <reliable_commands>`
 * :ref:`Plugin examples <examples>`
 * :ref:`Logging <logging>`
@@ -64,6 +65,7 @@ Indices and tables
    database
    native_plugins
    demos
+   features
    examples
    logging
    reliable_commands

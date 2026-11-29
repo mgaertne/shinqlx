@@ -82,6 +82,7 @@ def _link_public_name(app, env, node, contnode):
 
 def setup(app):
     from docutils import nodes
+    from sphinx import addnodes
     from sphinx.util.docutils import SphinxDirective
 
     class ShinqlxOnly(SphinxDirective):
@@ -94,7 +95,29 @@ def setup(app):
                 self.state.nested_parse(self.content, self.content_offset, badge)
             return [badge]
 
+    class CargoFeature(SphinxDirective):
+        required_arguments = 1
+
+        def run(self):
+            feature = self.arguments[0]
+            link = addnodes.pending_xref(
+                "",
+                nodes.inline(feature, feature),
+                refdomain="std",
+                reftype="ref",
+                reftarget=f"feature-{feature}",
+                refdoc=self.env.docname,
+                refexplicit=True,
+                refwarn=True,
+            )
+            label = nodes.inline("", "needs Cargo feature ", classes=["cargo-feature-label"])
+            label += link
+            badge = nodes.container(classes=["cargo-feature"])
+            badge += nodes.paragraph("", "", label)
+            return [badge]
+
     app.add_directive("shinqlx-only", ShinqlxOnly)
+    app.add_directive("cargo-feature", CargoFeature)
     app.connect("missing-reference", _link_public_name)
     app.add_css_file("shinqlx.css")
     return {"parallel_read_safe": True, "parallel_write_safe": True}

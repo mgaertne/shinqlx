@@ -22,6 +22,8 @@ events are not dispatched.
 The stats listener
 ==================
 
+.. cargo-feature:: zmq-stats
+
 shinqlx can still read the stats from the ZMQ socket of the server. That code is not part of the default build, it is
 behind the Cargo feature ``zmq-stats``. With the feature, the stats listener starts during the late initialization if the
 cvar ``zmq_stats_enable`` is not ``0``, and the hook of the engine stays silent so that no message is dispatched twice.
@@ -45,7 +47,9 @@ module attribute ``_stats`` is ``None`` without the feature.
 
 .. class:: StatsListener
 
-   Only with the Cargo feature ``zmq-stats``. Listens for zmq stats from the server in a thread and forwards the
+   .. cargo-feature:: zmq-stats
+
+   Listens for zmq stats from the server in a thread and forwards the
    according events to the :class:`event dispatchers <EventDispatcher>`.
 
    .. property:: done
