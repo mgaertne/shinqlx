@@ -207,6 +207,7 @@ pub(crate) mod prelude {
 use core::{
     hint::cold_path,
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    time::Duration,
 };
 use std::{
     path::{Path, PathBuf},
@@ -214,7 +215,6 @@ use std::{
 };
 
 use arc_swap::ArcSwapOption;
-use chrono::Utc;
 pub(crate) use database::player_key;
 use decorators::{delay, later, next_frame, thread};
 use deferred::{defer_delay, defer_next_frame};
@@ -235,9 +235,9 @@ use pyo3::{
     exceptions::{PyEnvironmentError, PyException, PyValueError},
     ffi::Py_IsInitialized,
     intern,
-    types::{PyBool, PyDelta, PyDict, PyString},
+    types::{PyBool, PyDict, PyString},
 };
-use tap::{TapOptional, TryConv};
+use tap::TapOptional;
 use text::pyshinqlx_parse_variables;
 pub(crate) use text::{
     ParsedVariables, clean_py_text, clean_text, last_color_tag, parse_variables,
@@ -555,47 +555,23 @@ create_exception!(
 
 /// Returns the time since the initialization.
 #[pyfunction]
-fn uptime(py: Python<'_>) -> PyResult<Bound<'_, PyDelta>> {
-    let (elapsed_days, elapsed_seconds, elapsed_microseconds) = {
-        let elapsed = Utc::now() - *_INIT_TIME;
-        let elapsed_days = elapsed.num_days().try_conv::<i32>().unwrap_or_default();
-        let elapsed_seconds = (elapsed.num_seconds() % (24 * 60 * 60))
-            .try_conv::<i32>()
-            .unwrap_or_default();
-        let elapsed_microseconds = elapsed.subsec_micros();
-        (elapsed_days, elapsed_seconds, elapsed_microseconds)
-    };
-    PyDelta::new(
-        py,
-        elapsed_days,
-        elapsed_seconds,
-        elapsed_microseconds,
-        false,
-    )
+fn uptime() -> Duration {
+    _INIT_TIME.elapsed()
 }
 
 #[cfg(test)]
 mod uptime_tests {
-    use pyo3::{prelude::*, types::PyDeltaAccess};
-    use rstest::rstest;
+    use core::time::Duration;
+    use std::sync::LazyLock;
 
-    use super::{pyshinqlx_setup_fixture::*, uptime};
-    use crate::{_INIT_TIME, prelude::*};
+    use super::uptime;
+    use crate::_INIT_TIME;
 
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn uptime_returns_uptime(_pyshinqlx_setup: ()) {
-        let _ = _INIT_TIME.timestamp();
+    #[test]
+    fn uptime_returns_time_since_initialization() {
+        LazyLock::force(&_INIT_TIME);
 
-        Python::attach(|py| {
-            let result = uptime(py);
-            assert!(
-                result.is_ok_and(|time_delta| time_delta.get_microseconds() > 0
-                    || time_delta.get_seconds() > 0
-                    || time_delta.get_days() > 0)
-            );
-        });
+        assert!(uptime() > Duration::ZERO);
     }
 }
 

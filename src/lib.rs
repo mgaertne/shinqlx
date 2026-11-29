@@ -107,10 +107,9 @@ pub(crate) mod prelude {
 }
 
 use core::hint::cold_path;
-use std::{env, sync::LazyLock};
+use std::{env, sync::LazyLock, time::Instant};
 
 use arc_swap::ArcSwapOption;
-use chrono::{DateTime, Utc};
 #[cfg(not(test))]
 use ctor::ctor;
 use tap::TapFallible;
@@ -129,7 +128,7 @@ pub(crate) const QZERODED: &str = "qzeroded.x64";
 pub(crate) static MAIN_ENGINE: LazyLock<ArcSwapOption<QuakeLiveEngine>> =
     LazyLock::new(ArcSwapOption::empty);
 
-pub(crate) static _INIT_TIME: LazyLock<DateTime<Utc>> = LazyLock::new(Utc::now);
+pub(crate) static _INIT_TIME: LazyLock<Instant> = LazyLock::new(Instant::now);
 
 #[cfg_attr(not(test), ctor(unsafe))]
 #[cfg_attr(
@@ -166,7 +165,7 @@ fn initialize() {
 
     MAIN_ENGINE.store(Some(main_engine.into()));
 
-    let _ = _INIT_TIME.timestamp();
+    LazyLock::force(&_INIT_TIME);
 }
 
 #[cfg(test)]
