@@ -19,7 +19,7 @@ $ ql_demo info 20260101_200000_campgrounds.dm_sqx
 map: campgrounds
 factory: ca
 sv_fps: 40
-shinqlx: 0.8.1
+shinqlx: 0.9.0
 started: 1767297600
 length: 31:12 (74880 frames)
 end: the match ended
