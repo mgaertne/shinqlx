@@ -61,21 +61,21 @@ impl From<i32> for PlayerInfo {
         let mut returned = PlayerInfo {
             client_id,
             name: Default::default(),
-            connection_state: clientState_t::CS_FREE as i32,
+            connection_state: clientState_t::CS_FREE.0,
             userinfo: Default::default(),
             steam_id: 0,
-            team: team_t::TEAM_SPECTATOR as i32,
+            team: team_t::TEAM_SPECTATOR.0,
             privileges: -1,
         };
 
         let _ = client_id.try_conv::<GameEntity>().tap_ok(|game_entity| {
             returned.name = game_entity.get_player_name();
-            returned.team = game_entity.get_team() as i32;
-            returned.privileges = game_entity.get_privileges() as i32;
+            returned.team = game_entity.get_team().0;
+            returned.privileges = game_entity.get_privileges().0;
         });
 
         let _ = client_id.try_conv::<Client>().tap_ok(|client| {
-            returned.connection_state = client.get_state() as i32;
+            returned.connection_state = client.get_state().0;
             returned.userinfo = client.get_user_info().into();
             returned.steam_id = client.get_steam_id() as i64;
         });
@@ -129,11 +129,11 @@ player_info = shinqlx.PlayerInfo(
         PlayerInfo {
             client_id: 2,
             name: "UnknownPlayer".to_string(),
-            connection_state: clientState_t::CS_ACTIVE as i32,
+            connection_state: clientState_t::CS_ACTIVE.0,
             userinfo: "asdf".to_string(),
             steam_id: 42,
-            team: team_t::TEAM_SPECTATOR as i32,
-            privileges: privileges_t::PRIV_NONE as i32,
+            team: team_t::TEAM_SPECTATOR.0,
+            privileges: privileges_t::PRIV_NONE.0,
         }
     }
 

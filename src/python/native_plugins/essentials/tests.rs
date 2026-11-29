@@ -189,7 +189,7 @@ fn with_essentials_players<F>(
             let target = real_player_with_id(py, 3, TARGET_ID, "Eve^7", "");
             for (player, team) in [(&caller, team_t::TEAM_RED), (&target, team_t::TEAM_BLUE)] {
                 *player.get().player_info.write() = PlayerInfo {
-                    team: team as i32,
+                    team: team.0,
                     ..default_test_player_info()
                 };
             }

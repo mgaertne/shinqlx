@@ -11,9 +11,14 @@
     reason = "the names follow the Quake Live headers"
 )]
 #![allow(non_snake_case, reason = "the names follow the Quake Live headers")]
+#![allow(
+    non_upper_case_globals,
+    reason = "the names follow the Quake Live headers"
+)]
 
 use core::{
-    ffi::{c_char, c_float, c_int, c_uchar, c_uint, c_ushort},
+    ffi::{c_char, c_float, c_int, c_uchar, c_uint, c_ushort, c_void},
+    fmt,
     ops::Not,
 };
 
@@ -255,25 +260,44 @@ pub const MODELINDEX_NAILGUN: u32 = 48;
 pub const MODELINDEX_PROXLAUNCHER: u32 = 49;
 pub const MODELINDEX_CHAINGUN: u32 = 50;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum qboolean {
+/// Declares an enum of the engine or the game module as an integer with named values, because a
+/// Rust enum must never hold a value it does not know.
+macro_rules! c_enum {
+    ($name:ident; $($variant:ident = $value:literal),* $(,)?) => {
+        #[derive(Copy, Clone, PartialEq, Eq, Hash)]
+        #[repr(transparent)]
+        pub struct $name(pub c_int);
+
+        impl $name {
+            $(pub const $variant: Self = Self($value);)*
+        }
+
+        impl fmt::Debug for $name {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                match *self {
+                    $(Self::$variant => formatter.write_str(stringify!($variant)),)*
+                    Self(unknown) => write!(formatter, "{}({unknown})", stringify!($name)),
+                }
+            }
+        }
+    };
+}
+
+c_enum! {
+    qboolean;
     qfalse = 0,
     qtrue = 1,
 }
 
 impl From<qboolean> for c_int {
     fn from(value: qboolean) -> Self {
-        match value {
-            qboolean::qtrue => 1,
-            _ => 0,
-        }
+        c_int::from(bool::from(value))
     }
 }
 
 impl From<qboolean> for bool {
     fn from(value: qboolean) -> Self {
-        matches!(value, qboolean::qtrue)
+        value != qboolean::qfalse
     }
 }
 
@@ -290,10 +314,7 @@ impl Not for qboolean {
     type Output = qboolean;
 
     fn not(self) -> Self::Output {
-        match self {
-            qboolean::qtrue => qboolean::qfalse,
-            _ => qboolean::qtrue,
-        }
+        qboolean::from(!bool::from(self))
     }
 }
 
@@ -328,6 +349,19 @@ pub(crate) mod qboolean_tests {
         assert_eq!(!qboolean::qtrue, qboolean::qfalse);
         assert_eq!(!qboolean::qfalse, qboolean::qtrue);
     }
+
+    #[test]
+    pub(crate) fn an_unknown_qboolean_counts_as_true_like_in_c() {
+        assert_eq!(bool::from(qboolean(2)), true);
+        assert_eq!(ffi::c_int::from(qboolean(2)), 1);
+        assert_eq!(!qboolean(2), qboolean::qfalse);
+    }
+
+    #[test]
+    pub(crate) fn known_values_are_printed_by_name_and_unknown_ones_by_number() {
+        assert_eq!(format!("{:?}", qboolean::qtrue), "qtrue");
+        assert_eq!(format!("{:?}", qboolean(2)), "qboolean(2)");
+    }
 }
 
 pub type byte = c_uchar;
@@ -337,10 +371,9 @@ pub type vec_t = f32;
 pub type vec3_t = [c_float; 3];
 pub type fileHandle_t = c_int;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum privileges_t {
-    PRIV_BANNED = 4294967295,
+c_enum! {
+    privileges_t;
+    PRIV_BANNED = -1,
     PRIV_NONE = 0,
     PRIV_MOD = 1,
     PRIV_ADMIN = 2,
@@ -376,9 +409,8 @@ pub(crate) mod privileges_tests {
     }
 }
 
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum voteState_t {
+c_enum! {
+    voteState_t;
     VOTE_NONE = 0,
     VOTE_PENDING = 1,
     VOTE_YES = 2,
@@ -388,9 +420,8 @@ pub enum voteState_t {
     VOTE_EXPIRED = 6,
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum clientState_t {
+c_enum! {
+    clientState_t;
     CS_FREE = 0,   // can be reused for a new connection
     CS_ZOMBIE = 1, // client has been disconnected, but don't reuse
     // connection for a couple seconds
@@ -414,9 +445,8 @@ impl TryFrom<i32> for clientState_t {
     }
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum roundStateState_t {
+c_enum! {
+    roundStateState_t;
     PREGAME = 0,
     ROUND_WARMUP = 1,
     ROUND_SHUFFLE = 2,
@@ -473,9 +503,8 @@ pub enum gameExport_t {
     BOTAI_START_FRAME = 10, // ( int time );
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum pmtype_t {
+c_enum! {
+    pmtype_t;
     PM_NORMAL = 0,
     PM_NOCLIP = 1,
     PM_SPECTATOR = 2,
@@ -591,9 +620,8 @@ pub enum entity_event_t {
     EV_NUM_ETYPES = 100,
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum itemType_t {
+c_enum! {
+    itemType_t;
     IT_BAD = 0,
     IT_WEAPON = 1,  // EFX: rotate + upscale + minlight
     IT_AMMO = 2,    // EFX: rotate
@@ -605,6 +633,7 @@ pub enum itemType_t {
     // EFX: rotate + bob
     IT_PERSISTANT_POWERUP = 7,
     IT_TEAM = 8,
+    IT_KEY = 9, // item_key_silver, item_key_gold and item_key_master
 }
 
 impl powerup_t {
@@ -839,17 +868,14 @@ pub enum rune_t {
     RUNE_MAX = 5,
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum playerTeamStateState_t {
+c_enum! {
+    playerTeamStateState_t;
     TEAM_BEGIN = 0,  // Beginning a team game, spawn at base
     TEAM_ACTIVE = 1, // Now actively playing
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, TryFrom)]
-#[try_from(repr)]
-#[repr(i32)]
-pub enum team_t {
+c_enum! {
+    team_t;
     TEAM_FREE = 0,
     TEAM_RED = 1,
     TEAM_BLUE = 2,
@@ -955,27 +981,24 @@ pub(crate) mod meansofdeath_t_tests {
     }
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum spectatorState_t {
+c_enum! {
+    spectatorState_t;
     SPECTATOR_NOT = 0,
     SPECTATOR_FREE = 1,
     SPECTATOR_FOLLOW = 2,
     SPECTATOR_SCOREBOARD = 3,
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum clientConnected_t {
+c_enum! {
+    clientConnected_t;
     CON_DISCONNECTED = 0,
     CON_CONNECTING = 1,
     CON_CONNECTED = 2,
 }
 
 // movers are things like doors, plats, buttons, etc
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum moverState_t {
+c_enum! {
+    moverState_t;
     MOVER_POS1 = 0,
     MOVER_POS2 = 1,
     MOVER_1TO2 = 2,
@@ -1013,8 +1036,8 @@ pub enum cvar_flags {
     CVAR_CHEAT = 512,
     CVAR_NORESTART = 1024,
     CVAR_UNKOWN1 = 2048,
-    CVAR_UNKOWN2 = 4096,
-    CVAR_UNKOWN3 = 8192,
+    CVAR_RANGE = 4096,  // the value is kept between minimum and maximum
+    CVAR_CHOICE = 8192, // the value is either minimum or maximum
     CVAR_UNKOWN4 = 16384,
     CVAR_UNKOWN5 = 32768,
     CVAR_UNKOWN6 = 65536,
@@ -1047,7 +1070,7 @@ pub struct cvar_s {
     #[builder(default = "core::ptr::null_mut() as *mut c_char")]
     pub latchedString: *mut c_char, // for CVAR_LATCH vars
     #[builder(default = "core::ptr::null_mut() as *mut c_char")]
-    pub defaultString: *mut c_char,
+    pub savedString: *mut c_char, // the value to restore when the active factory changes
     #[builder(default = "core::ptr::null_mut() as *mut c_char")]
     pub minimumString: *mut c_char,
     #[builder(default = "core::ptr::null_mut() as *mut c_char")]
@@ -1056,16 +1079,18 @@ pub struct cvar_s {
     pub flags: c_int,
     #[builder(default = "qboolean::qfalse")]
     pub modified: qboolean,
-    #[builder(default = "[0; 4]")]
-    pub _unknown2: [u8; 4usize],
+    #[builder(default = "qboolean::qfalse")]
+    pub locked: qboolean, // the engine leaves the cvar unchanged while set
     #[builder(default)]
     pub modificationCount: c_int, // incremented each time the cvar is changed
     #[builder(default)]
     pub value: f32, // atof( string )
     #[builder(default)]
     pub integer: c_int, // atof( string )
-    #[builder(default = "[0; 8]")]
-    pub _unknown3: [u8; 8usize],
+    #[builder(default)]
+    pub minimum: f32, // atof( minimumString )
+    #[builder(default)]
+    pub maximum: f32, // atof( maximumString )
     #[builder(default = "core::ptr::null_mut()")]
     pub next: *mut cvar_s,
     #[builder(default = "core::ptr::null_mut()")]
@@ -1112,16 +1137,14 @@ pub struct usercmd_s {
 
 pub type usercmd_t = usercmd_s;
 
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum netsrc_t {
+c_enum! {
+    netsrc_t;
     NS_CLIENT = 0,
     NS_SERVER = 1,
 }
 
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum netadrtype_t {
+c_enum! {
+    netadrtype_t;
     NA_BOT = 0,
     NA_BAD = 1, // an address lookup failed
     NA_LOOPBACK = 2,
@@ -1131,9 +1154,8 @@ pub enum netadrtype_t {
     NA_BROADCAST_IPX = 6,
 }
 
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum trType_t {
+c_enum! {
+    trType_t;
     TR_STATIONARY = 0,
     TR_INTERPOLATE = 1, // non-parametric, but interpolate between snapshots
     TR_LINEAR = 2,
@@ -1672,8 +1694,14 @@ pub struct client_s {
     pub netchan_start_queue: *mut netchan_buffer_t,
     #[builder(default = "core::ptr::null_mut()")]
     pub netchan_end_queue: *mut *mut netchan_buffer_t,
-    #[builder(default = "[0; 0x38]")]
-    pub _unknown_before_steam_id: [u8; 0x38],
+    #[builder(default = "[0; 0x28]")]
+    pub _unknown_before_rage_quit: [u8; 0x28],
+    #[builder(default = "qboolean::qfalse")]
+    pub rageQuit: qboolean, // dropping the client announces that it ragequits
+    #[builder(default)]
+    pub _unknown_after_rage_quit: c_int,
+    #[builder(default)]
+    pub oldServerTime: c_int, // sent in snapshots until the gamestate after a map restart is acknowledged
     #[builder(default)]
     pub steam_id: u64,
 }
@@ -1681,57 +1709,34 @@ pub struct client_s {
 pub type client_t = client_s;
 
 #[repr(C)]
-#[derive(Debug, PartialEq, Clone, Copy, Builder)]
-#[builder(name = "ChallengeBuilder", no_std)]
+#[derive(Debug, PartialEq, Clone, Copy)]
 pub struct challenge_t {
-    #[builder(
-        default = r#"NetadrBuilder::default().build().expect("NetadrBuilder has defaults for all fields")"#
-    )]
     pub adr: netadr_t,
-    #[builder(default)]
     pub challenge: c_int,
-    #[builder(default)]
-    pub time: c_int, // time the last packet was sent to the autherize server
-    #[builder(default)]
-    pub pingTime: c_int, // time the challenge response was sent to client
-    #[builder(default)]
+    pub time: c_int,      // time the last packet was sent to the autherize server
+    pub pingTime: c_int,  // time the challenge response was sent to client
     pub firstTime: c_int, // time the adr was first used, for authorize timeout checks
-    #[builder(default = "qboolean::qfalse")]
     pub connected: qboolean,
+    pub steam_id: u64,
+    pub authTicket: [byte; 0x200], // handed to Steam to authenticate the client
+    pub authTicketLength: c_int,
+    pub rejectionMessage: [c_char; 0x80], // printed to the client instead of connecting it, if not empty
 }
 
 #[repr(C)]
-#[derive(Debug, PartialEq, Builder)]
-#[builder(name = "ServerStaticBuilder", no_std)]
+#[derive(Debug, PartialEq)]
 pub struct serverStatic_t {
-    #[builder(default = "qboolean::qfalse")]
-    pub initialized: qboolean, // sv_init has completed
-    #[builder(default)]
-    pub time: c_int, // will be strictly increasing across level changes
-    #[builder(default)]
-    pub snapFlagServerBit: c_int, // ^= SNAPFLAG_SERVERCOUNT every SV_SpawnServer()
-    #[builder(default = "core::ptr::null_mut()")]
-    pub clients: *mut client_t, // [sv_maxclients->integer];
-    #[builder(default)]
+    pub initialized: qboolean,                // sv_init has completed
+    pub time: c_int,                          // will be strictly increasing across level changes
+    pub snapFlagServerBit: c_int,             // ^= SNAPFLAG_SERVERCOUNT every SV_SpawnServer()
+    pub clients: *mut client_t,               // [sv_maxclients->integer];
     pub numSnapshotEntities: c_int, // sv_maxclients->integer*PACKET_BACKUP*MAX_PACKET_ENTITIES
-    #[builder(default)]
     pub nextSnapshotEntities: c_int, // next snapshotEntities to use
-    #[builder(default = "core::ptr::null_mut()")]
     pub snapshotEntities: *mut entityState_t, // [numSnapshotEntities]
-    #[builder(default)]
-    pub nextHeartbeatTime: c_int,
-    #[builder(
-        default = r#"[ChallengeBuilder::default().build().expect("ChallengeBuilder has defaults for all fields"); MAX_CHALLENGES as usize]"#
-    )]
     pub challenges: [challenge_t; MAX_CHALLENGES as usize], // to prevent invalid IPs from connecting
-    #[builder(
-        default = r#"NetadrBuilder::default().build().expect("NetadrBuilder has defaults for all fields")"#
-    )]
-    pub redirectAddress: netadr_t, // for rcon return messages
-    #[builder(
-        default = r#"NetadrBuilder::default().build().expect("NetadrBuilder has defaults for all fields")"#
-    )]
-    pub authorizeAddress: netadr_t, // for rcon return messages
+    pub redirectAddress: netadr_t,                          // for rcon return messages
+    pub _unknown_after_redirect: c_int,
+    pub activeFactory: *mut c_void,
 }
 
 #[repr(C)]
@@ -1761,9 +1766,8 @@ pub struct worldSector_s {
 
 pub type worldSector_t = worldSector_s;
 
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum serverState_t {
+c_enum! {
+    serverState_t;
     SS_DEAD = 0,    // no map loaded
     SS_LOADING = 1, // spawning level entities
     SS_GAME = 2,    // actively running
@@ -1790,6 +1794,7 @@ pub struct server_t {
     pub gameClients: *mut playerState_t,
     pub gameClientSize: c_int,
     pub restartTime: c_int,
+    pub time: c_int,
 }
 
 #[repr(C)]
@@ -2722,11 +2727,10 @@ pub struct level_locals_t {
 #[derive(Debug)]
 pub struct adminCmd_t {
     pub needed_privileges: privileges_t,
-    pub unknown1: c_int,
     pub cmd: *mut c_char, // The command name, e.g. "tempban".
-    pub admin_func: Option<unsafe extern "C" fn(ent: *mut gentity_t)>,
-    pub unknown2: c_int,
-    pub unknown3: c_int,
+    // A source of 1 grants the highest privileges, whatever the entity has.
+    pub admin_func: Option<unsafe extern "C" fn(ent: *mut gentity_t, source: c_int)>,
+    pub unknown: c_int,           // a command with the value 3 is skipped
     pub description: *mut c_char, // Command description that gets printed when you do "?".
 }
 

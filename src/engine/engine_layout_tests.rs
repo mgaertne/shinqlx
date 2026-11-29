@@ -1,4 +1,4 @@
-//! The layouts of `client_t`, `msg_t` and `netchan_buffer_t` are taken from the instructions of the engine that use their fields.
+//! The layouts of the engine structures are taken from the instructions of the engine that use their fields.
 //!
 //! After an update of the dedicated server, compare the structures with the new binary:
 //!
@@ -118,7 +118,99 @@ macro_rules! buffer {
     };
 }
 
+macro_rules! challenge {
+    ($field:ident) => {
+        (
+            stringify!(challenge.$field),
+            offset_of!(challenge_t, $field),
+        )
+    };
+}
+
 const ANCHORS: &[Anchor] = &[
+    Anchor {
+        site: "the level is cleared",
+        code: "5b ba <4> 31 f6 bf ?? ?? ?? ?? e9",
+        numbers: &[("size of server_t", size_of::<server_t>())],
+    },
+    Anchor {
+        site: "the value of a cvar is saved",
+        code: "48 8b 7b <1> e8 ?? ?? ?? ?? 48 89 43 <1> b8 01 00 00 00",
+        numbers: &[
+            (stringify!(cvar.string), offset_of!(cvar_t, string)),
+            (
+                stringify!(cvar.savedString),
+                offset_of!(cvar_t, savedString),
+            ),
+        ],
+    },
+    Anchor {
+        site: "a cvar is locked for a map restart",
+        code: "c7 40 <1> 01 00 00 00 bf ?? ?? ?? ?? 31 c0 83 35",
+        numbers: &[(stringify!(cvar.locked), offset_of!(cvar_t, locked))],
+    },
+    Anchor {
+        site: "the challenge of a dropped client is freed",
+        code: "c7 43 <1> 00 00 00 00 8b bd <4> 48 8d 9d <4> 85 ff 0f 85",
+        numbers: &[challenge!(connected), client!(rageQuit), client!(name)],
+    },
+    Anchor {
+        site: "the gamestate after a map restart is acknowledged",
+        code: "83 bb <4> 00 0f 84 ?? ?? ?? ?? 48 8d b3 <4> bf",
+        numbers: &[client!(oldServerTime), client!(name)],
+    },
+    Anchor {
+        site: "the limits of a cvar are stored",
+        code: "f3 0f 10 5c 24 04 f3 0f 10 24 24 48 89 43 <1> f3 0f 11 5b <1> f3 0f 11 63 <1>",
+        numbers: &[
+            (
+                stringify!(cvar.maximumString),
+                offset_of!(cvar_t, maximumString),
+            ),
+            (stringify!(cvar.minimum), offset_of!(cvar_t, minimum)),
+            (stringify!(cvar.maximum), offset_of!(cvar_t, maximum)),
+        ],
+    },
+    Anchor {
+        site: "the server forgets its static state",
+        code: "ba <4> 31 f6 bf ?? ?? ?? ?? e8 ?? ?? ?? ?? be ?? ?? ?? ?? bf ?? ?? ?? ?? e8 ?? ?? ?? ?? \
+               be ?? ?? ?? ?? bf",
+        numbers: &[("size of serverStatic_t", size_of::<serverStatic_t>())],
+    },
+    Anchor {
+        site: "the oldest challenge is looked for",
+        code: "8b 43 <1> 44 39 e0 7d ?? 41 89 c4 41 89 ed 83 c5 01 48 81 c3 <4> 81 fd <4> \
+               0f 84 ?? ?? ?? ?? 8b 4b <1> 85 c9 75",
+        numbers: &[
+            challenge!(time),
+            ("size of challenge_t", size_of::<challenge_t>()),
+            ("MAX_CHALLENGES", MAX_CHALLENGES as usize),
+            challenge!(connected),
+        ],
+    },
+    Anchor {
+        site: "the ticket of a client is stored",
+        code: "48 8d 7b <1> 48 63 d5 48 8b 40 11 48 89 43 <1> 49 8b 76 08 48 83 c6 19 \
+               e8 ?? ?? ?? ?? 8b 05 ?? ?? ?? ?? 8b 53 <1> be ?? ?? ?? ?? bf ?? ?? ?? ?? \
+               89 ab <4> 89 43 <1>",
+        numbers: &[
+            challenge!(authTicket),
+            challenge!(steam_id),
+            challenge!(challenge),
+            challenge!(authTicketLength),
+            challenge!(pingTime),
+        ],
+    },
+    Anchor {
+        site: "a new challenge is created",
+        code: "89 43 <1> 48 8b 44 24 60 48 89 85 ?? ?? ?? ?? 48 8b 44 24 68 c7 43 <1> 00 00 00 00 \
+               c6 83 <4> 00",
+        numbers: &[
+            challenge!(challenge),
+            challenge!(connected),
+            challenge!(rejectionMessage),
+        ],
+    },
     Anchor {
         site: "a client is primed",
         code: "48 8d b3 <4> 31 c0 bf ?? ?? ?? ?? e8 ?? ?? ?? ?? c7 03 02 00 00 00 8b 05 ?? ?? ?? ?? \
@@ -349,6 +441,187 @@ fn the_message_structures_keep_the_measured_layout() {
     ];
 
     assert_eq!(offsets, [0, 0x8, 0x10, 0x14, 0x20, 0x8020, 0x8028]);
+}
+
+#[test]
+fn the_server_structures_keep_the_measured_layout() {
+    let offsets = [
+        offset_of!(serverStatic_t, clients),
+        offset_of!(serverStatic_t, snapshotEntities),
+        offset_of!(serverStatic_t, challenges),
+        offset_of!(serverStatic_t, redirectAddress),
+        size_of::<serverStatic_t>(),
+        offset_of!(challenge_t, steam_id),
+        size_of::<challenge_t>(),
+        offset_of!(server_t, configstrings),
+        offset_of!(server_t, svEntities),
+        offset_of!(server_t, gentities),
+        offset_of!(server_t, gameClients),
+        offset_of!(svEntity_t, baseline),
+        offset_of!(svEntity_t, numClusters),
+        offset_of!(svEntity_t, snapshotCounter),
+        size_of::<svEntity_t>(),
+        offset_of!(worldSector_t, entities),
+        offset_of!(server_t, time),
+        size_of::<server_t>(),
+    ];
+
+    assert_eq!(
+        offsets,
+        [
+            0x10, 0x20, 0x28, 0xae028, 0xae048, 0x28, 0x2b8, 0x828, 0x2828, 0x56830, 0x56840, 0x10,
+            0xfc, 0x14c, 0x150, 0x18, 0x56850, 0x56858
+        ]
+    );
+}
+
+#[test]
+fn the_entity_keeps_the_layout_of_the_game_module() {
+    let offsets = [
+        offset_of!(gentity_t, client),
+        offset_of!(gentity_t, inuse),
+        offset_of!(gentity_t, classname),
+        offset_of!(gentity_t, spawnflags),
+        offset_of!(gentity_t, flags),
+        offset_of!(gentity_t, model),
+        offset_of!(gentity_t, freetime),
+        offset_of!(gentity_t, parent),
+        offset_of!(gentity_t, message),
+        offset_of!(gentity_t, target),
+        offset_of!(gentity_t, targetname),
+        offset_of!(gentity_t, speed),
+        offset_of!(gentity_t, nextthink),
+        offset_of!(gentity_t, think),
+        offset_of!(gentity_t, touch),
+        offset_of!(gentity_t, health),
+        offset_of!(gentity_t, damage),
+        offset_of!(gentity_t, count),
+        offset_of!(gentity_t, activator),
+        offset_of!(gentity_t, team),
+        offset_of!(gentity_t, wait),
+        offset_of!(gentity_t, item),
+        size_of::<gentity_t>(),
+        offset_of!(gitem_t, giType),
+        offset_of!(gitem_t, giTag),
+        size_of::<gitem_t>(),
+    ];
+
+    assert_eq!(
+        offsets,
+        [
+            0x240, 0x248, 0x250, 0x258, 0x260, 0x268, 0x278, 0x2b0, 0x2e0, 0x310, 0x318, 0x338,
+            0x348, 0x350, 0x370, 0x398, 0x3a0, 0x3b8, 0x3c8, 0x3d0, 0x400, 0x410, 0x420, 0x64,
+            0x68, 0x78
+        ]
+    );
+}
+
+#[test]
+fn the_game_client_keeps_the_layout_of_the_game_module() {
+    let offsets = [
+        offset_of!(gclient_t, pers.connected),
+        offset_of!(gclient_t, pers.netname),
+        offset_of!(gclient_t, pers.steamId),
+        offset_of!(gclient_t, pers.voteState),
+        offset_of!(gclient_t, pers.enterTime),
+        offset_of!(gclient_t, pers.teamState),
+        offset_of!(gclient_t, sess.sessionTeam),
+        offset_of!(gclient_t, sess.privileges),
+        offset_of!(gclient_t, noclip),
+        offset_of!(gclient_t, invulnerabilityTime),
+        offset_of!(gclient_t, expandedStats),
+        offset_of!(gclient_t, expandedStats.numKills),
+        offset_of!(gclient_t, expandedStats.numDeaths),
+        offset_of!(gclient_t, expandedStats.totalDamageDealt),
+        offset_of!(gclient_t, expandedStats.totalDamageTaken),
+        offset_of!(gclient_t, freezePlayer),
+        offset_of!(gclient_t, race),
+        offset_of!(gclient_t, race.weaponUsed),
+        offset_of!(gclient_t, shotgunDmg),
+        size_of::<gclient_t>(),
+    ];
+
+    assert_eq!(
+        offsets,
+        [
+            0x250, 0x27c, 0x2c0, 0x2d0, 0x2f4, 0x2f8, 0x348, 0x368, 0x380, 0x574, 0x578, 0x598,
+            0x59c, 0x818, 0x81c, 0x8ac, 0x8b8, 0xac8, 0xae0, 0xbf8
+        ]
+    );
+}
+
+#[test]
+fn the_level_keeps_the_layout_of_the_game_module() {
+    let offsets = [
+        offset_of!(level_locals_t, warmupTime),
+        offset_of!(level_locals_t, maxclients),
+        offset_of!(level_locals_t, time),
+        offset_of!(level_locals_t, voteString),
+        offset_of!(level_locals_t, voteDisplayString),
+        offset_of!(level_locals_t, voteTime),
+        offset_of!(level_locals_t, voteYes),
+        offset_of!(level_locals_t, voteNo),
+        offset_of!(level_locals_t, mapIsTrainingMap),
+        offset_of!(level_locals_t, roundState),
+        offset_of!(level_locals_t, matchForfeited),
+        size_of::<level_locals_t>(),
+    ];
+
+    assert_eq!(
+        offsets,
+        [
+            0x18, 0x20, 0x24, 0x17c, 0x57c, 0x980, 0x984, 0x988, 0x1e38, 0x2988, 0x4dcc, 0x4de8
+        ]
+    );
+}
+
+#[test]
+fn the_admin_command_keeps_the_measured_layout() {
+    let offsets = [
+        offset_of!(adminCmd_t, cmd),
+        offset_of!(adminCmd_t, admin_func),
+        offset_of!(adminCmd_t, unknown),
+        offset_of!(adminCmd_t, description),
+        size_of::<adminCmd_t>(),
+    ];
+
+    assert_eq!(offsets, [0x8, 0x10, 0x18, 0x20, 0x28]);
+}
+
+#[test]
+fn the_shared_structures_keep_the_measured_layout() {
+    let offsets = [
+        offset_of!(cvar_t, flags),
+        offset_of!(cvar_t, value),
+        offset_of!(cvar_t, integer),
+        offset_of!(cvar_t, next),
+        size_of::<cvar_t>(),
+        offset_of!(usercmd_t, buttons),
+        offset_of!(usercmd_t, forwardmove),
+        size_of::<usercmd_t>(),
+        offset_of!(netadr_t, port),
+        size_of::<netadr_t>(),
+        size_of::<netchan_t>(),
+        offset_of!(trace_t, entityNum),
+        size_of::<trace_t>(),
+        offset_of!(entityState_t, modelindex),
+        offset_of!(entityState_t, doubleJumped),
+        size_of::<entityState_t>(),
+        offset_of!(sharedEntity_t, r.linked),
+        offset_of!(sharedEntity_t, r.ownerNum),
+        offset_of!(playerState_t, viewangles),
+        offset_of!(playerState_t, persistant),
+        offset_of!(playerState_t, ping),
+        size_of::<playerState_t>(),
+    ];
+
+    assert_eq!(
+        offsets,
+        [
+            0x38, 0x48, 0x4c, 0x58, 0x68, 0x10, 0x17, 0x1c, 0x12, 0x14, 0x1003c, 0x34, 0x38, 0xa8,
+            0xe8, 0xec, 0x1d8, 0x238, 0xa0, 0x100, 0x1e0, 0x250
+        ]
+    );
 }
 
 #[test]

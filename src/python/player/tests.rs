@@ -1122,7 +1122,7 @@ fn get_team_for_team_t_values(
             py,
             Player {
                 player_info: PlayerInfo {
-                    team: team as i32,
+                    team: team.0,
                     ..default_test_player_info()
                 }
                 .into(),
@@ -2148,7 +2148,7 @@ fn get_connection_state_for_valid_values(
             py,
             Player {
                 player_info: PlayerInfo {
-                    connection_state: client_state as i32,
+                    connection_state: client_state.0,
                     ..default_test_player_info()
                 }
                 .into(),
@@ -2295,11 +2295,11 @@ fn get_state_transforms_from_game_client(_pyshinqlx_setup: ()) {
 }
 
 #[rstest]
-#[case(privileges_t::PRIV_MOD as i32, Some("mod"))]
-#[case(privileges_t::PRIV_ADMIN as i32, Some("admin"))]
-#[case(privileges_t::PRIV_ROOT as i32, Some("root"))]
-#[case(privileges_t::PRIV_BANNED as i32, Some("banned"))]
-#[case(privileges_t::PRIV_NONE as i32, None)]
+#[case(privileges_t::PRIV_MOD.0, Some("mod"))]
+#[case(privileges_t::PRIV_ADMIN.0, Some("admin"))]
+#[case(privileges_t::PRIV_ROOT.0, Some("root"))]
+#[case(privileges_t::PRIV_BANNED.0, Some("banned"))]
+#[case(privileges_t::PRIV_NONE.0, None)]
 #[case(42, None)]
 #[cfg_attr(miri, ignore)]
 #[serial]
@@ -2345,7 +2345,7 @@ fn set_privileges_for_valid_values(
             let mut mock_game_client = MockGameClient::new();
             mock_game_client
                 .expect_set_privileges()
-                .with(predicate::eq(*privileges as i32))
+                .with(predicate::eq(privileges.0))
                 .times(1);
             Ok(mock_game_client)
         })
@@ -5702,7 +5702,7 @@ fn tell_with_limit_keyword(_pyshinqlx_setup: ()) {
                 py,
                 Player {
                     player_info: PlayerInfo {
-                        connection_state: clientState_t::CS_ACTIVE as i32,
+                        connection_state: clientState_t::CS_ACTIVE.0,
                         ..default_test_player_info()
                     }
                     .into(),
@@ -5756,7 +5756,7 @@ fn tell_with_delimiter_keyword(_pyshinqlx_setup: ()) {
                 py,
                 Player {
                     player_info: PlayerInfo {
-                        connection_state: clientState_t::CS_ACTIVE as i32,
+                        connection_state: clientState_t::CS_ACTIVE.0,
                         ..default_test_player_info()
                     }
                     .into(),
@@ -5813,7 +5813,7 @@ fn kick_kicks_player(_pyshinqlx_setup: ()) {
                 py,
                 Player {
                     player_info: PlayerInfo {
-                        connection_state: clientState_t::CS_ACTIVE as i32,
+                        connection_state: clientState_t::CS_ACTIVE.0,
                         ..default_test_player_info()
                     }
                     .into(),
@@ -6010,7 +6010,7 @@ fn switch_with_player_on_same_team(_pyshinqlx_setup: ()) {
             Player {
                 id: 2,
                 player_info: PlayerInfo {
-                    team: team_t::TEAM_SPECTATOR as i32,
+                    team: team_t::TEAM_SPECTATOR.0,
                     ..default_test_player_info()
                 }
                 .into(),
@@ -6023,7 +6023,7 @@ fn switch_with_player_on_same_team(_pyshinqlx_setup: ()) {
             Player {
                 id: 1,
                 player_info: PlayerInfo {
-                    team: team_t::TEAM_SPECTATOR as i32,
+                    team: team_t::TEAM_SPECTATOR.0,
                     ..default_test_player_info()
                 }
                 .into(),
@@ -6052,7 +6052,7 @@ fn switch_with_player_on_different_team(_pyshinqlx_setup: ()) {
                     Player {
                         id: 2,
                         player_info: PlayerInfo {
-                            team: team_t::TEAM_RED as i32,
+                            team: team_t::TEAM_RED.0,
                             ..default_test_player_info()
                         }
                         .into(),
@@ -6065,7 +6065,7 @@ fn switch_with_player_on_different_team(_pyshinqlx_setup: ()) {
                     Player {
                         id: 1,
                         player_info: PlayerInfo {
-                            team: team_t::TEAM_BLUE as i32,
+                            team: team_t::TEAM_BLUE.0,
                             ..default_test_player_info()
                         }
                         .into(),
@@ -6214,10 +6214,10 @@ fn all_players_for_existing_clients(_pyshinqlx_setup: ()) {
                     player_info: PlayerInfo {
                         client_id: 0,
                         name: "Mocked Player".to_string(),
-                        connection_state: clientState_t::CS_ACTIVE as i32,
+                        connection_state: clientState_t::CS_ACTIVE.0,
                         userinfo: "asdf".to_string(),
                         steam_id: 1234,
-                        team: team_t::TEAM_RED as i32,
+                        team: team_t::TEAM_RED.0,
                         privileges: 0,
                     }
                     .into(),
@@ -6231,10 +6231,10 @@ fn all_players_for_existing_clients(_pyshinqlx_setup: ()) {
                     player_info: PlayerInfo {
                         client_id: 2,
                         name: "Mocked Player".to_string(),
-                        connection_state: clientState_t::CS_ACTIVE as i32,
+                        connection_state: clientState_t::CS_ACTIVE.0,
                         userinfo: "asdf".to_string(),
                         steam_id: 1234,
-                        team: team_t::TEAM_RED as i32,
+                        team: team_t::TEAM_RED.0,
                         privileges: 0,
                     }
                     .into(),

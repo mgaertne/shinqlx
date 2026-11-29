@@ -4,10 +4,24 @@
 
 Changes since 0.9.1.
 
+### shinqlx
+
+* **Fixed:** a value in the memory of the server or the game that shinqlx did not know, such as the item type of the
+  keys (`item_key_silver`, `item_key_gold`, `item_key_master`), was undefined behaviour. All such values are now read
+  safely; `Game.round_state` raises a `ValueError` for an unknown round state.
+
 ### ql_rcon
 
 * **Fixed:** the local help of `!commands` and `!cmds` says that they show the most recently executed commands, not the
   commands that the plugins offer.
+
+### Internal
+
+* The structures of the engine are compared with the 64-bit and the 32-bit dedicated server. The static server state
+  and its list of challenges, of which only the client array is used, now have the layout of the engine.
+* The structures and enums are compared with the 64-bit and the 32-bit game module; the entry of the admin command
+  table now has the layout of the game module, and tests pin the layout of the entity, the client, the level and the
+  item of the game module.
 
 ## 0.9.1 (2026-11-29)
 

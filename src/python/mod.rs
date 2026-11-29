@@ -466,13 +466,13 @@ pub(crate) use crate::gametypes::GameTypes;
 #[repr(i32)]
 enum Teams {
     #[display("free")]
-    Free = team_t::TEAM_FREE as i32,
+    Free = team_t::TEAM_FREE.0,
     #[display("red")]
-    Red = team_t::TEAM_RED as i32,
+    Red = team_t::TEAM_RED.0,
     #[display("blue")]
-    Blue = team_t::TEAM_BLUE as i32,
+    Blue = team_t::TEAM_BLUE.0,
     #[display("spectator")]
-    Spectator = team_t::TEAM_SPECTATOR as i32,
+    Spectator = team_t::TEAM_SPECTATOR.0,
     #[display("invalid team")]
     Invalid = -1,
 }
@@ -517,25 +517,28 @@ impl<'a> From<&'a str> for Teams {
 #[repr(i32)]
 enum ConnectionStates {
     #[display("free")]
-    Free = clientState_t::CS_FREE as i32,
+    Free = clientState_t::CS_FREE.0,
     #[display("zombie")]
-    Zombie = clientState_t::CS_ZOMBIE as i32,
+    Zombie = clientState_t::CS_ZOMBIE.0,
     #[display("connected")]
-    Connected = clientState_t::CS_CONNECTED as i32,
+    Connected = clientState_t::CS_CONNECTED.0,
     #[display("primed")]
-    Primed = clientState_t::CS_PRIMED as i32,
+    Primed = clientState_t::CS_PRIMED.0,
     #[display("active")]
-    Active = clientState_t::CS_ACTIVE as i32,
+    Active = clientState_t::CS_ACTIVE.0,
 }
 
-impl From<clientState_t> for ConnectionStates {
-    fn from(value: clientState_t) -> Self {
+impl TryFrom<clientState_t> for ConnectionStates {
+    type Error = &'static str;
+
+    fn try_from(value: clientState_t) -> Result<Self, Self::Error> {
         match value {
-            clientState_t::CS_FREE => ConnectionStates::Free,
-            clientState_t::CS_ZOMBIE => ConnectionStates::Zombie,
-            clientState_t::CS_CONNECTED => ConnectionStates::Connected,
-            clientState_t::CS_PRIMED => ConnectionStates::Primed,
-            clientState_t::CS_ACTIVE => ConnectionStates::Active,
+            clientState_t::CS_FREE => Ok(ConnectionStates::Free),
+            clientState_t::CS_ZOMBIE => Ok(ConnectionStates::Zombie),
+            clientState_t::CS_CONNECTED => Ok(ConnectionStates::Connected),
+            clientState_t::CS_PRIMED => Ok(ConnectionStates::Primed),
+            clientState_t::CS_ACTIVE => Ok(ConnectionStates::Active),
+            _ => Err("invalid clientState value"),
         }
     }
 }
@@ -2167,11 +2170,11 @@ while not shinqlx.next_frame_tasks.empty():
         PlayerInfo {
             client_id: 2,
             name: "".to_string(),
-            connection_state: clientState_t::CS_CONNECTED as i32,
+            connection_state: clientState_t::CS_CONNECTED.0,
             userinfo: "".to_string(),
             steam_id: 1234567890,
-            team: team_t::TEAM_SPECTATOR as i32,
-            privileges: privileges_t::PRIV_NONE as i32,
+            team: team_t::TEAM_SPECTATOR.0,
+            privileges: privileges_t::PRIV_NONE.0,
         }
     }
 

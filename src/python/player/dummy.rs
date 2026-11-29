@@ -35,11 +35,11 @@ impl AbstractDummyPlayer {
         let player_info = PlayerInfo {
             client_id: -1,
             name: name.to_string(),
-            connection_state: clientState_t::CS_CONNECTED as i32,
+            connection_state: clientState_t::CS_CONNECTED.0,
             userinfo: _DUMMY_USERINFO.to_string(),
             steam_id,
-            team: team_t::TEAM_SPECTATOR as i32,
-            privileges: privileges_t::PRIV_NONE as i32,
+            team: team_t::TEAM_SPECTATOR.0,
+            privileges: privileges_t::PRIV_NONE.0,
         };
         PyClassInitializer::from(Player::from_client_id(-1, Some(player_info)))
             .add_subclass(Self {})

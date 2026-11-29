@@ -132,6 +132,13 @@ mod server_static_tests {
         prelude::*,
     };
 
+    fn server_static_with(clients: *mut client_t) -> Box<serverStatic_t> {
+        // SAFETY: zero is a valid value of every field of the structure.
+        let mut server_static = unsafe { Box::<serverStatic_t>::new_zeroed().assume_init() };
+        server_static.clients = clients;
+        server_static
+    }
+
     #[test]
     fn server_static_try_from_null_results_in_error() {
         assert_eq!(
@@ -142,11 +149,9 @@ mod server_static_tests {
 
     #[test]
     fn server_static_try_from_valid_server_static() {
-        let mut server_static = ServerStaticBuilder::default()
-            .build()
-            .expect("this should not happen");
+        let mut server_static = server_static_with(ptr::null_mut());
         assert_eq!(
-            ServerStatic::try_from(server_static.borrow_mut() as *mut serverStatic_t).is_ok(),
+            ServerStatic::try_from(server_static.as_mut() as *mut serverStatic_t).is_ok(),
             true
         );
     }
@@ -185,11 +190,9 @@ mod server_static_tests {
 
     #[test]
     fn server_static_try_get_client_by_id_from_too_small_id() {
-        let mut server_static = ServerStaticBuilder::default()
-            .build()
-            .expect("this should not happen");
+        let mut server_static = server_static_with(ptr::null_mut());
         let rust_server_static =
-            ServerStatic::try_from(server_static.borrow_mut() as *mut serverStatic_t)
+            ServerStatic::try_from(server_static.as_mut() as *mut serverStatic_t)
                 .expect("this should not happen");
         assert_eq!(
             rust_server_static.try_get_client_by_id(-1),
@@ -199,11 +202,9 @@ mod server_static_tests {
 
     #[test]
     fn server_static_try_get_client_by_id_from_too_large_id() {
-        let mut server_static = ServerStaticBuilder::default()
-            .build()
-            .expect("this should not happen");
+        let mut server_static = server_static_with(ptr::null_mut());
         let rust_server_static =
-            ServerStatic::try_from(server_static.borrow_mut() as *mut serverStatic_t)
+            ServerStatic::try_from(server_static.as_mut() as *mut serverStatic_t)
                 .expect("this should not happen");
         assert_eq!(
             rust_server_static.try_get_client_by_id(65536),
@@ -216,12 +217,9 @@ mod server_static_tests {
         let mut client = ClientBuilder::default()
             .build()
             .expect("this should not happen");
-        let mut server_static = ServerStaticBuilder::default()
-            .clients(client.borrow_mut() as *mut client_t)
-            .build()
-            .expect("this should not happen");
+        let mut server_static = server_static_with(client.borrow_mut() as *mut client_t);
         let rust_server_static =
-            ServerStatic::try_from(server_static.borrow_mut() as *mut serverStatic_t)
+            ServerStatic::try_from(server_static.as_mut() as *mut serverStatic_t)
                 .expect("this should not happen");
 
         assert_eq!(
@@ -239,12 +237,9 @@ mod server_static_tests {
         })
         .take(3)
         .collect();
-        let mut server_static = ServerStaticBuilder::default()
-            .clients(clients[0].borrow_mut())
-            .build()
-            .expect("this should not happen");
+        let mut server_static = server_static_with(clients[0].borrow_mut());
         let rust_server_static =
-            ServerStatic::try_from(server_static.borrow_mut() as *mut serverStatic_t)
+            ServerStatic::try_from(server_static.as_mut() as *mut serverStatic_t)
                 .expect("this should not happen");
         assert_eq!(
             rust_server_static.try_get_client_by_id(2),
@@ -256,11 +251,9 @@ mod server_static_tests {
         let client = ClientBuilder::default()
             .build()
             .expect("this should not happen");
-        let mut server_static = ServerStaticBuilder::default()
-            .build()
-            .expect("this should not happen");
+        let mut server_static = server_static_with(ptr::null_mut());
         let rust_server_static =
-            ServerStatic::try_from(server_static.borrow_mut() as *mut serverStatic_t)
+            ServerStatic::try_from(server_static.as_mut() as *mut serverStatic_t)
                 .expect("this should not happen");
         assert_eq!(
             rust_server_static.try_determine_client_id(&client),
@@ -273,12 +266,9 @@ mod server_static_tests {
         let mut client = ClientBuilder::default()
             .build()
             .expect("this should not happen");
-        let mut server_static = ServerStaticBuilder::default()
-            .clients(client.borrow_mut() as *mut client_t)
-            .build()
-            .expect("this should not happen");
+        let mut server_static = server_static_with(client.borrow_mut() as *mut client_t);
         let rust_server_static =
-            ServerStatic::try_from(server_static.borrow_mut() as *mut serverStatic_t)
+            ServerStatic::try_from(server_static.as_mut() as *mut serverStatic_t)
                 .expect("this should not happen");
         assert_eq!(rust_server_static.try_determine_client_id(&client), Ok(0));
     }
@@ -292,12 +282,9 @@ mod server_static_tests {
         })
         .take(3)
         .collect();
-        let mut server_static = ServerStaticBuilder::default()
-            .clients(clients[0].borrow_mut())
-            .build()
-            .expect("this should not happen");
+        let mut server_static = server_static_with(clients[0].borrow_mut());
         let rust_server_static =
-            ServerStatic::try_from(server_static.borrow_mut() as *mut serverStatic_t)
+            ServerStatic::try_from(server_static.as_mut() as *mut serverStatic_t)
                 .expect("this should not happen");
         assert_eq!(
             rust_server_static.try_determine_client_id(&(clients[2])),

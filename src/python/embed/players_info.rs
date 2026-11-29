@@ -121,19 +121,19 @@ mod get_players_info_tests {
                     Some(PlayerInfo {
                         client_id: 0,
                         name: "Mocked Player".to_string(),
-                        connection_state: clientState_t::CS_ACTIVE as i32,
+                        connection_state: clientState_t::CS_ACTIVE.0,
                         userinfo: "asdf".to_string(),
                         steam_id: 1234,
-                        team: team_t::TEAM_RED as i32,
+                        team: team_t::TEAM_RED.0,
                         ..default_test_player_info()
                     }),
                     Some(PlayerInfo {
                         client_id: 2,
                         name: "Mocked Player".to_string(),
-                        connection_state: clientState_t::CS_ACTIVE as i32,
+                        connection_state: clientState_t::CS_ACTIVE.0,
                         userinfo: "asdf".to_string(),
                         steam_id: 1234,
-                        team: team_t::TEAM_RED as i32,
+                        team: team_t::TEAM_RED.0,
                         ..default_test_player_info()
                     })
                 ]

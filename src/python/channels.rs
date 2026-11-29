@@ -788,7 +788,7 @@ test_channel.reply("asdf")
 
         let player = Player {
             player_info: PlayerInfo {
-                connection_state: clientState_t::CS_ACTIVE as i32,
+                connection_state: clientState_t::CS_ACTIVE.0,
                 ..default_test_player_info()
             }
             .into(),
@@ -836,7 +836,7 @@ test_channel.reply("asdf")
 
         let player = Player {
             player_info: PlayerInfo {
-                connection_state: clientState_t::CS_ACTIVE as i32,
+                connection_state: clientState_t::CS_ACTIVE.0,
                 ..default_test_player_info()
             }
             .into(),
@@ -887,7 +887,7 @@ test_channel.reply("asdf")
 
         let player = Player {
             player_info: PlayerInfo {
-                connection_state: clientState_t::CS_ACTIVE as i32,
+                connection_state: clientState_t::CS_ACTIVE.0,
                 ..default_test_player_info()
             }
             .into(),
@@ -978,7 +978,7 @@ test_channel.reply("asdf")
 
         let player = Player {
             player_info: PlayerInfo {
-                connection_state: clientState_t::CS_ACTIVE as i32,
+                connection_state: clientState_t::CS_ACTIVE.0,
                 ..default_test_player_info()
             }
             .into(),
@@ -1782,7 +1782,7 @@ shinqlx.ClientCommandChannel(player)
 
         let player = Player {
             player_info: PlayerInfo {
-                connection_state: clientState_t::CS_ACTIVE as i32,
+                connection_state: clientState_t::CS_ACTIVE.0,
                 ..default_test_player_info()
             }
             .into(),

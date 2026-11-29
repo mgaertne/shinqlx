@@ -96,13 +96,13 @@ pub(super) fn richcmp_result(
 #[repr(i32)]
 pub(crate) enum Team {
     #[display("free")]
-    FREE = team_t::TEAM_FREE as i32,
+    FREE = team_t::TEAM_FREE.0,
     #[display("red")]
-    RED = team_t::TEAM_RED as i32,
+    RED = team_t::TEAM_RED.0,
     #[display("blue")]
-    BLUE = team_t::TEAM_BLUE as i32,
+    BLUE = team_t::TEAM_BLUE.0,
     #[display("spectator")]
-    SPECTATOR = team_t::TEAM_SPECTATOR as i32,
+    SPECTATOR = team_t::TEAM_SPECTATOR.0,
 }
 
 #[pymethods]
@@ -135,15 +135,15 @@ impl Team {
 #[repr(i32)]
 pub(crate) enum Privileges {
     #[display("none")]
-    NONE = privileges_t::PRIV_NONE as i32,
+    NONE = privileges_t::PRIV_NONE.0,
     #[display("mod")]
-    MOD = privileges_t::PRIV_MOD as i32,
+    MOD = privileges_t::PRIV_MOD.0,
     #[display("admin")]
-    ADMIN = privileges_t::PRIV_ADMIN as i32,
+    ADMIN = privileges_t::PRIV_ADMIN.0,
     #[display("root")]
-    ROOT = privileges_t::PRIV_ROOT as i32,
+    ROOT = privileges_t::PRIV_ROOT.0,
     #[display("banned")]
-    BANNED = privileges_t::PRIV_BANNED as i32,
+    BANNED = privileges_t::PRIV_BANNED.0,
 }
 
 #[pymethods]
@@ -176,15 +176,15 @@ impl Privileges {
 #[repr(i32)]
 pub(crate) enum ConnectionState {
     #[display("free")]
-    FREE = clientState_t::CS_FREE as i32,
+    FREE = clientState_t::CS_FREE.0,
     #[display("zombie")]
-    ZOMBIE = clientState_t::CS_ZOMBIE as i32,
+    ZOMBIE = clientState_t::CS_ZOMBIE.0,
     #[display("connected")]
-    CONNECTED = clientState_t::CS_CONNECTED as i32,
+    CONNECTED = clientState_t::CS_CONNECTED.0,
     #[display("primed")]
-    PRIMED = clientState_t::CS_PRIMED as i32,
+    PRIMED = clientState_t::CS_PRIMED.0,
     #[display("active")]
-    ACTIVE = clientState_t::CS_ACTIVE as i32,
+    ACTIVE = clientState_t::CS_ACTIVE.0,
 }
 
 #[pymethods]
@@ -404,28 +404,31 @@ impl GameState {
 #[repr(u32)]
 pub(crate) enum RoundState {
     #[display("pregame")]
-    PREGAME = roundStateState_t::PREGAME as u32,
+    PREGAME = roundStateState_t::PREGAME.0 as u32,
     #[display("round_warmup")]
-    ROUND_WARMUP = roundStateState_t::ROUND_WARMUP as u32,
+    ROUND_WARMUP = roundStateState_t::ROUND_WARMUP.0 as u32,
     #[display("round_shuffle")]
-    ROUND_SHUFFLE = roundStateState_t::ROUND_SHUFFLE as u32,
+    ROUND_SHUFFLE = roundStateState_t::ROUND_SHUFFLE.0 as u32,
     #[display("round_begun")]
-    ROUND_BEGUN = roundStateState_t::ROUND_BEGUN as u32,
+    ROUND_BEGUN = roundStateState_t::ROUND_BEGUN.0 as u32,
     #[display("round_over")]
-    ROUND_OVER = roundStateState_t::ROUND_OVER as u32,
+    ROUND_OVER = roundStateState_t::ROUND_OVER.0 as u32,
     #[display("postgame")]
-    POSTGAME = roundStateState_t::POSTGAME as u32,
+    POSTGAME = roundStateState_t::POSTGAME.0 as u32,
 }
 
-impl From<roundStateState_t> for RoundState {
-    fn from(state: roundStateState_t) -> Self {
+impl TryFrom<roundStateState_t> for RoundState {
+    type Error = &'static str;
+
+    fn try_from(state: roundStateState_t) -> Result<Self, Self::Error> {
         match state {
-            roundStateState_t::PREGAME => Self::PREGAME,
-            roundStateState_t::ROUND_WARMUP => Self::ROUND_WARMUP,
-            roundStateState_t::ROUND_SHUFFLE => Self::ROUND_SHUFFLE,
-            roundStateState_t::ROUND_BEGUN => Self::ROUND_BEGUN,
-            roundStateState_t::ROUND_OVER => Self::ROUND_OVER,
-            roundStateState_t::POSTGAME => Self::POSTGAME,
+            roundStateState_t::PREGAME => Ok(Self::PREGAME),
+            roundStateState_t::ROUND_WARMUP => Ok(Self::ROUND_WARMUP),
+            roundStateState_t::ROUND_SHUFFLE => Ok(Self::ROUND_SHUFFLE),
+            roundStateState_t::ROUND_BEGUN => Ok(Self::ROUND_BEGUN),
+            roundStateState_t::ROUND_OVER => Ok(Self::ROUND_OVER),
+            roundStateState_t::POSTGAME => Ok(Self::POSTGAME),
+            _ => Err("invalid round state value"),
         }
     }
 }
@@ -460,13 +463,13 @@ impl RoundState {
 #[derive(PartialEq, Eq, Hash, Debug, Clone, Copy)]
 #[repr(i32)]
 pub(crate) enum VoteState {
-    NONE = voteState_t::VOTE_NONE as i32,
-    PENDING = voteState_t::VOTE_PENDING as i32,
-    YES = voteState_t::VOTE_YES as i32,
-    NO = voteState_t::VOTE_NO as i32,
-    FORCE_PASS = voteState_t::VOTE_FORCE_PASS as i32,
-    FORCE_FAIL = voteState_t::VOTE_FORCE_FAIL as i32,
-    EXPIRED = voteState_t::VOTE_EXPIRED as i32,
+    NONE = voteState_t::VOTE_NONE.0,
+    PENDING = voteState_t::VOTE_PENDING.0,
+    YES = voteState_t::VOTE_YES.0,
+    NO = voteState_t::VOTE_NO.0,
+    FORCE_PASS = voteState_t::VOTE_FORCE_PASS.0,
+    FORCE_FAIL = voteState_t::VOTE_FORCE_FAIL.0,
+    EXPIRED = voteState_t::VOTE_EXPIRED.0,
 }
 
 #[pymethods]
@@ -501,10 +504,10 @@ mod game_enums_tests {
     use crate::{engine::prelude::*, prelude::*, python::prelude::*};
 
     #[rstest]
-    #[case(Team::FREE, team_t::TEAM_FREE as i32, "free")]
-    #[case(Team::RED, team_t::TEAM_RED as i32, "red")]
-    #[case(Team::BLUE, team_t::TEAM_BLUE as i32, "blue")]
-    #[case(Team::SPECTATOR, team_t::TEAM_SPECTATOR as i32, "spectator")]
+    #[case(Team::FREE, team_t::TEAM_FREE.0, "free")]
+    #[case(Team::RED, team_t::TEAM_RED.0, "red")]
+    #[case(Team::BLUE, team_t::TEAM_BLUE.0, "blue")]
+    #[case(Team::SPECTATOR, team_t::TEAM_SPECTATOR.0, "spectator")]
     fn team_has_the_index_and_name_of_the_engine(
         #[case] team: Team,
         #[case] index: i32,

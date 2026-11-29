@@ -710,9 +710,11 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
     }
 
     fn get_round_state(&self) -> PyResult<String> {
-        CurrentLevel::try_get()
-            .map(|current_level| RoundState::from(current_level.get_round_state()).to_string())
-            .map_err(|_| PyEnvironmentError::new_err("could not access the current level"))
+        let current_level = CurrentLevel::try_get()
+            .map_err(|_| PyEnvironmentError::new_err("could not access the current level"))?;
+        RoundState::try_from(current_level.get_round_state())
+            .map(|round_state| round_state.to_string())
+            .map_err(PyValueError::new_err)
     }
 
     fn get_factory(&self) -> PyResult<String> {
@@ -1833,6 +1835,27 @@ mod pyshinqlx_game_tests {
                 game.get_round_state().expect("result was not OK"),
                 expected_return
             );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn get_round_state_for_a_value_unknown_to_shinqlx(_pyshinqlx_setup: ()) {
+        let current_level_try_get_ctx = MockCurrentLevel::try_get_context();
+        current_level_try_get_ctx.expect().returning(|| {
+            let mut mock_level = MockCurrentLevel::new();
+            mock_level
+                .expect_get_round_state()
+                .return_const(roundStateState_t(42));
+            Ok(mock_level)
+        });
+
+        Python::attach(|py| {
+            let game = Bound::new(py, default_game()).expect("this should not happen");
+
+            let result = game.get_round_state();
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 

@@ -1780,6 +1780,27 @@ mod game_entity_tests {
     }
 
     #[test]
+    fn game_entity_is_respawning_weapon_for_a_key() {
+        assert_eq!(itemType_t::IT_KEY.0, 9);
+        let gitem = GItemBuilder::default()
+            .giType(itemType_t::IT_KEY)
+            .build()
+            .expect("this should not happen");
+        let entity_state = EntityStateBuilder::default()
+            .eType(entityType_t::ET_ITEM as i32)
+            .build()
+            .expect("this should not happen");
+        let mut gentity = GEntityBuilder::default()
+            .s(entity_state)
+            .item(&gitem as *const gitem_t)
+            .build()
+            .expect("this should not happen");
+        let game_entity = GameEntity::try_from(gentity.borrow_mut() as *mut gentity_t)
+            .expect("this should not happen");
+        assert_eq!(game_entity.is_respawning_weapon(), false);
+    }
+
+    #[test]
     fn game_entity_is_respawning_weapon_for_an_actual_weapon() {
         let gitem = GItemBuilder::default()
             .giType(itemType_t::IT_WEAPON)

@@ -2184,10 +2184,10 @@ fn all_players_for_existing_clients(_pyshinqlx_setup: ()) {
                     player_info: PlayerInfo {
                         client_id: 0,
                         name: "Mocked Player".into(),
-                        connection_state: clientState_t::CS_ACTIVE as i32,
+                        connection_state: clientState_t::CS_ACTIVE.0,
                         userinfo: "asdf".into(),
                         steam_id: 1234,
-                        team: team_t::TEAM_RED as i32,
+                        team: team_t::TEAM_RED.0,
                         ..default_test_player_info()
                     }
                     .into(),
@@ -2201,10 +2201,10 @@ fn all_players_for_existing_clients(_pyshinqlx_setup: ()) {
                     player_info: PlayerInfo {
                         client_id: 2,
                         name: "Mocked Player".into(),
-                        connection_state: clientState_t::CS_ACTIVE as i32,
+                        connection_state: clientState_t::CS_ACTIVE.0,
                         userinfo: "asdf".into(),
                         steam_id: 1234,
-                        team: team_t::TEAM_RED as i32,
+                        team: team_t::TEAM_RED.0,
                         ..default_test_player_info()
                     }
                     .into(),
@@ -2279,10 +2279,10 @@ fn player_for_player_id(_pyshinqlx_setup: ()) {
                             player_info: PlayerInfo {
                                 client_id: 42,
                                 name: "Mocked Player".into(),
-                                team: team_t::TEAM_RED as i32,
+                                team: team_t::TEAM_RED.0,
                                 steam_id: 1234,
                                 userinfo: "asdf".into(),
-                                connection_state: clientState_t::CS_ACTIVE as i32,
+                                connection_state: clientState_t::CS_ACTIVE.0,
                                 ..default_test_player_info()
                             }
                             .into(),
@@ -3175,7 +3175,7 @@ fn teams_when_every_team_has_one_player(_pyshinqlx_setup: ()) {
         player_info: PlayerInfo {
             client_id: 0,
             steam_id: 1234,
-            team: team_t::TEAM_FREE as i32,
+            team: team_t::TEAM_FREE.0,
             ..default_test_player_info()
         }
         .into(),
@@ -3187,7 +3187,7 @@ fn teams_when_every_team_has_one_player(_pyshinqlx_setup: ()) {
         player_info: PlayerInfo {
             client_id: 1,
             steam_id: 1235,
-            team: team_t::TEAM_RED as i32,
+            team: team_t::TEAM_RED.0,
             ..default_test_player_info()
         }
         .into(),
@@ -3199,7 +3199,7 @@ fn teams_when_every_team_has_one_player(_pyshinqlx_setup: ()) {
         player_info: PlayerInfo {
             client_id: 2,
             steam_id: 1236,
-            team: team_t::TEAM_BLUE as i32,
+            team: team_t::TEAM_BLUE.0,
             ..default_test_player_info()
         }
         .into(),
@@ -3211,7 +3211,7 @@ fn teams_when_every_team_has_one_player(_pyshinqlx_setup: ()) {
         player_info: PlayerInfo {
             client_id: 3,
             steam_id: 1234,
-            team: team_t::TEAM_SPECTATOR as i32,
+            team: team_t::TEAM_SPECTATOR.0,
             ..default_test_player_info()
         }
         .into(),
@@ -3867,7 +3867,7 @@ fn switch_with_players_on_same_team(_pyshinqlx_setup: ()) {
         id: 0,
         player_info: PlayerInfo {
             client_id: 0,
-            team: team_t::TEAM_RED as i32,
+            team: team_t::TEAM_RED.0,
             ..default_test_player_info()
         }
         .into(),
@@ -3877,7 +3877,7 @@ fn switch_with_players_on_same_team(_pyshinqlx_setup: ()) {
         id: 1,
         player_info: PlayerInfo {
             client_id: 1,
-            team: team_t::TEAM_RED as i32,
+            team: team_t::TEAM_RED.0,
             ..default_test_player_info()
         }
         .into(),
@@ -3906,7 +3906,7 @@ fn switch_with_players_on_different_team(_pyshinqlx_setup: ()) {
         id: 0,
         player_info: PlayerInfo {
             client_id: 0,
-            team: team_t::TEAM_RED as i32,
+            team: team_t::TEAM_RED.0,
             ..default_test_player_info()
         }
         .into(),
@@ -3916,7 +3916,7 @@ fn switch_with_players_on_different_team(_pyshinqlx_setup: ()) {
         id: 1,
         player_info: PlayerInfo {
             client_id: 1,
-            team: team_t::TEAM_BLUE as i32,
+            team: team_t::TEAM_BLUE.0,
             ..default_test_player_info()
         }
         .into(),

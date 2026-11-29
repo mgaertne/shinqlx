@@ -39,7 +39,7 @@ mod set_privileges_tests {
     #[serial]
     fn set_privileges_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let result = pyshinqlx_set_privileges(py, 21, privileges_t::PRIV_MOD as i32);
+            let result = pyshinqlx_set_privileges(py, 21, privileges_t::PRIV_MOD.0);
             assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
         });
     }
@@ -50,7 +50,7 @@ mod set_privileges_tests {
     fn set_privileges_for_client_id_too_small(_pyshinqlx_setup: ()) {
         MockEngineBuilder::default().with_max_clients(16).run(|| {
             Python::attach(|py| {
-                let result = pyshinqlx_set_privileges(py, -1, privileges_t::PRIV_MOD as i32);
+                let result = pyshinqlx_set_privileges(py, -1, privileges_t::PRIV_MOD.0);
                 assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
             });
         });
@@ -62,7 +62,7 @@ mod set_privileges_tests {
     fn set_privileges_for_client_id_too_large(_pyshinqlx_setup: ()) {
         MockEngineBuilder::default().with_max_clients(16).run(|| {
             Python::attach(|py| {
-                let result = pyshinqlx_set_privileges(py, 666, privileges_t::PRIV_MOD as i32);
+                let result = pyshinqlx_set_privileges(py, 666, privileges_t::PRIV_MOD.0);
                 assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
             });
         });
@@ -85,14 +85,13 @@ mod set_privileges_tests {
                 let mut mock_game_client = MockGameClient::new();
                 mock_game_client
                     .expect_set_privileges()
-                    .with(predicate::eq(*privileges as i32))
+                    .with(predicate::eq(privileges.0))
                     .times(1);
                 Ok(mock_game_client)
             })
             .run(predicate::always(), || {
                 MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result =
-                        Python::attach(|py| pyshinqlx_set_privileges(py, 2, *privileges as i32));
+                    let result = Python::attach(|py| pyshinqlx_set_privileges(py, 2, privileges.0));
                     assert_eq!(result.expect("result was not OK"), true);
                 });
             });
@@ -107,7 +106,7 @@ mod set_privileges_tests {
             .run(predicate::always(), || {
                 MockEngineBuilder::default().with_max_clients(16).run(|| {
                     let result = Python::attach(|py| {
-                        pyshinqlx_set_privileges(py, 2, privileges_t::PRIV_NONE as i32)
+                        pyshinqlx_set_privileges(py, 2, privileges_t::PRIV_NONE.0)
                     });
                     assert_eq!(result.expect("result was not OK"), false);
                 });

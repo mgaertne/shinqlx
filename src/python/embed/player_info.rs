@@ -105,11 +105,11 @@ mod get_player_info_tests {
                         Some(PlayerInfo {
                             client_id: 2,
                             name: "Mocked Player".to_string(),
-                            connection_state: clientState_t::CS_ACTIVE as i32,
+                            connection_state: clientState_t::CS_ACTIVE.0,
                             userinfo: "asdf".to_string(),
                             steam_id: 1234,
-                            team: team_t::TEAM_RED as i32,
-                            privileges: privileges_t::PRIV_NONE as i32
+                            team: team_t::TEAM_RED.0,
+                            privileges: privileges_t::PRIV_NONE.0
                         })
                     );
                 });
@@ -172,11 +172,11 @@ mod get_player_info_tests {
                         Some(PlayerInfo {
                             client_id: 2,
                             name: "Mocked Player".to_string(),
-                            connection_state: clientState_t::CS_FREE as i32,
+                            connection_state: clientState_t::CS_FREE.0,
                             userinfo: "asdf".to_string(),
                             steam_id: 1234,
-                            team: team_t::TEAM_RED as i32,
-                            privileges: privileges_t::PRIV_NONE as i32
+                            team: team_t::TEAM_RED.0,
+                            privileges: privileges_t::PRIV_NONE.0
                         })
                     );
                 });

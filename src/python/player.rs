@@ -1288,7 +1288,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
 
     fn get_connection_state(&self) -> PyResult<String> {
         match clientState_t::try_from(self.get().player_info.read().connection_state)
-            .map(ConnectionStates::from)
+            .and_then(ConnectionStates::try_from)
         {
             Err(_) => {
                 cold_path();
@@ -1323,7 +1323,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
                 Err(PyValueError::new_err("Invalid privilege level."))
             },
             |new_privilege| {
-                pyshinqlx_set_privileges(self.py(), self.get().id, new_privilege as i32).map(|_| ())
+                pyshinqlx_set_privileges(self.py(), self.get().id, new_privilege.0).map(|_| ())
             },
         )
     }
