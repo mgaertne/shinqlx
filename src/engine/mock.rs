@@ -7,6 +7,7 @@ use pyo3::{Python, ffi::Py_IsInitialized};
 use crate::{
     composition::ENGINE_CALLBACKS,
     engine::{callbacks::EngineCallbacks, prelude::*, *},
+    fixes::scoreboard_trim::Scoreboard,
     python::pyshinqlx_test_support::drop_pending_frame_tasks,
 };
 
@@ -93,6 +94,9 @@ mockall::mock! {
     }
     impl ClientSpawn<&mut GameEntity> for QuakeEngine {
         fn client_spawn(&self, ent: &mut GameEntity);
+    }
+    impl BuildScoreboard for QuakeEngine {
+        fn build_scoreboard(&self, scoreboard: Scoreboard, ent: *mut gentity_t) -> *const c_char;
     }
     impl GetCvarUndetected for QuakeEngine {
         fn get_cvar_undetected(&self, name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;

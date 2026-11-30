@@ -18,10 +18,7 @@ qlx_reliableGlobalBurst	Most reliable commands per frame that go to all clients 
 qlx_reliableRing	Assumed ring size of a client; lower it only for test rigs.
 qlx_reliableMergePrints	1 merges console lines into fewer commands (default), 0 keeps them apart.
 qlx_scoreboardTrim	Shortens a scoreboard that would not fit into one command: 1 on (default), 0 off.
-qlx_scoreboardBudget	Bytes a scoreboard command may have before it is trimmed (default 1000).
-qlx_scoreboardFullPerTeam	Ranks per team that keep all their values when trimming.
-qlx_scoreboardLightPerTeam	Ranks per team that stay at all when trimming; the ones beyond are dropped.
-qlx_scoreboardMinPerTeam	Rows per team that trimming never drops.
+qlx_scoreboardMinPerTeam	Players per team that trimming never leaves out.
 qlx_steamQueryRate	Steam queries per second allowed from one address (steam-query-limit feature).
 qlx_steamQueryBurst	Steam queries that one address may send at once (steam-query-limit feature).
 qlx_steamQueryGlobalRate	Steam queries per second allowed from all addresses together (steam-query-limit feature).

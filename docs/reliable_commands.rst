@@ -106,26 +106,24 @@ Console command ``reliable``
 * ``held by the global limit``: commands that waited because ``qlx_reliableGlobalBurst`` was used up.
 * ``prints merged``: ``print`` commands that were added to a waiting ``print`` instead of taking a place of their own.
 
-Team scoreboards
+Long scoreboards
 ================
 
-The engine throws away a server command of 1023 bytes or more without a message. The game builds a team scoreboard
-(``scores_ca``) from the rows of all players and only counts the rows against its own limit, not the header, so with
-about 20 to 25 players a scoreboard can still be too long for the engine. The game then sends a stub that shows no
-players. The client can only show 8 players per team anyway.
+A server command holds at most 1022 bytes. The game builds a scoreboard from the rows of all players, and if the
+result is longer, it sends the short command ``smscores`` instead of the scoreboard of the game mode, with only a few
+values per player. With Clan Arena or Freeze Tag this happens from about 24 to 27 players on.
 
-The scoreboard trim cuts a scoreboard back before it is sent, only as far as it needs to, and only if the whole
-command is longer than ``qlx_scoreboardBudget`` bytes. It works in steps and stops as soon as the scoreboard fits:
+The scoreboard trim then lets the game build the scoreboard again with fewer players, leaving out as few as needed:
 
-1. The values of spectators are set to zero.
-2. The values of ranks beyond ``qlx_scoreboardFullPerTeam`` of each team are set to zero.
-3. Ranks beyond ``qlx_scoreboardLightPerTeam`` of each team are dropped.
-4. Spectator rows are dropped.
-5. Rows are dropped from the bottom of the larger team, one after the other, down to ``qlx_scoreboardMinPerTeam``.
+1. Spectators, from the bottom of the ranking.
+2. The lowest ranks of the larger team, one after the other, down to ``qlx_scoreboardMinPerTeam`` players per team.
 
-The row of the player who gets the scoreboard always stays. The number of rows in the header is adjusted, the scores of
-the teams in the header are not touched. The trim knows ``scores_ca``, ``scores_tdm``, ``scores_ctf``, ``scores_ft``, ``scores_ffa`` and ``scores_rr``. In ``scores_ffa`` and ``scores_rr`` there are no teams: all rows count as one group, in the order the game sorted them, and ``qlx_scoreboardFullPerTeam`` and the other limits apply to that group. ``scores_duel`` and ``scores_ad`` cannot get long and are sent unchanged. The
-``server_command`` event sees the scoreboard before it is cut back.
+The player who gets the scoreboard always stays. The players that are shown keep all their values, and the scores of
+the teams do not change. If a scoreboard still does not fit, the game sends ``smscores`` as before.
+
+The trim covers ``scores_ca``, ``scores_tdm``, ``scores_ctf``, ``scores_ft``, ``scores_ffa`` and ``scores_rr``. In
+Free For All there are no teams, so all players count as one group. The other scoreboards of the game are left as they
+are. The ``server_command`` event sees the scoreboard that is sent.
 
 .. list-table::
    :header-rows: 1
@@ -139,25 +137,13 @@ the teams in the header are not touched. The trim knows ``scores_ca``, ``scores_
      - ``1``
      -
      - ``0`` switches the trim off.
-   * - ``qlx_scoreboardBudget``
-     - ``1000``
-     - 200 to 1022
-     - Size in bytes of the whole command from which it is cut back.
-   * - ``qlx_scoreboardFullPerTeam``
-     - ``8``
-     - 1 to 32
-     - Ranks per team that keep their values.
-   * - ``qlx_scoreboardLightPerTeam``
-     - ``12``
-     - full to 64
-     - Ranks per team that stay, with their values set to zero.
    * - ``qlx_scoreboardMinPerTeam``
      - ``4``
      - 1 to 16
-     - Ranks per team that stay in the last step.
+     - Players per team that are never left out.
 
-The console command ``scoreboard`` shows the settings, the longest scoreboard seen and how often each step was the last
-one that was needed. ``scoreboard reset`` clears the counters.
+The console command ``scoreboard`` shows the settings, how many scoreboards were cut back, the most players left out of
+one and how many stayed too long. ``scoreboard reset`` clears the counters.
 
 Statistics on the scoreboard
 ============================

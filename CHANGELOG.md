@@ -6,6 +6,13 @@ Changes since 0.9.1.
 
 ### shinqlx
 
+* **Fixed:** the scoreboard trim of 0.9.0 and 0.9.1 did not help with long scoreboards. The game module notices itself
+  that a scoreboard of `scores_ca`, `scores_tdm`, `scores_ctf`, `scores_ft`, `scores_ffa` or `scores_rr` is too long
+  and sends the short `smscores`, so the trim never saw it. The trim now lets the game build the scoreboard again with
+  as few players left out as needed: spectators first, then the lowest ranks of the larger team, down to
+  `qlx_scoreboardMinPerTeam`; the player who gets the scoreboard always stays. The values of the remaining players are
+  no longer set to zero, and the cvars `qlx_scoreboardBudget`, `qlx_scoreboardFullPerTeam` and
+  `qlx_scoreboardLightPerTeam` have no meaning any more. The `server_command` event sees the scoreboard that is sent.
 * **Fixed:** a value in the memory of the server or the game that shinqlx did not know, such as the item type of the
   keys (`item_key_silver`, `item_key_gold`, `item_key_master`), was undefined behaviour. All such values are now read
   safely; `Game.round_state` raises a `ValueError` for an unknown round state.

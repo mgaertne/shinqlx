@@ -15,14 +15,15 @@ use crate::fixes::zmq_rcon;
 use crate::{
     MAIN_ENGINE,
     engine::{
-        AddCommand, ClientConnect, ClientEnterWorld, ClientSpawn, ComPrintf, ConsoleCommand,
-        ExecuteClientCommand, FindCVar, FireWeaponOriginal, InitGame, RegisterDamage, RunFrame,
-        SendServerCommand, SetConfigstring, SetCvarUndetected, SetModuleOffset, ShutdownGame,
-        SpawnServer, StatsFlagStatusOriginal, StatsMedalOriginal, TouchItem, prelude::*,
+        AddCommand, BuildScoreboard, ClientConnect, ClientEnterWorld, ClientSpawn, ComPrintf,
+        ConsoleCommand, ExecuteClientCommand, FindCVar, FireWeaponOriginal, InitGame,
+        RegisterDamage, RunFrame, SendServerCommand, SetConfigstring, SetCvarUndetected,
+        SetModuleOffset, ShutdownGame, SpawnServer, StatsFlagStatusOriginal, StatsMedalOriginal,
+        TouchItem, prelude::*,
     },
     fixes::{
         reliable_guard::{self, RELIABLE_GUARD, Verdict},
-        scoreboard_trim,
+        scoreboard_trim::{self, Scoreboard},
     },
     prelude::*,
     python::prelude::*,
@@ -255,16 +256,6 @@ where
                 return;
             };
             passed_on_cmd_str = res;
-
-            if passed_on_cmd_str.starts_with("scores_")
-                && let Some(trimmed) = scoreboard_trim::trim(
-                    &passed_on_cmd_str,
-                    client_id,
-                    scoreboard_trim::current_settings(),
-                )
-            {
-                passed_on_cmd_str = Cow::Owned(trimmed);
-            }
 
             #[cfg(feature = "demo-recording")]
             crate::demo_capture::server_command(Some(client_id), &passed_on_cmd_str);
@@ -649,6 +640,41 @@ pub(crate) fn shinqlx_client_spawn(game_entity: &mut GameEntity) {
         // us to set weapons and such without it getting overriden later.
         client_spawn_dispatcher(game_entity.get_entity_id());
     });
+}
+
+/// Runs the scoreboard function `Scoreboard::ALL[SCOREBOARD]` of the game, again with fewer players if the result is
+/// too long. `NULL` lets the game send its short scoreboard instead.
+pub(crate) extern "C" fn shinqlx_scoreboard<const SCOREBOARD: usize>(
+    ent: *mut gentity_t,
+) -> *const c_char {
+    MAIN_ENGINE
+        .load()
+        .as_ref()
+        .map_or(ptr::null(), |main_engine| {
+            let build = || main_engine.build_scoreboard(Scoreboard::ALL[SCOREBOARD], ent);
+            let Ok(mut level) = CurrentLevel::try_get() else {
+                cold_path();
+                return build();
+            };
+            let Ok(own) = GameEntity::try_from(ent).map(|player| player.get_entity_id()) else {
+                cold_path();
+                return build();
+            };
+            scoreboard_trim::fitted(
+                &mut level,
+                own,
+                scoreboard_trim::current_settings(),
+                build,
+                |&scoreboard| fits_into_a_command(scoreboard),
+            )
+            .unwrap_or(ptr::null())
+        })
+}
+
+fn fits_into_a_command(scoreboard: *const c_char) -> bool {
+    !scoreboard.is_null()
+        // SAFETY: the game returns a NUL-terminated string.
+        && unsafe { CStr::from_ptr(scoreboard) }.count_bytes() <= scoreboard_trim::LONGEST_COMMAND
 }
 
 pub(crate) extern "C" fn shinqlx_g_startkamikaze(ent: *mut gentity_t) {

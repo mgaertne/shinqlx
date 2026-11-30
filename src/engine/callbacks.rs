@@ -7,6 +7,7 @@ use core::ffi::{c_char, c_int};
 use procfs::process::MemoryMap;
 
 use super::{PythonInitializationError, prelude::*};
+use crate::fixes::scoreboard_trim::Scoreboard;
 
 /// Replacements and notifications for the engine, grouped like its function tables.
 pub(crate) struct EngineCallbacks {
@@ -71,9 +72,14 @@ pub(crate) struct VmCallbacks {
     pub(crate) g_clientthink: extern "C" fn(c_int),
 }
 
+/// A scoreboard function of the game module.
+pub(crate) type ScoreboardFn = extern "C" fn(*mut gentity_t) -> *const c_char;
+
 pub(crate) struct GameCallbacks {
     pub(crate) client_connect: extern "C" fn(c_int, qboolean, qboolean) -> *const c_char,
     pub(crate) client_spawn: extern "C" fn(*mut gentity_t),
+    /// In the order of [`Scoreboard::ALL`].
+    pub(crate) scoreboards: [ScoreboardFn; Scoreboard::COUNT],
 }
 
 pub(crate) struct EntityCallbacks {

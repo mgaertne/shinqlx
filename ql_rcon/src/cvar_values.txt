@@ -1090,9 +1090,6 @@ qlx_reliableGlobalBurst	64
 qlx_reliableRing	64
 qlx_reliableMergePrints	1	0|1
 qlx_scoreboardTrim	1	0|1
-qlx_scoreboardBudget	1000
-qlx_scoreboardFullPerTeam	8
-qlx_scoreboardLightPerTeam	12
 qlx_scoreboardMinPerTeam	4
 qlx_steamQueryRate	1
 qlx_steamQueryBurst	10

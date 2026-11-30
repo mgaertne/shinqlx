@@ -12,9 +12,13 @@ use tap::{Conv, TapFallible, TapOptional};
 use crate::engine::{mock_quake_functions, test_helpers};
 use crate::{
     engine::{
-        QuakeLiveEngine, QuakeLiveEngineError, callbacks::GameCallbacks,
-        patterns::QuakeLiveFunction, prelude::*, symbols::function_at,
+        QuakeLiveEngine, QuakeLiveEngineError,
+        callbacks::{GameCallbacks, ScoreboardFn},
+        patterns::QuakeLiveFunction,
+        prelude::*,
+        symbols::function_at,
     },
+    fixes::scoreboard_trim::Scoreboard,
     prelude::*,
 };
 
@@ -448,7 +452,21 @@ pub(in crate::engine) struct GameFunctions {
 
     pub(in crate::engine) client_spawn_detour: ArcSwapOption<ClientSpawnDetourType>,
     pub(in crate::engine) client_connect_detour: ArcSwapOption<ClientConnectDetourType>,
+
+    /// In the order of [`Scoreboard::ALL`].
+    pub(in crate::engine) scoreboard_orig: [AtomicUsize; Scoreboard::COUNT],
+    pub(in crate::engine) scoreboard_detours:
+        [ArcSwapOption<ScoreboardDetourType>; Scoreboard::COUNT],
 }
+
+const SCOREBOARD_FUNCTIONS: [QuakeLiveFunction; Scoreboard::COUNT] = [
+    QuakeLiveFunction::CaScoreboard,
+    QuakeLiveFunction::CtfScoreboard,
+    QuakeLiveFunction::FfaScoreboard,
+    QuakeLiveFunction::FtScoreboard,
+    QuakeLiveFunction::RrScoreboard,
+    QuakeLiveFunction::TdmScoreboard,
+];
 
 impl GameFunctions {
     #[cfg(target_os = "linux")]
@@ -463,6 +481,9 @@ impl GameFunctions {
             #[cfg(feature = "clientkick-fix")]
             (QuakeLiveFunction::Cmd_Callvote_f, &self.cmd_callvote_f_orig),
         ]
+        .into_iter()
+        .chain(SCOREBOARD_FUNCTIONS.into_iter().zip(&self.scoreboard_orig))
+        .collect()
     }
 
     pub(in crate::engine) fn hook(
@@ -519,10 +540,44 @@ impl GameFunctions {
                 });
             });
 
+        self.hook_scoreboards(&callbacks.scoreboards)
+    }
+
+    fn hook_scoreboards(
+        &self,
+        replacements: &[ScoreboardFn; Scoreboard::COUNT],
+    ) -> Result<(), QuakeLiveEngineError> {
+        for (index, &replacement) in replacements.iter().enumerate() {
+            let address = self.scoreboard_orig[index].load(Ordering::Acquire);
+            if address == 0 {
+                continue;
+            }
+            let function = SCOREBOARD_FUNCTIONS[index];
+            // SAFETY: the address was found in the engine and has the signature of the function type.
+            let original = unsafe { function_at::<ScoreboardFn>(address) };
+            // SAFETY: the original and the replacement are functions with the same signature.
+            let detour = unsafe { ScoreboardDetourType::new(original, replacement) }
+                .map_err(QuakeLiveEngineError::detour_not_created(function))?;
+            // SAFETY: the detour was created from valid function addresses of the engine.
+            unsafe { detour.enable() }
+                .map_err(QuakeLiveEngineError::detour_not_enabled(function))?;
+            self.scoreboard_detours[index]
+                .swap(Some(detour.into()))
+                .tap_some(|previous| disable_scoreboard_detour(previous));
+        }
         Ok(())
     }
 
     pub(in crate::engine) fn unhook(&self) {
+        self.scoreboard_orig
+            .iter()
+            .for_each(|field| field.store(0, Ordering::Release));
+        self.scoreboard_detours.iter().for_each(|detour| {
+            detour
+                .swap(None)
+                .tap_some(|previous| disable_scoreboard_detour(previous));
+        });
+
         [
             &self.check_privileges_orig,
             &self.client_connect_orig,
@@ -574,6 +629,30 @@ impl GameFunctions {
             .filter(|&address| address != 0);
         #[cfg(not(feature = "clientkick-fix"))]
         None
+    }
+}
+
+fn disable_scoreboard_detour(detour: &ScoreboardDetourType) {
+    if detour.is_enabled() {
+        // SAFETY: the detour was created from a function address of the engine and is only disabled while it is enabled.
+        let _ = unsafe { detour.disable() }.tap_err(|e| {
+            cold_path();
+            error!(target: "shinqlx", func = "disable_scoreboard_detour"; "error when disabling a scoreboard detour: {e}");
+        });
+    }
+}
+
+/// Runs a scoreboard function of the game module.
+pub(crate) trait BuildScoreboard {
+    fn build_scoreboard(&self, scoreboard: Scoreboard, ent: *mut gentity_t) -> *const c_char;
+}
+
+impl BuildScoreboard for QuakeLiveEngine {
+    fn build_scoreboard(&self, scoreboard: Scoreboard, ent: *mut gentity_t) -> *const c_char {
+        self.vm_functions.game.scoreboard_detours[scoreboard as usize]
+            .load()
+            .as_ref()
+            .map_or(ptr::null(), |detour| detour.call(ent))
     }
 }
 
@@ -747,6 +826,7 @@ mod vm_accessor_tests {
     }
 }
 
+pub(in crate::engine) type ScoreboardDetourType = TypedDetour<ScoreboardFn>;
 pub(in crate::engine) type ClientSpawnDetourType = TypedDetour<extern "C" fn(*mut gentity_t)>;
 pub(in crate::engine) type ClientConnectDetourType =
     TypedDetour<extern "C" fn(c_int, qboolean, qboolean) -> *const c_char>;

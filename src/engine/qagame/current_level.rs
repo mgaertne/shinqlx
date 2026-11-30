@@ -1,4 +1,7 @@
-use core::{ffi::c_char, ptr::NonNull};
+use core::{
+    ffi::{c_char, c_int},
+    ptr::NonNull,
+};
 
 use tap::{TapOptional, TryConv};
 
@@ -86,6 +89,39 @@ impl CurrentLevel {
         self.level().roundState.eCurrent
     }
 
+    /// The connected clients in the order of the scoreboard.
+    pub(crate) fn get_ranked_clients(&self) -> Vec<c_int> {
+        let level = self.level();
+        let connected = usize::try_from(level.numConnectedClients).unwrap_or_default();
+        level
+            .sortedClients
+            .iter()
+            .copied()
+            .take(connected)
+            .collect()
+    }
+
+    pub(crate) fn set_ranked_clients(&mut self, clients: &[c_int]) {
+        let level = self.level_mut();
+        level
+            .sortedClients
+            .iter_mut()
+            .zip(clients)
+            .for_each(|(slot, &client)| *slot = client);
+        level.numConnectedClients = clients.len().min(level.sortedClients.len()) as c_int;
+    }
+
+    pub(crate) fn get_team_of(&self, client: c_int) -> team_t {
+        let level = self.level();
+        usize::try_from(client)
+            .ok()
+            .filter(|_| client < level.maxclients && !level.clients.is_null())
+            .map_or(team_t::TEAM_SPECTATOR, |index| {
+                // SAFETY: the game keeps `maxclients` clients at this address.
+                unsafe { (*level.clients.add(index)).sess.sessionTeam }
+            })
+    }
+
     pub(crate) fn callvote(&mut self, vote: &str, vote_disp: &str, vote_time: Option<i32>) {
         MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
             let actual_vote_time = vote_time.unwrap_or(30);
@@ -128,6 +164,9 @@ mockall::mock! {
         pub(crate) fn get_round_state(&self) -> roundStateState_t;
         pub(crate) fn callvote(&mut self, vote: &str, vote_disp: &str, vote_time: Option<i32>);
         pub(crate) fn set_training_map(&mut self, is_training_map: bool);
+        pub(crate) fn get_ranked_clients(&self) -> Vec<c_int>;
+        pub(crate) fn set_ranked_clients(&mut self, clients: &[c_int]);
+        pub(crate) fn get_team_of(&self, client: c_int) -> team_t;
     }
 }
 
@@ -191,6 +230,50 @@ mod current_level_tests {
             .build()
             .expect("this should not happen");
         assert!(CurrentLevel::try_from(level.borrow_mut() as *mut level_locals_t).is_ok())
+    }
+
+    #[test]
+    fn the_ranking_can_be_shortened_and_restored() {
+        let mut ranking = [0; 64];
+        ranking[..3].copy_from_slice(&[2, 0, 1]);
+        let mut level = LevelLocalsBuilder::default()
+            .numConnectedClients(3)
+            .sortedClients(ranking)
+            .build()
+            .expect("this should not happen");
+        let mut current_level = CurrentLevel::try_from(level.borrow_mut() as *mut level_locals_t)
+            .expect("this should not happen");
+
+        current_level.set_ranked_clients(&[2, 1]);
+        assert_eq!(current_level.get_ranked_clients(), [2, 1]);
+
+        current_level.set_ranked_clients(&[2, 0, 1]);
+        assert_eq!(current_level.get_ranked_clients(), [2, 0, 1]);
+    }
+
+    #[test]
+    fn the_team_of_a_client_is_read_from_the_clients_of_the_level() {
+        let mut clients = [team_t::TEAM_RED, team_t::TEAM_BLUE].map(|team| {
+            let session = ClientSessionBuilder::default()
+                .sessionTeam(team)
+                .build()
+                .expect("this should not happen");
+            GClientBuilder::default()
+                .sess(session)
+                .build()
+                .expect("this should not happen")
+        });
+        let mut level = LevelLocalsBuilder::default()
+            .clients(clients.as_mut_ptr())
+            .maxclients(2)
+            .build()
+            .expect("this should not happen");
+        let current_level = CurrentLevel::try_from(level.borrow_mut() as *mut level_locals_t)
+            .expect("this should not happen");
+
+        assert_eq!(current_level.get_team_of(1), team_t::TEAM_BLUE);
+        assert_eq!(current_level.get_team_of(2), team_t::TEAM_SPECTATOR);
+        assert_eq!(current_level.get_team_of(-1), team_t::TEAM_SPECTATOR);
     }
 
     #[test]

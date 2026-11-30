@@ -19,15 +19,15 @@ use crate::{
         cmd_slap, cmd_slay,
     },
     engine::callbacks::*,
-    fixes::game_module_hooked,
+    fixes::{game_module_hooked, scoreboard_trim::Scoreboard},
     hooks::{
         ShiNQlx_Com_Printf, ShiNQlx_SV_SendServerCommand, shinqlx_client_connect,
         shinqlx_clientspawn, shinqlx_cmd_addcommand, shinqlx_cvar_set2, shinqlx_fire_weapon,
         shinqlx_g_damage, shinqlx_g_initgame, shinqlx_g_runframe, shinqlx_g_shutdowngame,
-        shinqlx_g_startkamikaze, shinqlx_stats_flag_status, shinqlx_stats_medal,
-        shinqlx_sv_cliententerworld, shinqlx_sv_dropclient, shinqlx_sv_executeclientcommand,
-        shinqlx_sv_setconfigstring, shinqlx_sv_spawnserver, shinqlx_sys_setmoduleoffset,
-        shinqlx_touch_item,
+        shinqlx_g_startkamikaze, shinqlx_scoreboard, shinqlx_stats_flag_status,
+        shinqlx_stats_medal, shinqlx_sv_cliententerworld, shinqlx_sv_dropclient,
+        shinqlx_sv_executeclientcommand, shinqlx_sv_setconfigstring, shinqlx_sv_spawnserver,
+        shinqlx_sys_setmoduleoffset, shinqlx_touch_item,
     },
     python::prelude::pyshinqlx_initialize,
 };
@@ -65,6 +65,14 @@ pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
     game: GameCallbacks {
         client_connect: shinqlx_client_connect,
         client_spawn: shinqlx_clientspawn,
+        scoreboards: [
+            shinqlx_scoreboard::<{ Scoreboard::Ca as usize }>,
+            shinqlx_scoreboard::<{ Scoreboard::Ctf as usize }>,
+            shinqlx_scoreboard::<{ Scoreboard::Ffa as usize }>,
+            shinqlx_scoreboard::<{ Scoreboard::Ft as usize }>,
+            shinqlx_scoreboard::<{ Scoreboard::Rr as usize }>,
+            shinqlx_scoreboard::<{ Scoreboard::Tdm as usize }>,
+        ],
     },
     entity: EntityCallbacks {
         g_startkamikaze: shinqlx_g_startkamikaze,
