@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=QL Deck
+Comment=Administration of shinqlx servers
+Exec=ql_deck
+Icon=ql_deck
+Terminal=false
+Categories=Utility;
+StartupWMClass=ql_deck

@@ -6,6 +6,8 @@ Changes since 0.9.1.
 
 ### shinqlx
 
+* New recordings note the ammunition players are armed with (the cvars `g_startingAmmo_…`). The format keeps its
+  version; earlier readers pass over it.
 * **Fixed:** the scoreboard trim of 0.9.0 and 0.9.1 did not help with long scoreboards. The game module notices itself
   that a scoreboard of `scores_ca`, `scores_tdm`, `scores_ctf`, `scores_ft`, `scores_ffa` or `scores_rr` is too long
   and sends the short `smscores`, so the trim never saw it. The trim now lets the game build the scoreboard again with
@@ -21,9 +23,67 @@ Changes since 0.9.1.
 
 * **Fixed:** the local help of `!commands` and `!cmds` says that they show the most recently executed commands, not the
   commands that the plugins offer.
+* **Fixed:** `--save-server` saves a given color as well, and without a given or typed password a saved password stays.
+* **Fixed:** after a typed list command such as `cmdlist`, other lines of the server, like chat, no longer keep the
+  console reading the list.
+* **Fixed:** replies that the server sends in pieces, like those of `status`, `serverinfo` and `cvarlist`, are shown
+  line by line instead of one line for every piece, and spaces at the begin of a line stay.
+* **Fixed:** the columns of `status` stay in line behind names with color codes.
+
+### ql_rcon and ql_stats
+
+* **Fixed:** a server file is replaced as a whole, so a failure while saving no longer leaves it empty or cut off.
+* **Fixed:** tables written inline, like `rcon = { host = "…" }`, are read and keep their other values when saved.
+
+### ql_stats
+
+* **Fixed:** `ql_stats` ends quietly when the reader of its output, like `head`, closes the pipe.
+
+### ql_deck
+
+* **New tool QL Deck:** the window `ql_deck` lists the recordings of a local folder or of a server reached over SSH,
+  by default only the finished ones, with their players and the reasons of the requests, and exports a recording as
+  `.dm_91` demos for the chosen players. The list can be sorted by every column and searched for maps and players.
+* `ql_deck` opens rcon consoles and stats feeds of several servers in tabs, also of servers without recordings such as
+  minqlx servers. The tabs can be reordered by dragging or with the keyboard; the recordings of every server have a tab
+  of their own.
+* The consoles complete commands, cvars, values, maps and plugin commands like `ql_rcon`, with its local help, and use
+  what `ql_rcon` has collected about a server without changing it.
+* Connections can be saved under a name and deleted; the server files of `ql_rcon` and `ql_stats` and the hosts of
+  `~/.ssh/config` are offered. Saved passwords are stored in clear text in files of the user.
+* On Windows `ql_deck` also offers the saved sessions of PuTTY and connects to them with `plink`, so their keys and
+  Pageant work.
+* A recording can be previewed in three dimensions: the map with its textures and light, the animated player models
+  with names and view directions, which can be switched off, weapons, projectiles, explosions and items, with sound, and a camera that follows a
+  player or flies freely. It begins with the countdown to the match. A time line and a list beside the picture mark the
+  countdowns to the match and the rounds, the ends of the rounds, kills and requests. Below the picture the chat, console lines and center prints appear as the recording runs;
+  team chat and tells only on request. Maps, textures, models and sounds come from a chosen folder with the game or
+  `.pk3` files, or are fetched from the server over SSH. The players can be listed by team and by whether they are
+  alive.
+* In games of two teams a preview can show health and armor of both teams in the upper corners of the picture, and on
+  request their weapons and ammunition.
+* For the followed player a preview and its videos show a head-up display after that of the game: health, armor,
+  ammunition, power-ups and a weapon bar, in three sizes and with the weapon bar placed as the game offers it. The
+  weapon bar can hide a while after a change of the weapon.
+* On request a preview and its videos follow the killer: a while after the followed player died the view goes to who
+  killed them, then to the next killer and so on, until the followed player is back. Without a killer to go to it can
+  go to someone alive instead. How long the view waits can be chosen, from 1 to 10 seconds.
+* A preview remembers the camera and the options of picture, sound, lists and messages for all previews and for the
+  next start.
+* On Windows the program `ql_deck` has an icon.
+* Player names in a preview keep their color codes (`^1` to `^7`): in the team overlay, the list of players, the names
+  above the players and the line of the followed player.
+* Before every round of a preview the announcer of the game counts down, in one of its three voices.
+* A marked section of a preview, or all of it, can be exported as `.dm_91` demos for the chosen players or as an `.mp4`
+  video with sound; the video needs `ffmpeg`. The settings are shown first. The video can hold the messages of the server, team chat and tells only on request.
+  Without `ffmpeg` they tell how to install it on Windows, macOS and Linux, and a program can be chosen.
+* Everything can be done with the keyboard (`F1` lists the shortcuts). `ql_deck` is meant for Linux, macOS and Windows
+  and is built from the source tree; on Linux this needs the headers of ALSA.
 
 ### Internal
 
+* Dependencies that several crates of the workspace use are declared once in `[workspace.dependencies]` of the root
+  `Cargo.toml`; the crates only add the features they need on top.
 * The structures of the engine are compared with the 64-bit and the 32-bit dedicated server. The static server state
   and its list of challenges, of which only the client array is used, now have the layout of the engine.
 * The structures and enums are compared with the 64-bit and the 32-bit game module; the entry of the admin command

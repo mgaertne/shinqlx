@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="28 28 200 200" width="256" height="256">
+  <title>QL Deck</title>
+  <g stroke-linejoin="round" stroke-width="14">
+    <path d="M128 130 214 172 128 214 42 172Z" fill="#6e2209" stroke="#6e2209"/>
+    <path d="M128 86 214 128 128 170 42 128Z" fill="#b8420f" stroke="#b8420f"/>
+    <path d="M128 42 214 84 128 126 42 84Z" fill="#ff8a1f" stroke="#ff8a1f"/>
+  </g>
+  <path d="M108 66 160 84 108 102Z" fill="#17191d" stroke="#17191d" stroke-width="8" stroke-linejoin="round"/>
+</svg>

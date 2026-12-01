@@ -1,0 +1,43 @@
+[package]
+name = "ql_deck"
+description = "A window for administrators of shinqlx servers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+ql_sqx = { workspace = true }
+ql_zmq = { workspace = true }
+anyhow = { workspace = true, features = ["std"] }
+bytemuck = { version = ">=1.25", default-features = false, features = ["derive"] }
+glam = { version = ">=0.34", default-features = false, features = ["std"] }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+chrono = { workspace = true }
+clap = { workspace = true, features = ["color", "help", "usage", "wrap_help", "string"] }
+derive_more = { workspace = true }
+directories = { workspace = true }
+glob = { version = ">=0.3.3", default-features = false }
+image = { version = ">=0.25", default-features = false, features = ["jpeg", "png", "tga"] }
+zip = { workspace = true }
+tempfile = { workspace = true }
+toml_edit = { workspace = true }
+# egui changes its interface with every minor version
+eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "wayland", "wgpu", "x11"] }
+# rodio changes its interface with every minor version
+rodio = { version = "0.23", default-features = false, features = ["playback", "vorbis", "wav"] }
+rfd = { version = "0.18", default-features = false, features = ["wayland", "xdg-portal"] }
+
+[build-dependencies]
+winresource = { version = ">=0.1.20", default-features = false }
+
+[dev-dependencies]
+arzmq = { workspace = true, features = ["draft-api"] }
+egui_kittest = { version = "0.37", default-features = false, features = ["wgpu"] }
+pretty_assertions = { workspace = true }
+rstest = { workspace = true }
+
+[lints]
+workspace = true
