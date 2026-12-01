@@ -1,13 +1,12 @@
 //! Turns the stats messages of the server into the lines `ql_stats` prints.
 use clap::ValueEnum;
-use ql_zmq::quake_colors::{ql_rgb, split_ql_colors};
 use serde_json::Value;
 
-use crate::cmd_line::CommandLineOptions;
+use crate::quake_colors::{ql_rgb, split_ql_colors};
 
-/// How a stats message is printed.
+/// How a stats message is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub(crate) enum OutputFormat {
+pub enum OutputFormat {
     /// One line of compact json.
     Json,
     /// Indented json.
@@ -38,7 +37,7 @@ impl Palette {
 
 /// Filters the messages by their type and renders the remaining ones.
 #[derive(Debug, Clone)]
-pub(crate) struct Renderer {
+pub struct Renderer {
     format: OutputFormat,
     include: Vec<String>,
     exclude: Vec<String>,
@@ -46,17 +45,19 @@ pub(crate) struct Renderer {
 }
 
 impl Renderer {
-    pub(crate) fn new(args: &CommandLineOptions, color: bool) -> Self {
+    /// Shows the messages of the types of `include`, all of them if it is empty, without those of `exclude`.
+    /// With `color` the lines carry ANSI escape sequences.
+    pub fn new(format: OutputFormat, include: &[String], exclude: &[String], color: bool) -> Self {
         Self {
-            format: args.effective_format(),
-            include: upper_case(&args.types),
-            exclude: upper_case(&args.exclude),
+            format,
+            include: upper_case(include),
+            exclude: upper_case(exclude),
             palette: Palette { enabled: color },
         }
     }
 
     /// The line for a message, or `None` when the type filter drops it. Text that is no json passes through.
-    pub(crate) fn render(&self, msg: &str) -> Option<String> {
+    pub fn render(&self, msg: &str) -> Option<String> {
         let Ok(parsed) = serde_json::from_str::<Value>(msg) else {
             return Some(msg.to_string());
         };
@@ -280,17 +281,24 @@ fn write_container(
 
 #[cfg(test)]
 mod format_tests {
-    use clap::Parser;
+    use clap::ValueEnum;
 
-    use super::Renderer;
-    use crate::cmd_line::CommandLineOptions;
+    use super::{OutputFormat, Renderer};
 
-    fn renderer(extra: &[&str], color: bool) -> Renderer {
-        let args = CommandLineOptions::try_parse_from(
-            ["ql_stats"].into_iter().chain(extra.iter().copied()),
-        )
-        .expect("the options are valid");
-        Renderer::new(&args, color)
+    /// A renderer for the options as `ql_stats` takes them.
+    fn renderer(options: &[&str], color: bool) -> Renderer {
+        let mut format = OutputFormat::Json;
+        let (mut include, mut exclude) = (Vec::new(), Vec::new());
+        for option in options.as_chunks::<2>().0 {
+            let types = || option[1].split(',').map(str::to_string);
+            match option[0] {
+                "--format" => format = OutputFormat::from_str(option[1], true).expect("a format"),
+                "--type" => include.extend(types()),
+                "--exclude" => exclude.extend(types()),
+                other => panic!("unknown option {other}"),
+            }
+        }
+        Renderer::new(format, &include, &exclude, color)
     }
 
     const DEATH: &str = r#"{"DATA":{"KILLER":{"NAME":"^1Alice^7"},"MOD":"ROCKET","SUICIDE":false,"TEAMKILL":false,"VICTIM":{"NAME":"Bob"},"WARMUP":true},"TYPE":"PLAYER_DEATH"}"#;
@@ -315,13 +323,6 @@ mod format_tests {
             line.as_deref(),
             Some("{\n  \"a\": 1,\n  \"b\": [],\n  \"c\": {\n    \"d\": true\n  }\n}")
         );
-    }
-
-    #[test]
-    fn the_old_pretty_print_switch_still_works() {
-        let line = renderer(&["--pretty-print"], false).render(r#"{"a":1}"#);
-
-        assert_eq!(line.as_deref(), Some("{\n  \"a\": 1\n}"));
     }
 
     #[test]

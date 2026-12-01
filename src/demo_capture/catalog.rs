@@ -13,12 +13,13 @@ use std::{
 use chrono::NaiveDateTime;
 use derive_more::Display;
 use parking_lot::{Mutex, MutexGuard};
-use ql_sqx::{DemoFileError, PrivateMessages, Stay, without_colors, write_demo_files};
-
-use super::{
+use ql_sqx::{
+    DemoFileError, PrivateMessages, Stay,
     sidecar::{self, PlayerEntry, Request, Sidecar},
-    storage::{self, is_recording_name},
+    without_colors, write_demo_files,
 };
+
+use super::storage::{self, is_recording_name};
 
 static CATALOG: LazyLock<Mutex<Catalog>> = LazyLock::new(Mutex::default);
 static GAME_THREAD: OnceLock<ThreadId> = OnceLock::new();
@@ -398,7 +399,10 @@ mod catalog_tests {
     #[case::running_match(true, false, RUNNING)]
     #[case::countdown(false, true, RUNNING)]
     #[case::warmup_after_a_match(false, false, FIRST)]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn without_a_name_the_match_is_meant(
         #[case] running_has_match: bool,
         #[case] countdown: bool,
@@ -414,7 +418,10 @@ mod catalog_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn without_any_match_the_running_recording_is_meant() {
         let (directory, mut catalog) = catalog_with(false);
         fs::remove_file(path(&directory, FIRST)).expect("removed");
@@ -425,7 +432,10 @@ mod catalog_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn a_request_stays_when_the_running_recording_ends() {
         let (directory, mut catalog) = catalog_with(true);
         catalog
@@ -446,7 +456,10 @@ mod catalog_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn each_requester_has_one_request() {
         let (_directory, mut catalog) = catalog_with(false);
         for added in [
@@ -466,7 +479,10 @@ mod catalog_tests {
     #[case::unknown("20260101_130000_unknown")]
     #[case::outside("../20260101_100000_campgrounds")]
     #[case::no_recording("notes")]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn only_recordings_of_the_directory_are_found(#[case] name: &str) {
         let (_directory, mut catalog) = catalog_with(false);
 
@@ -480,7 +496,10 @@ mod catalog_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn a_recording_without_sidecar_is_described_by_its_name() {
         let (directory, catalog) = catalog_with(false);
         fs::remove_file(sidecar::path_of(&path(&directory, SECOND))).expect("removed");
@@ -508,7 +527,10 @@ mod catalog_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn finished_files_are_reported_once() {
         let (directory, mut catalog) = catalog_with(false);
         catalog.finished(path(&directory, FIRST));
@@ -567,7 +589,10 @@ mod catalog_tests {
     #[case::human(Some(vec![76_561_198_000_000_001]), &["^1Human"])]
     #[case::bot(Some(vec![90_071_996_842_377_216]), &["Bot"])]
     #[case::nobody(Some(vec![5]), &[])]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn demos_are_exported_by_steam_id(
         #[case] steam_ids: Option<Vec<u64>>,
         #[case] expected: &[&str],
@@ -589,7 +614,10 @@ mod catalog_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn an_existing_demo_stops_the_whole_export() {
         let directory = tempdir().expect("a directory");
         let recording = exportable(&directory);

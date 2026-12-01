@@ -3,18 +3,33 @@
 use alloc::vec::Vec;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use ql_sqx::{CapturedEntity, Frame, Input, Shot};
+use ql_sqx::{CapturedEntity, Frame, Input, Shot, sidecar::PlayerEntry};
 
 use super::{
     convert::{Vitals, entity_state, input, player_state, shot, visibility},
     lifecycle::{GameState, Observation},
-    sidecar::PlayerEntry,
 };
 use crate::{
     engine::{FindCVar, prelude::*, qagame::game_entity::entity_id_limit},
     gametypes::GameTypes,
     prelude::*,
 };
+
+/// What players of arena games are armed with; recordings do not hold it otherwise.
+const STARTING_AMMUNITION: [&str; 12] = [
+    "g_startingAmmo_mg",
+    "g_startingAmmo_sg",
+    "g_startingAmmo_gl",
+    "g_startingAmmo_rl",
+    "g_startingAmmo_lg",
+    "g_startingAmmo_rg",
+    "g_startingAmmo_pg",
+    "g_startingAmmo_bfg",
+    "g_startingAmmo_ng",
+    "g_startingAmmo_pl",
+    "g_startingAmmo_cg",
+    "g_startingAmmo_hmg",
+];
 
 pub(super) fn cvar(main_engine: &QuakeLiveEngine, name: &str) -> Option<String> {
     main_engine.find_cvar(name).map(|cvar| cvar.get_string())
@@ -70,8 +85,10 @@ pub(super) fn meta(main_engine: &QuakeLiveEngine, started: SystemTime) -> Vec<(S
         ("shinqlx", env!("CARGO_PKG_VERSION").into()),
         ("started", started.to_string()),
     ]
+    .into_iter()
+    .chain(STARTING_AMMUNITION.map(|name| (name, cvar(name))))
     .map(|(key, value)| (key.into(), value))
-    .into()
+    .collect()
 }
 
 pub(super) fn configstrings(main_engine: &QuakeLiveEngine) -> Vec<(u16, Vec<u8>)> {

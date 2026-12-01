@@ -5,35 +5,39 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[cfg(test)]
-pub(crate) use ql_zmq::servers::is_server_name;
-pub(crate) use ql_zmq::servers::{config_dir, server_file, server_file_in};
-use ql_zmq::{
+use toml_edit::{Array, DocumentMut, Item, Table, TableLike, value};
+
+use crate::{
     ColorChoice,
+    console::{fetch::Fetched, learn::Learned, sorted_unique},
     servers::{
         Endpoint, Interface, choice, endpoint, exposure_warning, flag, read_document,
         save_settings, text, write_private,
     },
 };
-use toml_edit::{Array, DocumentMut, Item, Table, value};
-
-use crate::{fetch::Fetched, learn::Learned};
 
 /// The settings for the connection; every value that is not in the file stays `None`.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(crate) struct Connection {
-    pub(crate) host: Option<String>,
-    pub(crate) password: Option<String>,
-    pub(crate) identity: Option<String>,
-    pub(crate) color: Option<ColorChoice>,
-    pub(crate) fetch_completions: Option<bool>,
-    pub(crate) timestamp: Option<bool>,
+pub struct Connection {
+    /// The setting `host`.
+    pub host: Option<String>,
+    /// The setting `password`.
+    pub password: Option<String>,
+    /// The setting `identity`.
+    pub identity: Option<String>,
+    /// The setting `color`.
+    pub color: Option<ColorChoice>,
+    /// The setting `fetch_completions`.
+    pub fetch_completions: Option<bool>,
+    /// The setting `timestamp`.
+    pub timestamp: Option<bool>,
 }
 
 /// What the server reported for a cvar: default, minimum and maximum.
 pub(crate) type CvarRange = (String, String, String);
 
-pub(crate) struct ServerFile {
+/// A server file `servers/<name>.toml`: how to connect to a server and what it has reported.
+pub struct ServerFile {
     path: PathBuf,
 }
 
@@ -46,7 +50,9 @@ fn implicit_table() -> Item {
 fn table_mut<'a>(parent: &'a mut Table, key: &str) -> &'a mut Table {
     let item = parent.entry(key).or_insert_with(implicit_table);
     if !item.is_table() {
-        *item = implicit_table();
+        *item = core::mem::take(item)
+            .into_table()
+            .map_or_else(|_| implicit_table(), Item::Table);
     }
     let Item::Table(table) = item else {
         unreachable!("the item was replaced by a table above")
@@ -54,7 +60,7 @@ fn table_mut<'a>(parent: &'a mut Table, key: &str) -> &'a mut Table {
     table
 }
 
-fn strings(table: Option<&Table>, key: &str) -> Vec<String> {
+fn strings(table: Option<&dyn TableLike>, key: &str) -> Vec<String> {
     table
         .and_then(|table| table.get(key))
         .and_then(Item::as_array)
@@ -77,12 +83,6 @@ fn string_array(values: &[String]) -> Array {
     array
 }
 
-fn sorted_unique(mut names: Vec<String>) -> Vec<String> {
-    names.sort_unstable_by_key(|name| name.to_lowercase());
-    names.dedup_by_key(|name| name.to_lowercase());
-    names
-}
-
 fn merge_list(table: &mut Table, key: &str, found: &[String]) {
     let mut names = strings(Some(table), key);
     names.extend_from_slice(found);
@@ -90,11 +90,13 @@ fn merge_list(table: &mut Table, key: &str, found: &[String]) {
 }
 
 impl ServerFile {
-    pub(crate) fn new(path: PathBuf) -> Self {
+    /// The server file at `path`, which does not have to exist yet.
+    pub fn new(path: PathBuf) -> Self {
         Self { path }
     }
 
-    pub(crate) fn path(&self) -> &Path {
+    /// Where the file is.
+    pub fn path(&self) -> &Path {
         &self.path
     }
 
@@ -109,11 +111,12 @@ impl ServerFile {
     }
 
     /// What to tell the user when other users can read a password in the file.
-    pub(crate) fn exposure_warning(&self) -> Option<String> {
+    pub fn exposure_warning(&self) -> Option<String> {
         exposure_warning(&self.path)
     }
 
-    pub(crate) fn connection(&self) -> io::Result<Connection> {
+    /// The settings of the rcon connection.
+    pub fn connection(&self) -> io::Result<Connection> {
         let document = self.document()?;
         let Endpoint { host, password } = endpoint(&document, Interface::Rcon)?;
 
@@ -127,7 +130,8 @@ impl ServerFile {
         })
     }
 
-    pub(crate) fn save_connection(&self, connection: &Connection) -> io::Result<()> {
+    /// Writes the settings of the rcon connection that are given.
+    pub fn save_connection(&self, connection: &Connection) -> io::Result<()> {
         save_settings(
             &self.path,
             Interface::Rcon,
@@ -142,11 +146,17 @@ impl ServerFile {
 
     fn completions(&self, key: &str) -> Vec<String> {
         self.document()
-            .map(|document| strings(document.get("completions").and_then(Item::as_table), key))
+            .map(|document| {
+                strings(
+                    document.get("completions").and_then(Item::as_table_like),
+                    key,
+                )
+            })
             .unwrap_or_default()
     }
 
-    pub(crate) fn names(&self) -> Vec<String> {
+    /// The names of commands and cvars the server listed.
+    pub fn names(&self) -> Vec<String> {
         self.completions("names")
     }
 
@@ -177,7 +187,7 @@ impl ServerFile {
 
         document
             .get("usages")
-            .and_then(Item::as_table)
+            .and_then(Item::as_table_like)
             .map(|table| {
                 table
                     .iter()
@@ -197,12 +207,12 @@ impl ServerFile {
 
         document
             .get("cvars")
-            .and_then(Item::as_table)
+            .and_then(Item::as_table_like)
             .map(|table| {
                 table
                     .iter()
                     .filter_map(|(name, cvar)| {
-                        let cvar = cvar.as_table()?;
+                        let cvar = cvar.as_table_like()?;
                         let text = |key: &str| {
                             cvar.get(key)
                                 .and_then(Item::as_str)
@@ -243,7 +253,7 @@ impl ServerFile {
 
         document
             .get("flags")
-            .and_then(Item::as_table)
+            .and_then(Item::as_table_like)
             .map(|table| {
                 table
                     .iter()
@@ -306,10 +316,12 @@ mod profile_tests {
     use core::sync::atomic::{AtomicUsize, Ordering};
     use std::{fs, path::PathBuf};
 
-    use ql_zmq::ColorChoice;
-
-    use super::{Connection, ServerFile, is_server_name};
-    use crate::{fetch::Fetched, learn::Learned};
+    use super::{Connection, ServerFile};
+    use crate::{
+        ColorChoice,
+        console::{fetch::Fetched, learn::Learned},
+        servers::is_server_name,
+    };
 
     fn scratch_file() -> PathBuf {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);

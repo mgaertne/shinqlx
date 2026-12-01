@@ -196,3 +196,23 @@ pub(super) const PLAYER_FIELDS: [Field; PLAYER_FIELD_COUNT] = [
     uint("rightmove", 8),
     uint("upmove", 8),
 ];
+
+#[cfg(test)]
+mod fields_tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::entity(&ENTITY_FIELDS, entity_field)]
+    #[case::player(&PLAYER_FIELDS, player_field)]
+    fn every_field_is_found_by_a_name_of_its_own(
+        #[case] table: &[Field],
+        #[case] find: fn(&str) -> usize,
+    ) {
+        for (position, field) in table.iter().enumerate() {
+            assert_eq!(find(field.name), position, "{}", field.name);
+        }
+    }
+}

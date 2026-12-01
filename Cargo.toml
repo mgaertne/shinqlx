@@ -1,7 +1,7 @@
 cargo-features = ["profile-rustflags"]
 
 [workspace]
-members = ["ql_rcon", "ql_stats", "ql_zmq", "plugin_migration", "ql_sqx", "ql_demo"]
+members = ["ql_rcon", "ql_stats", "ql_zmq", "plugin_migration", "ql_sqx", "ql_demo", "ql_deck"]
 
 [workspace.package]
 rust-version = "1.95"
@@ -10,8 +10,25 @@ version = "0.9.2-alpha.1"
 authors = ["Markus 'ShiN0' Gaertner"]
 
 [workspace.dependencies]
+ql_sqx = { path = "ql_sqx", default-features = false }
+ql_zmq = { path = "ql_zmq", default-features = false }
+anyhow = { version = ">=1.0", default-features = false }
 arzmq = { version = ">=0.7", default-features = false, features = ["builder", "futures"] }
+chrono = { version = ">=0.4.41", default-features = false, features = ["now", "clock"] }
+clap = { version = ">=4.6", default-features = false, features = ["std", "derive"] }
+derive_more = { version = ">=2.1", default-features = false, features = ["display"] }
+directories = { version = ">=6.0", default-features = false }
+pretty_assertions = { version = ">=1.4", default-features = false, features = ["alloc"] }
+proptest = { version = ">=1.8", default-features = false, features = ["std"] }
+rayon = { version = ">=1.12", default-features = false }
+rstest = { version = ">=0.28", default-features = false }
+serde = { version = ">=1.0", default-features = false, features = ["derive"] }
 serde_json = { version = ">=1.0.145", default-features = false, features = ["alloc"] }
+tempfile = { version = ">=3.27", default-features = false }
+tokio = { version = ">=1.53", default-features = false, features = ["sync"] }
+tokio-util = { version = ">=0.7", default-features = false }
+toml_edit = { version = ">=0.25", default-features = false, features = ["parse", "display"] }
+zip = { version = ">=9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [package]
 name = "shinqlx"
@@ -59,10 +76,10 @@ rustflags = ["-Zlocation-detail=none"]
 rustflags = ["-Zlocation-detail=none"]
 
 [dependencies]
-ql_sqx = { path = "ql_sqx", optional = true }
+ql_sqx = { workspace = true, optional = true }
 serde_json = { workspace = true }
 regex-lite = { version = ">=0.1.9", default-features = false, features = ["std", "string"] }
-arzmq = { workspace = true, features = ["builder", "futures"], optional = true }
+arzmq = { workspace = true, optional = true }
 async-io = { version = ">=2.6", default-features = false, optional = true }
 futures = { version = ">=0.3", default-features = false, features = ["std"], optional = true }
 
@@ -73,23 +90,23 @@ detour = { version = ">=0.10.0", default-features = false, features = ["no_std"]
 derive_builder = { version = ">=0.20", default-features = false, features = ["clippy", "alloc"] }
 arc-swap = { version = ">=1.9", default-features = false }
 tap = { version = ">=1.0.1", default-features = false }
-rayon = { version = ">=1.12", default-features = false }
-derive_more = { version = ">=2.1", default-features = false, features = ["display", "try_from"]}
+rayon = { workspace = true }
+derive_more = { workspace = true, features = ["try_from"] }
 bitflags = { version = ">=2.6", default-features = false }
-anyhow = { version = ">=1.0", default-features = false, features = ["std"] }
+anyhow = { workspace = true, features = ["std"] }
 log = { version = ">=0.4", default-features = false, features = ["kv"] }
 log4rs = { version = ">=1.4", default-features = false, features = ["console_appender", "rolling_file_appender", "compound_policy", "size_trigger", "fixed_window_roller", "delete_roller", "threshold_filter", "config_parsing", "yaml_format", "log_kv"] }
-serde = { version = ">=1.0", default-features = false, features = ["derive", "std"] }
+serde = { workspace = true, features = ["std"] }
 signal-hook = { version = ">=0.4", default-features = false }
 signal-hook-registry = { version = ">=1.4", default-features = false }
-chrono = { version = ">=0.4.41", default-features = false, features = ["now", "clock"] }
+chrono = { workspace = true }
 itertools = { version = ">=0.15", default-features = false, features = ["use_alloc"] }
 arrayvec = { version = ">=0.7", default-features = false }
 cfg-if = { version = ">=1.0", default-features = false }
 parking_lot = { version = ">=0.13", default-features = false, features = ["nightly"] }
 git2 = { version = ">=0.21", default-features = false }
 semver = { version = ">=1.0", default-features = false }
-zip = { version = ">=9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { workspace = true }
 unicode-segmentation = { version = ">=1.13", default-features = false, features = ["no_std"] }
 
 region = { version = ">=4.0", default-features = false, optional = true }
@@ -111,12 +128,12 @@ pyo3-build-config = { version = ">=0.30, <0.31", default-features = false, featu
 git2 = { version = ">=0.21", default-features = false }
 
 [dev-dependencies]
-pretty_assertions = { version = ">=1.4", default-features = false, features = ["alloc"] }
-rstest = { version = ">=0.28", default-features = false }
+pretty_assertions = { workspace = true }
+rstest = { workspace = true }
 mockall = { version = ">=0.15", default-features = false, features = ["nightly"] }
 serial_test = { version = ">=4.0", default-features = false }
-tempfile = { version = ">=3.27", default-features = false }
-proptest = { version = ">=1.8", default-features = false, features = ["std"] }
+tempfile = { workspace = true }
+proptest = { workspace = true }
 # lets the test watchdog report lock cycles; serial_test and log4rs still use parking_lot 0.12
 parking_lot = { version = ">=0.13", default-features = false, features = ["nightly", "deadlock_detection"] }
 parking_lot_012 = { package = "parking_lot", version = "0.12.5", default-features = false, features = ["deadlock_detection"] }

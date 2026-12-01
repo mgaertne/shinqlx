@@ -1,4 +1,6 @@
-use alloc::{boxed::Box, collections::VecDeque, vec, vec::Vec};
+#[cfg(test)]
+use alloc::collections::VecDeque;
+use alloc::{boxed::Box, vec, vec::Vec};
 use core::cmp::Ordering;
 
 use super::{
@@ -9,6 +11,7 @@ use super::{
     state::{ENTITY_NUMBER_BITS, ENTITY_NUMBER_END, EntityState, PlayerState},
 };
 
+#[cfg(test)]
 const OP_NOP: u8 = 1;
 const OP_GAMESTATE: u8 = 2;
 const OP_CONFIGSTRING: u8 = 3;
@@ -216,7 +219,8 @@ impl Encoder {
     }
 }
 
-/// Turns the bytes of one client's messages back into messages.
+/// Turns the bytes of one client's messages back into messages, to check what was written.
+#[cfg(test)]
 #[derive(Debug)]
 pub(crate) struct Decoder {
     tables: Tables,
@@ -224,6 +228,7 @@ pub(crate) struct Decoder {
     snapshots: VecDeque<(i32, Snapshot)>,
 }
 
+#[cfg(test)]
 impl Default for Decoder {
     fn default() -> Self {
         Self {
@@ -234,9 +239,9 @@ impl Default for Decoder {
     }
 }
 
+#[cfg(test)]
 impl Decoder {
     /// Reads the older protocol 73, whose tables are shorter, to check the framing against recorded demos.
-    #[cfg(test)]
     pub(super) fn protocol_73() -> Self {
         Self {
             tables: protocol_73_tables(),
@@ -460,6 +465,7 @@ fn write_string(writer: &mut BitWriter, value: &[u8], limit: usize) -> Result<()
     Ok(())
 }
 
+#[cfg(test)]
 fn read_string(reader: &mut BitReader<'_>) -> Result<Vec<u8>, DemoError> {
     let mut text = Vec::new();
     loop {

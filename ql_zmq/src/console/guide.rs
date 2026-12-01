@@ -298,6 +298,7 @@ mod guide_tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "takes minutes under Miri: scans all help texts")]
     fn the_texts_have_no_runs_of_spaces_from_the_html() {
         for text in [super::ENUMS, super::HELP] {
             assert!(
@@ -421,6 +422,10 @@ mod guide_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "takes minutes under Miri: looks up every name in the help texts"
+    )]
     fn every_command_and_cvar_of_the_completion_has_a_description() {
         let missing = include_str!("commands.txt")
             .lines()

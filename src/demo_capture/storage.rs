@@ -12,8 +12,7 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use derive_more::Display;
-
-use super::sidecar;
+use ql_sqx::sidecar;
 
 const EXTENSION: &str = ".dm_sqx";
 const HIGHEST_SUFFIX: u32 = 99;
@@ -300,12 +299,10 @@ mod storage_tests {
     use std::time::UNIX_EPOCH;
 
     use pretty_assertions::assert_eq;
+    use ql_sqx::sidecar::{Request, Sidecar};
     use rstest::rstest;
 
-    use super::{
-        super::sidecar::{Request, Sidecar},
-        *,
-    };
+    use super::*;
 
     const HOUR: Duration = Duration::from_secs(3600);
 
@@ -372,7 +369,10 @@ mod storage_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn new_recordings_are_named_after_start_and_map() {
         let directory = Directory::new("names");
         let started = UNIX_EPOCH + Duration::from_secs(1_795_728_623);
@@ -407,7 +407,10 @@ mod storage_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn without_limits_everything_stays() {
         let directory = three("unlimited");
 
@@ -418,7 +421,10 @@ mod storage_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn expired_recordings_are_deleted_but_no_other_files() {
         let directory = three("expired");
         directory.add("notes.txt", 1, 100 * HOUR);
@@ -436,7 +442,10 @@ mod storage_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn the_oldest_make_room_under_the_size_limit() {
         let directory = three("quota");
 
@@ -452,7 +461,10 @@ mod storage_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn the_oldest_are_deleted_until_the_disk_has_room() {
         let directory = three("space");
         let free = Cell::new(0);
@@ -485,7 +497,10 @@ mod storage_tests {
     const OLD_SIDECAR: &str = "20260101_100000_campgrounds.json";
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn requested_recordings_expire_later() {
         let directory = three("requested_age");
         request(&directory, OLD);
@@ -506,7 +521,10 @@ mod storage_tests {
     #[case::one_too_many(200, &[OLD, OLD_SIDECAR, NEW])]
     #[case::only_room_for_one(100, &[OLD, OLD_SIDECAR])]
     #[case::no_room(50, &[])]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn requested_recordings_are_the_last_to_make_room(
         #[case] max_total_bytes: u64,
         #[case] left: &[&str],
@@ -530,7 +548,10 @@ mod storage_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn an_unreadable_sidecar_counts_as_a_request() {
         let directory = three("unreadable");
         directory.add(OLD_SIDECAR, 1, 30 * HOUR);
@@ -547,7 +568,10 @@ mod storage_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn sidecars_without_recording_are_removed_but_no_other_json_files() {
         let directory = Directory::new("orphans");
         request(&directory, OLD);
@@ -564,7 +588,10 @@ mod storage_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn recordings_being_written_are_left_alone() {
         let directory = Directory::new("in_use");
         directory.add(NEW, 100, Duration::ZERO);
@@ -583,7 +610,10 @@ mod storage_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn a_missing_directory_only_needs_room() {
         let directory = Directory::new("missing");
 

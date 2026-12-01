@@ -305,7 +305,7 @@ fn client(number: u32) -> Option<u8> {
 }
 
 /// The value of a key in a string like `\key\value\key\value`, with or without the first backslash.
-fn info_value<'a>(info: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn info_value<'a>(info: &'a str, key: &str) -> Option<&'a str> {
     let mut parts = info.strip_prefix('\\').unwrap_or(info).split('\\');
     while let Some(name) = parts.next() {
         let value = parts.next()?;

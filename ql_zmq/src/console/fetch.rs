@@ -2,7 +2,8 @@
 use core::time::Duration;
 use std::time::Instant;
 
-use ql_zmq::quake_colors::{TERMINAL_DEFAULT, split_ql_colors};
+use super::sorted_unique;
+use crate::quake_colors::{TERMINAL_DEFAULT, split_ql_colors};
 
 /// The rcon commands that make the server list its maps, commands and cvars, in the order the lists arrive.
 pub(crate) const FETCH_COMMANDS: [&str; 4] = ["dir maps .bsp", "cmdlist", "plugincmds", "cvarlist"];
@@ -22,18 +23,22 @@ pub(crate) enum Feed {
 
 /// What the server reported: command and cvar names, and map names without the `.bsp`.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Fetched {
-    pub(crate) names: Vec<String>,
-    pub(crate) maps: Vec<String>,
-    pub(crate) plugin_commands: Vec<String>,
-    pub(crate) flags: Vec<(String, String)>,
+pub struct Fetched {
+    /// The names of commands and cvars.
+    pub names: Vec<String>,
+    /// The names of the maps.
+    pub maps: Vec<String>,
+    /// The commands of the plugins.
+    pub plugin_commands: Vec<String>,
+    /// The flag letters of cvars, by name.
+    pub flags: Vec<(String, String)>,
 }
 
 impl Fetched {
     fn sorted(mut self) -> Self {
-        self.names = finished(self.names);
-        self.maps = finished(self.maps);
-        self.plugin_commands = finished(self.plugin_commands);
+        self.names = sorted_unique(self.names);
+        self.maps = sorted_unique(self.maps);
+        self.plugin_commands = sorted_unique(self.plugin_commands);
         self.flags
             .sort_unstable_by_key(|(name, _)| name.to_lowercase());
         self.flags.dedup_by_key(|(name, _)| name.to_lowercase());
@@ -50,7 +55,6 @@ pub(crate) enum FetchState {
         started: Instant,
         last_line: Instant,
         visible: bool,
-        pending_flags: String,
     },
     Done,
 }
@@ -83,15 +87,20 @@ fn is_name(text: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '+' | '-'))
 }
 
-/// The server sends the flags of a cvar (`S`, `A`, `L` and so on) as lines of one letter in front of its name.
 fn is_flag(text: &str) -> bool {
     text.len() == 1 && text.starts_with(|c: char| c.is_ascii_uppercase())
 }
 
-fn finished(mut names: Vec<String>) -> Vec<String> {
-    names.sort_unstable_by_key(|name| name.to_lowercase());
-    names.dedup_by_key(|name| name.to_lowercase());
-    names
+/// The server puts the flags of a cvar (`S`, `A`, `L` and so on) in front of its name, each in a place of its own.
+fn split_flags(mut line: &str) -> (String, &str) {
+    let mut flags = String::new();
+    while let Some((word, rest)) = line.split_once(' ')
+        && is_flag(word)
+    {
+        flags.push_str(word);
+        line = rest.trim_start();
+    }
+    (flags, line)
 }
 
 impl FetchState {
@@ -110,7 +119,6 @@ impl FetchState {
             started: Instant::now(),
             last_line: Instant::now(),
             visible: false,
-            pending_flags: String::new(),
         };
         true
     }
@@ -129,7 +137,6 @@ impl FetchState {
             started: Instant::now(),
             last_line: Instant::now(),
             visible: true,
-            pending_flags: String::new(),
         };
     }
 
@@ -139,7 +146,6 @@ impl FetchState {
             found,
             visible,
             last_line,
-            pending_flags,
             ..
         } = self
         else {
@@ -147,7 +153,7 @@ impl FetchState {
         };
 
         let hidden = if *visible { Feed::Show } else { Feed::Hide };
-        let line = line.trim();
+        let (flags, line) = split_flags(line.trim());
         let mut words = line.split_whitespace();
         let feed = match (words.next(), words.next(), words.next()) {
             (None, ..) => Feed::Hide,
@@ -176,12 +182,7 @@ impl FetchState {
                 found.plugin_commands.push(name.to_string());
                 hidden
             }
-            (Some(flag), None, _) if is_flag(flag) => {
-                pending_flags.push_str(flag);
-                Feed::Hide
-            }
-            (Some(name), None, _) if is_name(name) => {
-                pending_flags.clear();
+            (Some(name), None, _) if flags.is_empty() && is_name(name) => {
                 found.names.push(name.to_string());
                 hidden
             }
@@ -191,7 +192,6 @@ impl FetchState {
                     && line.ends_with('"')
                     && !value.is_empty() =>
             {
-                let flags = core::mem::take(pending_flags);
                 found.names.push(name.to_string());
                 if !flags.is_empty() {
                     found.flags.push((name.to_string(), flags.clone()));
@@ -202,7 +202,8 @@ impl FetchState {
                     Feed::Hide
                 }
             }
-            _ => Feed::Show,
+            // Other lines, like chat, must not keep a typed list command waiting.
+            _ => return Feed::Show,
         };
         *last_line = Instant::now();
         feed
@@ -348,16 +349,13 @@ mod fetch_tests {
     }
 
     #[test]
-    fn the_flag_lines_in_front_of_a_cvar_are_not_names() {
+    fn the_flags_in_front_of_a_cvar_are_not_names() {
         let mut state = collecting();
 
         for line in [
-            "S",
+            "S       A     sv_hostname \"A New Server\"",
             "",
-            "A",
-            "sv_hostname \"A New Server\"",
-            "L",
-            "bot_enable \"0\"",
+            "          L   bot_enable \"0\"",
         ] {
             assert_eq!(state.feed(line), Feed::Hide, "{line}");
         }
@@ -376,10 +374,11 @@ mod fetch_tests {
     }
 
     #[test]
-    fn flags_do_not_carry_over_from_a_command_to_the_next_cvar() {
+    fn a_line_beginning_with_one_letter_is_not_a_name() {
         let mut state = collecting();
 
-        for line in ["S", "addbot", "bot_enable \"0\""] {
+        assert_eq!(state.feed("I gg"), Feed::Show);
+        for line in ["addbot", "bot_enable \"0\""] {
             state.feed(line);
         }
 
@@ -411,10 +410,8 @@ mod fetch_tests {
         let mut state = FetchState::new(false);
         state.user_sent("cvarlist");
 
-        assert_eq!(state.feed("S"), Feed::Hide);
-        assert_eq!(state.feed("A"), Feed::Hide);
         assert_eq!(
-            state.feed("sv_hostname \"A New Server\""),
+            state.feed("S A sv_hostname \"A New Server\""),
             Feed::Replace("sv_hostname \"A New Server\"  [SA]".to_string())
         );
         assert_eq!(
@@ -474,41 +471,6 @@ mod fetch_tests {
     }
 
     #[test]
-    fn the_eight_flag_slots_of_the_server_come_before_the_cvar_line() {
-        let mut state = FetchState::new(false);
-        state.user_sent("cvarlist");
-        let mut shown = Vec::new();
-
-        for (flags, line) in [
-            (["", "", "R", "", "", "", "", ""], " net_port \"27970\""),
-            (
-                ["S", "", "", "", "A", "", "", ""],
-                " sv_hostname \"leaktest-A\"",
-            ),
-            (["", "", "", "", "", "", "", ""], " sv_cheats \"0\""),
-        ] {
-            for slot in flags {
-                match state.feed(if slot.is_empty() { " " } else { slot }) {
-                    Feed::Hide => (),
-                    other => shown.push(format!("{other:?}")),
-                }
-            }
-            if let Feed::Replace(text) = state.feed(line) {
-                shown.push(text);
-            }
-        }
-
-        assert_eq!(
-            shown,
-            [
-                "net_port \"27970\"  [R]",
-                "sv_hostname \"leaktest-A\"  [SA]",
-                "sv_cheats \"0\"",
-            ]
-        );
-    }
-
-    #[test]
     fn empty_lines_of_a_list_typed_by_the_user_are_not_shown() {
         let mut state = FetchState::new(false);
         state.user_sent("cvarlist");
@@ -544,6 +506,20 @@ mod fetch_tests {
                 flags: Vec::new(),
             })
         );
+    }
+
+    #[test]
+    fn chat_does_not_keep_a_typed_list_waiting() {
+        let mut state = FetchState::new(false);
+        state.user_sent("cmdlist");
+        state.feed("kick");
+        if let FetchState::Collecting { last_line, .. } = &mut state {
+            *last_line -= core::time::Duration::from_secs(2);
+        }
+
+        assert_eq!(state.feed("crimson: good game everyone"), Feed::Show);
+
+        assert!(state.expired().is_some());
     }
 
     #[test]

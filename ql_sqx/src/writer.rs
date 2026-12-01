@@ -137,7 +137,6 @@ mod writer_tests {
     use super::*;
 
     #[test]
-    #[cfg_attr(miri, ignore)]
     fn finishing_writes_everything_but_unchanged_configstrings() {
         let configstrings = vec![(3, b"same".to_vec())];
         let archive =

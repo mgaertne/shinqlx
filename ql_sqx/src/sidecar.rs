@@ -1,6 +1,9 @@
 //! What is known about a recording without reading it: a `.json` file next to it.
 
-use alloc::{string::String, vec::Vec};
+use alloc::{
+    string::{String, ToString},
+    vec::Vec,
+};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -13,62 +16,77 @@ const EXTENSION: &str = "json";
 
 /// The map and the start are required, so that other json files are not taken for sidecars.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Sidecar {
-    pub(crate) map: String,
+pub struct Sidecar {
+    /// The map that was played.
+    pub map: String,
+    /// The factory of the game, like `ca`.
     #[serde(default)]
-    pub(crate) factory: String,
+    pub factory: String,
     /// The short name like `ca`.
     #[serde(default)]
-    pub(crate) gametype: String,
+    pub gametype: String,
     /// The version of the format of the recording. Missing for recordings of 0.9.0 and for those
     /// described only after the fact; the header of the recording is authoritative.
     #[serde(default)]
-    pub(crate) format: Option<u16>,
+    pub format: Option<u16>,
     /// Seconds since the Unix epoch, like all times here.
-    pub(crate) started: u64,
+    pub started: u64,
+    /// When the recording ended; missing while it runs and after a crash of the server.
     #[serde(default)]
-    pub(crate) ended: Option<u64>,
+    pub ended: Option<u64>,
+    /// Whether a match was played, not only the warmup.
     #[serde(default)]
-    pub(crate) match_played: bool,
+    pub match_played: bool,
+    /// Everyone who was in the game, once for every stay.
     #[serde(default)]
-    pub(crate) players: Vec<PlayerEntry>,
+    pub players: Vec<PlayerEntry>,
+    /// Who asked to keep the recording.
     #[serde(default)]
-    pub(crate) requests: Vec<Request>,
+    pub requests: Vec<Request>,
     /// The identifier the stats of the game give the match.
     #[serde(default)]
-    pub(crate) match_guid: Option<String>,
+    pub match_guid: Option<String>,
+    /// How the match ended.
     #[serde(default)]
-    pub(crate) result: Option<MatchResult>,
+    pub result: Option<MatchResult>,
     /// The latest standing of everyone the game reported on.
     #[serde(default)]
-    pub(crate) scores: Vec<PlayerScore>,
+    pub scores: Vec<PlayerScore>,
 }
 
 /// How the match ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct MatchResult {
-    pub(crate) aborted: bool,
-    pub(crate) red_score: i32,
-    pub(crate) blue_score: i32,
+pub struct MatchResult {
+    /// Whether the match was aborted.
+    pub aborted: bool,
+    /// The score of the red team.
+    pub red_score: i32,
+    /// The score of the blue team.
+    pub blue_score: i32,
 }
 
 /// What the game reported about a player at the end of the match or when leaving it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct PlayerScore {
-    pub(crate) steam_id: u64,
-    pub(crate) name: String,
+pub struct PlayerScore {
+    /// The SteamID of the player.
+    pub steam_id: u64,
+    /// The name with color codes.
+    pub name: String,
     /// `free`, `red`, `blue` or `spectator`.
-    pub(crate) team: String,
-    pub(crate) score: i32,
+    pub team: String,
+    /// The score of the player.
+    pub score: i32,
 }
 
 /// Someone who was in the game during the recording.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct PlayerEntry {
+pub struct PlayerEntry {
     /// Made up by the engine for bots.
-    pub(crate) steam_id: u64,
-    pub(crate) name: String,
-    pub(crate) client_id: u8,
+    pub steam_id: u64,
+    /// The latest name with color codes.
+    pub name: String,
+    /// The client number.
+    pub client_id: u8,
 }
 
 impl PlayerEntry {
@@ -79,18 +97,20 @@ impl PlayerEntry {
 
 /// The wish to keep a recording.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Request {
+pub struct Request {
     /// The SteamID of who asked, if a player did.
     #[serde(default)]
-    pub(crate) requested_by: Option<u64>,
+    pub requested_by: Option<u64>,
+    /// Why it should be kept; may be empty.
     #[serde(default)]
-    pub(crate) reason: String,
-    pub(crate) time: u64,
+    pub reason: String,
+    /// When it was asked for.
+    pub time: u64,
 }
 
 impl Sidecar {
     /// Adds new players and renames known ones, returning whether anything changed.
-    pub(crate) fn add_players(&mut self, seen: impl IntoIterator<Item = PlayerEntry>) -> bool {
+    pub fn add_players(&mut self, seen: impl IntoIterator<Item = PlayerEntry>) -> bool {
         seen.into_iter().fold(false, |changed, player| {
             match self
                 .players
@@ -111,17 +131,18 @@ impl Sidecar {
     }
 
     /// Returns whether this was news.
-    pub(crate) fn note_match(&mut self) -> bool {
+    pub fn note_match(&mut self) -> bool {
         !core::mem::replace(&mut self.match_played, true)
     }
 
-    pub(crate) fn is_requested(&self) -> bool {
+    /// Whether someone asked to keep the recording.
+    pub fn is_requested(&self) -> bool {
         !self.requests.is_empty()
     }
 
     /// Takes the match, its result and the scores from a stats message of the game, returning
     /// whether anything changed. What happens in the warmup is not part of the match.
-    pub(crate) fn note_stats(&mut self, message: &str) -> bool {
+    pub fn note_stats(&mut self, message: &str) -> bool {
         let Ok(message) = serde_json::from_str::<Value>(message) else {
             return false;
         };
@@ -209,23 +230,27 @@ fn team_name(team: i32) -> &'static str {
     }
 }
 
-pub(super) fn path_of(recording: &Path) -> PathBuf {
+/// Where the sidecar of a recording is.
+pub fn path_of(recording: &Path) -> PathBuf {
     recording.with_extension(EXTENSION)
 }
 
+/// Reads the content of a sidecar.
+pub fn parse(content: &[u8]) -> io::Result<Sidecar> {
+    serde_json::from_slice(content).map_err(|error| invalid_data(&error))
+}
+
 /// `None` if the recording has no sidecar.
-pub(super) fn read(recording: &Path) -> io::Result<Option<Sidecar>> {
+pub fn read(recording: &Path) -> io::Result<Option<Sidecar>> {
     match fs::read(path_of(recording)) {
-        Ok(content) => serde_json::from_slice(&content)
-            .map(Some)
-            .map_err(|error| invalid_data(&error)),
+        Ok(content) => parse(&content).map(Some),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
 }
 
 /// Replaces the sidecar as a whole, so that readers never see half of it.
-pub(super) fn write(recording: &Path, sidecar: &Sidecar) -> io::Result<()> {
+pub fn write(recording: &Path, sidecar: &Sidecar) -> io::Result<()> {
     let path = path_of(recording);
     let unfinished = path.with_extension("json.tmp");
     let content = serde_json::to_vec_pretty(sidecar).map_err(|error| invalid_data(&error))?;
@@ -284,7 +309,10 @@ mod sidecar_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn what_is_written_next_to_a_recording_is_read_again() {
         let directory = tempdir().expect("a directory");
         let recording = directory.path().join("20260101_100000_aerowalk.dm_sqx");
@@ -406,7 +434,10 @@ mod sidecar_tests {
     #[rstest]
     #[case::other_json("{\"name\": \"notes\"}")]
     #[case::broken("{")]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
     fn other_content_is_no_sidecar(#[case] content: &str) {
         let directory = tempdir().expect("a directory");
         let recording = directory.path().join("20260101_100000_aerowalk.dm_sqx");

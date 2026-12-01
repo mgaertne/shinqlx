@@ -180,6 +180,11 @@ tree with ``cargo build --release -p ql_demo``:
 Its `README <https://github.com/mgaertne/shinqlx/blob/main/ql_demo/README.md>`_ describes all options. Play a demo by
 copying it into the ``demos`` folder of the client and entering ``demo <name>`` in the console.
 
+``ql_deck`` shows the recordings of a folder, or of the server over SSH, with their players and the requests to keep
+them, previews a recording in three dimensions, and converts a chosen recording for chosen players. Build it with
+``cargo build --release -p ql_deck``; its
+`README <https://github.com/mgaertne/shinqlx/blob/main/ql_deck/README.md>`__ tells more.
+
 The recordings carry the version of their format. ``ql_demo`` reads the recordings of older versions as well; for a
 recording of a newer version than it knows, it asks for a newer build.
 

@@ -226,7 +226,7 @@ mod frame_coding_tests {
 
     proptest! {
         #[test]
-        #[cfg_attr(miri, ignore)]
+        #[cfg_attr(miri, ignore = "proptest needs the working directory, which Miri's isolation forbids, and its cases take minutes")]
         fn frames_are_read_back_as_carried(frames in prop::collection::vec(frame(), 1..5)) {
             let (mut written, mut read) = (Previous::default(), Previous::default());
 

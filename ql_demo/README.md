@@ -51,6 +51,11 @@ wall hacks, for which a demo of the client may lack the players who could not be
 
 Play a demo by copying it into the `demos` folder of the client and entering `demo <name>` in the console.
 
+## QL Deck
+
+[`ql_deck`](../ql_deck/README.md) shows the recordings of a folder with their players and converts them
+without the command line.
+
 ## Recording
 
 Recording is part of shinqlx behind the Cargo feature `demo-recording`, which is off by default and experimental. The

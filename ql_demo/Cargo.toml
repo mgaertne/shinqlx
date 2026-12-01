@@ -8,14 +8,14 @@ authors.workspace = true
 publish = false
 
 [dependencies]
-ql_sqx = { path = "../ql_sqx" }
-anyhow = { version = ">=1.0", default-features = false, features = ["std"] }
-clap = { version = ">=4.6", default-features = false, features = ["std", "derive", "color", "help", "usage", "wrap_help", "string"] }
+ql_sqx = { workspace = true }
+anyhow = { workspace = true, features = ["std"] }
+clap = { workspace = true, features = ["color", "help", "usage", "wrap_help", "string"] }
 
 [dev-dependencies]
-pretty_assertions = { version = ">=1.4", default-features = false, features = ["alloc"] }
-rstest = { version = ">=0.28", default-features = false }
-tempfile = { version = ">=3.27", default-features = false }
+pretty_assertions = { workspace = true }
+rstest = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

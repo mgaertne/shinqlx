@@ -19,7 +19,7 @@ ql_rcon crimson-arena
 | `--color <auto\|always\|never>` | Color output, `auto` by default: only on a terminal and without `NO_COLOR`. |
 | `--fetch-completions`, `--no-fetch-completions` | Asks the server for its commands, cvars and maps at the start and keeps them for the completion; the second form overrides `fetch_completions = true` of the server file. |
 | `--timestamp`, `--no-timestamp` | Puts the time of receipt (`HH:MM:SS`) before every line of the output, or not; the second form overrides `timestamp = true` of the server file. |
-| `--save-server <name>` | Saves host, password and identity as the server file `<name>` and connects. |
+| `--save-server <name>` | Saves host, password, identity and color as the server file `<name>` and connects. Without a given or typed password a saved one stays. |
 
 ## Server files
 
@@ -116,6 +116,9 @@ Arguments are completed as well:
 When you type `cvarlist` yourself, the flag letters of the server are put at the end of their cvar line,
 `sv_hostname "A New Server"  [SA]`, and a line below the list explains them. `help cvarflags` shows the meaning of each
 letter; `ql_rcon` answers it itself and does not send it to the server.
+
+The completion and the local help are shared with the consoles of [QL Deck](../ql_deck/README.md), which reads these
+files and keeps what it learns in its own directory.
 
 ## Own completions
 

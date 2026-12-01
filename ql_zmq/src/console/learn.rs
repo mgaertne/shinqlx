@@ -1,23 +1,32 @@
 //! Picks up what the server reports on its own: the usage of a command and the default and range of a cvar.
 
-use crate::guide::meaning;
+use crate::console::guide::meaning;
 
 /// Something worth remembering that was found in a reply of the server.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Learned {
+pub enum Learned {
+    /// How a command is used.
     Usage {
+        /// The command.
         command: String,
+        /// Its usage.
         text: String,
     },
+    /// The game types the server offers.
     Factories(Vec<String>),
     /// A cvar that only changes with the next restart.
     Latched(String),
     /// A cvar that the server refuses to set.
     ReadOnly(String),
+    /// What the server said about a cvar.
     Cvar {
+        /// The cvar.
         name: String,
+        /// Its default value.
         default: String,
+        /// Its smallest value, empty if there is none.
         minimum: String,
+        /// Its largest value, empty if there is none.
         maximum: String,
     },
 }

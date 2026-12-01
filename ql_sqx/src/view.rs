@@ -347,6 +347,11 @@ impl EntityState {
         self.fields[const { entity_field("event") }] & EVENT_NUMBER_MASK
     }
 
+    /// The event field as it is, whose upper bits change when the same event happens again.
+    pub fn event_field(&self) -> u32 {
+        self.fields[const { entity_field("event") }]
+    }
+
     fn read_trajectory(&self, fields: &TrajectoryFields) -> Trajectory {
         Trajectory {
             kind: TrajectoryKind::from_number(self.fields[fields.kind]),
@@ -364,6 +369,57 @@ impl EntityState {
 }
 
 impl PlayerState {
+    /// The flags of the game, like those of the entities.
+    pub fn flags(&self) -> u32 {
+        self.fields[const { player_field("eFlags") }]
+    }
+
+    /// The animation of the legs; the bit 128 changes when the same animation starts again.
+    pub fn legs_animation(&self) -> u32 {
+        self.fields[const { player_field("legsAnim") }]
+    }
+
+    /// The animation of the torso, like [`PlayerState::legs_animation`].
+    pub fn torso_animation(&self) -> u32 {
+        self.fields[const { player_field("torsoAnim") }]
+    }
+
+    /// The direction of the movement relative to the view, from 0 for ahead to 7.
+    pub fn movement_direction(&self) -> u32 {
+        self.fields[const { player_field("movementDir") }]
+    }
+
+    /// How many events the player has had, counted in 16 bits.
+    pub fn event_sequence(&self) -> u32 {
+        self.fields[const { player_field("eventSequence") }]
+    }
+
+    /// The last two events and their details; the event number `n` is in the slot `n % 2`.
+    pub fn events(&self) -> [(u32, u32); 2] {
+        [
+            (
+                const { player_field("events[0]") },
+                const { player_field("eventParms[0]") },
+            ),
+            (
+                const { player_field("events[1]") },
+                const { player_field("eventParms[1]") },
+            ),
+        ]
+        .map(|(event, detail)| (self.fields[event] & EVENT_NUMBER_MASK, self.fields[detail]))
+    }
+
+    /// The event the server gave the player, `0` without one. Its upper bits change when the same
+    /// event happens again.
+    pub fn external_event(&self) -> u32 {
+        self.fields[const { player_field("externalEvent") }]
+    }
+
+    /// The detail of [`PlayerState::external_event`].
+    pub fn external_event_parameter(&self) -> u32 {
+        self.fields[const { player_field("externalEventParm") }]
+    }
+
     /// The player whose view this is, who differs from the owner of the state while spectating.
     pub fn client_number(&self) -> i32 {
         self.fields[const { player_field("clientNum") }].cast_signed()
@@ -416,6 +472,11 @@ impl PlayerState {
         Weapon::from_number(self.fields[const { player_field("weapon") }])
     }
 
+    /// A bit for every weapon the player carries, by the numbers of the weapons.
+    pub(crate) fn owned_weapons(&self) -> u16 {
+        self.stats[STAT_WEAPONS].cast_unsigned()
+    }
+
     /// Whether the player carries a weapon.
     pub fn has_weapon(&self, weapon: Weapon) -> bool {
         self.stats[STAT_WEAPONS].cast_unsigned() & (1 << weapon.number()) != 0
@@ -462,6 +523,75 @@ mod view_tests {
         #[case] expected: [f32; 3],
     ) {
         assert_eq!(trajectory(kind).at(time), expected);
+    }
+
+    #[test]
+    fn swings_and_a_gravity_of_their_own_are_followed() {
+        let swing = trajectory(TrajectoryKind::Sine);
+        let light = Trajectory {
+            gravity: 100,
+            ..trajectory(TrajectoryKind::Gravity)
+        };
+
+        // Miri lets the sine be off by a few ulps.
+        let swung = swing.at(1500);
+        let mut pairs = swung.iter().zip([11.0, 2.0, 403.0]);
+        assert!(
+            pairs.all(|(&is, wanted): (&f32, f32)| (is - wanted).abs() < 0.01),
+            "{swung:?}"
+        );
+        assert_eq!(
+            Trajectory {
+                duration: 0,
+                ..swing
+            }
+            .at(1500),
+            swing.base
+        );
+        assert_eq!(light.at(2000), [11.0, 2.0, 353.0]);
+    }
+
+    #[test]
+    fn every_type_of_an_entity_has_a_kind() {
+        let kind = |number| {
+            let mut entity = EntityState::default();
+            entity.fields[entity_field("eType")] = number;
+            entity.kind()
+        };
+        let kinds: Vec<_> = (0..14).map(kind).collect();
+
+        assert_eq!(
+            kinds,
+            [
+                EntityKind::General,
+                EntityKind::Player,
+                EntityKind::Item,
+                EntityKind::Missile,
+                EntityKind::Mover,
+                EntityKind::Beam,
+                EntityKind::Portal,
+                EntityKind::Speaker,
+                EntityKind::PushTrigger,
+                EntityKind::TeleportTrigger,
+                EntityKind::Invisible,
+                EntityKind::Grapple,
+                EntityKind::Team,
+                EntityKind::Event(0),
+            ]
+        );
+    }
+
+    #[test]
+    fn angles_and_second_points_are_read_from_fields_of_their_own() {
+        let mut entity = EntityState::default();
+        let mut set = |name, value: f32| entity.fields[entity_field(name)] = value.to_bits();
+        set("apos.trBase[1]", 90.0);
+        set("origin[0]", 1.0);
+        set("origin2[2]", 2.0);
+
+        assert_eq!(entity.angle_trajectory().base, [0.0, 90.0, 0.0]);
+        assert_eq!(entity.origin(), [1.0, 0.0, 0.0]);
+        assert_eq!(entity.second_origin(), [0.0, 0.0, 2.0]);
     }
 
     #[test]

@@ -225,7 +225,7 @@ mod actions_tests {
 
     proptest! {
         #[test]
-        #[cfg_attr(miri, ignore)]
+        #[cfg_attr(miri, ignore = "proptest needs the working directory, which Miri's isolation forbids, and its cases take minutes")]
         fn inputs_survive_the_round_trip(
             batches in prop::collection::vec(prop::collection::vec(input(), 0..6), 1..4)
         ) {

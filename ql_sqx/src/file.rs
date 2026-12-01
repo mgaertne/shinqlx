@@ -27,6 +27,7 @@ pub(crate) fn write_end(output: &mut impl Write) -> io::Result<()> {
     output.write_all(&END_MARKER.to_le_bytes())
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Block<'a> {
     pub(crate) sequence: i32,
@@ -34,6 +35,7 @@ pub(crate) struct Block<'a> {
 }
 
 /// Takes the next message from the front of `demo`, returning `None` at the end of the demo.
+#[cfg(test)]
 pub(crate) fn read_block<'a>(demo: &mut &'a [u8]) -> Result<Option<Block<'a>>, DemoError> {
     if demo.is_empty() {
         return Ok(None);
@@ -54,6 +56,7 @@ pub(crate) fn read_block<'a>(demo: &mut &'a [u8]) -> Result<Option<Block<'a>>, D
     Ok(Some(Block { sequence, message }))
 }
 
+#[cfg(test)]
 fn read_number(demo: &mut &[u8]) -> Result<i32, DemoError> {
     let (number, rest) = demo.split_first_chunk().ok_or(DemoError::UnexpectedEnd)?;
     *demo = rest;

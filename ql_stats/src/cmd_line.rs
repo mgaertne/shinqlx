@@ -8,10 +8,9 @@ use ql_zmq::{
         Endpoint, Interface, choice, endpoint, existing, exposure_warning, flag, list, path_for,
         read_document, save_endpoint, server_file, with_scheme,
     },
+    stats_format::OutputFormat,
     switch,
 };
-
-use crate::format::OutputFormat;
 
 const DEFAULT_HOST: &str = "tcp://127.0.0.1:27961";
 
@@ -193,13 +192,13 @@ mod cmd_line_tests {
     use ql_zmq::{
         ColorChoice,
         servers::{Endpoint, Interface, read_endpoint},
+        stats_format::OutputFormat,
     };
 
     use super::{
         CommandLineOptions, ServerSettings, open_server_file, read_server_settings, resolve,
         save_server, save_server_at,
     };
-    use crate::format::OutputFormat;
 
     fn server_file_path(test: &str) -> PathBuf {
         std::env::temp_dir()

@@ -370,7 +370,7 @@ mod delta_tests {
 
     proptest! {
         #[test]
-        #[cfg_attr(miri, ignore)]
+        #[cfg_attr(miri, ignore = "proptest needs the working directory, which Miri's isolation forbids, and its cases take minutes")]
         fn entities_survive_the_round_trip(from in entity(), to in entity()) {
             let mut writer = BitWriter::default();
             write_entity(&mut writer, &ENTITY_FIELDS, &from, &to, true);
@@ -385,7 +385,7 @@ mod delta_tests {
         }
 
         #[test]
-        #[cfg_attr(miri, ignore)]
+        #[cfg_attr(miri, ignore = "proptest needs the working directory, which Miri's isolation forbids, and its cases take minutes")]
         fn players_survive_the_round_trip(from in player(), to in player()) {
             let mut writer = BitWriter::default();
             write_player(&mut writer, &PLAYER_FIELDS, &Netfields, &from, &to);

@@ -54,8 +54,9 @@ Below, *bytes* are a `u32` length followed by that many bytes.
 | 10   | shot          | `u8` client number, `u32` weapon, `i32` command time, position and view angles as `f32`  |
 | 11   | damage        | `u8` client number of the target, `u8` `1` if it killed, `u16` attacking entity (65535 none), `i32` damage asked for, `u32` damage flags, `u32` means of death, `i32` health lost, `i32` armor lost |
 
-The start record is the first one. Its descriptions are `map`, `factory`, `gametype`, `sv_fps`, `shinqlx` (the
-version of the server) and `started` (seconds since the Unix epoch).
+The start record is the first one. Its descriptions are `map`, `factory`, `sv_fps`, `shinqlx` (the version of
+the server), `started` (seconds since the Unix epoch) and the cvars `g_startingAmmo_…` of the weapons, such as
+`g_startingAmmo_rl`. Recordings of earlier versions lack the latter.
 
 A command record stands for one command per recipient, in the order listed. Events are in the order they happened, and
 a frame holds the state after them.

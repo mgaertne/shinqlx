@@ -4,7 +4,7 @@ repos:
       hooks:
         -   id: check-toml
         -   id: trailing-whitespace
-            exclude: ^ql_rcon/src/cvar_values\.txt$
+            exclude: ^ql_zmq/src/console/cvar_values\.txt$
         -   id: end-of-file-fixer
         -   id: check-builtin-literals
   -   repo: https://github.com/doublify/pre-commit-rust

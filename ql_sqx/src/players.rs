@@ -41,7 +41,7 @@ impl Presence {
         let number = self.arrivals.entry(client).or_default();
         *number += 1;
         let info = configstrings.get(&(CS_PLAYERS + u16::from(client)));
-        let value = |key| info.and_then(|info| info_value(info, key));
+        let value = |key| info.and_then(|info| player_info(info, key));
         Some(Stay {
             client,
             number: *number,
@@ -56,7 +56,7 @@ impl Presence {
 }
 
 /// The value of a key in a player configstring like `n\Name\t\1`.
-fn info_value(info: &[u8], wanted: &str) -> Option<String> {
+pub fn player_info(info: &[u8], wanted: &str) -> Option<String> {
     let info = String::from_utf8_lossy(info);
     let mut parts = info.trim_start_matches('\\').split('\\');
     core::iter::from_fn(|| parts.next().zip(parts.next()))

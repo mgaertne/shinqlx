@@ -4,11 +4,10 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use ql_zmq::{
     ColorChoice,
-    servers::{existing, path_for, with_scheme},
+    console::{Connection, ServerFile},
+    servers::{existing, path_for, server_file, with_scheme},
     switch,
 };
-
-use crate::profile::{Connection, ServerFile, server_file};
 
 const DEFAULT_HOST: &str = "tcp://127.0.0.1:27961";
 
@@ -66,16 +65,26 @@ pub(crate) struct CommandLineOptions {
 struct Resolved {
     options: CommandLineOptions,
     ask_password: bool,
+    /// The color that the options or the server file name, as opposed to the default.
+    color: Option<ColorChoice>,
+}
+
+/// What of the settings was given by someone and is therefore saved.
+#[derive(Debug, Clone, Copy)]
+struct Given {
+    password: bool,
+    color: Option<ColorChoice>,
 }
 
 impl Cli {
     /// Options win over the server file, the server file wins over the defaults.
     fn resolve(self, server: Connection) -> Result<Resolved> {
-        let color = self.color.or(server.color).unwrap_or(ColorChoice::Auto);
+        let color = self.color.or(server.color);
         let password = self.password.or(server.password);
 
         Ok(Resolved {
             ask_password: password.is_none(),
+            color,
             options: CommandLineOptions {
                 host: with_scheme(
                     self.host
@@ -84,7 +93,7 @@ impl Cli {
                 ),
                 password: password.unwrap_or_default(),
                 identity: self.identity.or(server.identity).unwrap_or_default(),
-                color,
+                color: color.unwrap_or(ColorChoice::Auto),
                 fetch_completions: switch(
                     self.fetch_completions,
                     self.no_fetch_completions,
@@ -105,12 +114,13 @@ fn open_existing(name: &str, path: PathBuf) -> Result<ServerFile> {
     Ok(ServerFile::new(existing(name, path)?))
 }
 
-fn save_server_at(path: PathBuf, options: &CommandLineOptions) -> Result<()> {
+fn save_server_at(path: PathBuf, options: &CommandLineOptions, given: Given) -> Result<()> {
     let file = ServerFile::new(path);
     file.save_connection(&Connection {
         host: Some(options.host.clone()),
-        password: Some(options.password.clone()),
+        password: given.password.then(|| options.password.clone()),
         identity: (!options.identity.is_empty()).then(|| options.identity.clone()),
+        color: given.color,
         ..Connection::default()
     })
     .with_context(|| format!("could not save {}", file.path().display()))?;
@@ -158,12 +168,17 @@ fn options_from(
     let Resolved {
         mut options,
         ask_password,
+        color,
     } = cli.resolve(connection)?;
     if let (true, Some(prompt)) = (ask_password, prompt) {
         options.password = prompt(&options.host)?;
     }
     if let Some(name) = save_as {
-        save_server_at(locate(&name)?, &options)?;
+        let given = Given {
+            password: !ask_password || prompt.is_some(),
+            color,
+        };
+        save_server_at(locate(&name)?, &options, given)?;
         options.profile = Some(name);
     }
 
@@ -194,12 +209,20 @@ mod cmd_line_tests {
     };
 
     use clap::Parser;
-    use ql_zmq::ColorChoice;
+    use ql_zmq::{
+        ColorChoice,
+        console::{Connection, ServerFile},
+    };
 
     use super::{
-        Cli, CommandLineOptions, open_existing, options_from, path_of_server_file, save_server_at,
+        Cli, CommandLineOptions, Given, open_existing, options_from, path_of_server_file,
+        save_server_at,
     };
-    use crate::profile::{Connection, ServerFile};
+
+    const ALL: Given = Given {
+        password: true,
+        color: Some(ColorChoice::Never),
+    };
 
     fn resolved(args: &[&str], server: Connection) -> CommandLineOptions {
         Cli::try_parse_from(args)
@@ -392,7 +415,7 @@ mod cmd_line_tests {
     #[test]
     fn an_existing_server_file_is_opened() {
         let path = server_file_path("existing");
-        save_server_at(path.clone(), &options("")).expect("could not save the server");
+        save_server_at(path.clone(), &options(""), ALL).expect("could not save the server");
 
         let result = open_existing("crimson-arena", path.clone());
 
@@ -401,10 +424,11 @@ mod cmd_line_tests {
     }
 
     #[test]
-    fn saving_a_server_keeps_host_password_and_identity_but_not_the_color() {
+    fn saving_a_server_keeps_what_was_given() {
         let path = server_file_path("saved");
 
-        save_server_at(path.clone(), &options("crimson-arena")).expect("could not save the server");
+        save_server_at(path.clone(), &options("crimson-arena"), ALL)
+            .expect("could not save the server");
 
         assert_eq!(
             ServerFile::new(path.clone())
@@ -414,6 +438,7 @@ mod cmd_line_tests {
                 host: Some("tcp://192.0.2.1:27961".to_string()),
                 password: Some("secret".to_string()),
                 identity: Some("crimson-arena".to_string()),
+                color: Some(ColorChoice::Never),
                 ..Connection::default()
             }
         );
@@ -424,7 +449,7 @@ mod cmd_line_tests {
     fn an_empty_identity_is_not_saved() {
         let path = server_file_path("no_identity");
 
-        save_server_at(path.clone(), &options("")).expect("could not save the server");
+        save_server_at(path.clone(), &options(""), ALL).expect("could not save the server");
 
         assert_eq!(
             ServerFile::new(path.clone())
@@ -465,8 +490,12 @@ mod cmd_line_tests {
     fn the_server_file_named_on_the_command_line_provides_the_connection() {
         let dir = the_dir("options_from_file");
         let locate = locate_in(&dir);
-        save_server_at(locate("crimson-arena").unwrap(), &options("crimson-arena"))
-            .expect("could not save the server");
+        save_server_at(
+            locate("crimson-arena").unwrap(),
+            &options("crimson-arena"),
+            ALL,
+        )
+        .expect("could not save the server");
 
         let result = options_from(cli(&["ql_rcon", "crimson-arena"]), &locate, None)
             .expect("the options are valid");
@@ -564,6 +593,34 @@ mod cmd_line_tests {
         let _ = fs::remove_dir_all(dir);
     }
 
+    #[test]
+    fn saving_again_without_a_password_keeps_the_saved_one() {
+        let dir = the_dir("options_save_again");
+        let locate = locate_in(&dir);
+        let path = locate("crimson-arena").unwrap();
+        save_server_at(path.clone(), &options(""), ALL).expect("could not save the server");
+
+        options_from(
+            cli(&[
+                "ql_rcon",
+                "--save-server",
+                "crimson-arena",
+                "--color",
+                "always",
+            ]),
+            &locate,
+            None,
+        )
+        .expect("the options are valid");
+
+        let saved = ServerFile::new(path)
+            .connection()
+            .expect("could not read the server file");
+        assert_eq!(saved.password.as_deref(), Some("secret"));
+        assert_eq!(saved.color, Some(ColorChoice::Always));
+        let _ = fs::remove_dir_all(dir);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_server_file_that_others_can_read_still_works() {
@@ -572,7 +629,7 @@ mod cmd_line_tests {
         let dir = the_dir("options_exposed");
         let locate = locate_in(&dir);
         let path = locate("crimson-arena").unwrap();
-        save_server_at(path.clone(), &options("")).expect("could not save the server");
+        save_server_at(path.clone(), &options(""), ALL).expect("could not save the server");
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644))
             .expect("could not change the permissions");
 

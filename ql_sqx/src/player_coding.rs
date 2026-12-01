@@ -174,7 +174,7 @@ mod player_coding_tests {
 
     proptest! {
         #[test]
-        #[cfg_attr(miri, ignore)]
+        #[cfg_attr(miri, ignore = "proptest needs the working directory, which Miri's isolation forbids, and its cases take minutes")]
         fn any_value_of_a_changed_field_is_read_back(from: u32, to: u32, time: u32) {
             prop_assume!(from != to);
             for (index, kind) in [

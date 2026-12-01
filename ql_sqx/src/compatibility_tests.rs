@@ -27,7 +27,7 @@ use super::{
 const FIRST_RELEASED_VERSION: u16 = 2;
 
 #[test]
-#[cfg_attr(miri, ignore)]
+#[cfg_attr(miri, ignore = "reads files, which Miri's isolation forbids")]
 fn recordings_of_every_released_version_are_read_as_before() {
     for version in FIRST_RELEASED_VERSION..=FORMAT_VERSION {
         let recording = test_file(version);

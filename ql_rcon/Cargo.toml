@@ -8,22 +8,20 @@ rust-version.workspace = true
 authors.workspace = true
 
 [dependencies]
-arzmq = { workspace = true, default-features = false, features = ["builder", "futures", "draft-api"] }
-tokio = { version = ">=1.53", default-features = false, features = ["default", "macros", "rt", "sync", "time"] }
-tokio-util = { version = ">=0.7", default-features = false }
-anyhow = { version = ">=1.0", default-features = false }
-ql_zmq = { path = "../ql_zmq" }
-clap = { version = ">=4.6", default-features = false, features = ["std", "derive", "color", "help", "usage", "wrap_help", "string"] }
-uuid = { version = ">=1.24", default-features = false, features = ["v4"] }
+ql_zmq = { workspace = true }
+arzmq = { workspace = true, features = ["draft-api"] }
+tokio = { workspace = true, features = ["default", "macros", "rt", "time"] }
+tokio-util = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true, features = ["color", "help", "usage", "wrap_help", "string"] }
 
-directories = { version = ">=6.0", default-features = false }
+directories = { workspace = true }
 rpassword = { version = ">=7.4", default-features = false }
-toml_edit = { version = ">=0.25", default-features = false, features = ["parse", "display"] }
 reedline = { version = ">=0.53", default-features = false, features = ["external_printer"] }
 termcolor = { version = ">=1.4", default-features = false }
 
 [dev-dependencies]
-tokio = { version = ">=1.53", default-features = false, features = ["time"] }
+tokio = { workspace = true, features = ["time"] }
 
 [lints]
 workspace = true

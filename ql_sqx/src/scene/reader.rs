@@ -1,0 +1,414 @@
+//! Reads a recording once and keeps what scenes are made of.
+
+use alloc::{
+    collections::BTreeMap,
+    string::{String, ToString},
+    sync::Arc,
+    vec::Vec,
+};
+use core::time::Duration;
+use std::io::Read;
+
+use crate::{
+    ArchiveError, ArchiveReader, EntityKind, Event, Frame, GameEvent, Happening, PlayerState,
+    Record, Team, Timeline, Trajectory, Warmup, Weapon,
+    clock::Clock,
+    events::info_value,
+    player_info,
+    scene::{
+        actors::Powerup,
+        effect::Effects,
+        message::Messages,
+        replay::{Marker, MarkerKind, Replay},
+    },
+    state::ARRAY_LENGTH,
+    without_colors,
+};
+
+const CS_SERVERINFO: u16 = 0;
+/// The number the game gives Quad Damage, the first of the power-ups.
+const FIRST_POWERUP: usize = 4;
+const CS_PLAYERS: u16 = 529;
+const CLIENTS: u16 = 64;
+const EF_DEAD: u32 = 1;
+const EF_TELEPORT: u32 = 4;
+const EF_NO_DRAW: u32 = 128;
+const EF_FIRING: u32 = 256;
+
+/// A player as one frame shows it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Sample {
+    pub(crate) client: u8,
+    pub(crate) position: [f32; 3],
+    pub(crate) velocity: [f32; 3],
+    pub(crate) pitch: f32,
+    pub(crate) yaw: f32,
+    pub(crate) eye_height: i16,
+    pub(crate) health: i16,
+    pub(crate) armor: i16,
+    pub(crate) weapon: Option<Weapon>,
+    pub(crate) ammo: Option<i16>,
+    pub(crate) alive: bool,
+    pub(crate) firing: bool,
+    /// Whether nothing is left to see, like after being blown to pieces.
+    pub(crate) hidden: bool,
+    pub(crate) legs: Since,
+    pub(crate) torso: Since,
+    pub(crate) direction: u8,
+    /// Changes whenever the player jumps to another place at once.
+    pub(crate) teleport: bool,
+    /// Since when the weapon is held.
+    pub(crate) armed_from: u32,
+    /// A bit for every weapon owned, by the numbers of the weapons.
+    pub(crate) owned: u16,
+    pub(crate) ammunition: [i16; ARRAY_LENGTH],
+    /// The server times the power-ups end at, `0` for those that do not run.
+    pub(crate) powerups: [i32; Powerup::ALL.len()],
+}
+
+/// An animation and the time it began at.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Since {
+    pub(crate) animation: u8,
+    pub(crate) from: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Moving {
+    /// The weapon of a projectile, the model of a mover.
+    pub(crate) what: u32,
+    pub(crate) trajectory: Trajectory,
+}
+
+/// What is kept of a frame.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Moment {
+    /// The time since the begin of the recording in milliseconds.
+    pub(crate) at: u32,
+    pub(crate) server_time: i32,
+    pub(crate) players: Vec<Sample>,
+    /// The clients who watch someone else.
+    pub(crate) watching: Vec<u8>,
+    pub(crate) missiles: Vec<Moving>,
+    pub(crate) movers: Vec<Moving>,
+    pub(crate) items: Vec<(u32, [f32; 3])>,
+}
+
+/// Who a client number stands for, from a time on.
+#[derive(Debug, Clone)]
+pub(crate) struct Identity {
+    pub(crate) from: u32,
+    pub(crate) name: Arc<str>,
+    /// The name with its color codes.
+    pub(crate) colored_name: Arc<str>,
+    pub(crate) team: Team,
+    /// The model setting of the player.
+    pub(crate) model: Arc<str>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Fired {
+    pub(crate) at: u32,
+    pub(crate) shot: crate::Shot,
+}
+
+#[derive(Default)]
+struct Reading {
+    replay: Replay,
+    timeline: Timeline,
+    clock: Clock,
+    at: u32,
+    messages: Messages,
+    warmup: Option<Warmup>,
+    /// The number and start of the round that was announced last.
+    announced: Option<(u32, i32)>,
+    effects: Effects,
+    animations: BTreeMap<u8, [Since; 2]>,
+    /// The weapon every client holds and since when.
+    hands: BTreeMap<u8, (Option<Weapon>, u32)>,
+}
+
+pub(crate) fn read<R: Read>(mut recording: ArchiveReader<R>) -> Result<Replay, ArchiveError> {
+    let mut reading = Reading::default();
+    while let Some(record) = recording.next_record()? {
+        let events = reading.timeline.record(&record);
+        reading.take(record);
+        for event in events {
+            reading.event(event);
+        }
+    }
+    reading.replay.messages = reading.messages.list;
+    reading.replay.occurrences = reading.effects.list;
+    Ok(reading.replay)
+}
+
+impl Reading {
+    fn take(&mut self, record: Record) {
+        match record {
+            Record::Start {
+                meta,
+                configstrings,
+            } => {
+                self.replay.meta = meta.into_iter().collect();
+                if let Some(rate) = self.replay.meta.get("sv_fps") {
+                    self.clock.set_rate(rate);
+                }
+                for (index, value) in configstrings {
+                    self.configstring(index, &value);
+                }
+            }
+            Record::Event(Event::Configstring { index, value }) => {
+                self.configstring(index, &value);
+            }
+            Record::Event(Event::Frame(frame)) => self.frame(&frame),
+            Record::Event(Event::Shot(shot)) => {
+                self.replay.shots.push(Fired { at: self.at, shot });
+            }
+            Record::Event(Event::Command { recipient, command }) => {
+                let at = Duration::from_millis(u64::from(self.at));
+                self.messages.take(at, recipient, command);
+            }
+            _ => {}
+        }
+    }
+
+    fn configstring(&mut self, index: u16, value: &[u8]) {
+        self.effects.configstring(index, value);
+        if index == CS_SERVERINFO {
+            self.replay.ammunition.game_type = core::str::from_utf8(value)
+                .ok()
+                .and_then(|info| info_value(info, "g_gametype")?.parse().ok());
+        }
+        let Some(client) = index
+            .checked_sub(CS_PLAYERS)
+            .filter(|&client| client < CLIENTS)
+            .and_then(|client| u8::try_from(client).ok())
+        else {
+            return;
+        };
+        let Some(name) = player_info(value, "n") else {
+            return;
+        };
+        let team = match player_info(value, "t").as_deref() {
+            Some("1") => Team::Red,
+            Some("2") => Team::Blue,
+            Some("3") => Team::Spectator,
+            _ => Team::Free,
+        };
+        let colored_name = name;
+        let name = without_colors(&colored_name);
+        let model = player_info(value, "model").unwrap_or_default();
+        let identities = self.replay.identities.entry(client).or_default();
+        let unchanged = identities.last().is_some_and(|last| {
+            *last.colored_name == *colored_name && last.team == team && *last.model == *model
+        });
+        if !unchanged {
+            identities.push(Identity {
+                from: self.at,
+                name: name.into(),
+                colored_name: colored_name.into(),
+                team,
+                model: model.into(),
+            });
+        }
+    }
+
+    fn frame(&mut self, frame: &Frame) {
+        self.at = self.clock.frame(frame.server_time);
+        let at = self.clock.now();
+        self.effects.frame(at, frame);
+        for (_, state) in &frame.players {
+            self.replay.ammunition.carried(&state.ammo);
+        }
+        let mut moment = Moment {
+            at: self.at,
+            server_time: frame.server_time,
+            players: frame
+                .players
+                .iter()
+                // A spectator who follows someone carries the state of that player.
+                .filter(|(client, state)| state.client_number() == i32::from(*client))
+                .map(|(client, state)| {
+                    let [legs, torso] = self.animated(*client, state);
+                    Sample {
+                        legs,
+                        torso,
+                        armed_from: self.armed(*client, state.weapon()),
+                        ..sample(*client, state)
+                    }
+                })
+                .collect(),
+            watching: frame
+                .players
+                .iter()
+                .filter(|(client, state)| state.client_number() != i32::from(*client))
+                .map(|&(client, _)| client)
+                .collect(),
+            ..Moment::default()
+        };
+        for entity in &frame.entities {
+            let state = &entity.state;
+            let hidden = state.flags() & EF_NO_DRAW != 0;
+            let moving = |what| Moving {
+                what,
+                trajectory: state.trajectory(),
+            };
+            match state.kind() {
+                EntityKind::Missile if !hidden => moment
+                    .missiles
+                    .push(moving(state.weapon().map_or(0, Weapon::number))),
+                EntityKind::Mover if state.model_index() > 0 => {
+                    moment.movers.push(moving(state.model_index()));
+                }
+                EntityKind::Item if !hidden => moment
+                    .items
+                    .push((state.model_index(), state.position_at(frame.server_time))),
+                _ => {}
+            }
+        }
+        self.replay.moments.push(moment);
+    }
+
+    fn armed(&mut self, client: u8, weapon: Option<Weapon>) -> u32 {
+        let held = self.hands.entry(client).or_insert((weapon, self.at));
+        if held.0 != weapon {
+            *held = (weapon, self.at);
+        }
+        held.1
+    }
+
+    /// The animations of legs and torso with the times they began at.
+    fn animated(&mut self, client: u8, state: &PlayerState) -> [Since; 2] {
+        let now = [state.legs_animation(), state.torso_animation()].map(|animation| Since {
+            animation: u8::try_from(animation).unwrap_or_default(),
+            from: self.at,
+        });
+        let known = self.animations.entry(client).or_insert(now);
+        for (known, now) in known.iter_mut().zip(now) {
+            if known.animation != now.animation {
+                *known = now;
+            }
+        }
+        *known
+    }
+
+    fn event(&mut self, event: GameEvent) {
+        let kind = match event.happening {
+            Happening::Kill {
+                victim,
+                killer,
+                means,
+            } => MarkerKind::Kill {
+                victim: self.name(victim),
+                killer: killer.map(|killer| self.name(killer)),
+                victim_client: victim,
+                killer_client: killer,
+                means,
+            },
+            Happening::RoundCountdown { number, starts }
+                if starts > 0
+                    && self.announced.replace((number, starts)) != Some((number, starts)) =>
+            {
+                MarkerKind::RoundCountdown { number }
+            }
+            Happening::RoundStart { number } => MarkerKind::RoundStart { number },
+            Happening::RoundEnd { number } => MarkerKind::RoundEnd { number },
+            Happening::Warmup(warmup) => match (self.warmup.replace(warmup), warmup) {
+                (Some(Warmup::Countdown { .. }), Warmup::Countdown { .. }) => return,
+                (_, Warmup::Countdown { .. }) => MarkerKind::MatchCountdown,
+                (Some(Warmup::Waiting | Warmup::Countdown { .. }), Warmup::Over) => {
+                    MarkerKind::MatchStart
+                }
+                _ => return,
+            },
+            _ => return,
+        };
+        self.replay.markers.push(Marker {
+            at: Duration::from_millis(u64::from(self.at)),
+            kind,
+        });
+    }
+
+    fn name(&self, client: u8) -> String {
+        self.replay
+            .identity(client, self.at)
+            .map(|identity| identity.name.to_string())
+            .unwrap_or_default()
+    }
+}
+
+fn sample(client: u8, state: &PlayerState) -> Sample {
+    let [pitch, yaw, _] = state.view_angles();
+    let flags = state.flags();
+    let health = state.health();
+    Sample {
+        client,
+        position: state.origin(),
+        velocity: state.velocity(),
+        pitch,
+        yaw,
+        eye_height: i16::try_from(state.view_height()).unwrap_or_default(),
+        health,
+        armor: state.armor(),
+        weapon: state.weapon(),
+        ammo: state.weapon().and_then(|weapon| state.ammo_of(weapon)),
+        alive: health > 0 && flags & EF_DEAD == 0,
+        firing: flags & EF_FIRING != 0,
+        hidden: flags & EF_NO_DRAW != 0,
+        legs: Since::default(),
+        torso: Since::default(),
+        direction: u8::try_from(state.movement_direction()).unwrap_or_default(),
+        teleport: flags & EF_TELEPORT != 0,
+        armed_from: 0,
+        owned: state.owned_weapons(),
+        ammunition: state.ammo,
+        powerups: core::array::from_fn(|index| state.powerups[FIRST_POWERUP + index]),
+    }
+}
+
+pub(crate) type Identities = BTreeMap<u8, Vec<Identity>>;
+
+#[cfg(test)]
+mod reader_tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn every_countdown_is_marked_once() {
+        let mut reading = Reading::default();
+        let round = |number, starts| Happening::RoundCountdown { number, starts };
+        let counting = |starts| Happening::Warmup(Warmup::Countdown { starts });
+
+        for happening in [
+            Happening::Warmup(Warmup::Waiting),
+            counting(1000),
+            counting(2000),
+            Happening::Warmup(Warmup::Over),
+            round(1, -1),
+            round(1, 3000),
+            round(1, 3000),
+            Happening::RoundStart { number: 1 },
+            round(2, 4000),
+        ] {
+            reading.event(GameEvent { time: 0, happening });
+        }
+
+        let marked: Vec<_> = reading
+            .replay
+            .markers
+            .into_iter()
+            .map(|marker| marker.kind)
+            .collect();
+        assert_eq!(
+            marked,
+            [
+                MarkerKind::MatchCountdown,
+                MarkerKind::MatchStart,
+                MarkerKind::RoundCountdown { number: 1 },
+                MarkerKind::RoundStart { number: 1 },
+                MarkerKind::RoundCountdown { number: 2 },
+            ]
+        );
+    }
+}

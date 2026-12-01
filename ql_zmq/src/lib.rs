@@ -1,19 +1,23 @@
-//! The watching of the ZMQ connection that `ql_rcon` and `ql_stats` have in common.
+//! What `ql_rcon`, `ql_stats` and `ql_deck` share to talk to the ZMQ interfaces of a server, including
+//! what their rcon [consoles](console) know.
 
+pub mod console;
 pub mod quake_colors;
 pub mod servers;
+pub mod sockets;
+pub mod stats_format;
 
 use core::time::Duration;
 use std::io::{IsTerminal, stdout};
 
-use anyhow::Result;
+pub use arzmq::{ZmqError, ZmqResult};
 use arzmq::{
     context::Context,
     prelude::{ContextBuilder, MonitorFlags, MonitorSocketEvent},
 };
 use chrono::Local;
 use clap::ValueEnum;
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::{UnboundedSender, error::SendError};
 use tokio_util::sync::CancellationToken;
 
 /// One poll per server frame at 40 frames per second keeps the output close to real time without a busy loop.
@@ -66,12 +70,12 @@ pub fn with_timestamp(line: String, timestamp: bool) -> String {
 }
 
 /// A context for one monitored socket that never blocks on shutdown.
-pub fn context(io_threads: i32) -> Result<Context> {
-    Ok(ContextBuilder::default()
+pub fn context(io_threads: i32) -> ZmqResult<Context> {
+    ContextBuilder::default()
         .blocky(false)
         .max_sockets(10)
         .io_threads(io_threads)
-        .build()?)
+        .build()
 }
 
 /// The events of a connection that are worth a message; `connected` adds the first connect of the socket.
@@ -128,7 +132,7 @@ impl From<MonitorSocketEvent> for LinkEvent {
 /// A connection that can be opened again after it was lost.
 pub trait Reconnect {
     /// Connects to the endpoint once more.
-    fn connect(&self, endpoint: &str) -> Result<()>;
+    fn connect(&self, endpoint: &str) -> ZmqResult<()>;
 }
 
 /// The messages about the connection, which tell the first loss of a connection only once until it was up again.
@@ -149,6 +153,7 @@ impl LinkState {
     /// Reports the event to `sender`, reconnects a lost connection and cancels `running` when it failed.
     ///
     /// Returns whether the event was a successful handshake, which the caller may answer with its own requests.
+    /// Fails if nobody takes the messages any more.
     pub fn handle<L: Reconnect>(
         &mut self,
         event: LinkEvent,
@@ -156,7 +161,7 @@ impl LinkState {
         sender: &UnboundedSender<String>,
         endpoint: &str,
         running: &CancellationToken,
-    ) -> Result<bool> {
+    ) -> Result<bool, SendError<String>> {
         match event {
             LinkEvent::Connected => {
                 if core::mem::take(&mut self.announce_next_loss) {
@@ -180,7 +185,7 @@ impl LinkState {
                     sender.send("Reconnecting ZMQ...".to_string())?;
                 }
                 if let Err(e) = link.connect(endpoint) {
-                    sender.send(format!("error reconnecting: {e:?}."))?;
+                    sender.send(format!("error reconnecting: {e}."))?;
                 }
             }
 
@@ -199,13 +204,13 @@ impl LinkState {
 mod tests {
     use std::sync::Mutex;
 
-    use anyhow::{Result, anyhow};
     use clap::ValueEnum;
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
     use tokio_util::sync::CancellationToken;
 
     use super::{
-        ColorChoice, LinkEvent, LinkState, MonitorSocketEvent, Reconnect, switch, with_timestamp,
+        ColorChoice, LinkEvent, LinkState, MonitorSocketEvent, Reconnect, ZmqError, ZmqResult,
+        switch, with_timestamp,
     };
 
     #[test]
@@ -252,13 +257,13 @@ mod tests {
     }
 
     impl Reconnect for FakeLink {
-        fn connect(&self, endpoint: &str) -> Result<()> {
+        fn connect(&self, endpoint: &str) -> ZmqResult<()> {
             self.connected
                 .lock()
                 .expect("the endpoints are not poisoned")
                 .push(endpoint.to_string());
             if self.failing {
-                return Err(anyhow!("refused"));
+                return Err(ZmqError::ConnectionRefused);
             }
             Ok(())
         }
@@ -351,7 +356,10 @@ mod tests {
 
         assert_eq!(
             lines,
-            ["Reconnecting ZMQ...", "error reconnecting: refused."]
+            [
+                "Reconnecting ZMQ...",
+                "error reconnecting: Connection refused."
+            ]
         );
     }
 

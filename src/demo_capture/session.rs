@@ -9,15 +9,12 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-use ql_sqx::{ArchiveWriter, DemoWriter, Event, FORMAT_VERSION};
-
-use super::{
-    catalog::catalog,
-    disk, engine_state,
-    settings::Settings,
+use ql_sqx::{
+    ArchiveWriter, DemoWriter, Event, FORMAT_VERSION,
     sidecar::{PlayerEntry, Sidecar},
-    storage::create_recording,
 };
+
+use super::{catalog::catalog, disk, engine_state, settings::Settings, storage::create_recording};
 use crate::QuakeLiveEngine;
 
 /// How long the end of a map waits for the rest of a recording to be written.

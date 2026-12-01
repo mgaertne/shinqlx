@@ -631,7 +631,10 @@ mod archive_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "takes minutes under Miri: reads the recording cut at every length"
+    )]
     fn a_truncated_recording_is_readable_up_to_the_last_complete_record() {
         let data = recording();
         let (complete, _) = read_all(&data);

@@ -6,18 +6,20 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
-description = "What ql_rcon and ql_stats share when they watch their ZMQ connection to a Quake Live server"
+description = "How the shinqlx tools talk to the ZMQ interfaces of a Quake Live server, and what their rcon consoles know"
 publish = false
 
 [dependencies]
-arzmq = { workspace = true, default-features = false, features = ["builder", "futures", "draft-api"] }
-tokio = { version = ">=1.53", default-features = false, features = ["sync"] }
-tokio-util = { version = ">=0.7", default-features = false }
-clap = { version = ">=4.6", default-features = false, features = ["std", "derive"] }
-chrono ={ version = ">=0.4.41", default-features = false, features = ["now", "clock"] }
-anyhow ={ version = ">=1.0", default-features = false }
-directories = { version = ">=6.0", default-features = false }
-toml_edit = { version = ">=0.25", default-features = false, features = ["parse", "display"] }
+arzmq = { workspace = true, features = ["draft-api"] }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+clap = { workspace = true }
+chrono = { workspace = true }
+directories = { workspace = true }
+toml_edit = { workspace = true }
+tempfile = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
+uuid = { version = ">=1.24", default-features = false, features = ["v4"] }
 
 [lints]
 workspace = true

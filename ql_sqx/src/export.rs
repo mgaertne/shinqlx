@@ -1,6 +1,7 @@
 //! Turns the views of the players in a recording into demos.
 
 use alloc::{collections::BTreeMap, vec::Vec};
+use core::{ops::RangeInclusive, time::Duration};
 use std::io::{self, Read, Write};
 
 use derive_more::Display;
@@ -8,6 +9,7 @@ use derive_more::Display;
 use super::{
     archive::{ArchiveError, ArchiveReader, Record},
     capture::Frame,
+    clock::Clock,
     players::{Presence, Stay},
     recorder::{PovRecorder, RecordingError, RecordingStats},
     writer::Event,
@@ -58,8 +60,9 @@ fn is_team_chat(command: &[u8]) -> bool {
     command.starts_with(b"tchat ")
 }
 
-/// A tell is a `chat` like public messages, but its text begins with `\x19[` after the client number.
-fn is_tell(command: &[u8]) -> bool {
+/// Whether a server command is a message from one player to another: a `chat` like public messages, but with a
+/// text that begins with `\x19[` after the client number.
+pub fn is_tell(command: &[u8]) -> bool {
     command.strip_prefix(b"chat \"").is_some_and(|text| {
         text.iter()
             .skip_while(|byte| byte.is_ascii_digit() || **byte == b' ')
@@ -87,6 +90,8 @@ struct Exporter<W: Write> {
     changed: bool,
     commands_since_frame: Vec<(Option<u8>, Vec<u8>)>,
     presence: Presence,
+    /// Those whose demo has not begun yet.
+    waiting: BTreeMap<u8, Stay>,
     running: BTreeMap<u8, (Stay, PovRecorder<W>)>,
     finished: Vec<Demo<W>>,
 }
@@ -100,6 +105,7 @@ impl<W: Write> Default for Exporter<W> {
             changed: false,
             commands_since_frame: Vec::new(),
             presence: Presence::default(),
+            waiting: BTreeMap::new(),
             running: BTreeMap::new(),
             finished: Vec::new(),
         }
@@ -127,13 +133,21 @@ impl<W: Write> Exporter<W> {
         Ok(())
     }
 
+    /// Takes the next frame, which the demos show if it is `wanted`.
     fn frame(
         &mut self,
         frame: &Frame,
+        wanted: bool,
         select: &mut impl FnMut(&Stay) -> io::Result<Option<W>>,
     ) -> Result<(), ExportError> {
         for &(client, _) in &frame.players {
-            let Some(stay) = self.presence.arrive(client, &self.configstrings) else {
+            if let Some(stay) = self.presence.arrive(client, &self.configstrings) {
+                self.waiting.insert(client, stay);
+            }
+            if !wanted {
+                continue;
+            }
+            let Some(stay) = self.waiting.remove(&client) else {
                 continue;
             };
             let Some(output) = select(&stay).map_err(RecordingError::from)? else {
@@ -146,8 +160,10 @@ impl<W: Write> Exporter<W> {
             }
             self.running.insert(client, (stay, recorder));
         }
-        for (_, recorder) in self.running.values_mut() {
-            recorder.frame(frame)?;
+        if wanted {
+            for (_, recorder) in self.running.values_mut() {
+                recorder.frame(frame)?;
+            }
         }
         self.commands_since_frame.clear();
         if core::mem::take(&mut self.changed) {
@@ -158,6 +174,7 @@ impl<W: Write> Exporter<W> {
 
     fn player_left(&mut self, client: u8) -> Result<(), ExportError> {
         self.presence.leave(client);
+        self.waiting.remove(&client);
         // Whoever takes the number next must not get what was meant for this player.
         self.commands_since_frame
             .retain(|(recipient, _)| *recipient != Some(client));
@@ -182,17 +199,37 @@ impl<W: Write> Exporter<W> {
 /// where to write its demo, `None` leaves the stay out. A demo runs from the arrival of the player
 /// until the player leaves. The demos are returned in the order of client and stay.
 pub fn export_dm91<R: Read, W: Write>(
+    recording: ArchiveReader<R>,
+    private_messages: PrivateMessages,
+    select: impl FnMut(&Stay) -> io::Result<Option<W>>,
+) -> Result<Vec<Demo<W>>, ExportError> {
+    let whole = Duration::ZERO..=Duration::MAX;
+    export_dm91_between(recording, private_messages, whole, select)
+}
+
+/// Like [`export_dm91`], but the demos only show the frames within `section`, whose times are counted
+/// like those of a [`scene::Replay`](crate::scene::Replay). `select` is asked when the demo of a stay
+/// is to begin; stays without a frame in the section have none.
+pub fn export_dm91_between<R: Read, W: Write>(
     mut recording: ArchiveReader<R>,
     private_messages: PrivateMessages,
+    section: RangeInclusive<Duration>,
     mut select: impl FnMut(&Stay) -> io::Result<Option<W>>,
 ) -> Result<Vec<Demo<W>>, ExportError> {
     let mut exporter = Exporter {
         private_messages,
         ..Exporter::default()
     };
+    let mut clock = Clock::default();
     while let Some(record) = recording.next_record()? {
         match record {
-            Record::Start { configstrings, .. } => {
+            Record::Start {
+                meta,
+                configstrings,
+            } => {
+                if let Some((_, rate)) = meta.iter().find(|(key, _)| key == "sv_fps") {
+                    clock.set_rate(rate);
+                }
                 exporter.configstrings = configstrings.into_iter().collect();
                 exporter.before_frame.clone_from(&exporter.configstrings);
             }
@@ -202,7 +239,14 @@ pub fn export_dm91<R: Read, W: Write>(
             Record::Event(Event::Command { recipient, command }) => {
                 exporter.command(recipient, command)?;
             }
-            Record::Event(Event::Frame(frame)) => exporter.frame(&frame, &mut select)?,
+            Record::Event(Event::Frame(frame)) => {
+                clock.frame(frame.server_time);
+                if clock.now() > *section.end() {
+                    break;
+                }
+                let wanted = section.contains(&clock.now());
+                exporter.frame(&frame, wanted, &mut select)?;
+            }
             Record::Event(Event::PlayerLeft { client }) => exporter.player_left(client)?,
             Record::Event(Event::End { .. }) => break,
             Record::Event(
@@ -442,6 +486,47 @@ mod export_tests {
 
         assert_eq!(received(PrivateMessages::Include), 2);
         assert_eq!(received(PrivateMessages::Omit), if public { 2 } else { 0 });
+    }
+
+    #[test]
+    fn a_section_shows_its_frames_with_what_is_valid_at_its_begin() {
+        let events = [
+            frame(1000, &[0, 1]),
+            configstring(3, "changed"),
+            frame(1025, &[0, 1]),
+            Event::PlayerLeft { client: 1 },
+            command(None, "print inside"),
+            frame(1050, &[0]),
+            frame(1075, &[0, 2]),
+            frame(1100, &[0, 2]),
+        ];
+        let recording = recording(&[(0, b"info".to_vec())], &events);
+        let reader = ArchiveReader::new(recording.as_slice()).expect("a recording");
+        let section = Duration::from_millis(50)..=Duration::from_millis(75);
+
+        let demos = export_dm91_between(reader, PrivateMessages::Include, section, |_| {
+            Ok(Some(Vec::new()))
+        })
+        .expect("exported");
+
+        let clients: Vec<_> = demos.iter().map(|demo| demo.stay.client).collect();
+        assert_eq!(clients, [0, 2]);
+        let operations = operations(&demos[0].output);
+        let [
+            Operation::Gamestate(gamestate),
+            Operation::ServerCommand { command, .. },
+            Operation::Snapshot(first),
+            Operation::Snapshot(last),
+        ] = operations.as_slice()
+        else {
+            panic!("unexpected operations: {operations:?}");
+        };
+        assert_eq!(
+            gamestate.configstrings,
+            [(0, b"info".to_vec()), (3, b"changed".to_vec())]
+        );
+        assert_eq!(command, b"print inside");
+        assert_eq!((first.server_time, last.server_time), (1050, 1075));
     }
 
     #[test]

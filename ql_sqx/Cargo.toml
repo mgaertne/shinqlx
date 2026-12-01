@@ -1,6 +1,6 @@
 [package]
 name = "ql_sqx"
-description = "Reads and writes the match recordings of shinqlx and turns them into Quake Live demos"
+description = "Reads and writes the match recordings of shinqlx and turns them into Quake Live demos and scenes"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,13 +8,15 @@ authors.workspace = true
 publish = false
 
 [dependencies]
-derive_more = { version = ">=2.1", default-features = false, features = ["display"] }
+derive_more = { workspace = true }
+serde = { workspace = true, features = ["alloc"] }
+serde_json = { workspace = true }
 
 [dev-dependencies]
-pretty_assertions = { version = ">=1.4", default-features = false, features = ["alloc"] }
-proptest = { version = ">=1.8", default-features = false, features = ["std"] }
-rstest = { version = ">=0.28", default-features = false }
-tempfile = { version = ">=3.27", default-features = false }
+pretty_assertions = { workspace = true }
+proptest = { workspace = true }
+rstest = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

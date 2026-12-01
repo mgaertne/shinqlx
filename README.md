@@ -21,7 +21,8 @@ Some limitations apply for certain minqlx functions maybe used in plugins.
 The documentation is at [shinqlx.readthedocs.io](https://shinqlx.readthedocs.io/). It has a page "Migration from
 minqlx" that lists all deviations. The tool `plugin_migration` (see
 [plugin_migration/README.md](plugin_migration/README.md)) migrates a whole folder of minqlx plugins. The tool `ql_demo`
-(see [ql_demo/README.md](ql_demo/README.md)) converts the match recordings of shinqlx to Quake Live demos. The console
+(see [ql_demo/README.md](ql_demo/README.md)) converts the match recordings of shinqlx to Quake Live demos, and
+`ql_deck` (see [ql_deck/README.md](ql_deck/README.md)) does so in a window, which also holds rcon consoles and stats feeds. The console
 tool `ql_rcon` (see [ql_rcon/README.md](ql_rcon/README.md)) and the stats viewer `ql_stats` (see
 [ql_stats/README.md](ql_stats/README.md)) talk to the ZMQ interfaces of a server.
 

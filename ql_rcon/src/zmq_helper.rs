@@ -1,29 +1,17 @@
-use std::{io, path::PathBuf};
-
 use anyhow::Result;
-use arzmq::{
-    prelude::{
-        DealerBuilder, DealerSocket, Message, MonitorReceiver, MonitorSocket, Receiver, SendFlags,
-        Sender, Socket, SocketBuilder,
-    },
-    security::SecurityMechanism,
+use ql_zmq::{
+    LinkEvent, LinkState, POLL_INTERVAL, Reconnect,
+    console::{CompletionStore, Dialogue, Typed},
+    sockets::MonitoredDealer,
 };
-use ql_zmq::{LinkEvent, LinkState, POLL_INTERVAL, Reconnect, context, monitor_flags};
 use tokio::{
     select,
     sync::mpsc::{UnboundedReceiver, UnboundedSender},
     time::{MissedTickBehavior, interval},
 };
 use tokio_util::sync::CancellationToken;
-use uuid::Uuid;
 
-use crate::{
-    cmd_line::CommandLineOptions,
-    fetch::{FETCH_COMMANDS, FLAG_LEGEND, Feed, FetchState, Fetched},
-    guide::local_help,
-    learn::{Learned, Learner, explained},
-    line_editor::{SessionFiles, remember, save_completions},
-};
+use crate::{cmd_line::CommandLineOptions, line_editor::session_files};
 
 /// What the console needs from the connection to the server, so that the loop does not depend on ZMQ.
 trait Transport: Reconnect {
@@ -32,116 +20,18 @@ trait Transport: Reconnect {
     async fn next_link_event(&self) -> Option<LinkEvent>;
 }
 
-/// Where what the console learns about the server is kept.
-trait CompletionStore {
-    fn remember(&self, learned: &Learned) -> io::Result<()>;
-    fn save_completions(&self, fetched: &Fetched) -> io::Result<PathBuf>;
-}
-
-impl CompletionStore for SessionFiles {
-    fn remember(&self, learned: &Learned) -> io::Result<()> {
-        remember(self, learned)
-    }
-
-    fn save_completions(&self, fetched: &Fetched) -> io::Result<PathBuf> {
-        save_completions(self, fetched)
-    }
-}
-
-struct MonitoredDealer {
-    dealer: DealerSocket,
-    monitor: MonitorSocket,
-}
-
-impl MonitoredDealer {
-    fn new() -> Result<Self> {
-        let context = context(2)?;
-
-        let dealer = Socket::from_context(&context)?;
-        let monitor = dealer.monitor(monitor_flags(true))?;
-
-        Ok(Self { dealer, monitor })
-    }
-
-    fn configure(&self, password: &str, identity: &str) -> Result<()> {
-        let identity_str = if identity.is_empty() {
-            let identity = Uuid::new_v4();
-            identity.to_string().replace("-", "")
-        } else {
-            identity.to_string()
-        };
-
-        let socket_builder = SocketBuilder::default()
-            .immediate(true)
-            .receive_timeout(0)
-            .receive_highwater_mark(0)
-            .send_timeout(0)
-            .send_highwater_mark(0)
-            .heartbeat_interval(600_000)
-            .heartbeat_timeout(600_000);
-        let socket_builder = if password.is_empty() {
-            socket_builder
-        } else {
-            socket_builder
-                .zap_domain("rcon")
-                .security_mechanism(SecurityMechanism::Plain {
-                    username: "rcon".into(),
-                    password: password.into(),
-                })
-        };
-
-        let dealer_config = DealerBuilder::default()
-            .socket_builder(socket_builder)
-            .routing_id(identity_str)
-            .hello_message("register");
-
-        dealer_config.apply(&self.dealer)?;
-
-        Ok(())
-    }
-
-    fn disconnect(&self) -> Result<()> {
-        let last_endpoint = self.dealer.last_endpoint()?;
-        self.dealer.disconnect(&last_endpoint)?;
-
-        Ok(())
-    }
-}
-
 impl Transport for MonitoredDealer {
     async fn send(&self, line: &str) {
-        self.dealer
-            .send_msg_async(Message::from(line), SendFlags::DONT_WAIT)
-            .await;
+        self.send_async(line).await;
     }
 
     async fn receive(&self) -> Option<String> {
-        self.dealer
-            .recv_msg_async()
-            .await
-            .map(|message| message.to_string())
+        self.receive_async().await
     }
 
     async fn next_link_event(&self) -> Option<LinkEvent> {
-        self.monitor
-            .recv_monitor_event_async()
-            .await
-            .map(LinkEvent::from)
+        self.next_link_event_async().await
     }
-}
-
-impl Reconnect for MonitoredDealer {
-    fn connect(&self, endpoint: &str) -> Result<()> {
-        self.dealer.connect(endpoint)?;
-
-        Ok(())
-    }
-}
-
-fn trim_ql_msg(msg: &str) -> String {
-    msg.replace("\n", "")
-        .replace("\\n", "")
-        .replace('\u{0019}', "")
 }
 
 /// Handles all link events that are waiting and asks for the completion lists after a handshake.
@@ -149,67 +39,15 @@ async fn check_link<T: Transport>(
     transport: &T,
     sender: &UnboundedSender<String>,
     endpoint: &str,
-    fetch: &mut FetchState,
+    dialogue: &mut Dialogue,
     link: &mut LinkState,
     running: &CancellationToken,
 ) -> Result<()> {
     while let Some(event) = transport.next_link_event().await {
-        if link.handle(event, transport, sender, endpoint, running)? && fetch.handshake_succeeded()
-        {
-            for command in FETCH_COMMANDS {
+        if link.handle(event, transport, sender, endpoint, running)? {
+            for command in dialogue.handshake() {
                 transport.send(command).await;
             }
-        }
-    }
-
-    Ok(())
-}
-
-fn store_fetched_names<S: CompletionStore>(
-    store: &S,
-    fetched: &Fetched,
-    sender: &UnboundedSender<String>,
-) -> Result<()> {
-    let message = match store.save_completions(fetched) {
-        Ok(file) => format!(
-            "ZMQ fetched {} names for the completion into {}, \
-            they are used for the completion now.",
-            fetched.names.len() + fetched.maps.len(),
-            file.display()
-        ),
-        Err(err) => format!("could not keep the fetched names: {err}"),
-    };
-    sender.send(message)?;
-
-    Ok(())
-}
-
-/// Shows a line of the server, keeps what it teaches the console and what the completion lists fetch.
-fn handle_reply<S: CompletionStore>(
-    text: String,
-    learner: &mut Learner,
-    fetch: &mut FetchState,
-    store: &S,
-    sender: &UnboundedSender<String>,
-) -> Result<()> {
-    if let Some(learned) = learner.feed(&text) {
-        store.remember(&learned).ok();
-    }
-    match fetch.feed(&text) {
-        Feed::Show => {
-            let explanation = explained(&text);
-            sender.send(text)?;
-            if let Some(explanation) = explanation {
-                sender.send(explanation)?;
-            }
-        }
-        Feed::Hide => (),
-        Feed::Replace(line) => sender.send(line)?,
-        Feed::Done(fetched) => store_fetched_names(store, &fetched, sender)?,
-        Feed::ShowAndDone(fetched) => {
-            sender.send(text)?;
-            sender.send(FLAG_LEGEND.to_string())?;
-            store_fetched_names(store, &fetched, sender)?;
         }
     }
 
@@ -219,17 +57,17 @@ fn handle_reply<S: CompletionStore>(
 /// Sends what the user typed to the server, unless the console answers it itself.
 async fn handle_user_line<T: Transport>(
     line: &str,
-    fetch: &mut FetchState,
+    dialogue: &mut Dialogue,
     transport: &T,
     sender: &UnboundedSender<String>,
 ) -> Result<()> {
-    if let Some(help) = local_help(line) {
-        for text in help {
-            sender.send((*text).to_string())?;
+    match dialogue.typed(line) {
+        Typed::Send => transport.send(line).await,
+        Typed::Answered(help) => {
+            for text in help {
+                sender.send((*text).to_string())?;
+            }
         }
-    } else {
-        fetch.user_sent(line);
-        transport.send(line).await;
     }
 
     Ok(())
@@ -244,8 +82,7 @@ async fn run_console<T: Transport, S: CompletionStore>(
     display_sender: &UnboundedSender<String>,
     running: &CancellationToken,
 ) -> Result<()> {
-    let mut fetch = FetchState::new(fetch_completions);
-    let mut learner = Learner::default();
+    let mut dialogue = Dialogue::new(fetch_completions);
     let mut link = LinkState::default();
 
     let mut poll = interval(POLL_INTERVAL);
@@ -258,25 +95,21 @@ async fn run_console<T: Transport, S: CompletionStore>(
             () = running.cancelled() => break,
 
             Some(line) = zmq_receiver.recv() => {
-                handle_user_line(&line, &mut fetch, transport, display_sender).await?;
+                handle_user_line(&line, &mut dialogue, transport, display_sender).await?;
             },
 
             _ = poll.tick() => {
                 while let Some(message) = transport.receive().await {
-                    handle_reply(
-                        trim_ql_msg(&message),
-                        &mut learner,
-                        &mut fetch,
-                        store,
-                        display_sender,
-                    )?;
+                    for line in dialogue.received(&message, store) {
+                        display_sender.send(line)?;
+                    }
                 }
 
-                if let Some(fetched) = fetch.expired() {
-                    store_fetched_names(store, &fetched, display_sender)?;
+                for line in dialogue.expired(store) {
+                    display_sender.send(line)?;
                 }
 
-                check_link(transport, display_sender, endpoint, &mut fetch, &mut link, running).await?;
+                check_link(transport, display_sender, endpoint, &mut dialogue, &mut link, running).await?;
             }
         );
     }
@@ -298,7 +131,7 @@ pub(crate) async fn run_zmq(
 
     let result = run_console(
         &monitored_dealer,
-        &SessionFiles::from(&args),
+        &session_files(&args),
         &args.host,
         args.fetch_completions,
         &mut zmq_receiver,
@@ -326,9 +159,11 @@ mod zmq_helper_tests {
         sync::{Mutex, MutexGuard},
     };
 
-    use anyhow::Result;
     use arzmq::prelude::{ContextBuilder, RouterSocket, Socket};
-    use ql_zmq::ColorChoice;
+    use ql_zmq::{
+        ColorChoice, ZmqResult,
+        console::{CompletionStore, Dialogue, Fetched, Learned},
+    };
     use tokio::{
         sync::mpsc::{UnboundedReceiver, unbounded_channel},
         time::{sleep, timeout},
@@ -336,13 +171,8 @@ mod zmq_helper_tests {
     use tokio_util::sync::CancellationToken;
 
     use super::{
-        CommandLineOptions, CompletionStore, FETCH_COMMANDS, FLAG_LEGEND, FetchState, LinkEvent,
-        LinkState, MonitoredDealer, Reconnect, SessionFiles, Transport, check_link, handle_reply,
-        handle_user_line, run_console, run_zmq, store_fetched_names, trim_ql_msg,
-    };
-    use crate::{
-        fetch::Fetched,
-        learn::{Learned, Learner},
+        CommandLineOptions, LinkEvent, LinkState, Reconnect, Transport, check_link,
+        handle_user_line, run_console, run_zmq,
     };
 
     fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -372,7 +202,7 @@ mod zmq_helper_tests {
     }
 
     impl Reconnect for FakeTransport {
-        fn connect(&self, endpoint: &str) -> Result<()> {
+        fn connect(&self, endpoint: &str) -> ZmqResult<()> {
             locked(&self.connected).push(endpoint.to_string());
             Ok(())
         }
@@ -401,54 +231,12 @@ mod zmq_helper_tests {
         }
     }
 
-    struct FailingStore;
-
-    impl CompletionStore for FailingStore {
-        fn remember(&self, _learned: &Learned) -> io::Result<()> {
-            Err(io::Error::other("no space left"))
-        }
-
-        fn save_completions(&self, _fetched: &Fetched) -> io::Result<PathBuf> {
-            Err(io::Error::other("no space left"))
-        }
-    }
-
     fn drained(receiver: &mut UnboundedReceiver<String>) -> Vec<String> {
         let mut lines = Vec::new();
         while let Ok(line) = receiver.try_recv() {
             lines.push(line);
         }
         lines
-    }
-
-    #[test]
-    fn trim_ql_msg_removes_line_breaks_and_the_quake_marker() {
-        assert_eq!(trim_ql_msg("a\nb"), "ab");
-        assert_eq!(trim_ql_msg("a\\nb"), "ab");
-        assert_eq!(trim_ql_msg("\u{19}hello"), "hello");
-        assert_eq!(trim_ql_msg("unchanged"), "unchanged");
-    }
-
-    #[test]
-    fn a_reply_is_shown_and_what_it_teaches_is_remembered() {
-        let store = FakeStore::default();
-        let (sender, mut receiver) = unbounded_channel();
-
-        handle_reply(
-            "usage: dir <directory> [extension]".to_string(),
-            &mut Learner::default(),
-            &mut FetchState::new(false),
-            &store,
-            &sender,
-        )
-        .expect("the reply can be handled");
-
-        assert_eq!(
-            drained(&mut receiver),
-            ["usage: dir <directory> [extension]"]
-        );
-        assert_eq!(locked(&store.remembered).len(), 1);
-        assert!(locked(&store.saved).is_empty());
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -458,7 +246,7 @@ mod zmq_helper_tests {
 
         handle_user_line(
             "help cvarflags",
-            &mut FetchState::new(false),
+            &mut Dialogue::new(false),
             &transport,
             &display_sender,
         )
@@ -484,14 +272,17 @@ mod zmq_helper_tests {
             &transport,
             &sender,
             "tcp://127.0.0.1:27961",
-            &mut FetchState::new(true),
+            &mut Dialogue::new(true),
             &mut LinkState::default(),
             &CancellationToken::new(),
         )
         .await
         .expect("the events can be handled");
 
-        assert_eq!(locked(&transport.sent).as_slice(), FETCH_COMMANDS);
+        assert_eq!(
+            locked(&transport.sent).as_slice(),
+            Dialogue::new(true).fetch()
+        );
         assert_eq!(
             drained(&mut receiver),
             ["ZMQ connected to tcp://127.0.0.1:27961."; 2]
@@ -508,7 +299,7 @@ mod zmq_helper_tests {
             &transport,
             &sender,
             "tcp://127.0.0.1:27961",
-            &mut FetchState::new(false),
+            &mut Dialogue::new(false),
             &mut LinkState::default(),
             &CancellationToken::new(),
         )
@@ -526,7 +317,7 @@ mod zmq_helper_tests {
 
         handle_user_line(
             "map campgrounds",
-            &mut FetchState::new(false),
+            &mut Dialogue::new(false),
             &transport,
             &display_sender,
         )
@@ -535,101 +326,6 @@ mod zmq_helper_tests {
 
         assert_eq!(locked(&transport.sent).as_slice(), ["map campgrounds"]);
         assert!(drained(&mut display_receiver).is_empty());
-    }
-
-    #[test]
-    fn a_failing_store_is_reported_instead_of_stopping_the_console() {
-        let (sender, mut receiver) = unbounded_channel();
-        let fetched = Fetched {
-            names: vec!["quad".to_string()],
-            maps: Vec::new(),
-            plugin_commands: Vec::new(),
-            flags: Vec::new(),
-        };
-
-        store_fetched_names(&FailingStore, &fetched, &sender).expect("the report can be sent");
-        store_fetched_names(&FakeStore::default(), &fetched, &sender)
-            .expect("the report can be sent");
-
-        let lines = drained(&mut receiver);
-        assert_eq!(lines[0], "could not keep the fetched names: no space left");
-        assert_eq!(
-            lines[1],
-            "ZMQ fetched 1 names for the completion into completions.txt, \
-            they are used for the completion now."
-        );
-    }
-
-    #[test]
-    fn a_cvar_answer_is_followed_by_its_explanation() {
-        let (sender, mut receiver) = unbounded_channel();
-        let answer = "\"g_gametype\" is:\"4^7\" default:\"0^7\"";
-
-        handle_reply(
-            answer.to_string(),
-            &mut Learner::default(),
-            &mut FetchState::new(false),
-            &FailingStore,
-            &sender,
-        )
-        .expect("the reply can be handled");
-
-        assert_eq!(drained(&mut receiver), [answer, "  = Clan Arena"]);
-    }
-
-    #[test]
-    fn the_end_of_a_requested_list_stores_it_and_a_typed_list_command_shows_it() {
-        let hidden_store = FakeStore::default();
-        let (sender, mut receiver) = unbounded_channel();
-        let mut hidden = FetchState::new(true);
-        assert!(hidden.handshake_succeeded());
-        for line in ["campgrounds.bsp", "3 cvar indexes"] {
-            handle_reply(
-                line.to_string(),
-                &mut Learner::default(),
-                &mut hidden,
-                &hidden_store,
-                &sender,
-            )
-            .expect("the reply can be handled");
-        }
-        assert_eq!(locked(&hidden_store.saved).len(), 1);
-        assert_eq!(drained(&mut receiver).len(), 1);
-
-        let shown_store = FakeStore::default();
-        let mut shown = FetchState::new(false);
-        shown.user_sent("cvarlist");
-        for line in ["sv_fps \"40\"", "3 cvar indexes"] {
-            handle_reply(
-                line.to_string(),
-                &mut Learner::default(),
-                &mut shown,
-                &shown_store,
-                &sender,
-            )
-            .expect("the reply can be handled");
-        }
-
-        let lines = drained(&mut receiver);
-        assert_eq!(lines[0], "sv_fps \"40\"");
-        assert_eq!(lines[1], "3 cvar indexes");
-        assert_eq!(lines[2], FLAG_LEGEND);
-        assert_eq!(locked(&shown_store.saved).len(), 1);
-    }
-
-    #[test]
-    fn the_session_files_keep_what_the_console_learns() {
-        let session = SessionFiles::default();
-
-        assert!(
-            session
-                .remember(&Learned::Latched("g_gametype".to_string()))
-                .is_ok()
-        );
-        let error = session
-            .save_completions(&Fetched::default())
-            .expect_err("a session without host has no file for the names");
-        assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -670,22 +366,8 @@ mod zmq_helper_tests {
         assert_eq!(locked(&store.remembered).len(), 1);
     }
 
-    #[test]
-    fn an_empty_identity_gets_a_random_one() {
-        let dealer = MonitoredDealer::new().expect("the sockets can be created");
-
-        assert!(dealer.configure("", "").is_ok());
-    }
-
-    #[test]
-    fn a_server_without_password_is_configured_without_plain_security() {
-        let dealer = MonitoredDealer::new().expect("the sockets can be created");
-
-        assert!(dealer.configure("secret", "").is_ok());
-        assert!(dealer.configure("secret", "tester").is_ok());
-    }
-
     #[tokio::test(flavor = "current_thread")]
+    #[cfg_attr(miri, ignore = "ZeroMQ is C code, which Miri cannot call")]
     async fn run_zmq_stops_when_the_server_does_not_speak_the_configured_security() {
         let context = ContextBuilder::default()
             .build()

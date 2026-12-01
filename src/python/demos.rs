@@ -407,14 +407,14 @@ mod library {
         exceptions::{PyFileExistsError, PyFileNotFoundError, PyOSError, PyRuntimeError},
         intern,
     };
-    use ql_sqx::PrivateMessages;
+    use ql_sqx::{
+        PrivateMessages,
+        sidecar::{MatchResult, PlayerEntry, PlayerScore, Request},
+    };
 
     use super::{DemoPlayer, DemoRequest, DemoStates, DemoStatus, ExportedDemo, Recording};
     use crate::{
-        demo_capture::{
-            catalog::{self, ExportFailure, RecorderState, RecordingInfo, catalog},
-            sidecar::{MatchResult, PlayerEntry, PlayerScore, Request},
-        },
+        demo_capture::catalog::{self, ExportFailure, RecorderState, RecordingInfo, catalog},
         python::{
             event_dispatcher,
             events::{DemoFinishedDispatcherMethods, event_wanted},
@@ -629,7 +629,10 @@ mod demos_tests {
 
     #[cfg(not(feature = "demo-recording"))]
     #[rstest]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "calls into the Python interpreter, which Miri cannot do"
+    )]
     #[serial]
     fn without_the_feature_there_is_nothing(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
@@ -657,13 +660,18 @@ else:
 
     #[cfg(feature = "demo-recording")]
     #[rstest]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "calls into the Python interpreter, which Miri cannot do"
+    )]
     #[serial]
     fn hooked_plugins_hear_of_finished_recordings(_pyshinqlx_setup: ()) {
         use core::{borrow::BorrowMut, sync::atomic::Ordering};
 
+        use ql_sqx::sidecar::Sidecar;
+
         use crate::{
-            demo_capture::{catalog::RecordingInfo, sidecar::Sidecar},
+            demo_capture::catalog::RecordingInfo,
             engine::prelude::{CVar, CVarBuilder, cvar_t},
             python::{
                 EVENT_DISPATCHERS, PYSHINQLX_INITIALIZED,
@@ -730,13 +738,15 @@ else:
 
     #[cfg(feature = "demo-recording")]
     #[rstest]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "calls into the Python interpreter, which Miri cannot do"
+    )]
     #[serial]
     fn the_running_recording_and_its_people_are_described(_pyshinqlx_setup: ()) {
-        use crate::demo_capture::{
-            catalog::catalog,
-            sidecar::{PlayerEntry, Request, Sidecar},
-        };
+        use ql_sqx::sidecar::{PlayerEntry, Request, Sidecar};
+
+        use crate::demo_capture::catalog::catalog;
 
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("20260101_100000_aerowalk.dm_sqx");
@@ -786,7 +796,10 @@ assert repr(status) == 'DemoStatus(state="recording", current="20260101_100000_a
 
     #[cfg(feature = "demo-recording")]
     #[rstest]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "calls into the Python interpreter, which Miri cannot do"
+    )]
     #[serial]
     fn the_state_of_the_recorder_and_unusable_folders_are_reported(_pyshinqlx_setup: ()) {
         use crate::demo_capture::catalog::catalog;
@@ -830,7 +843,10 @@ for failing in (shinqlx.recordings, lambda: shinqlx.request_demo()):
 
     #[cfg(feature = "demo-recording")]
     #[rstest]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "calls into the Python interpreter, which Miri cannot do"
+    )]
     #[serial]
     fn recordings_are_listed_requested_and_exported(_pyshinqlx_setup: ()) {
         use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState};

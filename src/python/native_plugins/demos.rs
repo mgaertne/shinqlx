@@ -411,7 +411,10 @@ caller = Caller()
 
     #[cfg(not(feature = "demo-recording"))]
     #[rstest]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "calls into the Python interpreter, which Miri cannot do"
+    )]
     #[serial]
     fn without_the_feature_every_command_says_so(_pyshinqlx_setup: ()) {
         assert_eq!(
@@ -422,13 +425,18 @@ caller = Caller()
 
     #[cfg(feature = "demo-recording")]
     #[rstest]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "calls into the Python interpreter, which Miri cannot do"
+    )]
     #[serial]
     fn the_running_recording_is_shown_and_kept(_pyshinqlx_setup: ()) {
         use core::borrow::BorrowMut;
 
+        use ql_sqx::sidecar::Sidecar;
+
         use crate::{
-            demo_capture::{catalog::catalog, sidecar::Sidecar},
+            demo_capture::catalog::catalog,
             engine::prelude::{CVar, CVarBuilder, cvar_t},
         };
 
@@ -476,7 +484,10 @@ caller = Caller()
 
     #[cfg(feature = "demo-recording")]
     #[rstest]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(
+        miri,
+        ignore = "calls into the Python interpreter, which Miri cannot do"
+    )]
     #[serial]
     fn recordings_are_requested_and_listed(_pyshinqlx_setup: ()) {
         use core::borrow::BorrowMut;

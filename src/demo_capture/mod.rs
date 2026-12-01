@@ -27,7 +27,6 @@ mod live;
 #[cfg(not(test))]
 mod session;
 mod settings;
-pub(crate) mod sidecar;
 mod storage;
 
 #[cfg(not(test))]

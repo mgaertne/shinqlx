@@ -1,13 +1,7 @@
 use anyhow::Result;
-use arzmq::{
-    prelude::{
-        Message, MonitorReceiver, MonitorSocket, Receiver, Socket, SocketBuilder, SubscribeBuilder,
-        SubscribeSocket,
-    },
-    security::SecurityMechanism,
-};
 use ql_zmq::{
-    LinkEvent, LinkState, POLL_INTERVAL, Reconnect, context, monitor_flags, with_timestamp,
+    LinkState, POLL_INTERVAL, Reconnect, sockets::MonitoredSubscriber, stats_format::Renderer,
+    with_timestamp,
 };
 use tokio::{
     select,
@@ -16,78 +10,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{cmd_line::CommandLineOptions, format::Renderer};
-
-struct MonitoredSubscriber {
-    subscriber: SubscribeSocket,
-    monitor: MonitorSocket,
-}
-
-impl MonitoredSubscriber {
-    fn new() -> Result<Self> {
-        let context = context(1)?;
-
-        let subscriber = Socket::from_context(&context)?;
-        let monitor = subscriber.monitor(monitor_flags(false))?;
-
-        Ok(Self {
-            subscriber,
-            monitor,
-        })
-    }
-
-    fn configure(&self, password: &str) -> Result<()> {
-        let socket_builder = SocketBuilder::default()
-            .receive_timeout(0)
-            .receive_highwater_mark(0)
-            .send_timeout(0)
-            .send_highwater_mark(0);
-        let socket_builder = if password.is_empty() {
-            socket_builder
-        } else {
-            socket_builder
-                .zap_domain("stats")
-                .security_mechanism(SecurityMechanism::Plain {
-                    username: "stats".into(),
-                    password: password.into(),
-                })
-        };
-
-        let config = SubscribeBuilder::default()
-            .socket_builder(socket_builder)
-            .subscribe("");
-
-        config.apply(&self.subscriber)?;
-
-        Ok(())
-    }
-
-    fn disconnect(&self) -> Result<()> {
-        let last_endpoint = self.subscriber.last_endpoint()?;
-        self.subscriber.disconnect(&last_endpoint)?;
-
-        Ok(())
-    }
-
-    async fn recv_msg(&self) -> Option<Message> {
-        self.subscriber.recv_msg_async().await
-    }
-
-    async fn next_link_event(&self) -> Option<LinkEvent> {
-        self.monitor
-            .recv_monitor_event_async()
-            .await
-            .map(LinkEvent::from)
-    }
-}
-
-impl Reconnect for MonitoredSubscriber {
-    fn connect(&self, endpoint: &str) -> Result<()> {
-        self.subscriber.connect(endpoint)?;
-
-        Ok(())
-    }
-}
+use crate::cmd_line::CommandLineOptions;
 
 pub(crate) async fn run_zmq(
     args: CommandLineOptions,
@@ -101,7 +24,12 @@ pub(crate) async fn run_zmq(
 
     monitored_subscriber.connect(args.host())?;
 
-    let renderer = Renderer::new(&args, args.color().enabled());
+    let renderer = Renderer::new(
+        args.effective_format(),
+        &args.types,
+        &args.exclude,
+        args.color().enabled(),
+    );
     let mut link = LinkState::default();
     let mut poll = interval(POLL_INTERVAL);
     poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -113,14 +41,13 @@ pub(crate) async fn run_zmq(
             _ = poll.tick() => {}
         }
 
-        while let Some(zmq_msg) = monitored_subscriber.recv_msg().await {
-            let zmq_str = zmq_msg.to_string();
+        while let Some(zmq_str) = monitored_subscriber.receive_async().await {
             if let Some(line) = renderer.render(&zmq_str) {
                 display_sender.send(with_timestamp(line, args.timestamp))?;
             }
         }
 
-        while let Some(event) = monitored_subscriber.next_link_event().await {
+        while let Some(event) = monitored_subscriber.next_link_event_async().await {
             link.handle(
                 event,
                 &monitored_subscriber,
@@ -150,9 +77,10 @@ mod zmq_helper_tests {
     };
     use tokio_util::sync::CancellationToken;
 
-    use super::{CommandLineOptions, MonitoredSubscriber, run_zmq};
+    use super::{CommandLineOptions, run_zmq};
 
     #[tokio::test(flavor = "current_thread")]
+    #[cfg_attr(miri, ignore = "ZeroMQ is C code, which Miri cannot call")]
     async fn run_zmq_prints_the_messages_of_a_server_without_password() {
         let context = ContextBuilder::default()
             .build()
@@ -203,16 +131,8 @@ mod zmq_helper_tests {
         );
     }
 
-    #[test]
-    fn the_subscriber_is_configured_with_and_without_a_password() {
-        let subscriber = MonitoredSubscriber::new().expect("a subscriber can be created");
-        let open_subscriber = MonitoredSubscriber::new().expect("a subscriber can be created");
-
-        assert!(subscriber.configure("secret").is_ok());
-        assert!(open_subscriber.configure("").is_ok());
-    }
-
     #[tokio::test(flavor = "current_thread")]
+    #[cfg_attr(miri, ignore = "ZeroMQ is C code, which Miri cannot call")]
     async fn run_zmq_stops_when_the_server_does_not_speak_the_configured_security() {
         let context = ContextBuilder::default()
             .build()

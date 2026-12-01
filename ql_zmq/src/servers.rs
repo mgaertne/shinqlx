@@ -4,14 +4,16 @@
 //! without `host` the host of the other table is used with the own `port`, because the two ports and passwords usually
 //! differ while the machine is the same. `[rcon]` also holds `identity` and `color`.
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
 use clap::ValueEnum;
 use directories::ProjectDirs;
+use tempfile::NamedTempFile;
 pub use toml_edit::DocumentMut;
-use toml_edit::{Item, Table, value};
+use toml_edit::{Item, Table, TableLike, value};
 
 const CONFIG_DIR_NAME: &str = "ql_zmq";
 
@@ -138,8 +140,10 @@ pub fn read_document(path: &Path) -> io::Result<DocumentMut> {
     }
 }
 
-fn table_of(document: &DocumentMut, interface: Interface) -> Option<&Table> {
-    document.get(interface.table()).and_then(Item::as_table)
+fn table_of(document: &DocumentMut, interface: Interface) -> Option<&dyn TableLike> {
+    document
+        .get(interface.table())
+        .and_then(Item::as_table_like)
 }
 
 /// The value `key` of the table of `interface`.
@@ -243,13 +247,16 @@ pub fn save_settings(
 ) -> io::Result<()> {
     let mut document = read_document(path)?;
 
-    let mut table = table_of(&document, interface).cloned().unwrap_or_default();
-    for (key, setting) in settings {
-        if let Some(setting) = setting {
-            table.insert(key, value(*setting));
+    if table_of(&document, interface).is_none() {
+        document[interface.table()] = Item::Table(Table::new());
+    }
+    if let Some(table) = document[interface.table()].as_table_like_mut() {
+        for (key, setting) in settings {
+            if let Some(setting) = setting {
+                table.insert(key, value(*setting));
+            }
         }
     }
-    document[interface.table()] = Item::Table(table);
 
     write_private(path, &document.to_string())
 }
@@ -266,31 +273,23 @@ pub fn save_endpoint(path: &Path, interface: Interface, endpoint: &Endpoint) -> 
     )
 }
 
-/// Writes `text` to the file, creates its directory and lets only the owner read it.
+/// Replaces the file by one with `text` that only the owner can read, and creates its directory. A failure
+/// leaves the file as it was.
 pub fn write_private(path: &Path, text: &str) -> io::Result<()> {
-    use io::Write;
+    // A linked file is replaced where it lies, so that the link stays.
+    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let directory = target
+        .parent()
+        .filter(|directory| !directory.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(directory)?;
 
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-
-        fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)?
-            .write_all(text.as_bytes())?;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
-    }
-    #[cfg(not(unix))]
-    {
-        fs::File::create(path)?.write_all(text.as_bytes())
-    }
+    // Temporary files can be read by their owner only.
+    let mut file = NamedTempFile::new_in(directory)?;
+    file.write_all(text.as_bytes())?;
+    file.as_file().sync_all()?;
+    file.persist(&target)?;
+    Ok(())
 }
 
 /// `true` when other users can read a file that holds a password.
@@ -307,6 +306,7 @@ pub fn password_is_exposed(path: &Path) -> bool {
     has_password && fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o077 != 0)
 }
 
+/// Always `false`: only Unix file permissions can tell, and Windows keeps the file in the profile of the user.
 #[cfg(not(unix))]
 pub fn password_is_exposed(_path: &Path) -> bool {
     false
@@ -595,6 +595,53 @@ mod servers_tests {
                 .as_deref(),
             Some("tcp://192.0.2.1:27962")
         );
+    }
+
+    #[test]
+    fn an_inline_table_is_read_and_keeps_its_other_values_when_saved() {
+        let dir = tempdir("inline");
+        let path = dir.join("arena.toml");
+        fs::write(
+            &path,
+            "rcon = { host = \"tcp://192.0.2.1:28960\", identity = \"deck\" }\n",
+        )
+        .expect("writable");
+
+        save_endpoint(&path, Interface::Rcon, &endpoint(None, Some("rcon")))
+            .expect("the file can be saved");
+
+        assert_eq!(
+            read_endpoint(&path, Interface::Rcon).expect("the file is valid"),
+            endpoint(Some("tcp://192.0.2.1:28960"), Some("rcon"))
+        );
+        let document = super::read_document(&path).expect("the file is valid");
+        assert_eq!(
+            text(&document, Interface::Rcon, "identity").expect("a text"),
+            Some("deck".to_string())
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
+    fn saving_replaces_the_file_a_link_points_to() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let dir = tempdir("link");
+        let (target, link) = (dir.join("kept.toml"), dir.join("arena.toml"));
+        fs::write(&target, "").expect("writable");
+        symlink(&target, &link).expect("linked");
+
+        super::write_private(&link, "# new\n").expect("the file can be saved");
+
+        assert_eq!(fs::read_to_string(&target).expect("readable"), "# new\n");
+        assert!(fs::symlink_metadata(&link).expect("there").is_symlink());
+        let mode = fs::metadata(&target).expect("there").permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        assert_eq!(fs::read_dir(&dir).expect("listed").count(), 2);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Writes the demos of a recording as files.
 
 use alloc::{format, string::String, vec::Vec};
+use core::{ops::RangeInclusive, time::Duration};
 use std::{
     fs::{self, File},
     io::{self, BufReader, BufWriter},
@@ -11,7 +12,7 @@ use derive_more::Display;
 
 use super::{
     archive::{ArchiveError, ArchiveReader},
-    export::{ExportError, PrivateMessages, export_dm91},
+    export::{ExportError, PrivateMessages, export_dm91_between},
     players::Stay,
     recorder::{RecordingError, RecordingStats},
 };
@@ -70,18 +71,42 @@ pub struct DemoFiles {
 /// number of the stay.
 pub fn demo_file_name(recording: &Path, stay: &Stay) -> String {
     let stem = recording.file_stem().unwrap_or_default().to_string_lossy();
-    let player: String = stay
-        .name
-        .iter()
-        .flat_map(|name| {
-            core::iter::once('_').chain(name.chars().take(LONGEST_NAME_IN_FILE_NAMES).map(
-                |character| match character {
-                    'a'..='z' | 'A'..='Z' | '0'..='9' | '-' => character,
-                    _ => '_',
-                },
-            ))
+    named_after(&stem, stay)
+}
+
+/// A time as part of a file name; fractions of a second only where there are some.
+fn file_time(time: Duration) -> String {
+    let (minutes, seconds) = (time.as_secs() / 60, time.as_secs() % 60);
+    match time.subsec_millis() {
+        0 => format!("{minutes}m{seconds:02}s"),
+        millis => format!("{minutes}m{seconds:02}.{millis:03}s"),
+    }
+}
+
+/// The name of the demo of a section, which also tells where it begins and ends.
+fn section_file_name(recording: &Path, section: &RangeInclusive<Duration>, stay: &Stay) -> String {
+    let stem = recording.file_stem().unwrap_or_default().to_string_lossy();
+    let (from, to) = (file_time(*section.start()), file_time(*section.end()));
+    named_after(&format!("{stem}_{from}-{to}"), stay)
+}
+
+/// Text from a recording or a server as part of a file name: ASCII letters, digits and `-` stay, everything
+/// else becomes `_`.
+pub fn file_name_part(characters: impl IntoIterator<Item = char>) -> String {
+    characters
+        .into_iter()
+        .map(|character| match character {
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '-' => character,
+            _ => '_',
         })
-        .collect();
+        .collect()
+}
+
+fn named_after(stem: &str, stay: &Stay) -> String {
+    let player = stay.name.as_ref().map_or_else(String::new, |name| {
+        let name = name.chars().take(LONGEST_NAME_IN_FILE_NAMES);
+        format!("_{}", file_name_part(name))
+    });
     let number = match stay.number {
         1 => String::new(),
         number => format!("_{number}"),
@@ -95,17 +120,51 @@ pub fn write_demo_files(
     recording: &Path,
     directory: &Path,
     private_messages: PrivateMessages,
+    select: impl FnMut(&Stay) -> bool,
+) -> Result<DemoFiles, DemoFileError> {
+    let whole = Duration::ZERO..=Duration::MAX;
+    let name = |stay: &Stay| demo_file_name(recording, stay);
+    write(recording, directory, private_messages, whole, name, select)
+}
+
+/// Like [`write_demo_files`] for the demos of a section, see [`export_dm91_between`]. Their names
+/// also tell where the section begins and ends.
+pub fn write_demo_files_between(
+    recording: &Path,
+    directory: &Path,
+    private_messages: PrivateMessages,
+    section: RangeInclusive<Duration>,
+    select: impl FnMut(&Stay) -> bool,
+) -> Result<DemoFiles, DemoFileError> {
+    let times = section.clone();
+    let name = |stay: &Stay| section_file_name(recording, &times, stay);
+    write(
+        recording,
+        directory,
+        private_messages,
+        section,
+        name,
+        select,
+    )
+}
+
+fn write(
+    recording: &Path,
+    directory: &Path,
+    private_messages: PrivateMessages,
+    section: RangeInclusive<Duration>,
+    name: impl Fn(&Stay) -> String,
     mut select: impl FnMut(&Stay) -> bool,
 ) -> Result<DemoFiles, DemoFileError> {
     let file = File::open(recording).map_err(DemoFileError::Open)?;
     let reader = ArchiveReader::new(BufReader::new(file))?;
     let mut created = Vec::new();
     let mut kept = Vec::new();
-    let result = export_dm91(reader, private_messages, |stay| {
+    let result = export_dm91_between(reader, private_messages, section, |stay| {
         if !select(stay) {
             return Ok(None);
         }
-        let path = directory.join(demo_file_name(recording, stay));
+        let path = directory.join(name(stay));
         match File::create_new(&path) {
             Ok(file) => {
                 created.push((stay.clone(), path));
@@ -157,6 +216,13 @@ mod demo_files_tests {
 
     use super::*;
     use crate::{archive::ArchiveWriter, capture::Frame, state::PlayerState, writer::Event};
+
+    #[test]
+    fn sections_that_differ_by_a_fraction_of_a_second_have_names_of_their_own() {
+        let names = [60_000, 60_100, 60_900].map(|millis| file_time(Duration::from_millis(millis)));
+
+        assert_eq!(names, ["1m00s", "1m00.100s", "1m00.900s"]);
+    }
 
     /// A folder with a recording of two players.
     fn recording() -> (TempDir, PathBuf) {
@@ -231,6 +297,27 @@ mod demo_files_tests {
 
         assert!(error.to_string().contains("damaged record"), "{error}");
         assert_eq!(fs::read_dir(folder.path()).expect("listed").count(), 1);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "writes files")]
+    fn demos_of_a_section_are_named_after_it_as_well() {
+        let (folder, recording) = recording();
+        let section = Duration::ZERO..=Duration::from_secs(65);
+
+        let written = write_demo_files_between(
+            &recording,
+            folder.path(),
+            PrivateMessages::Omit,
+            section,
+            |stay| stay.client == 1,
+        )
+        .expect("written");
+
+        assert_eq!(
+            written.written[0].path,
+            folder.path().join("match_0m00s-1m05s_client01.dm_91")
+        );
     }
 
     #[test]
