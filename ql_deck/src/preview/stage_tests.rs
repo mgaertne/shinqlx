@@ -230,20 +230,26 @@ impl Fixture {
     }
 }
 
-/// The graphics card tests draw with, `None` where there is none and none is demanded.
+/// The graphics card tests draw with, `None` where there is none and none is demanded. All tests share
+/// one device: a software adapter crashes when many devices are created at the same time.
 fn graphics() -> Option<RenderState> {
-    let found = std::panic::catch_unwind(|| {
-        egui_kittest::wgpu::create_render_state(
-            egui_kittest::wgpu::default_wgpu_setup(),
-            eframe::egui_wgpu::RendererOptions::default(),
-        )
-    })
-    .ok();
-    assert!(
-        found.is_some() || std::env::var_os("QL_DECK_ALLOW_NO_GRAPHICS").is_some(),
-        "no graphics adapter; set QL_DECK_ALLOW_NO_GRAPHICS to skip the tests that need one"
-    );
-    found
+    static SHARED: std::sync::OnceLock<Option<RenderState>> = std::sync::OnceLock::new();
+    SHARED
+        .get_or_init(|| {
+            let found = std::panic::catch_unwind(|| {
+                egui_kittest::wgpu::create_render_state(
+                    egui_kittest::wgpu::default_wgpu_setup(),
+                    eframe::egui_wgpu::RendererOptions::default(),
+                )
+            })
+            .ok();
+            assert!(
+                found.is_some() || std::env::var_os("QL_DECK_ALLOW_NO_GRAPHICS").is_some(),
+                "no graphics adapter; set QL_DECK_ALLOW_NO_GRAPHICS to skip the tests that need one"
+            );
+            found
+        })
+        .clone()
 }
 
 fn show_at(harness: &mut Harness<'_, Stage>, millis: u64) {
