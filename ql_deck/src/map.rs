@@ -10,7 +10,7 @@ mod textures;
 
 pub use geometry::{Batch, BspError, Geometry, LIGHTMAP_SIDE, Vertex};
 pub use ray::Walls;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub use source::WORKSHOP_DIRECTORY;
 pub use source::{GameFolder, MapError, MapName, MapSource};
 #[cfg(test)]

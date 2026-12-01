@@ -11,10 +11,9 @@ use std::{
 };
 
 use eframe::{egui, egui_wgpu::RenderState};
-use egui_kittest::{
-    Harness,
-    kittest::{NodeT, Queryable},
-};
+#[cfg(unix)]
+use egui_kittest::kittest::NodeT;
+use egui_kittest::{Harness, kittest::Queryable};
 use pretty_assertions::assert_eq;
 use tempfile::{TempDir, tempdir};
 
