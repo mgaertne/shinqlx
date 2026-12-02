@@ -17,7 +17,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 lipo -create -output "$app/Contents/MacOS/ql_deck" \
 	"$target/aarch64-apple-darwin/release/ql_deck" \
 	"$target/x86_64-apple-darwin/release/ql_deck"
-lipo -verify_arch "$app/Contents/MacOS/ql_deck" arm64 x86_64
+lipo "$app/Contents/MacOS/ql_deck" -verify_arch arm64 x86_64
 
 plist=$(<"$here/Info.plist")
 printf '%s\n' "${plist//@VERSION@/$version}" >"$app/Contents/Info.plist"
