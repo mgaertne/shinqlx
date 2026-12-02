@@ -364,7 +364,17 @@ install -Dm644 ql_deck/assets/ql_deck.desktop ~/.local/share/applications/ql_dec
 install -Dm644 ql_deck/assets/ql_deck.svg ~/.local/share/icons/hicolor/scalable/apps/ql_deck.svg
 ```
 
-There is no macOS application bundle yet.
+On a Mac, `ql_deck/macos/bundle.sh VERSION OUT` builds `QL Deck.app` from the release builds of both processors
+(`cargo build -p ql_deck --release --target aarch64-apple-darwin --target x86_64-apple-darwin`), one program for Apple
+Silicon and Intel, and zips it into `OUT/QL Deck.zip`. The full CI run offers it for download, next to the program for
+Windows and an archive for Linux with the program, the desktop entry and the icon.
+
+The bundle has no signature from Apple, so macOS refuses to open it the first time. Open it once through "Open Anyway"
+under System Settings → Privacy & Security, or remove the quarantine mark after unpacking:
+
+```console
+xattr -dr com.apple.quarantine "QL Deck.app"
+```
 
 ## Exporting demos
 

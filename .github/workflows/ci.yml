@@ -361,11 +361,15 @@ jobs:
     steps:
       - name: Checkout sources
         uses: actions/checkout@v7
+      - name: Install the ALSA headers
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: Install toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: nightly
           components: rust-src
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - name: Cache cargo build
         uses: Swatinem/rust-cache@v2
         with:
@@ -374,6 +378,43 @@ jobs:
       - run: cargo build -p ql_stats --release --verbose
       - run: cargo build -p plugin_migration --release --verbose
       - run: cargo build -p ql_demo --release --verbose
+      - name: Build QL Deck
+        if: matrix.os != 'macos-latest'
+        run: cargo build -p ql_deck --release
+      - name: Pack QL Deck with its desktop entry
+        if: matrix.os == 'ubuntu-latest'
+        run: >-
+          tar -czf ql_deck-linux.tar.gz -C target/release ql_deck
+          -C ../../ql_deck/assets ql_deck.desktop ql_deck.svg
+      - name: Build QL Deck for both Mac processors
+        if: matrix.os == 'macos-latest'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: cargo build -p ql_deck --release --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - name: Bundle QL Deck.app
+        if: matrix.os == 'macos-latest'
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "ql_deck") | .version')
+          mkdir -p bundle
+          ql_deck/macos/bundle.sh "$version" bundle
+      - name: Provide QL Deck
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ql_deck_${{ matrix.os }}
+          path: ql_deck-linux.tar.gz
+      - name: Provide QL Deck
+        if: matrix.os == 'macos-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ql_deck_${{ matrix.os }}
+          path: bundle/QL Deck.zip
+      - name: Provide QL Deck
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ql_deck_${{ matrix.os }}
+          path: target/release/ql_deck.exe
       - name: Provide build artifacts
         if: matrix.os != 'windows-latest'
         uses: actions/upload-artifact@v7

@@ -79,6 +79,8 @@ Changes since 0.9.1.
   Without `ffmpeg` they tell how to install it on Windows, macOS and Linux, and a program can be chosen.
 * Everything can be done with the keyboard (`F1` lists the shortcuts). `ql_deck` is meant for Linux, macOS and Windows
   and is built from the source tree; on Linux this needs the headers of ALSA.
+* On macOS `ql_deck` comes as `QL Deck.app` with its icon, one program for Apple Silicon and Intel. The full CI run
+  offers it for download, as well as the program for Windows and an archive for Linux.
 
 ### Internal
 
