@@ -21,6 +21,7 @@ reedline = { version = ">=0.53", default-features = false, features = ["external
 termcolor = { version = ">=1.4", default-features = false }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
 
 [lints]

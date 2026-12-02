@@ -172,11 +172,12 @@ fn deduplicate_history(history: &mut dyn History) {
 }
 
 fn line_editor(
+    history_file: Option<PathBuf>,
     session: &SessionFiles,
     printer: ExternalPrinter<String>,
     break_signal: Arc<AtomicBool>,
 ) -> Result<(Reedline, SharedHistory)> {
-    let history: Box<dyn History> = match get_history_file(session) {
+    let history: Box<dyn History> = match history_file {
         Some(file) => Box::new(FileBackedHistory::with_file(HISTORY_SIZE, file)?),
         None => Box::new(FileBackedHistory::new(HISTORY_SIZE)?),
     };
@@ -262,7 +263,13 @@ pub(crate) async fn run_terminal(
     let printer = ExternalPrinter::default();
     let break_signal = Arc::new(AtomicBool::new(false));
     let output = printer.sender();
-    let (editor, history) = line_editor(&session_files(&args), printer, Arc::clone(&break_signal))?;
+    let session = session_files(&args);
+    let (editor, history) = line_editor(
+        get_history_file(&session),
+        &session,
+        printer,
+        Arc::clone(&break_signal),
+    )?;
 
     let reader_running = running.clone();
     let reader =
@@ -310,14 +317,30 @@ fn refresh_history(history: &mut dyn History, shared_history: &SharedHistory) ->
     Ok(())
 }
 
+/// What the input loop needs from the line editor.
+trait LineSource {
+    fn read_line(&mut self) -> io::Result<Signal>;
+    fn history_mut(&mut self) -> &mut dyn History;
+}
+
+impl LineSource for Reedline {
+    fn read_line(&mut self) -> io::Result<Signal> {
+        Self::read_line(self, &EmptyPrompt)
+    }
+
+    fn history_mut(&mut self) -> &mut dyn History {
+        Self::history_mut(self)
+    }
+}
+
 fn read_input(
-    mut editor: Reedline,
+    mut editor: impl LineSource,
     shared_history: &SharedHistory,
     zmq_sender: UnboundedSender<String>,
     running: &CancellationToken,
 ) -> Result<()> {
     while !running.is_cancelled() {
-        let signal = editor.read_line(&EmptyPrompt)?;
+        let signal = editor.read_line()?;
         if running.is_cancelled() {
             break;
         }
@@ -342,9 +365,9 @@ fn read_input(
 
 #[cfg(test)]
 mod line_editor_tests {
-    use alloc::sync::Arc;
+    use alloc::{collections::VecDeque, sync::Arc};
     use core::sync::atomic::AtomicBool;
-    use std::{fs, path::PathBuf, sync::mpsc::sync_channel};
+    use std::{fs, io, path::PathBuf, sync::mpsc::sync_channel};
 
     use ql_zmq::{ColorChoice, console::SessionFiles};
     use reedline::{
@@ -353,11 +376,13 @@ mod line_editor_tests {
     };
     use termcolor::{Buffer, WriteColor};
     use tokio::sync::mpsc::unbounded_channel;
+    use tokio_util::sync::CancellationToken;
 
     use super::{
-        CommandLineOptions, EmptyPrompt, ServerCompleter, SharedHistory, Step, deduplicate_history,
-        display_lines, editor_with_history, get_history_file, history_lines, is_exit,
-        refresh_history, session_files, step_for, terminal_buffer, write_formatted_ql_colors,
+        CommandLineOptions, EmptyPrompt, LineSource, ServerCompleter, SharedHistory, Step,
+        deduplicate_history, display_lines, editor_with_history, get_history_file, history_lines,
+        is_exit, line_editor, read_input, refresh_history, session_files, step_for,
+        terminal_buffer, write_formatted_ql_colors,
     };
 
     fn rendered(buffer: Buffer) -> String {
@@ -660,5 +685,181 @@ mod line_editor_tests {
         let result = display_lines(&printer, ColorChoice::Never, false, receiver).await;
 
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn the_editor_keeps_its_history_in_the_given_file() {
+        let dir = temp_dir("editor");
+        fs::create_dir_all(&dir).expect("could not create the directory");
+        let file = dir.join("history");
+        fs::write(&file, "a\nb\na\n").expect("could not write the history");
+
+        let (_, shared) = line_editor(
+            Some(file),
+            &SessionFiles::default(),
+            ExternalPrinter::default(),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .expect("could not create the editor");
+
+        assert_eq!(
+            *shared.lock().expect("the history is not poisoned"),
+            ["a", "b"]
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn without_a_file_the_history_starts_empty() {
+        let (editor, shared) = line_editor(
+            None,
+            &SessionFiles::default(),
+            ExternalPrinter::default(),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .expect("could not create the editor");
+
+        assert!(
+            shared
+                .lock()
+                .expect("the history is not poisoned")
+                .is_empty()
+        );
+        assert!(history_lines(editor.history()).is_empty());
+    }
+
+    /// Hands out the given signals, then an error as a terminal that went away would.
+    struct Scripted {
+        signals: VecDeque<Signal>,
+        history: FileBackedHistory,
+        cancel_on_read: Option<CancellationToken>,
+    }
+
+    impl Scripted {
+        fn new(signals: impl IntoIterator<Item = Signal>) -> Self {
+            Self {
+                signals: signals.into_iter().collect(),
+                history: FileBackedHistory::new(10).expect("could not create the history"),
+                cancel_on_read: None,
+            }
+        }
+    }
+
+    impl LineSource for Scripted {
+        fn read_line(&mut self) -> io::Result<Signal> {
+            if let Some(running) = &self.cancel_on_read {
+                running.cancel();
+            }
+            let signal = self
+                .signals
+                .pop_front()
+                .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))?;
+            if let Signal::Success(line) = &signal
+                && !line.is_empty()
+            {
+                self.history
+                    .save(HistoryItem::from_command_line(line.clone()))
+                    .expect("the history takes the line");
+            }
+            Ok(signal)
+        }
+
+        fn history_mut(&mut self) -> &mut dyn History {
+            &mut self.history
+        }
+    }
+
+    fn success(line: &str) -> Signal {
+        Signal::Success(line.to_string())
+    }
+
+    #[test]
+    fn typed_lines_are_sent_until_ctrl_d() {
+        let (sender, mut receiver) = unbounded_channel();
+        let shared = SharedHistory::default();
+        let running = CancellationToken::new();
+        let editor = Scripted::new([
+            success("status"),
+            success(""),
+            Signal::CtrlC("half typed".to_string()),
+            success("map campgrounds"),
+            Signal::CtrlD,
+            success("never read"),
+        ]);
+
+        read_input(editor, &shared, sender, &running).expect("the input loop ends cleanly");
+
+        let mut sent = Vec::new();
+        while let Ok(line) = receiver.try_recv() {
+            sent.push(line);
+        }
+        assert_eq!(sent, ["status", "map campgrounds"]);
+        assert!(receiver.is_closed());
+        assert!(running.is_cancelled());
+        assert_eq!(
+            *shared.lock().expect("the history is not poisoned"),
+            ["map campgrounds", "status"]
+        );
+    }
+
+    #[test]
+    fn exit_ends_the_session_without_reaching_the_server() {
+        let (sender, mut receiver) = unbounded_channel();
+        let running = CancellationToken::new();
+
+        read_input(
+            Scripted::new([success(" Exit "), success("status")]),
+            &SharedHistory::default(),
+            sender,
+            &running,
+        )
+        .expect("the input loop ends cleanly");
+
+        assert!(receiver.try_recv().is_err());
+        assert!(running.is_cancelled());
+    }
+
+    #[test]
+    fn the_input_ends_when_the_connection_is_gone() {
+        let (sender, receiver) = unbounded_channel();
+        drop(receiver);
+        let running = CancellationToken::new();
+
+        read_input(
+            Scripted::new([success("status"), success("never read")]),
+            &SharedHistory::default(),
+            sender,
+            &running,
+        )
+        .expect("the input loop ends cleanly");
+
+        assert!(running.is_cancelled());
+    }
+
+    #[test]
+    fn a_line_read_after_the_end_is_not_sent() {
+        let (sender, mut receiver) = unbounded_channel();
+        let running = CancellationToken::new();
+        let mut editor = Scripted::new([success("status")]);
+        editor.cancel_on_read = Some(running.clone());
+
+        read_input(editor, &SharedHistory::default(), sender, &running)
+            .expect("the input loop ends cleanly");
+
+        assert!(receiver.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_failing_terminal_is_an_error() {
+        let (sender, _receiver) = unbounded_channel();
+
+        let result = read_input(
+            Scripted::new([]),
+            &SharedHistory::default(),
+            sender,
+            &CancellationToken::new(),
+        );
+
+        assert!(result.is_err());
     }
 }
