@@ -48,7 +48,8 @@ Changes since 0.9.1.
   minqlx servers. The tabs can be reordered by dragging or with the keyboard; the recordings of every server have a tab
   of their own.
 * The consoles complete commands, cvars, values, maps and plugin commands like `ql_rcon`, with its local help, and use
-  what `ql_rcon` has collected about a server without changing it.
+  what `ql_rcon` has collected about a server without changing it. Marked text of a console and all of it can be
+  copied to the clipboard.
 * Connections can be saved under a name and deleted; the server files of `ql_rcon` and `ql_stats` and the hosts of
   `~/.ssh/config` are offered. Saved passwords are stored in clear text in files of the user.
 * On Windows `ql_deck` also offers the saved sessions of PuTTY and connects to them with `plink`, so their keys and
