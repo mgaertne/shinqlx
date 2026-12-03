@@ -11,10 +11,10 @@ use ql_sqx::{Team, Weapon, scene::Scene};
 
 use super::{
     icons::{self, Icons},
-    mesh::weapon_color,
+    mesh,
     names::{self, NameStyle},
-    portrait::color,
-    roster::{Entry, Order, roster},
+    portrait,
+    roster::{self, Entry, Order},
 };
 
 const WIDEST: f32 = 220.0;
@@ -58,12 +58,38 @@ impl Scale {
     }
 }
 
-/// A weapon in the hand, its ammunition and the most of it.
-pub(super) type Held = (Weapon, Option<i16>, Option<i16>);
+/// A weapon in the hand and its ammunition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Held {
+    pub(super) weapon: Weapon,
+    /// What is left, negative for endless.
+    pub(super) ammo: Option<i16>,
+    /// The most the weapon holds.
+    pub(super) full: Option<i16>,
+}
 
-/// The short name of a weapon and what to say about its ammunition.
-pub(super) fn arms((weapon, ammo, full): Held) -> (&'static str, String) {
-    let name = match weapon {
+impl Held {
+    /// What to say about the ammunition.
+    #[must_use]
+    pub(super) fn ammunition(self) -> String {
+        let needs_none = matches!(
+            self.weapon,
+            Weapon::Gauntlet | Weapon::GrapplingHook | Weapon::Hands
+        );
+        match self.ammo.filter(|_| !needs_none) {
+            None => String::new(),
+            Some(..0) => "∞".into(),
+            Some(current) => self
+                .full
+                .map_or_else(|| current.to_string(), |full| format!("{current}/{full}")),
+        }
+    }
+}
+
+/// The short name of a weapon.
+#[must_use]
+pub(super) fn short_name(weapon: Weapon) -> &'static str {
+    match weapon {
         Weapon::Gauntlet => "G",
         Weapon::Machinegun => "MG",
         Weapon::Shotgun => "SG",
@@ -79,19 +105,7 @@ pub(super) fn arms((weapon, ammo, full): Held) -> (&'static str, String) {
         Weapon::Chaingun => "CG",
         Weapon::HeavyMachinegun => "HMG",
         _ => "",
-    };
-    let needs_none = matches!(
-        weapon,
-        Weapon::Gauntlet | Weapon::GrapplingHook | Weapon::Hands
-    );
-    let ammunition = match ammo.filter(|_| !needs_none) {
-        None => String::new(),
-        Some(..0) => "∞".into(),
-        Some(current) => {
-            full.map_or_else(|| current.to_string(), |full| format!("{current}/{full}"))
-        }
-    };
-    (name, ammunition)
+    }
 }
 
 /// Those of a team, in the order the list of players has them.
@@ -100,7 +114,7 @@ fn members(scene: &Scene, team: Team, alive_first: bool) -> Vec<Entry<'_>> {
         teams: true,
         alive_first,
     };
-    roster(scene, order)
+    roster::roster(scene, order)
         .into_iter()
         .filter(|entry| entry.team == team)
         .collect()
@@ -128,7 +142,7 @@ pub(super) fn draw(
         let height = size.y * members.len() as f32;
         let corner = egui::pos2(left, area.top() + MARGIN);
         let panel = egui::Rect::from_min_size(corner, egui::vec2(size.x, height));
-        painter.rect_filled(panel, 3.0, color(team).gamma_multiply(0.22));
+        painter.rect_filled(panel, 3.0, portrait::color(team).gamma_multiply(0.22));
         for (row, member) in members.iter().enumerate() {
             let line =
                 egui::Rect::from_min_size(corner + egui::vec2(0.0, size.y * row as f32), size);
@@ -136,7 +150,13 @@ pub(super) fn draw(
                 .players
                 .iter()
                 .find(|player| shown.weapons && player.client == member.client)
-                .and_then(|player| Some((player.weapon?, player.ammo, player.full_ammo)));
+                .and_then(|player| {
+                    Some(Held {
+                        weapon: player.weapon?,
+                        ammo: player.ammo,
+                        full: player.full_ammo,
+                    })
+                });
             draw_member(painter, line, (member, held), (scale.part, icons));
         }
         if team == Team::Red {
@@ -179,17 +199,16 @@ fn draw_member(
             egui::pos2(right - (160.0 - ICON / 2.0) * part, line.center().y),
             egui::Vec2::splat(ICON * part),
         );
-        let (name, ammunition) = arms(held);
-        let weapon = icons::of_weapon(held.0);
+        let weapon = icons::of_weapon(held.weapon);
         if !icons.paint(painter, weapon, icon, egui::Color32::WHITE) {
-            let [red, green, blue, _] = weapon_color(Some(held.0));
+            let [red, green, blue, _] = mesh::weapon_color(Some(held.weapon));
             let color = egui::Color32::from_rgb(red, green, blue);
             let align = egui::Align2::LEFT_CENTER;
-            write(painter, icon.left(), align, name, color);
+            write(painter, icon.left(), align, short_name(held.weapon), color);
         }
         let at = right - 85.0 * part;
         let align = egui::Align2::RIGHT_CENTER;
-        write(painter, at, align, &ammunition, egui::Color32::WHITE);
+        write(painter, at, align, &held.ammunition(), egui::Color32::WHITE);
     }
     let health_color = if health < LOW {
         egui::Color32::from_rgb(255, 90, 70)
@@ -221,7 +240,7 @@ mod team_status_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::preview::test_scenes::player;
+    use crate::preview::test_scenes;
 
     #[rstest]
     #[case::by_number(false, [0, 2])]
@@ -230,7 +249,7 @@ mod team_status_tests {
         let of = |client, team, alive| Player {
             team,
             alive,
-            ..player(client)
+            ..test_scenes::player(client)
         };
         let scene = Scene {
             players: vec![
@@ -250,15 +269,22 @@ mod team_status_tests {
     }
 
     #[rstest]
-    #[case::some_left((Weapon::RocketLauncher, Some(12), Some(60)), ("RL", "12/60"))]
-    #[case::empty((Weapon::LightningGun, Some(0), Some(150)), ("LG", "0/150"))]
-    #[case::never_had_any((Weapon::Bfg, Some(0), None), ("BFG", "0"))]
-    #[case::endless((Weapon::Railgun, Some(-1), Some(25)), ("RG", "∞"))]
-    #[case::needs_none((Weapon::Gauntlet, Some(-1), None), ("G", ""))]
-    #[case::unknown((Weapon::Machinegun, None, None), ("MG", ""))]
-    fn a_weapon_is_told_with_its_ammunition(#[case] held: Held, #[case] expected: (&str, &str)) {
-        let (name, ammunition) = arms(held);
+    #[case::some_left(Weapon::RocketLauncher, Some(12), Some(60), "RL", "12/60")]
+    #[case::empty(Weapon::LightningGun, Some(0), Some(150), "LG", "0/150")]
+    #[case::never_had_any(Weapon::Bfg, Some(0), None, "BFG", "0")]
+    #[case::endless(Weapon::Railgun, Some(-1), Some(25), "RG", "∞")]
+    #[case::needs_none(Weapon::Gauntlet, Some(-1), None, "G", "")]
+    #[case::unknown(Weapon::Machinegun, None, None, "MG", "")]
+    fn a_weapon_is_told_with_its_ammunition(
+        #[case] weapon: Weapon,
+        #[case] ammo: Option<i16>,
+        #[case] full: Option<i16>,
+        #[case] name: &str,
+        #[case] ammunition: &str,
+    ) {
+        let held = Held { weapon, ammo, full };
 
-        assert_eq!((name, ammunition.as_str()), expected);
+        assert_eq!(short_name(weapon), name);
+        assert_eq!(held.ammunition(), ammunition);
     }
 }

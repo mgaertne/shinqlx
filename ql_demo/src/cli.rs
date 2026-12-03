@@ -7,7 +7,7 @@ use std::{
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
-use ql_sqx::{ArchiveReader, PrivateMessages, Stay, Summary, summarize, write_demo_files};
+use ql_sqx::{ArchiveReader, PrivateMessages, Stay, Summary};
 
 /// Inspects recordings (`.dm_sqx`) of shinqlx and converts them to demos.
 #[derive(Debug, Parser)]
@@ -76,7 +76,7 @@ impl Args {
     pub(crate) fn run(self, report: &mut impl Write) -> anyhow::Result<()> {
         match self.command {
             Command::Info { recording } => {
-                let summary = summarize(open(&recording)?)?;
+                let summary = ql_sqx::summarize(open(&recording)?)?;
                 Ok(write_summary(report, &summary)?)
             }
             Command::Export {
@@ -107,6 +107,7 @@ fn open(path: &Path) -> anyhow::Result<ArchiveReader<BufReader<File>>> {
 }
 
 /// Minutes and seconds.
+#[must_use]
 fn clock(time: Duration) -> String {
     let seconds = time.as_secs();
     format!("{}:{:02}", seconds / 60, seconds % 60)
@@ -183,9 +184,10 @@ fn export(recording: &Path, conversion: &Conversion) -> anyhow::Result<Vec<Strin
         .as_deref()
         .or_else(|| recording.parent())
         .unwrap_or(Path::new(""));
-    let demos = write_demo_files(recording, directory, conversion.private_messages, |stay| {
-        conversion.players.include(stay)
-    })?;
+    let demos =
+        ql_sqx::write_demo_files(recording, directory, conversion.private_messages, |stay| {
+            conversion.players.include(stay)
+        })?;
     if demos.written.is_empty() && demos.kept.is_empty() {
         bail!("no player of the recording matches");
     }

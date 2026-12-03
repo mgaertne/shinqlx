@@ -68,7 +68,7 @@ pub(super) fn draw(
         };
         for (number, line) in lines.iter().enumerate() {
             let parts = colors::quake(line);
-            let job = colors::job(&parts, &font, egui::Color32::WHITE, true);
+            let job = colors::job(&parts, &font, egui::Color32::WHITE, egui::Theme::Dark);
             let galley = painter.layout_job(job);
             let left = match place.align {
                 egui::Align2::CENTER_TOP => area.center().x - galley.size().x / 2.0,

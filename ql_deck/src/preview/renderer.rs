@@ -8,7 +8,7 @@ use ql_sqx::scene::Mover;
 
 use super::{
     camera::View,
-    mesh::{Corner, LIQUID, Shapes, WALL, surfaces},
+    mesh::{self, Corner, LIQUID, Shapes, WALL},
     painted::Painted,
     wardrobe::Wardrobe,
 };
@@ -94,6 +94,13 @@ pub(super) struct Picture<'a> {
     pub(super) look: Look,
     /// The moving parts of the map, for drawing them with their pictures.
     pub(super) movers: &'a [Mover],
+}
+
+/// What a pass draws: first what hides what is behind it, then what is seen through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Layer {
+    Solid,
+    SeenThrough,
 }
 
 #[derive(Clone, Copy)]
@@ -226,7 +233,8 @@ impl World {
             Wardrobe::new(&renderer.device, &renderer.queue, &renderer.layout, library)
         });
         let of = |indices: &[u32], color| {
-            let corners: Vec<Corner> = surfaces(geometry, indices, Vec3::ZERO, color).collect();
+            let corners: Vec<Corner> =
+                mesh::surfaces(geometry, indices, Vec3::ZERO, color).collect();
             triangles(&renderer.device, &corners)
         };
         let world = geometry.models.first();
@@ -423,7 +431,7 @@ impl Renderer {
             });
             pass.set_bind_group(0, &self.binding, &[]);
             if let Some((painted, places)) = &painted {
-                painted.draw(&mut pass, places, false);
+                painted.draw(&mut pass, places, Layer::Solid);
             }
             draw_all(
                 &mut pass,
@@ -435,17 +443,17 @@ impl Renderer {
                 ],
             );
             if let Some((wardrobe, figures)) = &figures {
-                wardrobe.draw(&mut pass, figures, false);
+                wardrobe.draw(&mut pass, figures, Layer::Solid);
             }
             draw_all(
                 &mut pass,
                 [(&self.glass, glass_walls), (&self.liquids, liquids)],
             );
             if let Some((painted, places)) = &painted {
-                painted.draw(&mut pass, places, true);
+                painted.draw(&mut pass, places, Layer::SeenThrough);
             }
             if let Some((wardrobe, figures)) = &figures {
-                wardrobe.draw(&mut pass, figures, true);
+                wardrobe.draw(&mut pass, figures, Layer::SeenThrough);
             }
         }
         self.queue.submit([encoder.finish()]);

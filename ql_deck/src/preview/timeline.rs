@@ -12,6 +12,7 @@ const HEIGHT: f32 = 22.0;
 const NEAR: f32 = 4.0;
 
 /// Minutes and seconds.
+#[must_use]
 pub(super) fn clock(time: Duration) -> String {
     let seconds = time.as_secs();
     format!("{}:{:02}", seconds / 60, seconds % 60)
@@ -106,6 +107,7 @@ impl Bar<'_> {
 }
 
 /// The color of a mark on the bar.
+#[must_use]
 pub(super) fn mark_color(visuals: &egui::Visuals, kind: Kind) -> egui::Color32 {
     kind.color().unwrap_or_else(|| visuals.weak_text_color())
 }
@@ -116,7 +118,7 @@ mod timeline_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::preview::{moments::Choice, test_scenes::kill};
+    use crate::preview::{moments::Choice, test_scenes};
 
     #[rstest]
     #[case(0, "0:00")]
@@ -131,7 +133,7 @@ mod timeline_tests {
     #[case::in_a_round(40, "0:40  Round 3")]
     #[case::elsewhere(70, "1:10")]
     fn the_pointer_is_told_what_it_rests_on(#[case] seconds: u64, #[case] expected: &str) {
-        let markers = [kill(20, 1, 0)];
+        let markers = [test_scenes::kill(20, 1, 0)];
         let moments = Choice::default().moments(&markers, &[], None);
         let rounds = [Round {
             number: 3,

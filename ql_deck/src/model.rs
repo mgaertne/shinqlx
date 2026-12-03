@@ -9,7 +9,7 @@ mod mesh;
 #[cfg(test)]
 mod test_models;
 
-pub use character::{Motion, Stance};
+pub use character::{Motion, Muzzle, Stance};
 pub use library::{Appearance, Library, Projectile};
 pub use mesh::{Corner, Cover, Part};
 #[cfg(test)]

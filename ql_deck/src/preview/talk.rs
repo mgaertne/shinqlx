@@ -6,7 +6,7 @@ use core::time::Duration;
 use eframe::egui;
 use ql_sqx::scene::{Message, MessageKind};
 
-use super::timeline::clock;
+use super::timeline;
 use crate::console::colors;
 
 /// Which messages are shown. Team chat and tells are private, so they are only shown on request.
@@ -125,10 +125,19 @@ impl Talk {
             .show_rows(ui, height, lines.len(), |ui, shown| {
                 for &(message, line) in lines.get(shown).unwrap_or_default() {
                     let visuals = ui.visuals();
-                    let start = format!("{:>6} {:<8}", clock(message.at), label(message.kind));
+                    let start = format!(
+                        "{:>6} {:<8}",
+                        timeline::clock(message.at),
+                        label(message.kind)
+                    );
                     let mut parts = colors::quake(line);
                     parts.insert(0, (Some(visuals.weak_text_color()), &start));
-                    let job = colors::job(&parts, &font, visuals.text_color(), visuals.dark_mode);
+                    let job = colors::job(
+                        &parts,
+                        &font,
+                        visuals.text_color(),
+                        egui::Theme::from_dark_mode(visuals.dark_mode),
+                    );
                     ui.add(egui::Label::new(job).extend());
                 }
             });

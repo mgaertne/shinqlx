@@ -31,6 +31,7 @@ fn rank(team: Team) -> u8 {
 }
 
 /// Those in the picture and those of the teams who are out for now.
+#[must_use]
 pub(super) fn roster(scene: &Scene, order: Order) -> Vec<Entry<'_>> {
     let playing = scene.players.iter().map(|player| Entry {
         client: player.client,

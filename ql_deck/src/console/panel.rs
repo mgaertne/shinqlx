@@ -8,10 +8,7 @@ use alloc::{
 use core::time::Duration;
 
 use eframe::egui;
-use ql_zmq::{
-    console::Completions, quake_colors::split_ql_colors, servers::Interface,
-    stats_format::OutputFormat,
-};
+use ql_zmq::{console::Completions, quake_colors, servers::Interface, stats_format::OutputFormat};
 
 use super::{
     colors,
@@ -343,7 +340,7 @@ impl ConsolePanel {
             .show_rows(ui, height, self.scrollback.len(), |ui, shown| {
                 for row in shown.filter_map(|position| self.scrollback.row(position)) {
                     let visuals = ui.visuals();
-                    let dark = visuals.dark_mode;
+                    let theme = egui::Theme::from_dark_mode(visuals.dark_mode);
                     let ordinary = match row.origin {
                         Origin::Notice => visuals.weak_text_color(),
                         Origin::Command => visuals.strong_text_color(),
@@ -353,7 +350,7 @@ impl ConsolePanel {
                     if self.timestamps {
                         parts.splice(0..0, [(None, row.time.as_str()), (None, " ")]);
                     }
-                    ui.add(egui::Label::new(colors::job(&parts, &font, ordinary, dark)).extend());
+                    ui.add(egui::Label::new(colors::job(&parts, &font, ordinary, theme)).extend());
                 }
             });
     }
@@ -388,7 +385,7 @@ fn parts_of(row: &Row) -> colors::Parts<'_> {
         Origin::Reply => colors::quake(&row.text),
         Origin::Stats => colors::ansi(&row.text),
         Origin::Command => Vec::from([(None, row.text.as_str())]),
-        Origin::Notice => split_ql_colors(&row.text)
+        Origin::Notice => quake_colors::split_ql_colors(&row.text)
             .into_iter()
             .map(|(_, text)| (None, text))
             .collect(),

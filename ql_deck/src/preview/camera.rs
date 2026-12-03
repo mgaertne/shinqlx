@@ -17,6 +17,7 @@ const CHASE_DISTANCE: f32 = 140.0;
 const CHASE_HEIGHT: f32 = 24.0;
 
 /// The direction a view with these angles in degrees looks in.
+#[must_use]
 pub(super) fn direction(pitch: f32, yaw: f32) -> Vec3 {
     let (pitch, yaw) = (pitch.to_radians(), yaw.to_radians());
     Vec3::new(

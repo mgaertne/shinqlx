@@ -59,7 +59,7 @@ fn map(ui: &mut egui::Ui, loaded: &Loaded, viewer: &mut Viewer, place: &mut Plac
         let enabled = textured && !look.glass_walls;
         let textures = check(ui, enabled, &mut look.textures, "Textures");
         place.hinted(textures, Action::Textures);
-        let glass = check(ui, true, &mut look.glass_walls, "See-through walls");
+        let glass = ui.checkbox(&mut look.glass_walls, "See-through walls");
         place.hinted(glass, Action::GlassWalls);
         ui.end_row();
     });
@@ -87,13 +87,13 @@ fn players(ui: &mut egui::Ui, loaded: &Loaded, viewer: &mut Viewer, place: &Plac
         );
         place.hinted(through, Action::PlayersThroughWalls);
         ui.end_row();
-        let names = check(ui, true, &mut viewer.names, "Names");
+        let names = ui.checkbox(&mut viewer.names, "Names");
         place.hinted(names, Action::Names);
-        let lines = check(ui, true, &mut viewer.view_directions, "View directions");
+        let lines = ui.checkbox(&mut viewer.view_directions, "View directions");
         place.hinted(lines, Action::ViewDirections);
         ui.end_row();
         if loaded.has_teams() {
-            let status = check(ui, true, &mut viewer.team_status, "Team status");
+            let status = ui.checkbox(&mut viewer.team_status, "Team status");
             place.hinted(status, Action::TeamStatus);
             let shown = viewer.team_status;
             let weapons = check(ui, shown, &mut viewer.team_weapons, "Weapons and ammo");

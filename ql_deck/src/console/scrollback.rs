@@ -1,6 +1,7 @@
 //! What a console shows.
 
 use alloc::{
+    borrow::Cow,
     collections::VecDeque,
     string::{String, ToString},
     vec::Vec,
@@ -110,11 +111,13 @@ impl Scrollback {
 
 fn rows_of(received: &Received, format: OutputFormat) -> impl Iterator<Item = Row> {
     let text = if received.origin == Origin::Stats {
-        Renderer::new(format, &[], &[], Coloring::Colored)
-            .render(&received.text)
-            .unwrap_or_default()
+        Cow::Owned(
+            Renderer::new(format, &[], &[], Coloring::Colored)
+                .render(&received.text)
+                .unwrap_or_default(),
+        )
     } else {
-        received.text.clone()
+        Cow::Borrowed(received.text.as_str())
     };
     let lines: Vec<String> = text.split('\n').map(ToString::to_string).collect();
     let origin = received.origin;

@@ -21,25 +21,30 @@ pub(crate) fn apply(context: &egui::Context) {
 }
 
 /// The background of the marked entry of a list whose entries have colors of their own.
-pub(crate) fn marked_fill(dark: bool) -> Color32 {
-    Color32::from_gray(if dark { 52 } else { 218 })
+#[must_use]
+pub(crate) fn marked_fill(theme: Theme) -> Color32 {
+    Color32::from_gray(match theme {
+        Theme::Dark => 52,
+        Theme::Light => 218,
+    })
 }
 
 /// The color of a name in a list; those who are out are muted.
-pub(crate) fn name_color(team: Team, alive: bool, dark: bool) -> Color32 {
-    let [red, green, blue] = match (team, alive, dark) {
-        (Team::Red, true, true) => [255, 130, 120],
-        (Team::Blue, true, true) => [130, 175, 255],
-        (Team::Red, false, true) => [200, 145, 140],
-        (Team::Blue, false, true) => [140, 160, 200],
-        (Team::Red, true, false) => [170, 25, 15],
-        (Team::Blue, true, false) => [20, 65, 175],
-        (Team::Red, false, false) => [130, 80, 75],
-        (Team::Blue, false, false) => [75, 90, 130],
-        (Team::Free | Team::Spectator, true, true) => [225, 225, 225],
-        (Team::Free | Team::Spectator, false, true) => [165, 165, 165],
-        (Team::Free | Team::Spectator, true, false) => [30, 30, 30],
-        (Team::Free | Team::Spectator, false, false) => [90, 90, 90],
+#[must_use]
+pub(crate) fn name_color(team: Team, alive: bool, theme: Theme) -> Color32 {
+    let [red, green, blue] = match (team, alive, theme) {
+        (Team::Red, true, Theme::Dark) => [255, 130, 120],
+        (Team::Blue, true, Theme::Dark) => [130, 175, 255],
+        (Team::Red, false, Theme::Dark) => [200, 145, 140],
+        (Team::Blue, false, Theme::Dark) => [140, 160, 200],
+        (Team::Red, true, Theme::Light) => [170, 25, 15],
+        (Team::Blue, true, Theme::Light) => [20, 65, 175],
+        (Team::Red, false, Theme::Light) => [130, 80, 75],
+        (Team::Blue, false, Theme::Light) => [75, 90, 130],
+        (Team::Free | Team::Spectator, true, Theme::Dark) => [225, 225, 225],
+        (Team::Free | Team::Spectator, false, Theme::Dark) => [165, 165, 165],
+        (Team::Free | Team::Spectator, true, Theme::Light) => [30, 30, 30],
+        (Team::Free | Team::Spectator, false, Theme::Light) => [90, 90, 90],
     };
     Color32::from_rgb(red, green, blue)
 }
@@ -72,7 +77,6 @@ mod theme_tests {
         let context = egui::Context::default();
         apply(&context);
         let visuals = context.style_of(theme).visuals.clone();
-        let dark = visuals.dark_mode;
         let panel = visuals.panel_fill;
         for background in [panel, visuals.selection.bg_fill] {
             assert!(contrast(visuals.weak_text_color(), background) >= 4.5);
@@ -80,8 +84,8 @@ mod theme_tests {
         assert!(contrast(visuals.error_fg_color, panel) >= 4.5);
         for team in [Team::Red, Team::Blue, Team::Free] {
             for alive in [true, false] {
-                let name = name_color(team, alive, dark);
-                for background in [panel, marked_fill(dark)] {
+                let name = name_color(team, alive, theme);
+                for background in [panel, marked_fill(theme)] {
                     let found = contrast(name, background);
                     assert!(found >= 4.5, "{team:?} {alive} on {background:?}: {found}");
                 }

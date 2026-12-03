@@ -14,12 +14,12 @@ use super::{
     moments::{self, Kind},
     panel::Surroundings,
     playback::SPEEDS,
-    portrait::{Portrait, state_of},
+    portrait::{self, Portrait},
     preferences::{Known, Preferences},
-    roster::{Entry, roster},
+    roster::{self, Entry},
     screen::Screen,
     settings::{self, Place},
-    timeline::{Bar, clock, mark_color},
+    timeline::{self, Bar},
     viewer::{Camera, Flight, LEAD, Viewer, Way},
 };
 use crate::{
@@ -85,7 +85,7 @@ fn legend(ui: &mut egui::Ui, followed: bool) {
         .chain(kills.iter().copied())
         .chain([(Kind::Request, "Request")]);
     for (kind, name) in entries {
-        legend_entry(ui, mark_color(ui.visuals(), kind), name);
+        legend_entry(ui, timeline::mark_color(ui.visuals(), kind), name);
     }
 }
 
@@ -117,23 +117,23 @@ fn legend_entry(ui: &mut egui::Ui, color: egui::Color32, name: &str) {
 fn player_line(ui: &mut egui::Ui, entry: &Entry<'_>, followed: bool) -> bool {
     ui.horizontal(|ui| {
         let accent = ui.visuals().selection.stroke.color;
-        let dark = ui.visuals().dark_mode;
+        let theme = egui::Theme::from_dark_mode(ui.visuals().dark_mode);
         let alive = entry.condition.is_some();
-        let base = theme::name_color(entry.team, alive, dark);
+        let base = theme::name_color(entry.team, alive, theme);
         let font = egui::TextStyle::Body.resolve(ui.style());
         let parts = colors::quake(entry.colored);
-        let mut job = colors::job(&parts, &font, base, dark);
+        let mut job = colors::job(&parts, &font, base, theme);
         for section in &mut job.sections {
             section.format.italics = !alive;
         }
-        ui.visuals_mut().selection.bg_fill = theme::marked_fill(dark);
+        ui.visuals_mut().selection.bg_fill = theme::marked_fill(theme);
         let response = ui.selectable_label(followed, job);
         if followed {
             let frame = egui::Stroke::new(1.5, accent);
             ui.painter()
                 .rect_stroke(response.rect, 2.0, frame, egui::StrokeKind::Outside);
         }
-        ui.weak(state_of(entry.condition));
+        ui.weak(portrait::state_of(entry.condition));
         response.clicked()
     })
     .inner
@@ -293,10 +293,10 @@ impl Stage {
             }
         }
         if pressed(Action::Slower) {
-            viewer.playback.change_speed(false);
+            viewer.playback.slower();
         }
         if pressed(Action::Faster) {
-            viewer.playback.change_speed(true);
+            viewer.playback.faster();
         }
         for (action, way) in [
             (Action::PreviousRequest, Way::Back),
@@ -455,8 +455,8 @@ impl Stage {
             }
             ui.monospace(format!(
                 "{} / {}",
-                clock(playback.time),
-                clock(playback.length)
+                timeline::clock(playback.time),
+                timeline::clock(playback.length)
             ));
             let speed = egui::ComboBox::from_id_salt("speed")
                 .selected_text(format!("{}×", playback.speed))
@@ -561,7 +561,7 @@ impl Stage {
             ui.checkbox(&mut order.alive_first, "Alive first");
         });
         let scene = self.scene();
-        let entries = roster(&scene, self.viewer.order);
+        let entries = roster::roster(&scene, self.viewer.order);
         for entry in &entries {
             let followed = self.viewer.followed == Some(entry.client);
             if player_line(ui, entry, followed) {
@@ -614,7 +614,7 @@ impl Stage {
                     continue;
                 };
                 let color = moment_color(ui.visuals(), moment.kind);
-                let text = format!("{:>6}  {}", clock(moment.at), moment.text());
+                let text = format!("{:>6}  {}", timeline::clock(moment.at), moment.text());
                 let text = egui::RichText::new(text).color(color);
                 let row = egui::Button::selectable(current == Some(position), text).truncate();
                 if ui.add(row).clicked() {

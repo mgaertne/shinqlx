@@ -338,7 +338,7 @@ impl Board<'_> {
             && slot
                 .ammunition
                 .is_none_or(|(ammo, full)| supply(ammo, full) != Supply::Empty);
-        let (short, _) = team_status::arms((slot.weapon, None, None));
+        let short = team_status::short_name(slot.weapon);
         self.icon(icons::of_weapon(slot.weapon), short, icon, usable);
         let Some((ammo, full)) = slot.ammunition else {
             return;
@@ -458,7 +458,7 @@ pub(super) fn draw(
                     (count(ammo), color)
                 },
             );
-            let (short, _) = team_status::arms((weapon, None, None));
+            let short = team_status::short_name(weapon);
             board.readout(
                 middle,
                 measures,

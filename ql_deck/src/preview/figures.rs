@@ -9,12 +9,12 @@ use ql_sqx::{
 };
 
 use super::{
-    camera::{View, direction},
-    mesh::{Corner, Shapes, team_color},
-    wardrobe::{Figures, Textured},
+    camera::{self, View},
+    mesh::{self, Corner, Shapes},
+    wardrobe::{Figures, Picture, Textured},
 };
 use crate::model::{
-    Appearance, Corner as ModelCorner, Cover, Library, Motion, Part, Projectile, Stance,
+    Appearance, Corner as ModelCorner, Cover, Library, Motion, Muzzle, Part, Projectile, Stance,
 };
 
 /// How long the muzzle of a weapon lights up after a shot.
@@ -47,10 +47,10 @@ fn weapon_item(kind: u32) -> Option<u32> {
     }
 }
 
-fn picture(cover: Cover) -> Option<usize> {
+fn picture(cover: Cover) -> Picture {
     match cover {
-        Cover::Picture(number) => Some(number),
-        Cover::Nothing | Cover::Plain => None,
+        Cover::Picture(number) => Picture::Numbered(number),
+        Cover::Nothing | Cover::Plain => Picture::Plain,
     }
 }
 
@@ -74,10 +74,11 @@ fn textured(corner: ModelCorner) -> Textured {
 
 /// A glowing square that faces the viewer; `false` without a picture.
 fn billboard(figures: &mut Figures, view: View, middle: Vec3, radius: f32, cover: Cover) -> bool {
-    let Some(picture) = picture(cover) else {
+    let picture = picture(cover);
+    if picture == Picture::Plain {
         return false;
-    };
-    let ahead = direction(view.pitch, view.yaw);
+    }
+    let ahead = camera::direction(view.pitch, view.yaw);
     let right = ahead.cross(Vec3::Z).normalize_or(Vec3::Y);
     let up = right.cross(ahead);
     let corner = |x: f32, y: f32| Textured {
@@ -85,7 +86,7 @@ fn billboard(figures: &mut Figures, view: View, middle: Vec3, radius: f32, cover
         normal: (-ahead).into(),
         uv: [(x + 1.0) / 2.0, (1.0 - y) / 2.0],
     };
-    figures.glows.entry(Some(picture)).or_default().extend([
+    figures.glows.entry(picture).or_default().extend([
         corner(-1.0, -1.0),
         corner(-1.0, 1.0),
         corner(1.0, 1.0),
@@ -137,7 +138,7 @@ impl Dresser<'_> {
         let gun = player
             .weapon
             .and_then(|weapon| self.library.gun(weapon.number()));
-        let color = team_color(player.team);
+        let color = mesh::team_color(player.team);
         for part in character.pose(player.position.into(), &stance, gun) {
             draw_part(&mut shapes.figures, &part);
             if player.alive {
@@ -164,7 +165,7 @@ impl Dresser<'_> {
         let turn = Mat3::from_rotation_z(self.view.yaw.to_radians())
             * Mat3::from_rotation_y(self.view.pitch.to_radians());
         let view = Affine3A::from_translation(self.view.eye) * Affine3A::from_mat3(turn);
-        for part in gun.seen(view, is_firing(scene, player)) {
+        for part in gun.seen(view, Muzzle::from(is_firing(scene, player))) {
             draw_part(figures, &part);
         }
     }
@@ -208,7 +209,7 @@ impl Dresser<'_> {
             * Affine3A::from_rotation_z(turned)
             * Affine3A::from_scale(Vec3::splat(PICKUP_SIZE))
             * Affine3A::from_translation(-gun.body.middle());
-        for part in gun.parts(Part::still(&gun.body, place), false) {
+        for part in gun.parts(Part::still(&gun.body, place), Muzzle::Dark) {
             draw_part(figures, &part);
         }
         true
@@ -246,8 +247,8 @@ mod figures_tests {
     use super::*;
     use crate::{
         map::{AssetSource, MapError},
-        model::md3,
-        preview::test_scenes::player,
+        model,
+        preview::test_scenes,
     };
 
     /// A game whose only player model is made of one triangle for each half.
@@ -261,9 +262,9 @@ mod figures_tests {
         fn files(&self, names: &[String]) -> Result<BTreeMap<String, Vec<u8>>, MapError> {
             let content = |name: &str| {
                 Some(match name.strip_prefix("models/players/sarge/")? {
-                    "lower.md3" => md3(&[("tag_torso", [0.0; 3])], "", 1),
-                    "upper.md3" => md3(&[("tag_head", [0.0; 3])], "", 1),
-                    "head.md3" => md3(&[], "", 1),
+                    "lower.md3" => model::md3(&[("tag_torso", [0.0; 3])], "", 1),
+                    "upper.md3" => model::md3(&[("tag_head", [0.0; 3])], "", 1),
+                    "head.md3" => model::md3(&[], "", 1),
                     "animation.cfg" => Vec::new(),
                     _ => Vec::from(*b"other,picture"),
                 })
@@ -288,7 +289,7 @@ mod figures_tests {
             let player = Player {
                 alive,
                 team: Team::Free,
-                ..player(0)
+                ..test_scenes::player(0)
             };
             assert!(dresser.player(&mut shapes, &Scene::default(), &player));
             let corners: usize = shapes.figures.models.values().map(Vec::len).sum();
@@ -331,7 +332,7 @@ mod figures_tests {
             Cover::Picture(2)
         ));
 
-        let corners = &figures.glows[&Some(2)];
+        let corners = &figures.glows[&Picture::Numbered(2)];
         assert_eq!(corners.len(), 6);
         assert!(corners.iter().all(|corner| corner.position[0] == 100.0));
         assert_eq!(corners[1].position, [100.0, 8.0, 8.0]);

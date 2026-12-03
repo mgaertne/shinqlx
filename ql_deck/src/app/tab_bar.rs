@@ -18,9 +18,18 @@ pub(super) enum Choice {
     },
 }
 
-/// Draws the tabs; `closable` says whether they have a button to close them, `reveal` whether the
-/// shown one has to be scrolled into view.
-pub(super) fn draw(ui: &mut egui::Ui, tabs: &Tabs, closable: bool, reveal: bool) -> Option<Choice> {
+/// How the row of tabs is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Options {
+    /// The tabs have a button to close them.
+    pub(super) closable: bool,
+    /// The shown tab has to be scrolled into view.
+    pub(super) reveal: bool,
+}
+
+/// Draws the tabs.
+pub(super) fn draw(ui: &mut egui::Ui, tabs: &Tabs, options: Options) -> Option<Choice> {
+    let Options { closable, reveal } = options;
     let mut choice = None;
     let mut places = Vec::with_capacity(tabs.len());
     let mut dragged = None;

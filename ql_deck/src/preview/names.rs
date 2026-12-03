@@ -32,7 +32,7 @@ pub(super) fn layout(
     parts.push((None, suffix));
     let font = egui::FontId::proportional(style.font);
     let ordinary = style.ordinary.gamma_multiply(style.strength);
-    painter.layout_job(colors::job(&parts, &font, ordinary, true))
+    painter.layout_job(colors::job(&parts, &font, ordinary, egui::Theme::Dark))
 }
 
 /// Paints the galley so that `align` of its box lies on `anchor`, with a shadow of `offset` if wanted.

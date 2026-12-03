@@ -52,14 +52,18 @@ impl Playback {
         }
     }
 
-    /// The next faster or slower speed.
-    pub(super) fn change_speed(&mut self, faster: bool) {
-        let next = if faster {
-            SPEEDS.iter().find(|&&speed| speed > self.speed)
-        } else {
-            SPEEDS.iter().rev().find(|&&speed| speed < self.speed)
-        };
-        self.speed = next.copied().unwrap_or(self.speed);
+    /// The next faster speed, if there is one.
+    pub(super) fn faster(&mut self) {
+        if let Some(&next) = SPEEDS.iter().find(|&&speed| speed > self.speed) {
+            self.speed = next;
+        }
+    }
+
+    /// The next slower speed, if there is one.
+    pub(super) fn slower(&mut self) {
+        if let Some(&next) = SPEEDS.iter().rev().find(|&&speed| speed < self.speed) {
+            self.speed = next;
+        }
     }
 }
 
@@ -78,7 +82,7 @@ mod playback_tests {
         assert_eq!(playback.time, Duration::ZERO);
 
         playback.toggle();
-        playback.change_speed(true);
+        playback.faster();
         playback.advance(SECOND);
         assert_eq!(playback.time, SECOND * 2);
         playback.advance(SECOND * 20);
@@ -102,11 +106,11 @@ mod playback_tests {
     fn the_speed_stays_within_its_choices() {
         let mut playback = Playback::new(SECOND);
         for _ in 0..10 {
-            playback.change_speed(false);
+            playback.slower();
         }
         assert_eq!(playback.speed, SPEEDS[0]);
         for _ in 0..10 {
-            playback.change_speed(true);
+            playback.faster();
         }
         assert_eq!(Some(&playback.speed), SPEEDS.last());
     }

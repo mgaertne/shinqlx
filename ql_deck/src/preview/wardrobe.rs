@@ -6,8 +6,8 @@ use bytemuck::{Pod, Zeroable};
 use eframe::wgpu::{self, util::DeviceExt};
 
 use super::{
-    renderer::{PipelineKind, pipeline},
-    upload::{Uploader, picture_layout, sampler},
+    renderer::{self, Layer, PipelineKind},
+    upload::{self, Uploader},
 };
 use crate::{map::Paint, model::Library};
 
@@ -23,8 +23,23 @@ pub(super) struct Textured {
     pub(super) uv: [f32; 2],
 }
 
-/// The number of a picture of the library, `None` for a surface without one.
-pub(super) type Picture = Option<usize>;
+/// What a surface is painted with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Picture {
+    /// No picture of its own.
+    Plain,
+    /// The picture with this number in the library.
+    Numbered(usize),
+}
+
+impl Picture {
+    fn number(self) -> Option<usize> {
+        match self {
+            Self::Plain => None,
+            Self::Numbered(number) => Some(number),
+        }
+    }
+}
 
 /// The triangles of a scene that show pictures, three corners for each.
 #[derive(Debug, Default)]
@@ -113,8 +128,8 @@ impl Wardrobe {
     ) -> Self {
         let uploader = Uploader { device, queue };
         let flat = wgpu::TextureViewDimension::D2;
-        let layout = picture_layout(device, flat);
-        let tiled = sampler(device, wgpu::AddressMode::Repeat, 8);
+        let layout = upload::picture_layout(device, flat);
+        let tiled = upload::sampler(device, wgpu::AddressMode::Repeat, 8);
         let bound = |size, pixels: &[u8]| {
             uploader.bind(&layout, &uploader.material(size, pixels), flat, &tiled)
         };
@@ -144,7 +159,7 @@ impl Wardrobe {
             .into_iter()
             .map(|style| {
                 let kind = style.pipeline_kind();
-                let made = pipeline(device, &pipeline_layout, &shader, &buffers, kind);
+                let made = renderer::pipeline(device, &pipeline_layout, &shader, &buffers, kind);
                 (style, made)
             })
             .collect();
@@ -158,7 +173,8 @@ impl Wardrobe {
     pub(super) fn dressed(&self, device: &wgpu::Device, figures: &Figures) -> Dressed {
         let style = |picture: Picture| {
             picture
-                .and_then(|picture| self.pictures.get(picture))
+                .number()
+                .and_then(|number| self.pictures.get(number))
                 .map_or(Style::Opaque, |&(style, _)| style)
         };
         let models = figures
@@ -192,22 +208,18 @@ impl Wardrobe {
     }
 
     /// Draws either what hides what is behind it, or what is seen through, which comes last.
-    pub(super) fn draw(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        dressed: &Dressed,
-        translucent: bool,
-    ) {
+    pub(super) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, dressed: &Dressed, layer: Layer) {
         let styles = self
             .pipelines
             .iter()
-            .filter(|(style, _)| style.is_seen_through() == translucent);
+            .filter(|(style, _)| style.is_seen_through() == (layer == Layer::SeenThrough));
         for (style, pipeline) in styles {
             pass.set_pipeline(pipeline);
             for piece in dressed.0.iter().filter(|piece| piece.style == *style) {
                 let picture = piece
                     .picture
-                    .and_then(|picture| self.pictures.get(picture))
+                    .number()
+                    .and_then(|number| self.pictures.get(number))
                     .map_or(&self.plain, |(_, binding)| binding);
                 pass.set_bind_group(1, picture, &[]);
                 pass.set_vertex_buffer(0, piece.buffer.slice(..));

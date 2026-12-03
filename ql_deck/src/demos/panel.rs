@@ -15,9 +15,9 @@ use ql_sqx::{DemoFiles, PrivateMessages};
 
 use super::{
     browser::{Browser, Step},
-    conversion::{Conversion, ConversionError, convert, report},
+    conversion::{self, Conversion, ConversionError},
     order::{self, Column, Direction, Order},
-    selection::player_checkboxes,
+    selection,
     server::ServerFolder,
     source::{Description, LocalFolder, Recording, RecordingSource, SourceError},
     text,
@@ -27,7 +27,7 @@ use crate::{
     dialogs::FolderPicker,
     preview::PreviewRequest,
     shortcuts::{self, Action},
-    ssh::remote,
+    ssh,
     task::{Progress, Task},
 };
 
@@ -253,8 +253,7 @@ impl DemosPanel {
 
     /// Shows the recordings of a server that the user calls `name`.
     pub(crate) fn connect_to(&mut self, name: &str, target: SshTarget, context: &egui::Context) {
-        let directory = target.recordings.clone();
-        match ServerFolder::new(remote(target.clone()), &directory) {
+        match ServerFolder::new(ssh::remote(target.clone()), &target.recordings) {
             Ok(folder) => {
                 self.open(Arc::new(folder), context);
                 self.name = Some(name.into());
@@ -295,7 +294,7 @@ impl DemosPanel {
         if let Some(task) = &self.converting {
             self.notice = match task.progress() {
                 Progress::Running => return,
-                Progress::Done(Ok(demos)) => Notice::Success(report(&demos)),
+                Progress::Done(Ok(demos)) => Notice::Success(conversion::report(&demos)),
                 Progress::Done(Err(error)) => Notice::Failure(error.to_string()),
                 Progress::Failed => Notice::Failure("the export failed".into()),
             };
@@ -471,7 +470,7 @@ impl DemosPanel {
     fn players(&mut self, ui: &mut egui::Ui) {
         let listed = self.browser.players().to_vec();
         let mut chosen = self.browser.chosen().clone();
-        player_checkboxes(ui, &listed, &mut chosen);
+        selection::player_checkboxes(ui, &listed, &mut chosen);
         self.browser.set_selection(chosen);
     }
 
@@ -500,7 +499,7 @@ impl DemosPanel {
         };
         self.notice = Notice::Nothing;
         self.converting = Some(Task::spawn(context, move || {
-            convert(source.as_ref(), &conversion)
+            conversion::convert(source.as_ref(), &conversion)
         }));
     }
 }
@@ -638,10 +637,10 @@ mod panel_tests {
     use egui_kittest::{Harness, kittest::Queryable};
     use ql_sqx::sidecar::{self, PlayerEntry, Request, Sidecar};
     use rstest::rstest;
-    use tempfile::{TempDir, tempdir};
+    use tempfile::TempDir;
 
     use super::*;
-    use crate::demos::test_recordings::write_recording;
+    use crate::demos::test_recordings;
 
     /// Hands out the prepared folders one after another.
     #[derive(Clone, Default)]
@@ -654,13 +653,13 @@ mod panel_tests {
     }
 
     fn recordings() -> TempDir {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         for (name, map, ended) in [
             ("finished", "aerowalk", Some(160)),
             ("running", "bloodrun", None),
         ] {
             let path = directory.path().join(format!("{name}.dm_sqx"));
-            write_recording(&path, &["Alice", "Bob"]);
+            test_recordings::write_recording(&path, &["Alice", "Bob"]);
             let players = (0u8..)
                 .zip(["Alice", "Bob"])
                 .map(|(client_id, name)| PlayerEntry {
@@ -746,7 +745,7 @@ mod panel_tests {
     )]
     fn a_recording_is_chosen_and_converted_with_the_keyboard() {
         let directory = recordings();
-        let demos = tempdir().expect("a directory");
+        let demos = tempfile::tempdir().expect("a directory");
         let picker = Prepared::default();
         picker
             .0
@@ -940,7 +939,7 @@ mod panel_tests {
     )]
     fn a_chosen_player_is_converted_into_the_chosen_folder() {
         let directory = recordings();
-        let demos = tempdir().expect("a directory");
+        let demos = tempfile::tempdir().expect("a directory");
         let picker = Prepared::default();
         picker
             .0

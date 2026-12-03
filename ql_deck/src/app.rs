@@ -225,7 +225,11 @@ impl App {
                     .id_salt("tabs")
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            choice = tab_bar::draw(ui, &self.tabs, closable, reveal);
+                            choice = tab_bar::draw(
+                                ui,
+                                &self.tabs,
+                                tab_bar::Options { closable, reveal },
+                            );
                         });
                     });
             });

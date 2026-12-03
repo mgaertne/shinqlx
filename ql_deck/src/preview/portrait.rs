@@ -10,10 +10,9 @@ use ql_sqx::{
 };
 
 use super::{
-    camera::direction,
-    hud,
+    camera, hud,
     load::Loaded,
-    mesh::{Drawing, Shapes, team_color},
+    mesh::{self, Drawing, Shapes},
     names::{self, NameStyle},
     team_status,
     viewer::{Camera, Viewer},
@@ -38,11 +37,13 @@ fn weapon_name(weapon: Option<Weapon>) -> String {
     weapon.map_or_else(String::new, |weapon| format!("{weapon:?}"))
 }
 
+#[must_use]
 pub(super) fn color(team: ql_sqx::Team) -> egui::Color32 {
-    let [red, green, blue, _] = team_color(team);
+    let [red, green, blue, _] = mesh::team_color(team);
     egui::Color32::from_rgb(red, green, blue)
 }
 
+#[must_use]
 pub(super) fn state_of(condition: Option<(i16, i16)>) -> String {
     condition.map_or_else(
         || "dead".into(),
@@ -135,7 +136,7 @@ impl Portrait<'_> {
             }
         }
         if eyes_of.is_some() {
-            let ahead = view.eye + direction(view.pitch, view.yaw) * 100.0;
+            let ahead = view.eye + camera::direction(view.pitch, view.yaw) * 100.0;
             if let Some(center) = view.on_screen(ahead, area) {
                 crosshair(painter, center);
             }

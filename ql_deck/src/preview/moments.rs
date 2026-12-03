@@ -130,6 +130,7 @@ fn describe(marker: &MarkerKind) -> Cow<'_, str> {
 }
 
 /// Whether a marker is a death in the game; changing the team kills as well.
+#[must_use]
 pub(super) fn is_frag(marker: &MarkerKind) -> bool {
     matches!(
         marker,
@@ -291,29 +292,29 @@ mod moments_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::preview::test_scenes::{kill, marker};
+    use crate::preview::test_scenes;
 
     const SECOND: Duration = Duration::from_secs(1);
 
     fn markers() -> Vec<Marker> {
         vec![
-            marker(5, MarkerKind::MatchStart),
-            marker(6, MarkerKind::RoundStart { number: 1 }),
-            kill(10, 1, 0),
-            kill(20, 2, 1),
-            kill(30, 0, 2),
-            marker(40, MarkerKind::RoundEnd { number: 1 }),
+            test_scenes::marker(5, MarkerKind::MatchStart),
+            test_scenes::marker(6, MarkerKind::RoundStart { number: 1 }),
+            test_scenes::kill(10, 1, 0),
+            test_scenes::kill(20, 2, 1),
+            test_scenes::kill(30, 0, 2),
+            test_scenes::marker(40, MarkerKind::RoundEnd { number: 1 }),
         ]
     }
 
     fn announced() -> Vec<Marker> {
         vec![
-            marker(2, MarkerKind::MatchCountdown),
-            marker(12, MarkerKind::MatchStart),
-            marker(13, MarkerKind::RoundCountdown { number: 1 }),
-            marker(23, MarkerKind::RoundStart { number: 1 }),
-            marker(40, MarkerKind::RoundEnd { number: 1 }),
-            marker(50, MarkerKind::RoundStart { number: 2 }),
+            test_scenes::marker(2, MarkerKind::MatchCountdown),
+            test_scenes::marker(12, MarkerKind::MatchStart),
+            test_scenes::marker(13, MarkerKind::RoundCountdown { number: 1 }),
+            test_scenes::marker(23, MarkerKind::RoundStart { number: 1 }),
+            test_scenes::marker(40, MarkerKind::RoundEnd { number: 1 }),
+            test_scenes::marker(50, MarkerKind::RoundStart { number: 2 }),
         ]
     }
 
@@ -374,7 +375,7 @@ mod moments_tests {
     #[rstest]
     #[case::countdown(announced(), 2)]
     #[case::without_countdown(markers(), 5)]
-    #[case::no_match(vec![marker(3, MarkerKind::MatchCountdown)], 0)]
+    #[case::no_match(vec![test_scenes::marker(3, MarkerKind::MatchCountdown)], 0)]
     fn a_preview_begins_with_the_countdown_to_the_match(
         #[case] markers: Vec<Marker>,
         #[case] seconds: u64,
@@ -400,7 +401,7 @@ mod moments_tests {
 
     #[test]
     fn changing_the_team_is_no_frag() {
-        let mut left = kill(10, 1, 0);
+        let mut left = test_scenes::kill(10, 1, 0);
         if let MarkerKind::Kill { means, .. } = &mut left.kind {
             *means = Some(MeansOfDeath::SwitchTeams);
         }

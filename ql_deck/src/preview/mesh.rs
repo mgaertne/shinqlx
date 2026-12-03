@@ -10,7 +10,7 @@ use ql_sqx::{
 };
 
 use super::{
-    camera::{View, direction},
+    camera::{self, View},
     figures::Dresser,
     wardrobe::Figures,
 };
@@ -37,6 +37,7 @@ const GLANCE: f32 = 96.0;
 const LIGHTNING_RANGE: f32 = 768.0;
 const FARTHEST_SHOT: f32 = 8192.0;
 
+#[must_use]
 pub(super) fn team_color(team: Team) -> [u8; 4] {
     match team {
         Team::Red => [230, 60, 50, 255],
@@ -45,6 +46,7 @@ pub(super) fn team_color(team: Team) -> [u8; 4] {
     }
 }
 
+#[must_use]
 pub(super) fn weapon_color(weapon: Option<Weapon>) -> [u8; 4] {
     match weapon {
         Some(Weapon::Railgun) => [80, 255, 120, 255],
@@ -100,12 +102,20 @@ pub(super) struct Shapes {
     pub(super) figures: Figures,
 }
 
-fn triangle(into: &mut Vec<Corner>, corners: [Vec3; 3], color: [u8; 4], lit: bool) {
+/// Whether a triangle is lit by the direction it faces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shading {
+    /// Brighter or darker by the way it faces.
+    Lit,
+    /// The same from every side.
+    Flat,
+}
+
+fn triangle(into: &mut Vec<Corner>, corners: [Vec3; 3], color: [u8; 4], shading: Shading) {
     let [a, b, c] = corners;
-    let normal = if lit {
-        (b - a).cross(c - a).normalize_or_zero()
-    } else {
-        Vec3::ZERO
+    let normal = match shading {
+        Shading::Lit => (b - a).cross(c - a).normalize_or_zero(),
+        Shading::Flat => Vec3::ZERO,
     };
     into.extend(corners.map(|corner| Corner {
         position: corner.into(),
@@ -116,8 +126,8 @@ fn triangle(into: &mut Vec<Corner>, corners: [Vec3; 3], color: [u8; 4], lit: boo
 
 /// A box between two corners, turned by `yaw` degrees around its middle.
 fn cuboid(into: &mut Vec<Corner>, middle: Vec3, low: Vec3, high: Vec3, yaw: f32, color: [u8; 4]) {
-    let ahead = direction(0.0, yaw);
-    let left = direction(0.0, yaw + 90.0);
+    let ahead = camera::direction(0.0, yaw);
+    let left = camera::direction(0.0, yaw + 90.0);
     let corner = |x: bool, y: bool, z: bool| {
         let pick = |take_high: bool, low: f32, high: f32| if take_high { high } else { low };
         middle
@@ -135,8 +145,8 @@ fn cuboid(into: &mut Vec<Corner>, middle: Vec3, low: Vec3, high: Vec3, yaw: f32,
         [(y, n, n), (y, n, y), (y, y, y), (y, y, n)],
     ] {
         let at = |(x, y, z)| corner(x, y, z);
-        triangle(into, [at(a), at(b), at(c)], color, true);
-        triangle(into, [at(a), at(c), at(d)], color, true);
+        triangle(into, [at(a), at(b), at(c)], color, Shading::Lit);
+        triangle(into, [at(a), at(c), at(d)], color, Shading::Lit);
     }
 }
 
@@ -159,8 +169,8 @@ fn beam(into: &mut Vec<Corner>, from: Vec3, to: Vec3, width: f32, color: [u8; 4]
     for across in [side, other] {
         let half = across * (width / 2.0);
         let [a, b, c, d] = [from - half, from + half, to + half, to - half];
-        triangle(into, [a, b, c], color, false);
-        triangle(into, [a, c, d], color, false);
+        triangle(into, [a, b, c], color, Shading::Flat);
+        triangle(into, [a, c, d], color, Shading::Flat);
     }
 }
 
@@ -288,7 +298,7 @@ impl Drawing<'_> {
     /// Where a player looks, and the lightning while it flashes.
     fn view_of(&self, into: &mut Vec<Corner>, player: &Player) {
         let eye = Vec3::from(player.eye());
-        let towards = direction(player.pitch, player.yaw);
+        let towards = camera::direction(player.pitch, player.yaw);
         let own_eyes = self.eyes_of == Some(player.client);
         // Slightly below the eyes, so that it can be seen from them.
         let from = if own_eyes { eye - Vec3::Z * 6.0 } else { eye };
@@ -315,7 +325,7 @@ impl Drawing<'_> {
             _ => return,
         };
         let eye = Vec3::from(shot.from);
-        let end = self.end(eye, direction(shot.pitch, shot.yaw), range);
+        let end = self.end(eye, camera::direction(shot.pitch, shot.yaw), range);
         let width = 4.0 * (1.0 - shot.age) + 0.5;
         beam(
             into,
@@ -335,10 +345,10 @@ mod mesh_tests {
     use ql_sqx::scene::Animation;
 
     use super::*;
-    use crate::map::bsp_of_quads;
+    use crate::map;
 
     fn wall_at_100() -> Geometry {
-        Geometry::parse(&bsp_of_quads(&[[
+        Geometry::parse(&map::bsp_of_quads(&[[
             [100.0, -500.0, -500.0],
             [100.0, 500.0, -500.0],
             [100.0, 500.0, 500.0],

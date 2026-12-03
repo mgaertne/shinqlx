@@ -2,8 +2,8 @@
 
 use alloc::vec::Vec;
 
-use eframe::egui::{Color32, FontId, TextFormat, text::LayoutJob};
-use ql_zmq::quake_colors::{ql_rgb, split_ql_colors};
+use eframe::egui::{Color32, FontId, TextFormat, Theme, text::LayoutJob};
+use ql_zmq::quake_colors;
 
 /// The parts of a line with their color, `None` for the color of ordinary text.
 pub(crate) type Parts<'a> = Vec<(Option<Color32>, &'a str)>;
@@ -11,14 +11,16 @@ pub(crate) type Parts<'a> = Vec<(Option<Color32>, &'a str)>;
 /// Parts of a line with Quake color codes. White stays the color of ordinary text, so that it can be read in
 /// a light theme as well.
 pub(crate) fn quake(line: &str) -> Parts<'_> {
-    split_ql_colors(line)
+    quake_colors::split_ql_colors(line)
         .into_iter()
         .map(|(code, text)| {
             let color = match code {
                 "reset" | "^7" => None,
-                _ => Some(ql_rgb(code).map_or(Color32::GRAY, |(red, green, blue)| {
-                    readable(Color32::from_rgb(red, green, blue))
-                })),
+                _ => Some(
+                    quake_colors::ql_rgb(code).map_or(Color32::GRAY, |(red, green, blue)| {
+                        readable(Color32::from_rgb(red, green, blue))
+                    }),
+                ),
             };
             (color, text)
         })
@@ -74,11 +76,15 @@ pub(crate) fn on_light(color: Color32) -> Color32 {
 }
 
 /// One line of text in a fixed width font, without wrapping.
-pub(crate) fn job(parts: &Parts<'_>, font: &FontId, ordinary: Color32, dark: bool) -> LayoutJob {
+#[must_use]
+pub(crate) fn job(parts: &Parts<'_>, font: &FontId, ordinary: Color32, theme: Theme) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.wrap.max_width = f32::INFINITY;
     for (color, text) in parts {
-        let color = color.map(|color| if dark { color } else { on_light(color) });
+        let color = color.map(|color| match theme {
+            Theme::Dark => color,
+            Theme::Light => on_light(color),
+        });
         let format = TextFormat::simple(font.clone(), color.unwrap_or(ordinary));
         job.append(text, 0.0, format);
     }

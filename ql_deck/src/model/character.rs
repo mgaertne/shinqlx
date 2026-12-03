@@ -31,19 +31,36 @@ pub struct Gun {
     pub hand: Option<Mesh>,
 }
 
+/// Whether the muzzle of a weapon shows its flash.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Muzzle {
+    /// The weapon fires right now.
+    Flashing,
+    /// Nothing at the muzzle.
+    Dark,
+}
+
+impl From<bool> for Muzzle {
+    fn from(firing: bool) -> Self {
+        if firing { Self::Flashing } else { Self::Dark }
+    }
+}
+
 impl Gun {
     /// The parts of the weapon as its holder sees it from `view`.
-    pub fn seen<'a>(&'a self, view: Affine3A, flashing: bool) -> Vec<Part<'a>> {
+    #[must_use]
+    pub fn seen<'a>(&'a self, view: Affine3A, muzzle: Muzzle) -> Vec<Part<'a>> {
         self.hand
             .as_ref()
             .and_then(|hand| {
                 Part::still(hand, view).attached("tag_weapon", &self.body, Blend::default())
             })
-            .map_or_else(Vec::new, |held| self.parts(held, flashing))
+            .map_or_else(Vec::new, |held| self.parts(held, muzzle))
     }
 
     /// The parts of the weapon at a place.
-    pub fn parts<'a>(&'a self, body: Part<'a>, flashing: bool) -> Vec<Part<'a>> {
+    #[must_use]
+    pub fn parts<'a>(&'a self, body: Part<'a>, muzzle: Muzzle) -> Vec<Part<'a>> {
         let barrel = self
             .barrel
             .as_ref()
@@ -51,7 +68,7 @@ impl Gun {
         let flash = self
             .flash
             .as_ref()
-            .filter(|_| flashing)
+            .filter(|_| muzzle == Muzzle::Flashing)
             .and_then(|flash| body.attached("tag_flash", flash, Blend::default()));
         [Some(body), barrel, flash].into_iter().flatten().collect()
     }
@@ -148,7 +165,7 @@ impl Character {
         if let Some(gun) = gun.filter(|_| stance.alive)
             && let Some(held) = torso.attached("tag_weapon", &gun.body, Blend::default())
         {
-            parts.extend(gun.parts(held, stance.firing));
+            parts.extend(gun.parts(held, Muzzle::from(stance.firing)));
         }
         parts
     }
@@ -160,11 +177,11 @@ mod character_tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::model::{md3::Model, mesh::Cover, test_models::md3};
+    use crate::model::{md3::Model, mesh::Cover, test_models};
 
     fn mesh(tags: &[(&str, [f32; 3])]) -> Mesh {
         Mesh {
-            model: Model::parse(&md3(tags, "skin", 1)).expect("a model"),
+            model: Model::parse(&test_models::md3(tags, "skin", 1)).expect("a model"),
             covers: Vec::from([Cover::Plain]),
         }
     }

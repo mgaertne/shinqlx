@@ -8,8 +8,8 @@ use eframe::wgpu::{self, util::DeviceExt};
 use ql_sqx::scene::Mover;
 
 use super::{
-    renderer::{PipelineKind, pipeline},
-    upload::{Uploader, picture_layout, sampler},
+    renderer::{self, Layer, PipelineKind},
+    upload::{self, Uploader},
 };
 use crate::map::{Batch, Geometry, Paint, Texture, Vertex};
 
@@ -130,10 +130,10 @@ impl Painted {
         let uploader = Uploader { device, queue };
         let array = wgpu::TextureViewDimension::D2Array;
         let flat = wgpu::TextureViewDimension::D2;
-        let light_layout = picture_layout(device, array);
-        let material_layout = picture_layout(device, flat);
-        let tiled = sampler(device, wgpu::AddressMode::Repeat, 8);
-        let clamped = sampler(device, wgpu::AddressMode::ClampToEdge, 1);
+        let light_layout = upload::picture_layout(device, array);
+        let material_layout = upload::picture_layout(device, flat);
+        let tiled = upload::sampler(device, wgpu::AddressMode::Repeat, 8);
+        let clamped = upload::sampler(device, wgpu::AddressMode::ClampToEdge, 1);
         let (light_texture, layers) = uploader.lightmaps(&geometry.lightmaps);
         let lightmaps = uploader.bind(&light_layout, &light_texture, array, &clamped);
 
@@ -222,7 +222,10 @@ impl Painted {
             .chain(Style::TRANSLUCENT)
             .map(|style| {
                 let kind = style.pipeline_kind();
-                (style, pipeline(device, &layout, &shader, &buffers, kind))
+                (
+                    style,
+                    renderer::pipeline(device, &layout, &shader, &buffers, kind),
+                )
             })
             .collect();
         Some(Self {
@@ -254,8 +257,8 @@ impl Painted {
     }
 
     /// Draws either what hides what is behind it, or what is seen through, which comes last.
-    pub(super) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, places: &Places, translucent: bool) {
-        let styles: &[Style] = if translucent {
+    pub(super) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, places: &Places, layer: Layer) {
+        let styles: &[Style] = if layer == Layer::SeenThrough {
             &Style::TRANSLUCENT
         } else {
             &Style::SOLID
