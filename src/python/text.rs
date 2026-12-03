@@ -2,7 +2,7 @@ use core::{fmt, ops::Deref, str::FromStr};
 
 use arrayvec::ArrayString;
 use itertools::Itertools;
-use log::*;
+use log::warn;
 use pyo3::types::{IntoPyDict, PyDict, PyString};
 
 use super::prelude::*;

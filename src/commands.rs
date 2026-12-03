@@ -381,9 +381,10 @@ pub extern "C" fn cmd_plugin_commands() {
         let command_prefix = main_engine
             .find_cvar("qlx_commandPrefix")
             .map_or_else(|| "!".to_string(), |cvar| cvar.get_string().to_string());
-        plugin_commands_listing(&plugin_command_entries(), &command_prefix, plugin)
-            .split_inclusive('\n')
-            .for_each(|line| main_engine.com_printf(line));
+        let listing = plugin_commands_listing(&plugin_command_entries(), &command_prefix, plugin);
+        for line in listing.split_inclusive('\n') {
+            main_engine.com_printf(line);
+        }
     });
 }
 

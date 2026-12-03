@@ -154,10 +154,9 @@ impl GameClient {
     }
 
     pub(crate) fn set_ammos(&mut self, ammos: [i32; 15]) {
-        ammos
-            .iter()
-            .enumerate()
-            .for_each(|(i, &item)| self.client_mut().ps.ammo[i + 1] = item);
+        for (i, &item) in ammos.iter().enumerate() {
+            self.client_mut().ps.ammo[i + 1] = item;
+        }
     }
 
     pub(crate) fn get_powerups(&self) -> [i32; 6] {
@@ -179,22 +178,14 @@ impl GameClient {
             .map(|current_level| current_level.get_leveltime())
             .unwrap_or_default();
 
-        powerups
-            .iter()
-            .enumerate()
-            .map(|(powerup, &item)| {
-                (
-                    powerup_t::try_from(powerup).unwrap_or(powerup_t::PW_NONE),
-                    item,
-                )
-            })
-            .for_each(|(powerup_index, item)| {
-                self.client_mut().ps.powerups[powerup_index as usize] = if item == 0 {
-                    0
-                } else {
-                    level_time - (level_time % 1000) + item
-                }
-            });
+        for (powerup, &item) in powerups.iter().enumerate() {
+            let powerup_index = powerup_t::try_from(powerup).unwrap_or(powerup_t::PW_NONE);
+            self.client_mut().ps.powerups[powerup_index as usize] = if item == 0 {
+                0
+            } else {
+                level_time - (level_time % 1000) + item
+            };
+        }
     }
 
     pub(crate) fn get_holdable(&self) -> i32 {
@@ -317,12 +308,8 @@ impl GameClient {
         self.client_mut().pers.voteState = voteState_t::VOTE_PENDING;
     }
 
-    pub(crate) fn set_vote_state(&mut self, yes_or_no: bool) {
-        self.client_mut().pers.voteState = if yes_or_no {
-            voteState_t::VOTE_YES
-        } else {
-            voteState_t::VOTE_NO
-        };
+    pub(crate) fn set_vote_state(&mut self, vote: voteState_t) {
+        self.client_mut().pers.voteState = vote;
     }
 
     pub(crate) fn spawn(&mut self) {
@@ -394,7 +381,7 @@ mockall::mock! {
         pub(crate) fn get_ping(&self) -> i32;
         pub(crate) fn get_objective_counters(&self) -> [i32; 6];
         pub(crate) fn set_vote_pending(&mut self);
-        pub(crate) fn set_vote_state(&mut self, yes_or_no: bool);
+        pub(crate) fn set_vote_state(&mut self, vote: voteState_t);
         pub(crate) fn spawn(&mut self);
     }
 
@@ -1197,7 +1184,7 @@ mod game_client_tests {
             .expect("this should not happen");
         let mut game_client = GameClient::try_from(gclient.borrow_mut() as *mut gclient_t)
             .expect("this should not happen");
-        game_client.set_vote_state(false);
+        game_client.set_vote_state(voteState_t::VOTE_NO);
         assert_eq!(gclient.pers.voteState, voteState_t::VOTE_NO);
     }
 
@@ -1213,7 +1200,7 @@ mod game_client_tests {
             .expect("this should not happen");
         let mut game_client = GameClient::try_from(gclient.borrow_mut() as *mut gclient_t)
             .expect("this should not happen");
-        game_client.set_vote_state(true);
+        game_client.set_vote_state(voteState_t::VOTE_YES);
         assert_eq!(gclient.pers.voteState, voteState_t::VOTE_YES);
     }
 

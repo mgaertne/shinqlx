@@ -424,7 +424,7 @@ impl ReliableGuard {
     }
 
     pub(crate) fn reset_stats(&self) {
-        [
+        for counter in [
             &self.counters.held,
             &self.counters.released,
             &self.counters.passed_through,
@@ -434,9 +434,9 @@ impl ReliableGuard {
             &self.counters.at_ring,
             &self.counters.held_by_global,
             &self.counters.merged,
-        ]
-        .into_iter()
-        .for_each(|counter| counter.store(0, Ordering::Relaxed));
+        ] {
+            counter.store(0, Ordering::Relaxed);
+        }
     }
 }
 
@@ -461,25 +461,22 @@ pub(crate) fn release_held_commands(main_engine: &QuakeLiveEngine) {
     let settings = current_settings();
     let clients = main_engine.get_max_clients().min(MAX_CLIENTS as i32);
     let start = RELIABLE_GUARD.rotation_start(clients);
-    (0..clients)
-        .map(|offset| (start + offset) % clients)
-        .for_each(|client_id| {
-            let active_client = Client::try_from(client_id).ok().filter(|client| {
-                client.has_gentity() && client.get_state() == clientState_t::CS_ACTIVE
-            });
-            let Some(client) = active_client else {
-                RELIABLE_GUARD.clear(client_id);
-                return;
-            };
-
-            let released =
-                RELIABLE_GUARD.release(client_id, client.get_reliable_backlog(), settings);
-            released.iter().for_each(|command| {
-                if let Ok(client) = Client::try_from(client_id) {
-                    main_engine.send_server_command(Some(client), command);
-                }
-            });
+    for client_id in (0..clients).map(|offset| (start + offset) % clients) {
+        let active_client = Client::try_from(client_id).ok().filter(|client| {
+            client.has_gentity() && client.get_state() == clientState_t::CS_ACTIVE
         });
+        let Some(client) = active_client else {
+            RELIABLE_GUARD.clear(client_id);
+            continue;
+        };
+
+        let released = RELIABLE_GUARD.release(client_id, client.get_reliable_backlog(), settings);
+        for command in &released {
+            if let Ok(client) = Client::try_from(client_id) {
+                main_engine.send_server_command(Some(client), command);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

@@ -10,12 +10,14 @@ use crate::{
 #[pyo3(name = "remove_dropped_items")]
 pub(crate) fn pyshinqlx_remove_dropped_items(py: Python<'_>) -> PyResult<bool> {
     py.detach(|| {
-        (0..entity_id_limit())
+        let dropped_items = (0..entity_id_limit())
             .filter_map(|i| (i as i32).try_conv::<GameEntity>().ok())
             .filter(|game_entity| {
                 game_entity.in_use() && game_entity.has_flags() && game_entity.is_dropped_item()
-            })
-            .for_each(|mut game_entity| game_entity.free_entity());
+            });
+        for mut game_entity in dropped_items {
+            game_entity.free_entity();
+        }
     });
 
     Ok(true)

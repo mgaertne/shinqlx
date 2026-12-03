@@ -162,15 +162,16 @@ pub(super) fn pyshinqlx_configure_logger(py: Python<'_>) -> PyResult<()> {
         },
     )?;
 
-    finish_logging(
+    let problems = finish_logging(
         Path::new(&homepath),
         RotationDefaults {
             max_size: u64::try_from(max_logssize).unwrap_or_default(),
             count: u32::try_from(num_max_logs).unwrap_or_default(),
         },
-    )
-    .iter()
-    .for_each(|problem| error!(target: "shinqlx", func = "_configure_logger"; "{problem}"));
+    );
+    for problem in &problems {
+        error!(target: "shinqlx", func = "_configure_logger"; "{problem}");
+    }
 
     let logging_module = py.import(intern!(py, "logging"))?;
     let handler = Bound::new(py, ShinqlxHandler)?;

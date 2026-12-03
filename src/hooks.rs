@@ -41,9 +41,9 @@ fn message_from_buffer(buffer: &[u8]) -> Cow<'_, str> {
 /// The engine sets its crash handler while it starts, so the guard is put in front of it once the hooks run after that.
 #[cfg(all(unix, not(test)))]
 fn guard_against_hanging_crash(func: &str) {
-    let _ = crate::fixes::crash_guard::install().tap_err(|err| {
+    if let Err(err) = crate::fixes::crash_guard::install() {
         error!(target: "shinqlx", func = func; "Could not guard against a hanging crash: {err:?}");
-    });
+    }
 }
 
 #[cfg(any(not(unix), test))]
@@ -98,22 +98,22 @@ pub(crate) extern "C" fn shinqlx_sys_setmoduleoffset(
 
 /// Panics when the engine functions cannot be hooked, because the server must not run without them.
 fn initialize_static_or_exit(main_engine: &QuakeLiveEngine) {
-    let _ = main_engine.initialize_static().tap_err(|err| {
+    if let Err(err) = main_engine.initialize_static() {
         cold_path();
         error!(target: "shinqlx", func = "shinqlx_cmd_addcommand"; "{err:?}");
         error!(target: "shinqlx", func = "shinqlx_cmd_addcommand"; "Static initialization failed. Exiting.");
         panic!("Static initialization failed. Exiting.");
-    });
+    }
 }
 
 /// Panics when the game module cannot be hooked, because the server must not run without it.
 fn initialize_vm_or_exit(main_engine: &QuakeLiveEngine, module_offset: usize) {
-    let _ = main_engine.initialize_vm(module_offset).tap_err(|err| {
+    if let Err(err) = main_engine.initialize_vm(module_offset) {
         cold_path();
         error!(target: "shinqlx", func = "shinqlx_sys_setmoduleoffset"; "{err:?}");
         error!(target: "shinqlx", func = "shinqlx_sys_setmoduleoffset"; "VM could not be initializied. Exiting.");
         panic!("VM could not be initializied. Exiting.");
-    });
+    }
 }
 
 pub(crate) extern "C" fn shinqlx_g_initgame(level_time: c_int, random_seed: c_int, restart: c_int) {
@@ -229,9 +229,9 @@ pub unsafe extern "C" fn ShiNQlx_SV_SendServerCommand(
     if client.is_null() {
         shinqlx_send_server_command(None, cmd);
     } else {
-        let _ = client.try_conv::<Client>().map(|safe_client| {
+        if let Ok(safe_client) = client.try_conv::<Client>() {
             shinqlx_send_server_command(Some(safe_client), cmd);
-        });
+        }
     }
 }
 
@@ -385,13 +385,13 @@ pub(crate) extern "C" fn shinqlx_sv_handlesteampacket(
 }
 
 pub(crate) extern "C" fn shinqlx_sv_dropclient(client: *mut client_t, reason: *const c_char) {
-    let _ = Client::try_from(client).tap_ok_mut(|safe_client| {
+    if let Ok(mut safe_client) = Client::try_from(client) {
         shinqlx_drop_client(
-            safe_client,
+            &mut safe_client,
             // SAFETY: the engine passes a valid, NUL-terminated C string.
             unsafe { CStr::from_ptr(reason) }.to_string_lossy(),
         );
-    });
+    }
 }
 
 pub(crate) fn shinqlx_drop_client<T>(client: &mut Client, reason: T)

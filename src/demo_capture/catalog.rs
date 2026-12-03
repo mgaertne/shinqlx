@@ -61,23 +61,61 @@ struct Current {
     sidecar: Sidecar,
 }
 
+/// Whether the operator wants recordings at all.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Recording {
+    Enabled,
+    #[default]
+    Disabled,
+}
+
+impl From<bool> for Recording {
+    fn from(enabled: bool) -> Self {
+        if enabled {
+            Self::Enabled
+        } else {
+            Self::Disabled
+        }
+    }
+}
+
+/// Whether recordings may still take up disk space.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Space {
+    /// The space to be left free is still there.
+    #[default]
+    Available,
+    /// The disk is short of the space to be left free.
+    Short,
+}
+
+impl From<bool> for Space {
+    fn from(has_room: bool) -> Self {
+        if has_room {
+            Self::Available
+        } else {
+            Self::Short
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Catalog {
     directory: Option<PathBuf>,
-    enabled: bool,
-    disk_full: bool,
+    recording: Recording,
+    space: Space,
     countdown: bool,
     current: Option<Current>,
     finished: Vec<PathBuf>,
 }
 
 impl Catalog {
-    pub(crate) fn configure(&mut self, directory: &Path, enabled: bool, has_room: bool) {
+    pub(crate) fn configure(&mut self, directory: &Path, recording: Recording, space: Space) {
         if self.directory.as_deref() != Some(directory) {
             self.directory = Some(directory.into());
         }
-        self.enabled = enabled;
-        self.disk_full = !has_room;
+        self.recording = recording;
+        self.space = space;
     }
 
     pub(crate) fn set_countdown(&mut self, countdown: bool) {
@@ -132,9 +170,9 @@ impl Catalog {
             .and_then(|current| self.describe(current.path.clone()));
         let state = if self.current.is_some() {
             RecorderState::Recording
-        } else if !self.enabled {
+        } else if self.recording == Recording::Disabled {
             RecorderState::Disabled
-        } else if self.disk_full {
+        } else if self.space == Space::Short {
             RecorderState::DiskFull
         } else {
             RecorderState::Waiting
@@ -378,7 +416,7 @@ mod catalog_tests {
         }
         fs::write(path(&directory, RUNNING), b"").expect("written");
         let mut catalog = Catalog::default();
-        catalog.configure(directory.path(), true, true);
+        catalog.configure(directory.path(), Recording::Enabled, Space::Available);
         catalog
             .begin(path(&directory, RUNNING), sidecar(running_has_match))
             .expect("begun");
@@ -521,7 +559,7 @@ mod catalog_tests {
         #[case] state: RecorderState,
     ) {
         let mut catalog = Catalog::default();
-        catalog.configure(Path::new("/nowhere"), enabled, has_room);
+        catalog.configure(Path::new("/nowhere"), enabled.into(), has_room.into());
 
         assert_eq!(catalog.status(), (state, None));
     }
@@ -567,7 +605,7 @@ mod catalog_tests {
             .expect("written");
         writer.finish().expect("finished");
         let mut catalog = Catalog::default();
-        catalog.configure(directory.path(), true, true);
+        catalog.configure(directory.path(), Recording::Enabled, Space::Available);
         let mut recording = catalog.find(FIRST).expect("found");
         recording.sidecar.players = vec![
             PlayerEntry {

@@ -8,6 +8,7 @@ use core::{
 use std::{io, os::unix::ffi::OsStrExt, path::Path, thread, time::SystemTime};
 
 use super::{
+    catalog::Space,
     settings::Settings,
     storage::{Deleted, DeletionCause, Limits, sweep},
 };
@@ -16,9 +17,10 @@ static SWEEPING: AtomicBool = AtomicBool::new(false);
 static SWEEP_DUE: AtomicBool = AtomicBool::new(false);
 static HAS_ROOM: AtomicBool = AtomicBool::new(true);
 
-/// Whether the last sweep found the space to be left free.
-pub(super) fn has_room() -> bool {
-    HAS_ROOM.load(Ordering::Relaxed)
+/// What the last sweep found.
+#[must_use]
+pub(super) fn space() -> Space {
+    HAS_ROOM.load(Ordering::Relaxed).into()
 }
 
 /// Asks for a sweep soon, from any thread.

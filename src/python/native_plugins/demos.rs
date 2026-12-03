@@ -436,7 +436,7 @@ caller = Caller()
         use ql_sqx::sidecar::Sidecar;
 
         use crate::{
-            demo_capture::catalog::catalog,
+            demo_capture::catalog::{Recording, Space, catalog},
             engine::prelude::{CVar, CVarBuilder, cvar_t},
         };
 
@@ -455,11 +455,11 @@ caller = Caller()
                 0..,
             )
             .run(|| {
-                catalog().configure(directory.path(), true, true);
+                catalog().configure(directory.path(), Recording::Enabled, Space::Available);
                 assert!(told(&["demostatus"])[0].starts_with(
                     "Demo recording is waiting for something to record.\n"
                 ));
-                catalog().configure(directory.path(), true, false);
+                catalog().configure(directory.path(), Recording::Enabled, Space::Short);
                 assert!(told(&["demostatus"])[0]
                     .starts_with("Demo recording is paused, the disk is full.\n"));
 
@@ -493,12 +493,12 @@ caller = Caller()
         use core::borrow::BorrowMut;
 
         use crate::{
-            demo_capture::catalog::catalog,
+            demo_capture::catalog::{Recording, Space, catalog},
             engine::prelude::{CVar, CVarBuilder, cvar_t},
         };
 
         let directory = tempfile::tempdir().expect("a directory");
-        catalog().configure(directory.path(), false, true);
+        catalog().configure(directory.path(), Recording::Disabled, Space::Available);
         let mut raw_cvar = CVarBuilder::default()
             .string(c"7".as_ptr().cast_mut())
             .integer(7)

@@ -6,6 +6,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use ql_sqx::{CapturedEntity, Frame, Input, Shot, sidecar::PlayerEntry};
 
 use super::{
+    catalog::Space,
     convert::{Vitals, entity_state, input, player_state, shot, visibility},
     lifecycle::{GameState, Observation},
 };
@@ -35,7 +36,7 @@ pub(super) fn cvar(main_engine: &QuakeLiveEngine, name: &str) -> Option<String> 
     main_engine.find_cvar(name).map(|cvar| cvar.get_string())
 }
 
-pub(super) fn observe(main_engine: &QuakeLiveEngine, has_room: bool) -> Observation {
+pub(super) fn observe(main_engine: &QuakeLiveEngine, space: Space) -> Observation {
     let connected: Vec<netadrtype_t> = (0..main_engine.get_max_clients())
         .filter_map(connected_address)
         .collect();
@@ -46,7 +47,7 @@ pub(super) fn observe(main_engine: &QuakeLiveEngine, has_room: bool) -> Observat
         human_connected: connected
             .iter()
             .any(|&address| address != netadrtype_t::NA_BOT),
-        has_room,
+        has_room: space == Space::Available,
     }
 }
 

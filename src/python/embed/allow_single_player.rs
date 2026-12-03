@@ -1,5 +1,3 @@
-use tap::TapFallible;
-
 use crate::{engine::prelude::*, python::prelude::*};
 
 /// Allows or disallows a game with a single player to go on without forfeiting, e.g. for race.
@@ -7,9 +5,9 @@ use crate::{engine::prelude::*, python::prelude::*};
 #[pyo3(name = "allow_single_player")]
 pub(crate) fn pyshinqlx_allow_single_player(py: Python<'_>, allow: bool) {
     py.detach(|| {
-        let _ = CurrentLevel::try_get().tap_ok_mut(|current_level| {
+        if let Ok(mut current_level) = CurrentLevel::try_get() {
             current_level.set_training_map(allow);
-        });
+        }
     });
 }
 

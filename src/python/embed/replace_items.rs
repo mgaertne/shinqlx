@@ -91,9 +91,9 @@ pub(crate) fn pyshinqlx_replace_items(
                     })
                     .collect();
 
-                matching_item1_entities
-                    .iter_mut()
-                    .for_each(|game_entity| game_entity.replace_item(item2_id));
+                for game_entity in &mut matching_item1_entities {
+                    game_entity.replace_item(item2_id);
+                }
 
                 Ok(!matching_item1_entities.is_empty())
             }),

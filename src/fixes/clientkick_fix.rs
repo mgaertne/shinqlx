@@ -2,7 +2,6 @@ use core::ptr;
 
 use log::{debug, error};
 use region::Protection;
-use tap::TapFallible;
 
 use super::{PatchError, PatchOutcome};
 
@@ -76,10 +75,10 @@ pub(crate) fn patch_by_mask(
         return Err(PatchError::UnexpectedCode);
     }
 
-    (0..mask.len())
-        .filter(|i| mask[*i] == b'X')
+    for i in (0..mask.len()).filter(|i| mask[*i] == b'X') {
         // SAFETY: the range is writable and the index lies within the mask.
-        .for_each(|i| unsafe { ptr::write_unaligned(target.wrapping_add(i), pattern[i]) });
+        unsafe { ptr::write_unaligned(target.wrapping_add(i), pattern[i]) };
+    }
     Ok(PatchOutcome::Applied)
 }
 
@@ -102,13 +101,14 @@ pub(crate) fn patch_callvote_f(orig_addr: usize) -> Result<PatchOutcome, PatchEr
 
 /// Patches the callvote command of the game module and logs the result.
 pub(crate) fn patch_callvote_command(address: usize) {
-    let _ = patch_callvote_f(address)
-        .tap_ok(|outcome| {
+    match patch_callvote_f(address) {
+        Ok(outcome) => {
             debug!(target: "shinqlx", func = "patch"; "callvote command patch at {address:#x}: {outcome:?}");
-        })
-        .tap_err(|e| {
+        }
+        Err(e) => {
             error!(target: "shinqlx", func = "patch"; "could not patch the callvote command at {address:#x}: {e}");
-        });
+        }
+    }
 }
 
 #[cfg(test)]

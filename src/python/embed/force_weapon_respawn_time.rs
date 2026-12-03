@@ -23,10 +23,12 @@ pub(crate) fn pyshinqlx_force_weapon_respawn_time(
             ));
         }
 
-        (0..entity_id_limit())
+        let respawning_weapons = (0..entity_id_limit())
             .filter_map(|i| (i as i32).try_conv::<GameEntity>().ok())
-            .filter(|game_entity| game_entity.in_use() && game_entity.is_respawning_weapon())
-            .for_each(|mut game_entity| game_entity.set_respawn_time(respawn_time));
+            .filter(|game_entity| game_entity.in_use() && game_entity.is_respawning_weapon());
+        for mut game_entity in respawning_weapons {
+            game_entity.set_respawn_time(respawn_time);
+        }
 
         Ok(true)
     })

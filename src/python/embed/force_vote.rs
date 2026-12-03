@@ -21,7 +21,12 @@ pub(crate) fn pyshinqlx_force_vote(py: Python<'_>, _pass: bool) -> PyResult<bool
         with_main_engine(|main_engine| {
             let maxclients = main_engine.get_max_clients();
 
-            (0..maxclients)
+            let vote = if _pass {
+                voteState_t::VOTE_YES
+            } else {
+                voteState_t::VOTE_NO
+            };
+            let voters = (0..maxclients)
                 .filter(|i| {
                     (*i).try_conv::<Client>()
                         .ok()
@@ -29,8 +34,10 @@ pub(crate) fn pyshinqlx_force_vote(py: Python<'_>, _pass: bool) -> PyResult<bool
                         .is_some()
                 })
                 .filter_map(|client_id| client_id.try_conv::<GameEntity>().ok())
-                .filter_map(|game_entity| game_entity.get_game_client().ok())
-                .for_each(|mut game_client| game_client.set_vote_state(_pass));
+                .filter_map(|game_entity| game_entity.get_game_client().ok());
+            for mut game_client in voters {
+                game_client.set_vote_state(vote);
+            }
             Ok(true)
         })
     })
@@ -169,7 +176,7 @@ mod force_vote_tests {
                 let mut mock_game_client = MockGameClient::new();
                 mock_game_client
                     .expect_set_vote_state()
-                    .with(predicate::eq(true))
+                    .with(predicate::eq(voteState_t::VOTE_YES))
                     .times(1);
                 Ok(mock_game_client)
             })

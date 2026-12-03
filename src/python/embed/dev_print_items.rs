@@ -49,10 +49,9 @@ pub(crate) fn pyshinqlx_dev_print_items(py: Python<'_>) -> PyResult<()> {
                     None::<Client>,
                     "print \"Check server console for other items\n\"\n",
                 );
-                formatted_items
-                    .iter()
-                    .skip(printed_items.len())
-                    .for_each(|item| main_engine.com_printf(item));
+                for item in formatted_items.iter().skip(printed_items.len()) {
+                    main_engine.com_printf(item);
+                }
             }
 
             Ok(())

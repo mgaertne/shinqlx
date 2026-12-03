@@ -183,9 +183,9 @@ pub(crate) fn stats_feed_dispatcher() {
     }
 
     Python::attach(|py| {
-        messages
-            .iter()
-            .for_each(|message| handle_zmq_msg(py, message));
+        for message in &messages {
+            handle_zmq_msg(py, message);
+        }
     });
 }
 

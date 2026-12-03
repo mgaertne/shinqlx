@@ -142,7 +142,6 @@ pub(crate) use set_configstring_dispatcher::{
     reason = "re-exported for the prelude, not every build uses every item"
 )]
 pub(crate) use stats_dispatcher::{StatsDispatcher, StatsDispatcherMethods};
-use tap::TapFallible;
 pub(crate) use team_switch_attempt_dispatcher::{
     TeamSwitchAttemptDispatcher, TeamSwitchAttemptDispatcherMethods,
 };
@@ -200,9 +199,9 @@ pub(crate) fn log_unexpected_return_value(
     result: &Bound<'_, PyAny>,
     handler: &Bound<'_, PyAny>,
 ) {
-    let _ = try_log_unexpected_return_value(py, event_name, result, handler).tap_err(|e| {
-        log_exception(py, e);
-    });
+    if let Err(e) = try_log_unexpected_return_value(py, event_name, result, handler) {
+        log_exception(py, &e);
+    }
 }
 
 /// The base event dispatcher.

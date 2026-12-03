@@ -1,5 +1,3 @@
-use tap::TapFallible;
-
 use crate::{engine::prelude::*, python::prelude::*};
 
 /// Calls a vote as if started by the server and not a player.
@@ -11,9 +9,9 @@ pub(crate) fn pyshinqlx_callvote(
     vote_time: Option<i32>,
 ) {
     py.detach(|| {
-        let _ = CurrentLevel::try_get().tap_ok_mut(|current_level| {
+        if let Ok(mut current_level) = CurrentLevel::try_get() {
             current_level.callvote(vote, vote_disp, vote_time);
-        });
+        }
     })
 }
 

@@ -32,18 +32,18 @@ pub(crate) static DEFAULT_PLUGINS: [&str; 10] = [
 /// each plugin, so that the order of `qlx_plugins` decides the load order.
 fn plugin_load_order(plugins: &str) -> Vec<&str> {
     let mut ordered = Vec::new();
-    plugins
+    let names = plugins
         .split(',')
         .map(str::trim)
         .flat_map(|name| match name {
             "DEFAULT" => DEFAULT_PLUGINS.to_vec(),
             other => vec![other],
-        })
-        .for_each(|name| {
-            if !ordered.contains(&name) {
-                ordered.push(name);
-            }
         });
+    for name in names {
+        if !ordered.contains(&name) {
+            ordered.push(name);
+        }
+    }
     ordered
 }
 
@@ -72,13 +72,11 @@ pub(super) fn load_preset_plugins(py: Python<'_>) -> PyResult<()> {
                 .find_cvar("qlx_plugins")
                 .tap_some(|plugins_cvar| {
                     let plugins_str = plugins_cvar.get_string();
-                    plugin_load_order(&plugins_str)
-                        .into_iter()
-                        .for_each(|plugin| {
-                            let _ = load_plugin_with(py, plugin, true).tap_err(|failure| {
-                                log_unloadable_preset_plugin(py, plugin, failure)
-                            });
-                        });
+                    for plugin in plugin_load_order(&plugins_str) {
+                        if let Err(failure) = load_plugin_with(py, plugin, WhenLoaded::Reload) {
+                            log_unloadable_preset_plugin(py, plugin, &failure);
+                        }
+                    }
                 });
 
             Ok(())
@@ -180,7 +178,7 @@ impl From<pyo3::CastError<'_, '_>> for LoadFailure {
 /// Loads a plugin.
 #[pyfunction(name = "load_plugin")]
 pub(crate) fn load_plugin(py: Python<'_>, plugin: &str) -> PyResult<()> {
-    load_plugin_with(py, plugin, true)
+    load_plugin_with(py, plugin, WhenLoaded::Reload)
         .tap_err(|failure| {
             if let LoadFailure::Execution(error) = failure {
                 log_exception(py, error);
@@ -231,10 +229,19 @@ pub(super) fn try_load_native_plugin(py: Python<'_>, plugin: &str) -> PyResult<(
         .set_item(plugin, loaded_plugin)
 }
 
+/// What loading does with a plugin that is loaded already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WhenLoaded {
+    /// Reloads it instead.
+    Reload,
+    /// Loads it once more, as a reload does after unloading it.
+    LoadAnew,
+}
+
 pub(super) fn load_plugin_with(
     py: Python<'_>,
     plugin: &str,
-    reload_if_loaded: bool,
+    when_loaded: WhenLoaded,
 ) -> Result<(), LoadFailure> {
     let (source, plugin) = split_plugin_source(plugin)
         .map_err(|message| LoadFailure::Request(PluginLoadError::new_err(message)))?;
@@ -279,7 +286,7 @@ pub(super) fn load_plugin_with(
             .get_type::<Plugin>()
             .getattr(intern!(py, "_loaded_plugins"))?;
 
-        if reload_if_loaded && loaded_plugins.cast::<PyDict>()?.contains(plugin)? {
+        if when_loaded == WhenLoaded::Reload && loaded_plugins.cast::<PyDict>()?.contains(plugin)? {
             return reload_plugin_unlogged(py, plugin).map_err(LoadFailure::Execution);
         }
 
@@ -307,7 +314,9 @@ pub(super) fn load_plugin_with(
                 .get_type::<Plugin>()
                 .getattr(intern!(py, "_loaded_plugins"))?;
 
-            if reload_if_loaded && loaded_plugins.cast::<PyDict>()?.contains(plugin)? {
+            if when_loaded == WhenLoaded::Reload
+                && loaded_plugins.cast::<PyDict>()?.contains(plugin)?
+            {
                 return reload_plugin_unlogged(py, plugin).map_err(LoadFailure::Execution);
             }
 
@@ -344,72 +353,66 @@ pub(super) fn try_unload_plugin(py: Python<'_>, plugin: &str) -> PyResult<()> {
                 Err(PluginUnloadError::new_err(error_msg))
             },
             |loaded_plugin| {
-                loaded_plugin
+                for hook in loaded_plugin
                     .getattr(intern!(py, "hooks"))?
                     .try_iter()?
                     .flatten()
-                    .for_each(|hook| {
-                        let _ = hook
-                            .cast_into::<PyTuple>()
-                            .map_err(PyErr::from)
-                            .and_then(|hook_tuple| {
-                                let event_name = hook_tuple.get_item(0)?;
-                                let event_handler = hook_tuple.get_item(1)?;
-                                let event_priority = hook_tuple.get_item(2)?;
-                                EVENT_DISPATCHERS
-                                    .load()
-                                    .as_ref()
-                                    .and_then(|event_dispatchers| {
-                                        event_dispatchers.bind(py).get_item(&event_name).ok()
-                                    })
-                                    .map_or_else(
-                                        || {
-                                            cold_path();
-                                            Err(PyAttributeError::new_err(event_name.to_string()))
-                                        },
-                                        |event_dispatcher| {
-                                            let plugin_name =
-                                                loaded_plugin.getattr(intern!(py, "name"))?;
+                {
+                    if let Err(err) = remove_hook(py, &loaded_plugin, hook) {
+                        log_exception(py, &err);
+                    }
+                }
 
-                                            event_dispatcher
-                                                .call_method1(
-                                                    intern!(py, "remove_hook"),
-                                                    (plugin_name, event_handler, event_priority),
-                                                )
-                                                .map(|_| ())
-                                        },
-                                    )
-                            })
-                            .tap_err(|err| {
-                                log_exception(py, err);
-                            });
-                    });
-
-                loaded_plugin
+                for cmd in loaded_plugin
                     .getattr(intern!(py, "commands"))?
                     .try_iter()?
                     .flatten()
-                    .for_each(|cmd| {
-                        let _ = COMMANDS
-                            .load()
-                            .as_ref()
-                            .map_or_else(
-                                || {
-                                    cold_path();
-                                    Err(PyEnvironmentError::new_err(
-                                        "could not get access to commands",
-                                    ))
-                                },
-                                |commands| commands.bind(py).remove_command(cmd.cast()?),
-                            )
-                            .tap_err(|err| {
-                                log_exception(py, err);
-                            });
-                    });
+                {
+                    if let Err(err) = remove_command(py, &cmd) {
+                        log_exception(py, &err);
+                    }
+                }
 
                 loaded_plugins.del_item(plugin)
             },
         )
+}
+
+/// Takes a hook of an unloaded plugin, a tuple of event name, handler and priority, off its dispatcher.
+fn remove_hook<'py>(
+    py: Python<'py>,
+    loaded_plugin: &Bound<'py, PyAny>,
+    hook: Bound<'py, PyAny>,
+) -> PyResult<()> {
+    let hook_tuple = hook.cast_into::<PyTuple>()?;
+    let event_name = hook_tuple.get_item(0)?;
+    let event_handler = hook_tuple.get_item(1)?;
+    let event_priority = hook_tuple.get_item(2)?;
+    let Some(event_dispatcher) = EVENT_DISPATCHERS
+        .load()
+        .as_ref()
+        .and_then(|event_dispatchers| event_dispatchers.bind(py).get_item(&event_name).ok())
+    else {
+        cold_path();
+        return Err(PyAttributeError::new_err(event_name.to_string()));
+    };
+    let plugin_name = loaded_plugin.getattr(intern!(py, "name"))?;
+    event_dispatcher.call_method1(
+        intern!(py, "remove_hook"),
+        (plugin_name, event_handler, event_priority),
+    )?;
+    Ok(())
+}
+
+/// Takes a command of an unloaded plugin off the command list.
+fn remove_command(py: Python<'_>, cmd: &Bound<'_, PyAny>) -> PyResult<()> {
+    let Some(commands) = COMMANDS.load_full() else {
+        cold_path();
+        return Err(PyEnvironmentError::new_err(
+            "could not get access to commands",
+        ));
+    };
+    commands.bind(py).remove_command(cmd.cast()?)
 }
 
 /// Unloads a plugin.
@@ -459,7 +462,7 @@ pub(super) fn try_reload_plugin(py: Python, plugin: &str, target: &str) -> PyRes
                     .and_then(|module| loaded_modules.bind(py).set_item(plugin, module))
             })?;
     };
-    load_plugin_with(py, target, false).map_err(LoadFailure::into_error)
+    load_plugin_with(py, target, WhenLoaded::LoadAnew).map_err(LoadFailure::into_error)
 }
 
 /// Reloads a plugin.

@@ -112,7 +112,6 @@ use std::{env, sync::LazyLock, time::Instant};
 use arc_swap::ArcSwapOption;
 #[cfg(not(test))]
 use ctor::ctor;
-use tap::TapFallible;
 
 use crate::prelude::*;
 
@@ -150,18 +149,18 @@ fn initialize() {
 
     logging::initialize_logging();
     let main_engine = QuakeLiveEngine::with_callbacks(&composition::ENGINE_CALLBACKS);
-    let _ = main_engine.search_static_functions().tap_err(|err| {
+    if let Err(err) = main_engine.search_static_functions() {
         error!(target: "shinqlx", func = "initialize"; "{err:?}");
         error!(target: "shinqlx", func = "initialize"; "Static functions could not be initializied. Exiting.");
         panic!("Static functions could not be initializied. Exiting.");
-    });
+    }
 
     debug!(target: "shinqlx", func = "initialize"; "Shared library loaded");
-    let _ = main_engine.hook_static().tap_err(|err| {
+    if let Err(err) = main_engine.hook_static() {
         error!(target: "shinqlx", func = "initialize"; "{err:?}");
         error!(target: "shinqlx", func = "initialize"; "Failed to hook static methods. Exiting.");
         panic!("Failed to hook static methods. Exiting.");
-    });
+    }
 
     MAIN_ENGINE.store(Some(main_engine.into()));
 

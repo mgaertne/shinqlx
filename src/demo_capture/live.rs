@@ -14,7 +14,7 @@ use super::{
     convert::{Vitals, with_losses},
     disk, engine_state,
     lifecycle::{GameState, Lifecycle, Step},
-    session::Session,
+    session::{Closing, Session},
     settings::Settings,
 };
 use crate::{
@@ -59,20 +59,20 @@ impl Recorder {
         }
         catalog().configure(
             &settings.directory,
-            settings.rules.enabled,
-            disk::has_room(),
+            settings.rules.enabled.into(),
+            disk::space(),
         );
         if !settings.rules.enabled && self.session.is_none() {
             return;
         }
 
-        let observation = engine_state::observe(main_engine, disk::has_room());
+        let observation = engine_state::observe(main_engine, disk::space());
         catalog().set_countdown(observation.game_state == Some(GameState::Countdown));
         match self.lifecycle.observe(&settings.rules, &observation) {
             Some(Step::Start) => self.start(main_engine, &settings),
-            Some(Step::Finish(reason)) => self.end(&reason.to_string(), false),
+            Some(Step::Finish(reason)) => self.end(&reason.to_string(), Closing::InBackground),
             Some(Step::Split(reason)) => {
-                self.end(&reason.to_string(), false);
+                self.end(&reason.to_string(), Closing::InBackground);
                 self.start(main_engine, &settings);
             }
             None => {}
@@ -125,12 +125,12 @@ impl Recorder {
         }
     }
 
-    fn end(&mut self, reason: &str, wait_for_file: bool) {
+    fn end(&mut self, reason: &str, closing: Closing) {
         RECORDING.store(false, Ordering::Release);
         RECORDING_INPUTS.store(false, Ordering::Release);
         self.send_inputs();
         if let Some(session) = self.session.take() {
-            session.end(reason, wait_for_file);
+            session.end(reason, closing);
         }
     }
 
@@ -156,7 +156,7 @@ impl Recorder {
     }
 
     fn give_up(&mut self) {
-        self.end("the writer cannot keep up", false);
+        self.end("the writer cannot keep up", Closing::InBackground);
         self.lifecycle.failed(Instant::now());
     }
 }
@@ -189,7 +189,7 @@ pub(crate) fn map_loaded() {
 pub(crate) fn map_ended() {
     MAP_LOADED.store(false, Ordering::Release);
     let mut recorder = RECORDER.lock();
-    recorder.end("the map ended", true);
+    recorder.end("the map ended", Closing::WaitForFile);
     recorder.lifecycle.ended();
 }
 

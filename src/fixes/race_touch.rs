@@ -91,16 +91,16 @@ pub(crate) fn replace_race_touches() {
         return;
     };
     let mut replaced = 0;
-    (1..level.get_num_entities()).for_each(|entity_id| {
+    for entity_id in 1..level.get_num_entities() {
         let Ok(mut entity) = GameEntity::try_from(entity_id) else {
-            return;
+            continue;
         };
         let gentity = entity.as_mut();
         if !bool::from(gentity.inuse) {
-            return;
+            continue;
         }
         let Some(classname) = text_of(gentity.classname) else {
-            return;
+            continue;
         };
         let message = text_of(gentity.message);
         classify(
@@ -113,7 +113,7 @@ pub(crate) fn replace_race_touches() {
             gentity.touch = Some(race_touch.replacement());
             replaced += 1;
         });
-    });
+    }
     debug!(target: "shinqlx", func = "replace_race_touches"; "Replaced the touch function of {replaced} of {} entities", level.get_num_entities());
 }
 
@@ -143,11 +143,21 @@ fn call_original(ent: *mut gentity_t, activator: *mut gentity_t, trace: *mut tra
     }
 }
 
-fn is_repeated_start(ent: &gentity_t, client: &gclient_t, notr_only: bool) -> bool {
-    let wants_no_reset = if notr_only {
-        text_of(ent.message).is_some_and(|message| message.starts_with("notr"))
-    } else {
-        ent.spawnflags != 0
+/// How a race point says that touching it again keeps the run going.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+enum NoResetMark {
+    /// Any spawnflag, as on `trigger_multiple` race points.
+    Spawnflags,
+    /// A message starting with `notr`, as on legacy `race_point` entities.
+    NotrMessage,
+}
+
+fn is_repeated_start(ent: &gentity_t, client: &gclient_t, mark: NoResetMark) -> bool {
+    let wants_no_reset = match mark {
+        NoResetMark::NotrMessage => {
+            text_of(ent.message).is_some_and(|message| message.starts_with("notr"))
+        }
+        NoResetMark::Spawnflags => ent.spawnflags != 0,
     };
     wants_no_reset && client.race.startTime != 0 && ent.targetname.is_null()
 }
@@ -156,11 +166,11 @@ fn race_touch(
     ent: *mut gentity_t,
     activator: *mut gentity_t,
     trace: *mut trace_t,
-    notr_only: bool,
+    mark: NoResetMark,
 ) {
     if let Some(client) = client_of(activator) {
         // SAFETY: the game passes the touched entity as a valid entity.
-        if unsafe { ent.as_ref() }.is_some_and(|ent| is_repeated_start(ent, client, notr_only)) {
+        if unsafe { ent.as_ref() }.is_some_and(|ent| is_repeated_start(ent, client, mark)) {
             return;
         }
         keep_run_time(client);
@@ -173,7 +183,7 @@ unsafe extern "C" fn race_point_touch(
     activator: *mut gentity_t,
     trace: *mut trace_t,
 ) {
-    race_touch(ent, activator, trace, false);
+    race_touch(ent, activator, trace, NoResetMark::Spawnflags);
 }
 
 unsafe extern "C" fn legacy_race_point_touch(
@@ -181,7 +191,7 @@ unsafe extern "C" fn legacy_race_point_touch(
     activator: *mut gentity_t,
     trace: *mut trace_t,
 ) {
-    race_touch(ent, activator, trace, true);
+    race_touch(ent, activator, trace, NoResetMark::NotrMessage);
 }
 
 const MACHINEGUN_BIT: c_int = 1 << (weapon_t::WP_MACHINEGUN as c_int);
@@ -234,7 +244,9 @@ mod race_touch_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{MACHINEGUN_BIT, RaceTouch, classify, is_repeated_start, reset_player, text_of};
+    use super::{
+        MACHINEGUN_BIT, NoResetMark, RaceTouch, classify, is_repeated_start, reset_player, text_of,
+    };
     use crate::engine::prelude::*;
 
     #[rstest]
@@ -302,13 +314,13 @@ mod race_touch_tests {
     }
 
     #[rstest]
-    #[case(0, 1000, false, true)]
-    #[case(1, 1000, false, false)]
-    #[case(1, 0, false, true)]
+    #[case(0, 1000, NoResetMark::Spawnflags, true)]
+    #[case(1, 1000, NoResetMark::Spawnflags, false)]
+    #[case(1, 0, NoResetMark::Spawnflags, true)]
     fn the_run_time_is_kept_for_flagged_points(
         #[case] spawnflags: i32,
         #[case] start_time: i32,
-        #[case] notr_only: bool,
+        #[case] mark: NoResetMark,
         #[case] resets: bool,
     ) {
         let ent = GEntityBuilder::default()
@@ -317,7 +329,7 @@ mod race_touch_tests {
             .expect("GEntityBuilder has defaults for all fields");
         let client = client_started_at(start_time);
 
-        assert_eq!(!is_repeated_start(&ent, &client, notr_only), resets);
+        assert_eq!(!is_repeated_start(&ent, &client, mark), resets);
     }
 
     #[test]

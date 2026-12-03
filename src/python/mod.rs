@@ -220,7 +220,7 @@ use decorators::{delay, later, next_frame, thread};
 use deferred::{defer_delay, defer_next_frame};
 use derive_more::Display;
 pub(crate) use engine_api::*;
-use log::*;
+use log::{debug, error};
 pub(crate) use logging::{log_debug, log_exception, pyshinqlx_get_logger};
 use logging::{
     pyshinqlx_configure_logger, pyshinqlx_handle_exception, pyshinqlx_handle_threading_exception,
@@ -2033,9 +2033,11 @@ pub(crate) mod pyshinqlx_test_support {
                     entity.expect_get_team().returning(move || team);
                     entity.expect_get_game_client().returning(|| {
                         let mut game_client = MockGameClient::new();
-                        game_client
-                            .expect_set_vote_state()
-                            .returning(|passed| RECORDED_VOTE_STATES.lock().push(passed));
+                        game_client.expect_set_vote_state().returning(|vote| {
+                            RECORDED_VOTE_STATES
+                                .lock()
+                                .push(vote == crate::engine::types::voteState_t::VOTE_YES)
+                        });
                         Ok(game_client)
                     });
                     entity

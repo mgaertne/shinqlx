@@ -29,11 +29,9 @@ const OFFSET_LEVEL: usize = 0x4A1;
 fn copy_nul_terminated(destination: &mut [c_char], text: &str) {
     destination.fill(0);
     let capacity = destination.len().saturating_sub(1);
-    destination
-        .iter_mut()
-        .take(capacity)
-        .zip(text.bytes())
-        .for_each(|(slot, byte)| *slot = byte as c_char);
+    for (slot, byte) in destination.iter_mut().take(capacity).zip(text.bytes()) {
+        *slot = byte as c_char;
+    }
 }
 
 impl CurrentLevel {
@@ -103,11 +101,9 @@ impl CurrentLevel {
 
     pub(crate) fn set_ranked_clients(&mut self, clients: &[c_int]) {
         let level = self.level_mut();
-        level
-            .sortedClients
-            .iter_mut()
-            .zip(clients)
-            .for_each(|(slot, &client)| *slot = client);
+        for (slot, &client) in level.sortedClients.iter_mut().zip(clients) {
+            *slot = client;
+        }
         level.numConnectedClients = clients.len().min(level.sortedClients.len()) as c_int;
     }
 
@@ -135,10 +131,12 @@ impl CurrentLevel {
 
             let maxclients = main_engine.get_max_clients();
 
-            (0..maxclients)
+            let game_clients = (0..maxclients)
                 .filter_map(|client_id| client_id.try_conv::<GameEntity>().ok())
-                .filter_map(|game_entity| game_entity.get_game_client().ok())
-                .for_each(|mut game_client| game_client.set_vote_pending());
+                .filter_map(|game_entity| game_entity.get_game_client().ok());
+            for mut game_client in game_clients {
+                game_client.set_vote_pending();
+            }
 
             let set_configstring = main_engine.callbacks().set_configstring;
             set_configstring(CS_VOTE_STRING, vote_disp);

@@ -19,6 +19,15 @@ use crate::QuakeLiveEngine;
 
 /// How long the end of a map waits for the rest of a recording to be written.
 const END_PATIENCE: Duration = Duration::from_secs(1);
+
+/// Whether the end of a recording waits for its file to be complete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Closing {
+    /// Waits up to a second, as before the map changes.
+    WaitForFile,
+    /// Lets the writer finish on its own.
+    InBackground,
+}
 const PLAYERS_INTERVAL: Duration = Duration::from_secs(1);
 
 pub(super) struct Session {
@@ -150,7 +159,7 @@ impl Session {
 
     /// Ends the recording. Waiting for the file is only meant for the end of a map, because the
     /// server may quit right after it.
-    pub(super) fn end(mut self, reason: &str, wait_for_file: bool) {
+    pub(super) fn end(mut self, reason: &str, closing: Closing) {
         let stats = core::mem::take(&mut self.stats);
         let described = catalog().update(|sidecar| note_all(sidecar, &stats));
         self.report_description(described);
@@ -167,7 +176,7 @@ impl Session {
             self.path.display(), self.frames, self.longest
         );
         let thread = self.writer.finish();
-        if wait_for_file {
+        if closing == Closing::WaitForFile {
             let deadline = Instant::now() + END_PATIENCE;
             while !thread.is_finished() && Instant::now() < deadline {
                 thread::sleep(Duration::from_millis(1));

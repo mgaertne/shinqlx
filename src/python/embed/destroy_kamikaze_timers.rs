@@ -15,16 +15,19 @@ pub(crate) fn pyshinqlx_destroy_kamikaze_timers(py: Python<'_>) -> PyResult<bool
             .filter(|game_entity| game_entity.in_use())
             .collect();
 
-        in_use_entities
+        let dead_clients = in_use_entities
             .iter()
             .filter(|&game_entity| game_entity.get_health() <= 0)
-            .filter_map(|game_entity| game_entity.get_game_client().ok())
-            .for_each(|mut game_client| game_client.remove_kamikaze_flag());
+            .filter_map(|game_entity| game_entity.get_game_client().ok());
+        for mut game_client in dead_clients {
+            game_client.remove_kamikaze_flag();
+        }
 
-        in_use_entities
-            .iter_mut()
-            .filter(|game_entity| game_entity.is_kamikaze_timer())
-            .for_each(|game_entity| game_entity.free_entity());
+        for game_entity in &mut in_use_entities {
+            if game_entity.is_kamikaze_timer() {
+                game_entity.free_entity();
+            }
+        }
 
         Ok(true)
     })

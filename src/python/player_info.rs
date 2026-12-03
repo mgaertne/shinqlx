@@ -1,5 +1,5 @@
 use derive_more::Display;
-use tap::{TapFallible, TryConv};
+use tap::TryConv;
 
 use super::prelude::*;
 use crate::engine::prelude::*;
@@ -57,6 +57,13 @@ impl PlayerInfo {
 }
 
 impl From<i32> for PlayerInfo {
+    #[cfg_attr(
+        test,
+        allow(
+            irrefutable_let_patterns,
+            reason = "the mocked entity and client convert infallibly"
+        )
+    )]
     fn from(client_id: i32) -> Self {
         let mut returned = PlayerInfo {
             client_id,
@@ -68,17 +75,17 @@ impl From<i32> for PlayerInfo {
             privileges: -1,
         };
 
-        let _ = client_id.try_conv::<GameEntity>().tap_ok(|game_entity| {
+        if let Ok(game_entity) = client_id.try_conv::<GameEntity>() {
             returned.name = game_entity.get_player_name();
             returned.team = game_entity.get_team().0;
             returned.privileges = game_entity.get_privileges().0;
-        });
+        }
 
-        let _ = client_id.try_conv::<Client>().tap_ok(|client| {
+        if let Ok(client) = client_id.try_conv::<Client>() {
             returned.connection_state = client.get_state().0;
             returned.userinfo = client.get_user_info().into();
             returned.steam_id = client.get_steam_id() as i64;
-        });
+        }
 
         returned
     }

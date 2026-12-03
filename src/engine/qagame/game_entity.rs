@@ -7,7 +7,7 @@ use core::{
     ptr::NonNull,
 };
 
-use tap::{TapFallible, TapOptional, TryConv};
+use tap::{TapOptional, TryConv};
 
 use crate::{
     MAIN_ENGINE,
@@ -108,14 +108,14 @@ pub(crate) extern "C" fn ShiNQlx_Touch_Item(
     trace: *mut trace_t,
 ) {
     MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        let _ = main_engine.touch_item_orig().tap_ok(|original_func| {
+        if let Ok(original_func) = main_engine.touch_item_orig() {
             // SAFETY: a non-null pointer from the engine points to a valid structure, null yields None.
             (unsafe { ent.as_ref() }).tap_some(|&entity| {
                 if !ptr::eq(entity.parent, other) {
                     original_func(ent, other, trace);
                 }
             });
-        });
+        }
     });
 }
 
@@ -257,9 +257,9 @@ impl GameEntity {
                 0
             };
 
-        let _ = self.get_game_client().tap_ok_mut(|game_client| {
+        if let Ok(mut game_client) = self.get_game_client() {
             game_client.set_armor(0);
-        });
+        }
 
         // self damage = half damage, so multiplaying by 2
         MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {

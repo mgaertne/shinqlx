@@ -746,7 +746,7 @@ else:
     fn the_running_recording_and_its_people_are_described(_pyshinqlx_setup: ()) {
         use ql_sqx::sidecar::{PlayerEntry, Request, Sidecar};
 
-        use crate::demo_capture::catalog::catalog;
+        use crate::demo_capture::catalog::{Recording, Space, catalog};
 
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("20260101_100000_aerowalk.dm_sqx");
@@ -768,7 +768,7 @@ else:
             }],
             ..Sidecar::default()
         };
-        catalog().configure(directory.path(), true, true);
+        catalog().configure(directory.path(), Recording::Enabled, Space::Available);
         catalog().begin(path, sidecar).expect("described");
 
         Python::attach(|py| {
@@ -820,7 +820,7 @@ assert repr(status) == 'DemoStatus(state="recording", current="20260101_100000_a
                     c"assert shinqlx.demo_status().state == shinqlx.DemoStates.DISK_FULL",
                 ),
             ] {
-                catalog().configure(file.path(), enabled, has_room);
+                catalog().configure(file.path(), enabled.into(), has_room.into());
                 run(py, code, blocked);
             }
             run(
@@ -851,7 +851,7 @@ for failing in (shinqlx.recordings, lambda: shinqlx.request_demo()):
     fn recordings_are_listed_requested_and_exported(_pyshinqlx_setup: ()) {
         use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState};
 
-        use crate::demo_capture::catalog::catalog;
+        use crate::demo_capture::catalog::{Recording, Space, catalog};
 
         let directory = tempfile::tempdir().expect("a directory");
         let file = std::fs::File::create(directory.path().join("20260101_100000_aerowalk.dm_sqx"))
@@ -865,7 +865,7 @@ for failing in (shinqlx.recordings, lambda: shinqlx.request_demo()):
             }))
             .expect("written");
         writer.finish().expect("finished");
-        catalog().configure(directory.path(), true, true);
+        catalog().configure(directory.path(), Recording::Enabled, Space::Available);
 
         Python::attach(|py| {
             run(

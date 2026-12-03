@@ -20,6 +20,25 @@ const BACKLOG_CAPACITY: usize = 10_000;
 const URGENT_WAIT: Duration = Duration::from_millis(50);
 const RETRY_PAUSE: Duration = Duration::from_millis(1);
 
+/// Whether a record waits for room in the queue and for being written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Urgency {
+    /// Warnings and errors, which must not get lost.
+    Urgent,
+    /// Everything else, which is dropped when the queue is full.
+    Routine,
+}
+
+impl Urgency {
+    fn of(level: Level) -> Self {
+        if level <= Level::Warn {
+            Self::Urgent
+        } else {
+            Self::Routine
+        }
+    }
+}
+
 struct Entry {
     level: Level,
     target: String,
@@ -147,14 +166,14 @@ impl AsyncAppender {
         }
     }
 
-    fn enqueue(&self, mut message: Message, urgent: bool) -> bool {
+    fn enqueue(&self, mut message: Message, urgency: Urgency) -> bool {
         let mut waited = Duration::ZERO;
         loop {
             match self.sender.try_send(message) {
                 Ok(()) => return true,
                 Err(TrySendError::Disconnected(_)) => return false,
                 Err(TrySendError::Full(returned)) => {
-                    if !urgent || waited >= URGENT_WAIT {
+                    if urgency == Urgency::Routine || waited >= URGENT_WAIT {
                         self.dropped.fetch_add(1, Ordering::Relaxed);
                         return false;
                     }
@@ -169,15 +188,15 @@ impl AsyncAppender {
 
 impl Append for AsyncAppender {
     fn append(&self, record: &Record<'_>) -> anyhow::Result<()> {
-        let urgent = record.level() <= Level::Warn;
-        let (written, acknowledged) = if urgent {
+        let urgency = Urgency::of(record.level());
+        let (written, acknowledged) = if urgency == Urgency::Urgent {
             let (sender, receiver) = sync_channel(1);
             (Some(sender), Some(receiver))
         } else {
             (None, None)
         };
         let entry = Message::Entry(Box::new(Entry::from_record(record, written)));
-        if self.enqueue(entry, urgent)
+        if self.enqueue(entry, urgency)
             && let Some(acknowledged) = acknowledged
         {
             let _ = acknowledged.recv_timeout(URGENT_WAIT);

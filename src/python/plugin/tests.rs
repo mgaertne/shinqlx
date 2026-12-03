@@ -3608,7 +3608,7 @@ fn force_vote_forces_vote_passed(_pyshinqlx_setup: ()) {
             let mut mock_game_client = MockGameClient::new();
             mock_game_client
                 .expect_set_vote_state()
-                .with(predicate::eq(true))
+                .with(predicate::eq(voteState_t::VOTE_YES))
                 .times(1);
             Ok(mock_game_client)
         })
@@ -3653,7 +3653,7 @@ fn force_vote_forces_vote_fail(_pyshinqlx_setup: ()) {
             let mut mock_game_client = MockGameClient::new();
             mock_game_client
                 .expect_set_vote_state()
-                .with(predicate::eq(false))
+                .with(predicate::eq(voteState_t::VOTE_NO))
                 .times(1);
             Ok(mock_game_client)
         })

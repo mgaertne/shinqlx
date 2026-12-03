@@ -143,9 +143,9 @@ impl TrimCounters {
     }
 
     pub(crate) fn reset(&self) {
-        [&self.cut_back, &self.most_left_out, &self.too_long]
-            .into_iter()
-            .for_each(|counter| counter.store(0, Ordering::Relaxed));
+        for counter in [&self.cut_back, &self.most_left_out, &self.too_long] {
+            counter.store(0, Ordering::Relaxed);
+        }
     }
 }
 

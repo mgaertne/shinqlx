@@ -1,13 +1,20 @@
 use core::hint::cold_path;
 
 use pyo3::exceptions::PyValueError;
-use tap::{TapFallible, TryConv};
+use tap::TryConv;
 
 use crate::{engine::prelude::*, python::prelude::*};
 
 /// Spawns an item at the given coordinates.
 #[pyfunction]
 #[pyo3(name = "spawn_item")]
+#[cfg_attr(
+    test,
+    allow(
+        irrefutable_let_patterns,
+        reason = "the mocked item converts infallibly"
+    )
+)]
 pub(crate) fn pyshinqlx_spawn_item(
     py: Python<'_>,
     item_id: i32,
@@ -25,9 +32,9 @@ pub(crate) fn pyshinqlx_spawn_item(
             )));
         }
 
-        let _ = item_id.try_conv::<GameItem>().tap_ok_mut(|gitem| {
+        if let Ok(mut gitem) = item_id.try_conv::<GameItem>() {
             gitem.spawn((x, y, z));
-        });
+        }
 
         Ok(true)
     })

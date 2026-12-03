@@ -6,7 +6,7 @@ use core::{
     ptr::NonNull,
 };
 
-use tap::{TapFallible, TapOptional};
+use tap::TapOptional;
 
 use crate::{
     MAIN_ENGINE,
@@ -138,14 +138,14 @@ impl GameItem {
         let mut velocity = [0.0, 0.0, 0.9];
 
         MAIN_ENGINE.load().as_ref().tap_some(|main_engine| {
-            let _ = main_engine
-                .try_launch_item(self, origin_vec.borrow_mut(), velocity.borrow_mut())
-                .tap_ok_mut(|gentity| {
-                    gentity.set_next_think(0);
-                    gentity.set_think(None);
-                    // The respawn event lets the clients scale the item up instead of showing it abruptly.
-                    main_engine.game_add_event(gentity, entity_event_t::EV_ITEM_RESPAWN, 0);
-                });
+            if let Ok(mut gentity) =
+                main_engine.try_launch_item(self, origin_vec.borrow_mut(), velocity.borrow_mut())
+            {
+                gentity.set_next_think(0);
+                gentity.set_think(None);
+                // The respawn event lets the clients scale the item up instead of showing it abruptly.
+                main_engine.game_add_event(&mut gentity, entity_event_t::EV_ITEM_RESPAWN, 0);
+            }
         });
     }
 }

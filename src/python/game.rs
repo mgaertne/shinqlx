@@ -3,7 +3,7 @@ use core::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use log::*;
+use log::warn;
 use pyo3::{
     create_exception,
     exceptions::{PyEnvironmentError, PyException, PyKeyError, PyValueError},
