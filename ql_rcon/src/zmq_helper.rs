@@ -1,17 +1,17 @@
 use anyhow::Result;
 use ql_zmq::{
     LinkEvent, LinkState, POLL_INTERVAL, Reconnect,
-    console::{CompletionStore, Dialogue, Typed},
+    console::{CompletionStore, Completions, Dialogue, Typed},
     sockets::MonitoredDealer,
 };
 use tokio::{
     select,
     sync::mpsc::{UnboundedReceiver, UnboundedSender},
-    time::{MissedTickBehavior, interval},
+    time::{self, MissedTickBehavior},
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{cmd_line::CommandLineOptions, line_editor::session_files};
+use crate::{cmd_line::CommandLineOptions, line_editor};
 
 /// What the console needs from the connection to the server, so that the loop does not depend on ZMQ.
 trait Transport: Reconnect {
@@ -77,15 +77,15 @@ async fn run_console<T: Transport, S: CompletionStore>(
     transport: &T,
     store: &S,
     endpoint: &str,
-    fetch_completions: bool,
+    completions: Completions,
     zmq_receiver: &mut UnboundedReceiver<String>,
     display_sender: &UnboundedSender<String>,
     running: &CancellationToken,
 ) -> Result<()> {
-    let mut dialogue = Dialogue::new(fetch_completions);
+    let mut dialogue = Dialogue::new(completions);
     let mut link = LinkState::default();
 
-    let mut poll = interval(POLL_INTERVAL);
+    let mut poll = time::interval(POLL_INTERVAL);
     poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     while !running.is_cancelled() && !zmq_receiver.is_closed() {
@@ -117,8 +117,9 @@ async fn run_console<T: Transport, S: CompletionStore>(
     Ok(())
 }
 
+/// Sends the typed lines to the server and hands its replies to the display until the session ends.
 pub(crate) async fn run_zmq(
-    args: CommandLineOptions,
+    args: &CommandLineOptions,
     mut zmq_receiver: UnboundedReceiver<String>,
     display_sender: UnboundedSender<String>,
     running: &CancellationToken,
@@ -131,9 +132,9 @@ pub(crate) async fn run_zmq(
 
     let result = run_console(
         &monitored_dealer,
-        &session_files(&args),
+        &line_editor::session_files(args),
         &args.host,
-        args.fetch_completions,
+        args.completions,
         &mut zmq_receiver,
         &display_sender,
         running,
@@ -143,8 +144,6 @@ pub(crate) async fn run_zmq(
     drop(zmq_receiver);
 
     monitored_dealer.disconnect()?;
-
-    drop(display_sender);
 
     result
 }
@@ -161,19 +160,12 @@ mod zmq_helper_tests {
 
     use arzmq::prelude::{ContextBuilder, RouterSocket, Socket};
     use ql_zmq::{
-        ColorChoice, ZmqResult,
-        console::{CompletionStore, Dialogue, Fetched, Learned},
+        ColorChoice, Timestamp, ZmqResult,
+        console::{Fetched, Learned},
     };
-    use tokio::{
-        sync::mpsc::{UnboundedReceiver, unbounded_channel},
-        time::{sleep, timeout},
-    };
-    use tokio_util::sync::CancellationToken;
+    use tokio::sync::mpsc;
 
-    use super::{
-        CommandLineOptions, LinkEvent, LinkState, Reconnect, Transport, check_link,
-        handle_user_line, run_console, run_zmq,
-    };
+    use super::*;
 
     fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         mutex.lock().expect("the recorded values are not poisoned")
@@ -242,11 +234,11 @@ mod zmq_helper_tests {
     #[tokio::test(flavor = "current_thread")]
     async fn help_cvarflags_is_answered_without_the_server() {
         let transport = FakeTransport::default();
-        let (display_sender, mut display_receiver) = unbounded_channel();
+        let (display_sender, mut display_receiver) = mpsc::unbounded_channel();
 
         handle_user_line(
             "help cvarflags",
-            &mut Dialogue::new(false),
+            &mut Dialogue::new(Completions::Skip),
             &transport,
             &display_sender,
         )
@@ -266,13 +258,13 @@ mod zmq_helper_tests {
         let transport = FakeTransport::default();
         locked(&transport.events)
             .extend([LinkEvent::HandshakeSucceeded, LinkEvent::HandshakeSucceeded]);
-        let (sender, mut receiver) = unbounded_channel();
+        let (sender, mut receiver) = mpsc::unbounded_channel();
 
         check_link(
             &transport,
             &sender,
             "tcp://127.0.0.1:27961",
-            &mut Dialogue::new(true),
+            &mut Dialogue::new(Completions::Fetch),
             &mut LinkState::default(),
             &CancellationToken::new(),
         )
@@ -281,7 +273,7 @@ mod zmq_helper_tests {
 
         assert_eq!(
             locked(&transport.sent).as_slice(),
-            Dialogue::new(true).fetch()
+            Dialogue::new(Completions::Fetch).fetch()
         );
         assert_eq!(
             drained(&mut receiver),
@@ -293,13 +285,13 @@ mod zmq_helper_tests {
     async fn a_lost_connection_is_connected_again() {
         let transport = FakeTransport::default();
         locked(&transport.events).push_back(LinkEvent::Lost);
-        let (sender, mut receiver) = unbounded_channel();
+        let (sender, mut receiver) = mpsc::unbounded_channel();
 
         check_link(
             &transport,
             &sender,
             "tcp://127.0.0.1:27961",
-            &mut Dialogue::new(false),
+            &mut Dialogue::new(Completions::Skip),
             &mut LinkState::default(),
             &CancellationToken::new(),
         )
@@ -313,11 +305,11 @@ mod zmq_helper_tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_typed_line_goes_to_the_server() {
         let transport = FakeTransport::default();
-        let (display_sender, mut display_receiver) = unbounded_channel();
+        let (display_sender, mut display_receiver) = mpsc::unbounded_channel();
 
         handle_user_line(
             "map campgrounds",
-            &mut Dialogue::new(false),
+            &mut Dialogue::new(Completions::Skip),
             &transport,
             &display_sender,
         )
@@ -335,8 +327,8 @@ mod zmq_helper_tests {
             .push_back("\u{19}usage: dir <directory> [extension]\n".to_string());
         let store = FakeStore::default();
         let running = CancellationToken::new();
-        let (zmq_sender, mut zmq_receiver) = unbounded_channel();
-        let (display_sender, mut display_receiver) = unbounded_channel();
+        let (zmq_sender, mut zmq_receiver) = mpsc::unbounded_channel();
+        let (display_sender, mut display_receiver) = mpsc::unbounded_channel();
         zmq_sender
             .send("map campgrounds".to_string())
             .expect("the console is listening");
@@ -346,13 +338,13 @@ mod zmq_helper_tests {
                 &transport,
                 &store,
                 "tcp://127.0.0.1:27961",
-                false,
+                Completions::Skip,
                 &mut zmq_receiver,
                 &display_sender,
                 &running,
             ),
             async {
-                sleep(Duration::from_millis(150)).await;
+                time::sleep(Duration::from_millis(150)).await;
                 running.cancel();
             }
         );
@@ -378,25 +370,21 @@ mod zmq_helper_tests {
             .expect("a free port can be bound");
         let endpoint = router.last_endpoint().expect("the endpoint is known");
 
-        let (_zmq_sender, zmq_receiver) = unbounded_channel();
-        let (display_sender, mut display_receiver) = unbounded_channel();
+        let (_zmq_sender, zmq_receiver) = mpsc::unbounded_channel();
+        let (display_sender, mut display_receiver) = mpsc::unbounded_channel();
         let running = CancellationToken::new();
-        let task = run_zmq(
-            CommandLineOptions {
-                host: endpoint.clone(),
-                password: "secret".to_string(),
-                identity: "tester".to_string(),
-                color: ColorChoice::Never,
-                fetch_completions: false,
-                timestamp: false,
-                profile: None,
-            },
-            zmq_receiver,
-            display_sender,
-            &running,
-        );
+        let options = CommandLineOptions {
+            host: endpoint.clone(),
+            password: "secret".to_string(),
+            identity: "tester".to_string(),
+            color: ColorChoice::Never,
+            completions: Completions::Skip,
+            timestamp: Timestamp::Hidden,
+            profile: None,
+        };
+        let task = run_zmq(&options, zmq_receiver, display_sender, &running);
 
-        let result = timeout(Duration::from_secs(10), task).await;
+        let result = time::timeout(Duration::from_secs(10), task).await;
 
         assert!(
             matches!(result, Ok(Ok(()))),

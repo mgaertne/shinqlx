@@ -14,7 +14,7 @@ mod status;
 
 pub use completion::{Completion, Knowledge, Suggestion};
 pub use dialogue::{CompletionStore, Dialogue, Typed};
-pub use fetch::Fetched;
+pub use fetch::{Completions, Fetched};
 pub use learn::Learned;
 pub use profile::{Connection, ServerFile};
 pub use session_files::SessionFiles;

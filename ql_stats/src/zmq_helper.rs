@@ -1,17 +1,17 @@
 use anyhow::Result;
 use ql_zmq::{
     LinkState, POLL_INTERVAL, Reconnect, sockets::MonitoredSubscriber, stats_format::Renderer,
-    with_timestamp,
 };
 use tokio::{
     select,
     sync::mpsc::UnboundedSender,
-    time::{MissedTickBehavior, interval},
+    time::{self, MissedTickBehavior},
 };
 use tokio_util::sync::CancellationToken;
 
 use crate::cmd_line::CommandLineOptions;
 
+/// Prints the stats messages of the server until the session is cancelled or the connection gives up.
 pub(crate) async fn run_zmq(
     args: CommandLineOptions,
     display_sender: UnboundedSender<String>,
@@ -28,10 +28,10 @@ pub(crate) async fn run_zmq(
         args.effective_format(),
         &args.types,
         &args.exclude,
-        args.color().enabled(),
+        args.color().coloring(),
     );
     let mut link = LinkState::default();
-    let mut poll = interval(POLL_INTERVAL);
+    let mut poll = time::interval(POLL_INTERVAL);
     poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
@@ -43,7 +43,7 @@ pub(crate) async fn run_zmq(
 
         while let Some(zmq_str) = monitored_subscriber.receive_async().await {
             if let Some(line) = renderer.render(&zmq_str) {
-                display_sender.send(with_timestamp(line, args.timestamp))?;
+                display_sender.send(ql_zmq::with_timestamp(line, args.timestamp.into()))?;
             }
         }
 
@@ -60,8 +60,6 @@ pub(crate) async fn run_zmq(
 
     monitored_subscriber.disconnect()?;
 
-    drop(display_sender);
-
     Ok(())
 }
 
@@ -71,13 +69,9 @@ mod zmq_helper_tests {
 
     use arzmq::prelude::{ContextBuilder, Message, PublishSocket, SendFlags, Sender, Socket};
     use clap::Parser;
-    use tokio::{
-        sync::mpsc::unbounded_channel,
-        time::{sleep, timeout},
-    };
-    use tokio_util::sync::CancellationToken;
+    use tokio::sync::mpsc;
 
-    use super::{CommandLineOptions, run_zmq};
+    use super::*;
 
     #[tokio::test(flavor = "current_thread")]
     #[cfg_attr(miri, ignore = "ZeroMQ is C code, which Miri cannot call")]
@@ -91,7 +85,7 @@ mod zmq_helper_tests {
             .bind("tcp://127.0.0.1:*")
             .expect("a free port can be bound");
         let endpoint = publisher.last_endpoint().expect("the endpoint is known");
-        let (sender, mut receiver) = unbounded_channel();
+        let (sender, mut receiver) = mpsc::unbounded_channel();
         let options = CommandLineOptions::try_parse_from([
             "ql_stats", "--host", &endpoint, "--format", "summary", "--color", "never",
         ])
@@ -108,7 +102,7 @@ mod zmq_helper_tests {
                 publisher
                     .send_msg(Message::from(message), SendFlags::DONT_WAIT)
                     .expect("the message can be published");
-                sleep(Duration::from_millis(50)).await;
+                time::sleep(Duration::from_millis(50)).await;
                 while let Ok(line) = receiver.try_recv() {
                     lines.push(line);
                 }
@@ -116,7 +110,7 @@ mod zmq_helper_tests {
             running.cancel();
             lines
         };
-        let (result, lines) = timeout(Duration::from_secs(10), async {
+        let (result, lines) = time::timeout(Duration::from_secs(10), async {
             tokio::join!(run_zmq(options, sender, &running), drive)
         })
         .await
@@ -144,7 +138,7 @@ mod zmq_helper_tests {
             .expect("a free port can be bound");
         let endpoint = publisher.last_endpoint().expect("the endpoint is known");
 
-        let (sender, mut receiver) = unbounded_channel();
+        let (sender, mut receiver) = mpsc::unbounded_channel();
         let options = CommandLineOptions::try_parse_from([
             "ql_stats",
             "--host",
@@ -156,7 +150,7 @@ mod zmq_helper_tests {
         let running = CancellationToken::new();
         let task = run_zmq(options, sender, &running);
 
-        let result = timeout(Duration::from_secs(10), task).await;
+        let result = time::timeout(Duration::from_secs(10), task).await;
 
         assert!(
             matches!(result, Ok(Ok(()))),

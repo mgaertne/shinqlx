@@ -10,16 +10,15 @@ use std::{
 use anyhow::Result;
 use directories::UserDirs;
 use ql_zmq::{
-    ColorChoice,
+    ColorChoice, Timestamp,
     console::{Knowledge, SessionFiles},
-    quake_colors::{ql_rgb, split_ql_colors},
-    with_timestamp,
+    quake_colors,
 };
 use reedline::{
     ColumnarMenu, Completer, CompletionResult, DefaultHinter, Emacs, ExternalPrinter,
     FileBackedHistory, History, HistoryItem, KeyCode, KeyModifiers, MenuBuilder, Prompt,
     PromptEditMode, PromptHistorySearch, Reedline, ReedlineEvent, ReedlineMenu, SearchDirection,
-    SearchQuery, Signal, Span, Suggestion, default_emacs_keybindings,
+    SearchQuery, Signal, Span, Suggestion,
 };
 use termcolor::{Buffer, Color, ColorSpec, WriteColor};
 use tokio::{
@@ -34,6 +33,7 @@ use crate::cmd_line::CommandLineOptions;
 type SharedHistory = Arc<Mutex<Vec<String>>>;
 
 /// The files of the session that the options describe.
+#[must_use]
 pub(crate) fn session_files(options: &CommandLineOptions) -> SessionFiles {
     SessionFiles::of_zmq_tools(options.host.clone(), options.profile.clone())
 }
@@ -98,7 +98,7 @@ impl Prompt for EmptyPrompt {
 }
 
 fn ql_color(code: &str) -> Color {
-    ql_rgb(code).map_or(Color::Black, |(red, green, blue)| {
+    quake_colors::ql_rgb(code).map_or(Color::Black, |(red, green, blue)| {
         Color::Rgb(red, green, blue)
     })
 }
@@ -112,7 +112,7 @@ fn write_formatted_ql_colors(buffer: &mut Buffer, text: &str) -> Result<()> {
             printed_text.trim_end_matches(['\"', '\n'])
         });
 
-    let ql_colors = split_ql_colors(stripped_text);
+    let ql_colors = quake_colors::split_ql_colors(stripped_text);
     ql_colors.into_iter().try_for_each(|(color, substr)| {
         let mut color_spec = ColorSpec::new();
         match color {
@@ -128,7 +128,7 @@ fn write_formatted_ql_colors(buffer: &mut Buffer, text: &str) -> Result<()> {
     Ok(())
 }
 
-fn get_history_file(session: &SessionFiles) -> Option<PathBuf> {
+fn history_file(session: &SessionFiles) -> Option<PathBuf> {
     UserDirs::new().map(|user_dirs| {
         let mut home_dir = user_dirs.home_dir().to_path_buf();
         match session.host_slug() {
@@ -151,7 +151,7 @@ fn history_lines(history: &dyn History) -> Vec<String> {
 
 /// Keeps only the newest entry of each command, so that a command shows up once in the history. The file history
 /// cannot delete single entries, so it is cleared and written again, and only if there is a duplicate.
-fn deduplicate_history(history: &mut dyn History) {
+fn deduplicate_history(history: &mut dyn History) -> Result<()> {
     let newest_first = history_lines(history);
     let mut seen = HashSet::new();
     let mut unique: Vec<String> = newest_first
@@ -160,15 +160,17 @@ fn deduplicate_history(history: &mut dyn History) {
         .cloned()
         .collect();
     if unique.len() == newest_first.len() {
-        return;
+        return Ok(());
     }
 
     unique.reverse();
-    let _ = history.clear();
+    history.clear()?;
     for line in unique {
-        let _ = history.save(HistoryItem::from_command_line(line));
+        history.save(HistoryItem::from_command_line(line))?;
     }
-    let _ = history.sync();
+    history.sync()?;
+
+    Ok(())
 }
 
 fn line_editor(
@@ -182,7 +184,7 @@ fn line_editor(
         None => Box::new(FileBackedHistory::new(HISTORY_SIZE)?),
     };
 
-    Ok(editor_with_history(history, session, printer, break_signal))
+    editor_with_history(history, session, printer, break_signal)
 }
 
 fn editor_with_history(
@@ -190,11 +192,11 @@ fn editor_with_history(
     session: &SessionFiles,
     printer: ExternalPrinter<String>,
     break_signal: Arc<AtomicBool>,
-) -> (Reedline, SharedHistory) {
-    deduplicate_history(history.as_mut());
+) -> Result<(Reedline, SharedHistory)> {
+    deduplicate_history(history.as_mut())?;
     let shared_history: SharedHistory = Arc::new(Mutex::new(history_lines(history.as_ref())));
 
-    let mut keybindings = default_emacs_keybindings();
+    let mut keybindings = reedline::default_emacs_keybindings();
     keybindings.add_binding(
         KeyModifiers::NONE,
         KeyCode::Tab,
@@ -223,9 +225,10 @@ fn editor_with_history(
         .with_external_printer(printer)
         .with_break_signal(break_signal);
 
-    (editor, shared_history)
+    Ok((editor, shared_history))
 }
 
+#[must_use]
 fn terminal_buffer(color_choice: ColorChoice) -> Buffer {
     if color_choice.enabled() {
         Buffer::ansi()
@@ -237,12 +240,12 @@ fn terminal_buffer(color_choice: ColorChoice) -> Buffer {
 async fn display_lines(
     printer: &SyncSender<String>,
     color: ColorChoice,
-    timestamp: bool,
+    timestamp: Timestamp,
     mut display_receiver: UnboundedReceiver<String>,
 ) -> Result<()> {
     while let Some(line) = display_receiver.recv().await {
         let mut buffer = terminal_buffer(color);
-        write_formatted_ql_colors(&mut buffer, &with_timestamp(line, timestamp))?;
+        write_formatted_ql_colors(&mut buffer, &ql_zmq::with_timestamp(line, timestamp))?;
         let text = String::from_utf8(buffer.into_inner())
             .expect("the buffer only receives text that was written as str");
         if printer.send(text).is_err() {
@@ -255,7 +258,7 @@ async fn display_lines(
 
 /// Shows every received line at once and reads the input on a blocking thread, so the idle terminal costs no CPU.
 pub(crate) async fn run_terminal(
-    args: CommandLineOptions,
+    args: &CommandLineOptions,
     zmq_sender: UnboundedSender<String>,
     display_receiver: UnboundedReceiver<String>,
     running: &CancellationToken,
@@ -263,9 +266,9 @@ pub(crate) async fn run_terminal(
     let printer = ExternalPrinter::default();
     let break_signal = Arc::new(AtomicBool::new(false));
     let output = printer.sender();
-    let session = session_files(&args);
+    let session = session_files(args);
     let (editor, history) = line_editor(
-        get_history_file(&session),
+        history_file(&session),
         &session,
         printer,
         Arc::clone(&break_signal),
@@ -307,9 +310,9 @@ fn is_exit(line: &str) -> bool {
 }
 
 /// Writes the history to its file, keeps each command once and hands the lines to the completer.
-fn refresh_history(history: &mut dyn History, shared_history: &SharedHistory) -> io::Result<()> {
+fn refresh_history(history: &mut dyn History, shared_history: &SharedHistory) -> Result<()> {
     history.sync()?;
-    deduplicate_history(history);
+    deduplicate_history(history)?;
     if let Ok(mut shared) = shared_history.lock() {
         *shared = history_lines(history);
     }
@@ -365,25 +368,13 @@ fn read_input(
 
 #[cfg(test)]
 mod line_editor_tests {
-    use alloc::{collections::VecDeque, sync::Arc};
-    use core::sync::atomic::AtomicBool;
-    use std::{fs, io, path::PathBuf, sync::mpsc::sync_channel};
+    use alloc::collections::VecDeque;
+    use std::{fs, sync::mpsc as std_mpsc};
 
-    use ql_zmq::{ColorChoice, console::SessionFiles};
-    use reedline::{
-        Completer, ExternalPrinter, FileBackedHistory, History, HistoryItem, Prompt,
-        PromptEditMode, PromptHistorySearch, PromptHistorySearchStatus, Signal, Span,
-    };
-    use termcolor::{Buffer, WriteColor};
-    use tokio::sync::mpsc::unbounded_channel;
-    use tokio_util::sync::CancellationToken;
+    use reedline::PromptHistorySearchStatus;
+    use tokio::sync::mpsc;
 
-    use super::{
-        CommandLineOptions, EmptyPrompt, LineSource, ServerCompleter, SharedHistory, Step,
-        deduplicate_history, display_lines, editor_with_history, get_history_file, history_lines,
-        is_exit, line_editor, read_input, refresh_history, session_files, step_for,
-        terminal_buffer, write_formatted_ql_colors,
-    };
+    use super::*;
 
     fn rendered(buffer: Buffer) -> String {
         String::from_utf8(buffer.into_inner()).expect("the output is valid UTF-8")
@@ -476,8 +467,8 @@ mod line_editor_tests {
         let ipc = CommandLineOptions::try_parse_from(["ql_rcon", "--host", "ipc:///tmp/ql"])
             .expect("the options are valid");
 
-        let tcp_file = get_history_file(&session_files(&tcp)).expect("a home directory is set");
-        let ipc_file = get_history_file(&session_files(&ipc)).expect("a home directory is set");
+        let tcp_file = history_file(&session_files(&tcp)).expect("a home directory is set");
+        let ipc_file = history_file(&session_files(&ipc)).expect("a home directory is set");
 
         assert_eq!(
             tcp_file.file_name().and_then(|name| name.to_str()),
@@ -535,7 +526,7 @@ mod line_editor_tests {
         let mut history = FileBackedHistory::new(10).expect("could not create the history");
         saved(&mut history, &["a", "b", "a", "c", "b"]);
 
-        deduplicate_history(&mut history);
+        deduplicate_history(&mut history).expect("the history can be rewritten");
 
         assert_eq!(history_lines(&history), ["b", "c", "a"]);
     }
@@ -545,7 +536,7 @@ mod line_editor_tests {
         let mut history = FileBackedHistory::new(10).expect("could not create the history");
         saved(&mut history, &["a", "b", "c"]);
 
-        deduplicate_history(&mut history);
+        deduplicate_history(&mut history).expect("the history can be rewritten");
 
         assert_eq!(history_lines(&history), ["c", "b", "a"]);
     }
@@ -563,7 +554,7 @@ mod line_editor_tests {
 
         let mut reloaded =
             FileBackedHistory::with_file(10, file.clone()).expect("could not open the history");
-        deduplicate_history(&mut reloaded);
+        deduplicate_history(&mut reloaded).expect("the history can be rewritten");
         drop(reloaded);
 
         let reread = FileBackedHistory::with_file(10, file).expect("could not open the history");
@@ -581,7 +572,8 @@ mod line_editor_tests {
             &SessionFiles::default(),
             ExternalPrinter::default(),
             Arc::new(AtomicBool::new(false)),
-        );
+        )
+        .expect("the history can be rewritten");
 
         assert_eq!(
             *shared.lock().expect("the history is not poisoned"),
@@ -640,14 +632,14 @@ mod line_editor_tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn received_lines_reach_the_printer_with_their_colors_removed() {
-        let (printer, output) = sync_channel(8);
-        let (sender, receiver) = unbounded_channel();
+        let (printer, output) = std_mpsc::sync_channel(8);
+        let (sender, receiver) = mpsc::unbounded_channel();
         sender
             .send("^1red".to_string())
             .expect("the receiver is open");
         drop(sender);
 
-        display_lines(&printer, ColorChoice::Never, false, receiver)
+        display_lines(&printer, ColorChoice::Never, Timestamp::Hidden, receiver)
             .await
             .expect("could not display the lines");
 
@@ -656,14 +648,14 @@ mod line_editor_tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn received_lines_get_the_time_in_front_when_asked_for() {
-        let (printer, output) = sync_channel(8);
-        let (sender, receiver) = unbounded_channel();
+        let (printer, output) = std_mpsc::sync_channel(8);
+        let (sender, receiver) = mpsc::unbounded_channel();
         sender
             .send("^1red".to_string())
             .expect("the receiver is open");
         drop(sender);
 
-        display_lines(&printer, ColorChoice::Never, true, receiver)
+        display_lines(&printer, ColorChoice::Never, Timestamp::Shown, receiver)
             .await
             .expect("could not display the lines");
 
@@ -675,14 +667,14 @@ mod line_editor_tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn displaying_stops_when_the_printer_is_gone() {
-        let (printer, output) = sync_channel(8);
-        let (sender, receiver) = unbounded_channel();
+        let (printer, output) = std_mpsc::sync_channel(8);
+        let (sender, receiver) = mpsc::unbounded_channel();
         sender
             .send("line".to_string())
             .expect("the receiver is open");
         drop(output);
 
-        let result = display_lines(&printer, ColorChoice::Never, false, receiver).await;
+        let result = display_lines(&printer, ColorChoice::Never, Timestamp::Hidden, receiver).await;
 
         assert!(result.is_ok());
     }
@@ -775,7 +767,7 @@ mod line_editor_tests {
 
     #[test]
     fn typed_lines_are_sent_until_ctrl_d() {
-        let (sender, mut receiver) = unbounded_channel();
+        let (sender, mut receiver) = mpsc::unbounded_channel();
         let shared = SharedHistory::default();
         let running = CancellationToken::new();
         let editor = Scripted::new([
@@ -804,7 +796,7 @@ mod line_editor_tests {
 
     #[test]
     fn exit_ends_the_session_without_reaching_the_server() {
-        let (sender, mut receiver) = unbounded_channel();
+        let (sender, mut receiver) = mpsc::unbounded_channel();
         let running = CancellationToken::new();
 
         read_input(
@@ -821,7 +813,7 @@ mod line_editor_tests {
 
     #[test]
     fn the_input_ends_when_the_connection_is_gone() {
-        let (sender, receiver) = unbounded_channel();
+        let (sender, receiver) = mpsc::unbounded_channel();
         drop(receiver);
         let running = CancellationToken::new();
 
@@ -838,7 +830,7 @@ mod line_editor_tests {
 
     #[test]
     fn a_line_read_after_the_end_is_not_sent() {
-        let (sender, mut receiver) = unbounded_channel();
+        let (sender, mut receiver) = mpsc::unbounded_channel();
         let running = CancellationToken::new();
         let mut editor = Scripted::new([success("status")]);
         editor.cancel_on_read = Some(running.clone());
@@ -851,7 +843,7 @@ mod line_editor_tests {
 
     #[test]
     fn a_failing_terminal_is_an_error() {
-        let (sender, _receiver) = unbounded_channel();
+        let (sender, _receiver) = mpsc::unbounded_channel();
 
         let result = read_input(
             Scripted::new([]),

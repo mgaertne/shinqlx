@@ -7,7 +7,9 @@ use alloc::{
 use core::cell::Cell;
 use std::{io, path::PathBuf};
 
-use ql_zmq::console::{CompletionStore, Dialogue, Fetched, Learned, SessionFiles, Typed};
+use ql_zmq::console::{
+    CompletionStore, Completions, Dialogue, Fetched, Learned, SessionFiles, Typed,
+};
 
 /// What the user asks a session for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,10 +89,10 @@ pub(super) struct Console {
 }
 
 impl Console {
-    /// What the server reports goes into `files`; with `fetch` its lists are asked for once connected.
-    pub(super) fn new(files: SessionFiles, fetch: bool) -> Self {
+    /// What the server reports goes into `files`; `completions` says whether its lists are asked for once connected.
+    pub(super) fn new(files: SessionFiles, completions: Completions) -> Self {
         Self {
-            dialogue: Dialogue::new(fetch),
+            dialogue: Dialogue::new(completions),
             notebook: Notebook {
                 files,
                 written: Cell::new(false),
@@ -149,7 +151,7 @@ mod talk_tests {
 
     #[test]
     fn the_console_answers_its_own_help_and_sends_the_rest() {
-        let mut console = Console::new(SessionFiles::default(), false);
+        let mut console = Console::new(SessionFiles::default(), Completions::Skip);
 
         let help = console.requested(Request::Command("help cvarflags".into()));
         let command = console.requested(Request::Command("status".into()));
@@ -161,7 +163,7 @@ mod talk_tests {
 
     #[test]
     fn asked_for_lists_are_kept_and_not_shown() {
-        let mut console = Console::new(SessionFiles::default(), false);
+        let mut console = Console::new(SessionFiles::default(), Completions::Skip);
 
         let asked = console.requested(Request::Fetch);
         let name = console.received("campgrounds.bsp\n".into());

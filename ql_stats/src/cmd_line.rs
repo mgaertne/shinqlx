@@ -4,12 +4,8 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use ql_zmq::{
     ColorChoice,
-    servers::{
-        Endpoint, Interface, choice, endpoint, existing, exposure_warning, flag, list, path_for,
-        read_document, save_endpoint, server_file, with_scheme,
-    },
+    servers::{self, Endpoint, Interface},
     stats_format::OutputFormat,
-    switch,
 };
 
 const DEFAULT_HOST: &str = "tcp://127.0.0.1:27961";
@@ -75,30 +71,33 @@ impl From<Endpoint> for ServerSettings {
 }
 
 fn read_server_settings(path: &Path) -> Result<ServerSettings> {
-    let document = read_document(path)?;
+    let document = servers::read_document(path)?;
 
     Ok(ServerSettings {
-        endpoint: endpoint(&document, Interface::Stats)?,
-        format: choice(&document, Interface::Stats, "format")?,
-        color: choice(&document, Interface::Stats, "color")?,
-        timestamp: flag(&document, Interface::Stats, "timestamp")?,
-        types: list(&document, Interface::Stats, "types")?,
-        exclude: list(&document, Interface::Stats, "exclude")?,
+        endpoint: servers::endpoint(&document, Interface::Stats)?,
+        format: servers::choice(&document, Interface::Stats, "format")?,
+        color: servers::choice(&document, Interface::Stats, "color")?,
+        timestamp: servers::flag(&document, Interface::Stats, "timestamp")?,
+        types: servers::list(&document, Interface::Stats, "types")?,
+        exclude: servers::list(&document, Interface::Stats, "exclude")?,
     })
 }
 
 type ServerFileLocator<'a> = &'a dyn Fn(&str) -> Option<PathBuf>;
 
 fn open_server_file(name: &str, locate: ServerFileLocator) -> Result<PathBuf> {
-    Ok(existing(name, path_for(name, locate(name))?)?)
+    Ok(servers::existing(
+        name,
+        servers::path_for(name, locate(name))?,
+    )?)
 }
 
 fn save_server(name: &str, options: &CommandLineOptions, locate: ServerFileLocator) -> Result<()> {
-    save_server_at(&path_for(name, locate(name))?, options)
+    save_server_at(&servers::path_for(name, locate(name))?, options)
 }
 
 fn save_server_at(path: &Path, options: &CommandLineOptions) -> Result<()> {
-    save_endpoint(
+    servers::save_endpoint(
         path,
         Interface::Stats,
         &Endpoint {
@@ -114,14 +113,14 @@ fn save_server_at(path: &Path, options: &CommandLineOptions) -> Result<()> {
 
 /// Reads the options and the server file they name.
 pub(crate) fn parse() -> Result<CommandLineOptions> {
-    resolve(CommandLineOptions::parse(), &server_file)
+    resolve(CommandLineOptions::parse(), &servers::server_file)
 }
 
 fn resolve(cli: CommandLineOptions, locate: ServerFileLocator) -> Result<CommandLineOptions> {
     let settings = match cli.server.as_deref() {
         Some(name) => {
             let path = open_server_file(name, locate)?;
-            if let Some(warning) = exposure_warning(&path) {
+            if let Some(warning) = servers::exposure_warning(&path) {
                 eprintln!("{warning}");
             }
             read_server_settings(&path)
@@ -142,7 +141,7 @@ fn resolve(cli: CommandLineOptions, locate: ServerFileLocator) -> Result<Command
 impl CommandLineOptions {
     /// Options win over the server file, the server file wins over the defaults.
     fn with_server_file(mut self, file: ServerSettings) -> Self {
-        self.host = self.host.or(file.endpoint.host).map(with_scheme);
+        self.host = self.host.or(file.endpoint.host).map(servers::with_scheme);
         self.password = self.password.or(file.endpoint.password);
         self.format = self.format.or(file.format);
         self.color = self.color.or(file.color);
@@ -152,26 +151,30 @@ impl CommandLineOptions {
         if self.exclude.is_empty() {
             self.exclude = file.exclude.unwrap_or_default();
         }
-        self.timestamp = switch(self.timestamp, self.no_timestamp, file.timestamp);
+        self.timestamp = ql_zmq::switch(self.timestamp, self.no_timestamp, file.timestamp);
         self
     }
 
     /// When the output is colored.
+    #[must_use]
     pub(crate) fn color(&self) -> ColorChoice {
         self.color.unwrap_or(ColorChoice::Auto)
     }
 
     /// The ZMQ URI to connect to.
+    #[must_use]
     pub(crate) fn host(&self) -> &str {
         self.host.as_deref().unwrap_or(DEFAULT_HOST)
     }
 
     /// The ZMQ password, empty for none.
+    #[must_use]
     pub(crate) fn password(&self) -> &str {
         self.password.as_deref().unwrap_or_default()
     }
 
     /// The output format, where the older `--pretty-print` switch means `pretty`.
+    #[must_use]
     pub(crate) fn effective_format(&self) -> OutputFormat {
         if self.pretty_print {
             OutputFormat::Pretty
@@ -183,22 +186,9 @@ impl CommandLineOptions {
 
 #[cfg(test)]
 mod cmd_line_tests {
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-    };
+    use std::fs;
 
-    use clap::Parser;
-    use ql_zmq::{
-        ColorChoice,
-        servers::{Endpoint, Interface, read_endpoint},
-        stats_format::OutputFormat,
-    };
-
-    use super::{
-        CommandLineOptions, ServerSettings, open_server_file, read_server_settings, resolve,
-        save_server, save_server_at,
-    };
+    use super::*;
 
     fn server_file_path(test: &str) -> PathBuf {
         std::env::temp_dir()
@@ -297,7 +287,7 @@ mod cmd_line_tests {
         assert_eq!(args.password(), "");
     }
 
-    fn settings_of(text: &str, test: &str) -> anyhow::Result<ServerSettings> {
+    fn settings_of(text: &str, test: &str) -> Result<ServerSettings> {
         let path = server_file_path(test);
         fs::create_dir_all(path.parent().expect("the path has a directory"))
             .expect("could not create the directory");
@@ -463,7 +453,8 @@ mod cmd_line_tests {
         save_server_at(&path, &options).expect("could not save the server");
 
         assert_eq!(
-            read_endpoint(&path, Interface::Stats).expect("could not read the server file"),
+            servers::read_endpoint(&path, Interface::Stats)
+                .expect("could not read the server file"),
             endpoint(Some("tcp://192.0.2.1:27962"), Some("stats"))
         );
         remove_directory_of(&path);
@@ -488,7 +479,7 @@ mod cmd_line_tests {
         }
     }
 
-    fn resolved(args: &[&str], path: &Path) -> anyhow::Result<CommandLineOptions> {
+    fn resolved(args: &[&str], path: &Path) -> Result<CommandLineOptions> {
         let cli = CommandLineOptions::try_parse_from(args).expect("the options are valid");
         let path = path.to_path_buf();
         resolve(cli, &move |_| Some(path.clone()))
@@ -586,7 +577,7 @@ mod cmd_line_tests {
             &path,
         );
 
-        let saved = read_endpoint(&path, Interface::Stats);
+        let saved = servers::read_endpoint(&path, Interface::Stats);
         remove_directory_of(&path);
         assert_eq!(
             options.expect("the connection is saved").host(),

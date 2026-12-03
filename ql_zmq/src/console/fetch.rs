@@ -103,9 +103,27 @@ fn split_flags(mut line: &str) -> (String, &str) {
     (flags, line)
 }
 
+/// Whether a console asks the server for its commands and cvars once it is connected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Completions {
+    /// Ask for the lists and keep them for the completion.
+    Fetch,
+    /// Do not ask.
+    Skip,
+}
+
+impl From<bool> for Completions {
+    fn from(fetch: bool) -> Self {
+        if fetch { Self::Fetch } else { Self::Skip }
+    }
+}
+
 impl FetchState {
-    pub(crate) fn new(enabled: bool) -> Self {
-        if enabled { Self::Waiting } else { Self::Off }
+    pub(crate) fn new(completions: Completions) -> Self {
+        match completions {
+            Completions::Fetch => Self::Waiting,
+            Completions::Skip => Self::Off,
+        }
     }
 
     /// Returns `true` once, when the lists have to be requested.
@@ -238,17 +256,17 @@ impl FetchState {
 
 #[cfg(test)]
 mod fetch_tests {
-    use super::{Feed, FetchState, Fetched, TERMINAL_DEFAULT, with_flags};
+    use super::{Completions, Feed, FetchState, Fetched, TERMINAL_DEFAULT, with_flags};
 
     fn collecting() -> FetchState {
-        let mut state = FetchState::new(true);
+        let mut state = FetchState::new(Completions::Fetch);
         assert!(state.handshake_succeeded());
         state
     }
 
     #[test]
     fn a_disabled_fetch_requests_nothing_and_shows_everything() {
-        let mut state = FetchState::new(false);
+        let mut state = FetchState::new(Completions::Skip);
 
         assert!(!state.handshake_succeeded());
         assert_eq!(state.feed("status"), Feed::Show);
@@ -263,7 +281,7 @@ mod fetch_tests {
 
     #[test]
     fn lines_before_the_request_stay_visible() {
-        let mut state = FetchState::new(true);
+        let mut state = FetchState::new(Completions::Fetch);
 
         assert_eq!(state.feed("map"), Feed::Show);
     }
@@ -407,7 +425,7 @@ mod fetch_tests {
 
     #[test]
     fn a_list_typed_by_the_user_is_read_along_and_stays_visible() {
-        let mut state = FetchState::new(false);
+        let mut state = FetchState::new(Completions::Skip);
         state.user_sent("cvarlist");
 
         assert_eq!(
@@ -463,7 +481,7 @@ mod fetch_tests {
 
     #[test]
     fn a_plugincmds_list_typed_by_the_user_is_read_along() {
-        let mut state = FetchState::new(false);
+        let mut state = FetchState::new(Completions::Skip);
         state.user_sent("plugincmds ban");
 
         assert_eq!(state.feed("!ban (plugin ban, permission 5)"), Feed::Show);
@@ -472,7 +490,7 @@ mod fetch_tests {
 
     #[test]
     fn empty_lines_of_a_list_typed_by_the_user_are_not_shown() {
-        let mut state = FetchState::new(false);
+        let mut state = FetchState::new(Completions::Skip);
         state.user_sent("cvarlist");
 
         assert_eq!(state.feed(""), Feed::Hide);
@@ -480,7 +498,7 @@ mod fetch_tests {
 
     #[test]
     fn other_commands_typed_by_the_user_start_nothing() {
-        let mut state = FetchState::new(false);
+        let mut state = FetchState::new(Completions::Skip);
         state.user_sent("status");
 
         assert_eq!(state.feed("touchFile"), Feed::Show);
@@ -489,7 +507,7 @@ mod fetch_tests {
 
     #[test]
     fn a_list_without_end_marker_ends_after_the_silence() {
-        let mut state = FetchState::new(false);
+        let mut state = FetchState::new(Completions::Skip);
         state.user_sent("cmdlist");
         state.feed("kick");
 
@@ -510,7 +528,7 @@ mod fetch_tests {
 
     #[test]
     fn chat_does_not_keep_a_typed_list_waiting() {
-        let mut state = FetchState::new(false);
+        let mut state = FetchState::new(Completions::Skip);
         state.user_sent("cmdlist");
         state.feed("kick");
         if let FetchState::Collecting { last_line, .. } = &mut state {

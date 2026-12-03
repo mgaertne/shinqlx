@@ -7,8 +7,8 @@ use alloc::{
 };
 
 use ql_zmq::{
-    stats_format::{OutputFormat, Renderer},
-    with_timestamp,
+    Timestamp,
+    stats_format::{Coloring, OutputFormat, Renderer},
 };
 
 /// Older events are forgotten, so that a console that runs for days stays small.
@@ -61,7 +61,9 @@ impl Scrollback {
     pub(super) fn push(&mut self, origin: Origin, text: String) {
         let received = Received {
             origin,
-            time: with_timestamp(String::new(), true).trim_end().to_string(),
+            time: ql_zmq::with_timestamp(String::new(), Timestamp::Shown)
+                .trim_end()
+                .to_string(),
             text,
         };
         self.rows.extend(rows_of(&received, self.format));
@@ -108,7 +110,7 @@ impl Scrollback {
 
 fn rows_of(received: &Received, format: OutputFormat) -> impl Iterator<Item = Row> {
     let text = if received.origin == Origin::Stats {
-        Renderer::new(format, &[], &[], true)
+        Renderer::new(format, &[], &[], Coloring::Colored)
             .render(&received.text)
             .unwrap_or_default()
     } else {

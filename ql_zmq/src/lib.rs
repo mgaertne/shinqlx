@@ -44,6 +44,16 @@ impl ColorChoice {
         }
     }
 
+    /// How rendered stats lines are colored now.
+    #[must_use]
+    pub fn coloring(self) -> stats_format::Coloring {
+        if self.enabled() {
+            stats_format::Coloring::Colored
+        } else {
+            stats_format::Coloring::Plain
+        }
+    }
+
     /// The name of the choice in a server file.
     pub const fn name(self) -> &'static str {
         match self {
@@ -60,12 +70,27 @@ pub const fn switch(on: bool, off: bool, file: Option<bool>) -> bool {
     !off && (on || matches!(file, Some(true)))
 }
 
-/// `line` with the local time of day in front of it, or `line` itself when `timestamp` is off.
-pub fn with_timestamp(line: String, timestamp: bool) -> String {
-    if timestamp {
-        format!("{} {line}", Local::now().format("%H:%M:%S"))
-    } else {
-        line
+/// Whether the local time of day is put before a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Timestamp {
+    /// The time comes first.
+    Shown,
+    /// The line stays as it is.
+    Hidden,
+}
+
+impl From<bool> for Timestamp {
+    fn from(shown: bool) -> Self {
+        if shown { Self::Shown } else { Self::Hidden }
+    }
+}
+
+/// `line` with the local time of day in front of it, or `line` itself when the timestamp is hidden.
+#[must_use]
+pub fn with_timestamp(line: String, timestamp: Timestamp) -> String {
+    match timestamp {
+        Timestamp::Shown => format!("{} {line}", Local::now().format("%H:%M:%S")),
+        Timestamp::Hidden => line,
     }
 }
 
@@ -209,14 +234,22 @@ mod tests {
     use tokio_util::sync::CancellationToken;
 
     use super::{
-        ColorChoice, LinkEvent, LinkState, MonitorSocketEvent, Reconnect, ZmqError, ZmqResult,
-        switch, with_timestamp,
+        ColorChoice, LinkEvent, LinkState, MonitorSocketEvent, Reconnect, Timestamp, ZmqError,
+        ZmqResult, switch, with_timestamp,
     };
 
     #[test]
     fn color_can_be_forced() {
         assert!(ColorChoice::Always.enabled());
         assert!(!ColorChoice::Never.enabled());
+        assert_eq!(
+            ColorChoice::Always.coloring(),
+            super::stats_format::Coloring::Colored
+        );
+        assert_eq!(
+            ColorChoice::Never.coloring(),
+            super::stats_format::Coloring::Plain
+        );
     }
 
     #[test]
@@ -243,11 +276,14 @@ mod tests {
 
     #[test]
     fn with_timestamp_puts_the_time_before_the_line() {
-        let stamped = with_timestamp("line".to_string(), true);
+        let stamped = with_timestamp("line".to_string(), Timestamp::Shown);
 
         assert!(stamped.ends_with(" line"));
         assert_eq!(stamped.len(), "00:00:00 line".len());
-        assert_eq!(with_timestamp("line".to_string(), false), "line");
+        assert_eq!(
+            with_timestamp("line".to_string(), Timestamp::Hidden),
+            "line"
+        );
     }
 
     #[derive(Default)]

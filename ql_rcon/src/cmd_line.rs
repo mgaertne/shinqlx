@@ -1,12 +1,14 @@
-use std::{io::IsTerminal, path::PathBuf};
+use std::{
+    io::{self, IsTerminal},
+    path::PathBuf,
+};
 
 use anyhow::{Context, Result};
 use clap::Parser;
 use ql_zmq::{
-    ColorChoice,
-    console::{Connection, ServerFile},
-    servers::{existing, path_for, server_file, with_scheme},
-    switch,
+    ColorChoice, Timestamp,
+    console::{Completions, Connection, ServerFile},
+    servers,
 };
 
 const DEFAULT_HOST: &str = "tcp://127.0.0.1:27961";
@@ -54,8 +56,8 @@ pub(crate) struct CommandLineOptions {
     pub(crate) password: String,
     pub(crate) identity: String,
     pub(crate) color: ColorChoice,
-    pub(crate) fetch_completions: bool,
-    pub(crate) timestamp: bool,
+    pub(crate) completions: Completions,
+    pub(crate) timestamp: Timestamp,
     /// The name of the server file that is used, if any.
     pub(crate) profile: Option<String>,
 }
@@ -86,7 +88,7 @@ impl Cli {
             ask_password: password.is_none(),
             color,
             options: CommandLineOptions {
-                host: with_scheme(
+                host: servers::with_scheme(
                     self.host
                         .or(server.host)
                         .unwrap_or_else(|| DEFAULT_HOST.to_string()),
@@ -94,12 +96,14 @@ impl Cli {
                 password: password.unwrap_or_default(),
                 identity: self.identity.or(server.identity).unwrap_or_default(),
                 color: color.unwrap_or(ColorChoice::Auto),
-                fetch_completions: switch(
+                completions: ql_zmq::switch(
                     self.fetch_completions,
                     self.no_fetch_completions,
                     server.fetch_completions,
-                ),
-                timestamp: switch(self.timestamp, self.no_timestamp, server.timestamp),
+                )
+                .into(),
+                timestamp: ql_zmq::switch(self.timestamp, self.no_timestamp, server.timestamp)
+                    .into(),
                 profile: self.server,
             },
         })
@@ -107,11 +111,11 @@ impl Cli {
 }
 
 fn path_of_server_file(name: &str) -> Result<PathBuf> {
-    Ok(path_for(name, server_file(name))?)
+    Ok(servers::path_for(name, servers::server_file(name))?)
 }
 
 fn open_existing(name: &str, path: PathBuf) -> Result<ServerFile> {
-    Ok(ServerFile::new(existing(name, path)?))
+    Ok(ServerFile::new(servers::existing(name, path)?))
 }
 
 fn save_server_at(path: PathBuf, options: &CommandLineOptions, given: Given) -> Result<()> {
@@ -139,7 +143,7 @@ type ServerFileLocator<'a> = &'a dyn Fn(&str) -> Result<PathBuf>;
 
 /// Reads the options, the server file they name and, where needed, the password from the terminal.
 pub(crate) fn parse() -> Result<CommandLineOptions> {
-    let prompt: Option<PasswordPrompt> = std::io::stdin().is_terminal().then_some(&prompt_password);
+    let prompt: Option<PasswordPrompt> = io::stdin().is_terminal().then_some(&prompt_password);
 
     options_from(Cli::parse(), &path_of_server_file, prompt)
 }
@@ -203,21 +207,9 @@ impl CommandLineOptions {
 
 #[cfg(test)]
 mod cmd_line_tests {
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-    };
+    use std::{env, fs, path::Path, process};
 
-    use clap::Parser;
-    use ql_zmq::{
-        ColorChoice,
-        console::{Connection, ServerFile},
-    };
-
-    use super::{
-        Cli, CommandLineOptions, Given, open_existing, options_from, path_of_server_file,
-        save_server_at,
-    };
+    use super::*;
 
     const ALL: Given = Given {
         password: true,
@@ -240,7 +232,7 @@ mod cmd_line_tests {
         assert_eq!(args.password, "");
         assert_eq!(args.identity, "");
         assert_eq!(args.color, ColorChoice::Auto);
-        assert!(!args.fetch_completions);
+        assert_eq!(args.completions, Completions::Skip);
         assert_eq!(args.profile, None);
     }
 
@@ -287,8 +279,8 @@ mod cmd_line_tests {
         assert_eq!(args.password, "from file");
         assert_eq!(args.identity, "crimson-arena");
         assert_eq!(args.color, ColorChoice::Never);
-        assert!(args.fetch_completions);
-        assert!(args.timestamp);
+        assert_eq!(args.completions, Completions::Fetch);
+        assert_eq!(args.timestamp, Timestamp::Shown);
         assert_eq!(args.profile.as_deref(), Some("crimson-arena"));
     }
 
@@ -318,19 +310,19 @@ mod cmd_line_tests {
             Connection::default(),
         );
 
-        assert!(!off.fetch_completions);
-        assert!(!off.timestamp);
-        assert!(on.fetch_completions);
-        assert!(on.timestamp);
-        assert!(last_wins.timestamp);
+        assert_eq!(off.completions, Completions::Skip);
+        assert_eq!(off.timestamp, Timestamp::Hidden);
+        assert_eq!(on.completions, Completions::Fetch);
+        assert_eq!(on.timestamp, Timestamp::Shown);
+        assert_eq!(last_wins.timestamp, Timestamp::Shown);
     }
 
     #[test]
     fn without_a_server_file_and_options_the_switches_are_off() {
         let args = resolved(&["ql_rcon"], Connection::default());
 
-        assert!(!args.fetch_completions);
-        assert!(!args.timestamp);
+        assert_eq!(args.completions, Completions::Skip);
+        assert_eq!(args.timestamp, Timestamp::Hidden);
     }
 
     #[test]
@@ -384,15 +376,15 @@ mod cmd_line_tests {
             password: "secret".to_string(),
             identity: identity.to_string(),
             color: ColorChoice::Never,
-            fetch_completions: false,
-            timestamp: false,
+            completions: Completions::Skip,
+            timestamp: Timestamp::Hidden,
             profile: None,
         }
     }
 
     fn server_file_path(test: &str) -> PathBuf {
-        std::env::temp_dir()
-            .join(format!("ql_rcon_cmd_line_{test}_{}", std::process::id()))
+        env::temp_dir()
+            .join(format!("ql_rcon_cmd_line_{test}_{}", process::id()))
             .join("crimson-arena.toml")
     }
 
@@ -470,7 +462,7 @@ mod cmd_line_tests {
         assert!(message.contains("not a valid server name"), "{message}");
     }
 
-    fn locate_in(dir: &Path) -> impl Fn(&str) -> anyhow::Result<PathBuf> + use<> {
+    fn locate_in(dir: &Path) -> impl Fn(&str) -> Result<PathBuf> + use<> {
         let dir = dir.to_path_buf();
         move |name| Ok(dir.join(format!("{name}.toml")))
     }
@@ -535,7 +527,7 @@ mod cmd_line_tests {
 
     #[test]
     fn a_missing_password_is_asked_for_only_with_a_terminal() {
-        let ask: &dyn Fn(&str) -> anyhow::Result<String> = &|host| Ok(format!("for {host}"));
+        let ask: &dyn Fn(&str) -> Result<String> = &|host| Ok(format!("for {host}"));
         let dir = the_dir("options_prompt");
 
         let asked = options_from(cli(&["ql_rcon"]), &locate_in(&dir), Some(ask))
@@ -556,7 +548,7 @@ mod cmd_line_tests {
 
     #[test]
     fn a_failing_password_prompt_is_an_error() {
-        let ask: &dyn Fn(&str) -> anyhow::Result<String> = &|_| anyhow::bail!("no terminal");
+        let ask: &dyn Fn(&str) -> Result<String> = &|_| anyhow::bail!("no terminal");
         let dir = the_dir("options_prompt_fails");
 
         let result = options_from(cli(&["ql_rcon"]), &locate_in(&dir), Some(ask));

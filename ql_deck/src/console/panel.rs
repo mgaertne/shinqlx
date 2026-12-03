@@ -8,7 +8,10 @@ use alloc::{
 use core::time::Duration;
 
 use eframe::egui;
-use ql_zmq::{quake_colors::split_ql_colors, servers::Interface, stats_format::OutputFormat};
+use ql_zmq::{
+    console::Completions, quake_colors::split_ql_colors, servers::Interface,
+    stats_format::OutputFormat,
+};
 
 use super::{
     colors,
@@ -117,7 +120,7 @@ impl ConsolePanel {
         let role = match self.interface {
             Interface::Rcon => Role::Console(Box::new(Console::new(
                 self.completion.keep.clone(),
-                self.completion.fetch,
+                Completions::from(self.completion.fetch),
             ))),
             Interface::Stats => Role::Listening,
         };

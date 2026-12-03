@@ -15,6 +15,15 @@ pub enum OutputFormat {
     Summary,
 }
 
+/// Whether the rendered lines carry ANSI escape sequences.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Coloring {
+    /// With ANSI escape sequences.
+    Colored,
+    /// Plain text.
+    Plain,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Palette {
     enabled: bool,
@@ -46,13 +55,20 @@ pub struct Renderer {
 
 impl Renderer {
     /// Shows the messages of the types of `include`, all of them if it is empty, without those of `exclude`.
-    /// With `color` the lines carry ANSI escape sequences.
-    pub fn new(format: OutputFormat, include: &[String], exclude: &[String], color: bool) -> Self {
+    /// `coloring` says whether the lines carry ANSI escape sequences.
+    pub fn new(
+        format: OutputFormat,
+        include: &[String],
+        exclude: &[String],
+        coloring: Coloring,
+    ) -> Self {
         Self {
             format,
             include: upper_case(include),
             exclude: upper_case(exclude),
-            palette: Palette { enabled: color },
+            palette: Palette {
+                enabled: coloring == Coloring::Colored,
+            },
         }
     }
 
@@ -283,10 +299,10 @@ fn write_container(
 mod format_tests {
     use clap::ValueEnum;
 
-    use super::{OutputFormat, Renderer};
+    use super::{Coloring, OutputFormat, Renderer};
 
     /// A renderer for the options as `ql_stats` takes them.
-    fn renderer(options: &[&str], color: bool) -> Renderer {
+    fn renderer(options: &[&str], coloring: Coloring) -> Renderer {
         let mut format = OutputFormat::Json;
         let (mut include, mut exclude) = (Vec::new(), Vec::new());
         for option in options.as_chunks::<2>().0 {
@@ -298,15 +314,15 @@ mod format_tests {
                 other => panic!("unknown option {other}"),
             }
         }
-        Renderer::new(format, &include, &exclude, color)
+        Renderer::new(format, &include, &exclude, coloring)
     }
 
     const DEATH: &str = r#"{"DATA":{"KILLER":{"NAME":"^1Alice^7"},"MOD":"ROCKET","SUICIDE":false,"TEAMKILL":false,"VICTIM":{"NAME":"Bob"},"WARMUP":true},"TYPE":"PLAYER_DEATH"}"#;
 
     #[test]
     fn json_keeps_the_order_of_the_server() {
-        let line =
-            renderer(&[], false).render(r#"{ "TYPE": "A", "DATA": { "x": [1, 2.5, null] } }"#);
+        let line = renderer(&[], Coloring::Plain)
+            .render(r#"{ "TYPE": "A", "DATA": { "x": [1, 2.5, null] } }"#);
 
         assert_eq!(
             line.as_deref(),
@@ -316,8 +332,8 @@ mod format_tests {
 
     #[test]
     fn pretty_indents_like_serde() {
-        let line =
-            renderer(&["--format", "pretty"], false).render(r#"{"a":1,"b":[],"c":{"d":true}}"#);
+        let line = renderer(&["--format", "pretty"], Coloring::Plain)
+            .render(r#"{"a":1,"b":[],"c":{"d":true}}"#);
 
         assert_eq!(
             line.as_deref(),
@@ -327,15 +343,15 @@ mod format_tests {
 
     #[test]
     fn other_text_passes_through() {
-        let line = renderer(&["--type", "ROUND_OVER"], false).render("no json");
+        let line = renderer(&["--type", "ROUND_OVER"], Coloring::Plain).render("no json");
 
         assert_eq!(line.as_deref(), Some("no json"));
     }
 
     #[test]
     fn the_type_filter_keeps_and_drops_messages() {
-        let only_deaths = renderer(&["--type", "player_death,player_kill"], false);
-        let no_deaths = renderer(&["--exclude", "PLAYER_DEATH"], false);
+        let only_deaths = renderer(&["--type", "player_death,player_kill"], Coloring::Plain);
+        let no_deaths = renderer(&["--exclude", "PLAYER_DEATH"], Coloring::Plain);
 
         assert!(only_deaths.render(DEATH).is_some());
         assert!(
@@ -353,7 +369,7 @@ mod format_tests {
 
     #[test]
     fn colored_summaries_show_the_names_in_the_colors_of_the_game() {
-        let line = renderer(&["--format", "summary"], true).render(
+        let line = renderer(&["--format", "summary"], Coloring::Colored).render(
             r#"{"TYPE":"PLAYER_MEDAL","DATA":{"NAME":"^1Al^4ice^7","MEDAL":"IMPRESSIVE"}}"#,
         );
 
@@ -369,7 +385,7 @@ mod format_tests {
 
     #[test]
     fn the_summary_names_killer_and_victim_without_color_codes() {
-        let line = renderer(&["--format", "summary"], false).render(DEATH);
+        let line = renderer(&["--format", "summary"], Coloring::Plain).render(DEATH);
 
         assert_eq!(
             line.as_deref(),
@@ -379,7 +395,7 @@ mod format_tests {
 
     #[test]
     fn the_summary_of_a_round_and_a_suicide() {
-        let summary = renderer(&["--format", "summary"], false);
+        let summary = renderer(&["--format", "summary"], Coloring::Plain);
 
         assert_eq!(
             summary
@@ -399,7 +415,7 @@ mod format_tests {
 
     #[test]
     fn the_summary_of_players_that_connect_and_disconnect() {
-        let summary = renderer(&["--format", "summary"], false);
+        let summary = renderer(&["--format", "summary"], Coloring::Plain);
 
         assert_eq!(
             summary
@@ -421,7 +437,7 @@ mod format_tests {
 
     #[test]
     fn the_summary_of_team_switches_and_player_stats() {
-        let summary = renderer(&["--format", "summary"], false);
+        let summary = renderer(&["--format", "summary"], Coloring::Plain);
 
         assert_eq!(
             summary
@@ -443,7 +459,7 @@ mod format_tests {
 
     #[test]
     fn the_summary_of_a_match_start_and_report() {
-        let summary = renderer(&["--format", "summary"], false);
+        let summary = renderer(&["--format", "summary"], Coloring::Plain);
 
         assert_eq!(
             summary
@@ -465,7 +481,7 @@ mod format_tests {
 
     #[test]
     fn a_team_kill_is_marked_in_the_summary() {
-        let line = renderer(&["--format", "summary"], false).render(
+        let line = renderer(&["--format", "summary"], Coloring::Plain).render(
             r#"{"TYPE":"PLAYER_KILL","DATA":{"KILLER":{"NAME":"Alice"},"MOD":"ROCKET","SUICIDE":false,"TEAMKILL":true,"VICTIM":{"NAME":"Bob"}}}"#,
         );
 
@@ -477,7 +493,7 @@ mod format_tests {
 
     #[test]
     fn a_death_without_a_killer_names_the_world() {
-        let line = renderer(&["--format", "summary"], false).render(
+        let line = renderer(&["--format", "summary"], Coloring::Plain).render(
             r#"{"TYPE":"PLAYER_DEATH","DATA":{"KILLER":null,"MOD":"HURT","SUICIDE":false,"TEAMKILL":false,"VICTIM":{"NAME":"Bob"}}}"#,
         );
 
@@ -489,7 +505,7 @@ mod format_tests {
 
     #[test]
     fn the_summary_of_a_flag_status() {
-        let summary = renderer(&["--format", "summary"], false);
+        let summary = renderer(&["--format", "summary"], Coloring::Plain);
 
         assert_eq!(
             summary
@@ -513,7 +529,7 @@ mod format_tests {
 
     #[test]
     fn a_color_code_without_a_game_color_is_painted_black() {
-        let line = renderer(&["--format", "summary"], true)
+        let line = renderer(&["--format", "summary"], Coloring::Colored)
             .render(r#"{"TYPE":"PLAYER_CONNECT","DATA":{"NAME":"^0Bob"}}"#);
 
         assert!(
@@ -525,7 +541,7 @@ mod format_tests {
 
     #[test]
     fn a_connect_without_a_name_falls_back_to_json() {
-        let line = renderer(&["--format", "summary"], false)
+        let line = renderer(&["--format", "summary"], Coloring::Plain)
             .render(r#"{"TYPE":"PLAYER_CONNECT","DATA":{"TIME":701}}"#);
 
         assert_eq!(
@@ -536,7 +552,7 @@ mod format_tests {
 
     #[test]
     fn unknown_types_and_missing_fields_fall_back_to_json() {
-        let summary = renderer(&["--format", "summary"], false);
+        let summary = renderer(&["--format", "summary"], Coloring::Plain);
 
         assert_eq!(
             summary
@@ -554,7 +570,7 @@ mod format_tests {
 
     #[test]
     fn color_wraps_keys_and_values() {
-        let line = renderer(&[], true).render(r#"{"a":"x","b":1,"c":null}"#);
+        let line = renderer(&[], Coloring::Colored).render(r#"{"a":"x","b":1,"c":null}"#);
 
         assert_eq!(
             line.as_deref(),

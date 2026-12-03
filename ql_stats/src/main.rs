@@ -6,27 +6,23 @@ use std::io::{self, Write};
 
 use anyhow::Result;
 use tokio::{
-    sync::mpsc::{UnboundedReceiver, unbounded_channel},
+    sync::mpsc::{self, UnboundedReceiver},
     try_join,
 };
 use tokio_util::sync::CancellationToken;
-use zmq_helper::run_zmq;
-
-extern crate alloc;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     let args = cmd_line::parse()?;
 
-    let (display_sender, display_receiver) = unbounded_channel();
+    let (display_sender, display_receiver) = mpsc::unbounded_channel();
 
-    let cloned_args = args.clone();
     let running = CancellationToken::new();
 
     display_sender.send("Ctrl-C to exit zmq-stats session".to_string())?;
 
     try_join!(
-        run_zmq(cloned_args, display_sender, &running),
+        zmq_helper::run_zmq(args, display_sender, &running),
         print_lines(display_receiver, io::stdout(), &running)
     )?;
 
@@ -59,10 +55,10 @@ mod main_tests {
     use std::io::{self, Write};
 
     use rstest::rstest;
-    use tokio::sync::mpsc::unbounded_channel;
+    use tokio::sync::mpsc;
     use tokio_util::sync::CancellationToken;
 
-    use super::print_lines;
+    use super::*;
 
     struct Failing(io::ErrorKind);
 
@@ -78,7 +74,7 @@ mod main_tests {
 
     #[tokio::test]
     async fn printing_ends_when_the_sender_is_dropped() {
-        let (sender, receiver) = unbounded_channel();
+        let (sender, receiver) = mpsc::unbounded_channel();
         sender.send("line".to_string()).expect("receiver is alive");
         drop(sender);
         let mut output = Vec::new();
@@ -97,7 +93,7 @@ mod main_tests {
         #[case] kind: io::ErrorKind,
         #[case] closed: bool,
     ) {
-        let (sender, receiver) = unbounded_channel();
+        let (sender, receiver) = mpsc::unbounded_channel();
         for line in ["first", "second"] {
             sender.send(line.to_string()).expect("receiver is alive");
         }

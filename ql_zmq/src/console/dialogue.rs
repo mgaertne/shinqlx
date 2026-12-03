@@ -4,7 +4,7 @@ use std::{io, path::PathBuf, time::Instant};
 
 use crate::{
     console::{
-        fetch::{FETCH_COMMANDS, FLAG_LEGEND, Feed, FetchState, Fetched},
+        fetch::{Completions, FETCH_COMMANDS, FLAG_LEGEND, Feed, FetchState, Fetched},
         guide::local_help,
         learn::{Learned, Learner, explained},
         replies::Replies,
@@ -50,10 +50,10 @@ pub struct Dialogue {
 }
 
 impl Dialogue {
-    /// A new exchange; with `fetch_completions` the lists of the server are asked for once it is connected.
-    pub fn new(fetch_completions: bool) -> Self {
+    /// A new exchange; `completions` says whether the lists of the server are asked for once it is connected.
+    pub fn new(completions: Completions) -> Self {
         Self {
-            fetch: FetchState::new(fetch_completions),
+            fetch: FetchState::new(completions),
             learner: Learner::default(),
             replies: Replies::default(),
         }
@@ -70,7 +70,7 @@ impl Dialogue {
 
     /// The commands to send to ask for the lists of the server now; their replies are not shown.
     pub fn fetch(&mut self) -> &'static [&'static str] {
-        self.fetch = FetchState::new(true);
+        self.fetch = FetchState::new(Completions::Fetch);
         self.handshake()
     }
 
@@ -142,7 +142,7 @@ mod dialogue_tests {
 
     use super::{CompletionStore, Dialogue, Typed, kept};
     use crate::console::{
-        fetch::{FETCH_COMMANDS, FLAG_LEGEND, Fetched},
+        fetch::{Completions, FETCH_COMMANDS, FLAG_LEGEND, Fetched},
         learn::Learned,
         session_files::SessionFiles,
     };
@@ -181,8 +181,8 @@ mod dialogue_tests {
     fn a_reply_is_shown_and_what_it_teaches_is_remembered() {
         let store = FakeStore::default();
 
-        let shown =
-            Dialogue::new(false).reply("usage: dir <directory> [extension]".to_string(), &store);
+        let shown = Dialogue::new(Completions::Skip)
+            .reply("usage: dir <directory> [extension]".to_string(), &store);
 
         assert_eq!(shown, ["usage: dir <directory> [extension]"]);
         assert_eq!(store.remembered.borrow().len(), 1);
@@ -191,22 +191,25 @@ mod dialogue_tests {
 
     #[test]
     fn help_cvarflags_is_answered_without_the_server() {
-        let typed = Dialogue::new(false).typed("help cvarflags");
+        let typed = Dialogue::new(Completions::Skip).typed("help cvarflags");
 
         assert!(
             matches!(typed, Typed::Answered(lines) if lines.iter().any(|line| line.contains("R  read-only"))),
             "{typed:?}"
         );
-        assert_eq!(Dialogue::new(false).typed("map campgrounds"), Typed::Send);
+        assert_eq!(
+            Dialogue::new(Completions::Skip).typed("map campgrounds"),
+            Typed::Send
+        );
     }
 
     #[test]
     fn the_first_handshake_requests_the_lists_and_later_ones_do_not() {
-        let mut dialogue = Dialogue::new(true);
+        let mut dialogue = Dialogue::new(Completions::Fetch);
 
         assert_eq!(dialogue.handshake(), FETCH_COMMANDS);
         assert!(dialogue.handshake().is_empty());
-        assert!(Dialogue::new(false).handshake().is_empty());
+        assert!(Dialogue::new(Completions::Skip).handshake().is_empty());
         assert_eq!(dialogue.fetch(), FETCH_COMMANDS);
     }
 
@@ -232,7 +235,7 @@ mod dialogue_tests {
     fn a_cvar_answer_is_followed_by_its_explanation() {
         let answer = "\"g_gametype\" is:\"4^7\" default:\"0^7\"";
 
-        let shown = Dialogue::new(false).reply(answer.to_string(), &FailingStore);
+        let shown = Dialogue::new(Completions::Skip).reply(answer.to_string(), &FailingStore);
 
         assert_eq!(shown, [answer, "  = Clan Arena"]);
     }
@@ -240,7 +243,7 @@ mod dialogue_tests {
     #[test]
     fn the_end_of_a_requested_list_stores_it_and_a_typed_list_command_shows_it() {
         let hidden_store = FakeStore::default();
-        let mut hidden = Dialogue::new(true);
+        let mut hidden = Dialogue::new(Completions::Fetch);
         assert!(!hidden.handshake().is_empty());
         let shown: Vec<String> = ["campgrounds.bsp", "3 cvar indexes"]
             .into_iter()
@@ -250,7 +253,7 @@ mod dialogue_tests {
         assert_eq!(shown.len(), 1);
 
         let shown_store = FakeStore::default();
-        let mut typed = Dialogue::new(false);
+        let mut typed = Dialogue::new(Completions::Skip);
         assert_eq!(typed.typed("cvarlist"), Typed::Send);
         let shown: Vec<String> = ["sv_fps \"40\"", "3 cvar indexes"]
             .into_iter()
@@ -288,7 +291,7 @@ mod dialogue_tests {
             "\n",
         ];
 
-        let shown = received(&mut Dialogue::new(false), &pieces);
+        let shown = received(&mut Dialogue::new(Completions::Skip), &pieces);
 
         assert_eq!(
             shown,
@@ -309,14 +312,14 @@ mod dialogue_tests {
             "     25 bot\n",
         ];
 
-        let shown = received(&mut Dialogue::new(false), &pieces);
+        let shown = received(&mut Dialogue::new(Completions::Skip), &pieces);
 
         assert_eq!(shown, ["  0     1    0 ^1Ran^2ger^7               25 bot"]);
     }
 
     #[test]
     fn the_flag_slots_of_a_cvar_list_end_up_behind_their_cvar() {
-        let mut dialogue = Dialogue::new(false);
+        let mut dialogue = Dialogue::new(Completions::Skip);
         assert_eq!(dialogue.typed("cvarlist"), Typed::Send);
         let mut messages = Vec::new();
         for (flags, cvar) in [
