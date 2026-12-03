@@ -9,8 +9,7 @@ use pretty_assertions::assert_eq;
 use super::{Effect, MarkerKind, MessageKind, Replay};
 use crate::{
     ArchiveReader, ArchiveWriter, CapturedEntity, EntityState, Event, Frame, PlayerState, Shot,
-    Visibility, Weapon,
-    fields::{entity_field, player_field},
+    Visibility, Weapon, fields,
 };
 
 /// The time between two frames in milliseconds.
@@ -97,11 +96,11 @@ fn floats(fields: &mut [u32], names: [&str; 3], values: [f32; 3], field: fn(&str
 }
 
 fn player_field_of(name: &str) -> usize {
-    player_field(name)
+    fields::player_field(name)
 }
 
 fn entity_field_of(name: &str) -> usize {
-    entity_field(name)
+    fields::entity_field(name)
 }
 
 fn player(client: u8, frame: i32) -> PlayerState {
@@ -114,7 +113,7 @@ fn player(client: u8, frame: i32) -> PlayerState {
     };
     let dead = death(client).is_some_and(|died| frame >= died);
     let x = 64.0 + 96.0 * f32::from(client) + (frame % 20) as f32;
-    let mut set = |name: &str, value: u32| state.fields[player_field(name)] = value;
+    let mut set = |name: &str, value: u32| state.fields[fields::player_field(name)] = value;
     set("clientNum", u32::from(client));
     set("weapon", weapon.number());
     set("viewheight", 26);
@@ -184,7 +183,7 @@ fn entity(number: u16, fields: &[(&str, u32)], position: [f32; 3]) -> CapturedEn
         ..EntityState::default()
     };
     for &(name, value) in fields {
-        state.fields[entity_field(name)] = value;
+        state.fields[fields::entity_field(name)] = value;
     }
     floats(
         &mut state.fields,

@@ -136,6 +136,7 @@ impl Sidecar {
     }
 
     /// Whether someone asked to keep the recording.
+    #[must_use]
     pub fn is_requested(&self) -> bool {
         !self.requests.is_empty()
     }
@@ -231,6 +232,7 @@ fn team_name(team: i32) -> &'static str {
 }
 
 /// Where the sidecar of a recording is.
+#[must_use]
 pub fn path_of(recording: &Path) -> PathBuf {
     recording.with_extension(EXTENSION)
 }
@@ -267,7 +269,6 @@ fn invalid_data(error: &serde_json::Error) -> io::Error {
 mod sidecar_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use tempfile::tempdir;
 
     use super::*;
 
@@ -314,7 +315,7 @@ mod sidecar_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn what_is_written_next_to_a_recording_is_read_again() {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let recording = directory.path().join("20260101_100000_aerowalk.dm_sqx");
         let sidecar = Sidecar {
             map: "aerowalk".into(),
@@ -439,7 +440,7 @@ mod sidecar_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn other_content_is_no_sidecar(#[case] content: &str) {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let recording = directory.path().join("20260101_100000_aerowalk.dm_sqx");
         fs::write(path_of(&recording), content).expect("written");
 

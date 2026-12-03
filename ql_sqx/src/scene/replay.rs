@@ -144,27 +144,32 @@ impl Replay {
     }
 
     /// The time from the first to the last scene.
+    #[must_use]
     pub fn length(&self) -> Duration {
         let last = self.moments.last().map_or(0, |moment| moment.at);
         Duration::from_millis(u64::from(last))
     }
 
     /// Whether there is nothing to see.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.moments.is_empty()
     }
 
     /// Kills, starts and ends of rounds and the start of the match, in the order of time.
+    #[must_use]
     pub fn markers(&self) -> &[Marker] {
         &self.markers
     }
 
     /// What the server told the players, in the order of time.
+    #[must_use]
     pub fn messages(&self) -> &[Message] {
         &self.messages
     }
 
     /// What happened after `from` and up to `until`, in the order of time.
+    #[must_use]
     pub fn occurrences(&self, from: Duration, until: Duration) -> &[Occurrence] {
         let first_after = |time| {
             self.occurrences
@@ -176,6 +181,7 @@ impl Replay {
     }
 
     /// The model setting of a client at a time.
+    #[must_use]
     pub fn model_of(&self, client: u8, at: Duration) -> Option<&str> {
         self.identity(client, milliseconds(at))
             .map(|identity| &*identity.model)
@@ -191,6 +197,7 @@ impl Replay {
     }
 
     /// The time of the scene that is `steps` scenes away from the one shown at `time`.
+    #[must_use]
     pub fn step(&self, time: Duration, steps: isize) -> Duration {
         let Some(last) = self.moments.len().checked_sub(1) else {
             return Duration::ZERO;
@@ -216,6 +223,7 @@ impl Replay {
     }
 
     /// What is there at `time` after the begin, with movements between the frames filled in.
+    #[must_use]
     pub fn scene(&self, time: Duration) -> Scene {
         let at = milliseconds(time);
         let position = self.position(at);

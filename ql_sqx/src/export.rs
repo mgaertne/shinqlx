@@ -62,6 +62,7 @@ fn is_team_chat(command: &[u8]) -> bool {
 
 /// Whether a server command is a message from one player to another: a `chat` like public messages, but with a
 /// text that begins with `\x19[` after the client number.
+#[must_use]
 pub fn is_tell(command: &[u8]) -> bool {
     command.strip_prefix(b"chat \"").is_some_and(|text| {
         text.iter()
@@ -271,7 +272,7 @@ mod export_tests {
     use crate::{
         archive::ArchiveWriter,
         capture::{CapturedEntity, Frame, Visibility},
-        file::read_block,
+        file,
         message::{Decoder, Operation},
         state::{EntityState, PlayerState},
     };
@@ -340,7 +341,7 @@ mod export_tests {
     fn operations(demo: &[u8]) -> Vec<Operation> {
         let mut rest = demo;
         let mut decoder = Decoder::default();
-        core::iter::from_fn(|| read_block(&mut rest).expect("well formed"))
+        core::iter::from_fn(|| file::read_block(&mut rest).expect("well formed"))
             .flat_map(|block| {
                 decoder
                     .decode(block.sequence, block.message)

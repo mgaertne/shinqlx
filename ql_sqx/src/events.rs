@@ -1,7 +1,7 @@
 //! What happens in a recording, derived from its frames and configstrings.
 
 use alloc::{collections::BTreeMap, vec::Vec};
-use core::mem::discriminant;
+use core::mem;
 
 use super::{
     actions::{Damage, Shot},
@@ -144,7 +144,7 @@ impl Timeline {
             }
             Record::Event(Event::Frame(frame)) => return self.frame(frame),
             Record::Event(Event::End { .. }) => {
-                let pending = core::mem::take(&mut self.pending);
+                let pending = mem::take(&mut self.pending);
                 return self.stamped(pending);
             }
             Record::Event(
@@ -159,7 +159,7 @@ impl Timeline {
 
     fn frame(&mut self, frame: &Frame) -> Vec<GameEvent> {
         self.time = frame.server_time;
-        let mut happened = core::mem::take(&mut self.pending);
+        let mut happened = mem::take(&mut self.pending);
         self.kills(frame, &mut happened);
         self.stamped(happened)
     }
@@ -241,7 +241,7 @@ impl Timeline {
     /// Keeps only the latest of the happenings the game passes through within one frame.
     fn replace(&mut self, happening: Happening) {
         self.pending
-            .retain(|pending| discriminant(pending) != discriminant(&happening));
+            .retain(|pending| mem::discriminant(pending) != mem::discriminant(&happening));
         self.pending.push(happening);
     }
 
@@ -323,7 +323,7 @@ mod events_tests {
     use super::*;
     use crate::{
         capture::{CapturedEntity, Visibility},
-        fields::entity_field,
+        fields,
     };
 
     fn obituary(number: u16, victim: u32, killer: u32) -> CapturedEntity {
@@ -331,10 +331,10 @@ mod events_tests {
             number,
             ..EntityState::default()
         };
-        state.fields[entity_field("eType")] = 13 + EVENT_OBITUARY;
-        state.fields[entity_field("otherEntityNum")] = victim;
-        state.fields[entity_field("otherEntityNum2")] = killer;
-        state.fields[entity_field("eventParm")] = 10;
+        state.fields[fields::entity_field("eType")] = 13 + EVENT_OBITUARY;
+        state.fields[fields::entity_field("otherEntityNum")] = victim;
+        state.fields[fields::entity_field("otherEntityNum2")] = killer;
+        state.fields[fields::entity_field("eventParm")] = 10;
         CapturedEntity {
             state,
             visibility: Visibility::Everyone,

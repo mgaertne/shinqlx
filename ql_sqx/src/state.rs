@@ -7,6 +7,7 @@ pub(super) const ENTITY_NUMBER_END: u16 = (1 << ENTITY_NUMBER_BITS) - 1;
 pub const ARRAY_LENGTH: usize = 16;
 
 /// The bits of a float as a demo carries it, which knows no negative zero.
+#[must_use]
 pub fn float_bits(value: f32) -> u32 {
     (value + 0.0).to_bits()
 }

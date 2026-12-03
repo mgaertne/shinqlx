@@ -4,22 +4,22 @@ use super::{
     bits::{BitReader, BitWriter},
     delta::{self, ValueCoding},
     error::DemoError,
-    fields::{FieldKind, player_field},
+    fields::{self, FieldKind},
 };
 
-const COMMAND_TIME: usize = player_field("commandTime");
+const COMMAND_TIME: usize = fields::player_field("commandTime");
 const VIEW_ANGLES: [usize; 3] = [
-    player_field("viewangles[0]"),
-    player_field("viewangles[1]"),
-    player_field("viewangles[2]"),
+    fields::player_field("viewangles[0]"),
+    fields::player_field("viewangles[1]"),
+    fields::player_field("viewangles[2]"),
 ];
 const MOVEMENT: [usize; 6] = [
-    player_field("origin[0]"),
-    player_field("origin[1]"),
-    player_field("origin[2]"),
-    player_field("velocity[0]"),
-    player_field("velocity[1]"),
-    player_field("velocity[2]"),
+    fields::player_field("origin[0]"),
+    fields::player_field("origin[1]"),
+    fields::player_field("origin[2]"),
+    fields::player_field("velocity[0]"),
+    fields::player_field("velocity[1]"),
+    fields::player_field("velocity[2]"),
 ];
 /// The degrees of one step of the 16 bit angles the clients send.
 const ANGLE_STEP: f32 = 360.0 / 65536.0;
@@ -127,7 +127,7 @@ fn read_difference(reader: &mut BitReader<'_>, from: u32) -> Result<u32, DemoErr
 #[cfg(test)]
 mod player_coding_tests {
     use pretty_assertions::assert_eq;
-    use proptest::prelude::*;
+    use proptest::{prop_assert_eq, prop_assume, proptest};
     use rstest::rstest;
 
     use super::*;

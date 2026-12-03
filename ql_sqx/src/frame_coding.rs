@@ -8,9 +8,9 @@ use super::{
     delta,
     error::DemoError,
     fields::{ENTITY_FIELDS, Field, PLAYER_FIELDS},
-    message::{check_order, read_entities, write_entities},
+    message,
     player_coding::RecordingCoding,
-    prediction::predicted_entity,
+    prediction,
     state::{ENTITY_NUMBER_BITS, ENTITY_NUMBER_END, EntityState, PlayerState},
 };
 
@@ -26,7 +26,7 @@ pub(super) struct Previous {
 }
 
 pub(super) fn encode_frame(previous: &mut Previous, frame: &Frame) -> Result<Vec<u8>, DemoError> {
-    check_order(&states(&frame.entities))?;
+    message::check_order(&states(&frame.entities))?;
     let frame = as_carried(frame);
     let mut writer = BitWriter::default();
     writer.write_long(frame.server_time);
@@ -43,7 +43,7 @@ pub(super) fn encode_frame(previous: &mut Previous, frame: &Frame) -> Result<Vec
     }
 
     let expected = Expected::new(&previous.entities, &frame.players);
-    write_entities(
+    message::write_entities(
         &mut writer,
         &ENTITY_FIELDS,
         &expected.new_entities,
@@ -88,7 +88,7 @@ pub(super) fn decode_frame(previous: &mut Previous, payload: &[u8]) -> Result<Fr
         .collect::<Result<Vec<_>, DemoError>>()?;
 
     let expected = Expected::new(&previous.entities, &players);
-    let mut entities: Vec<CapturedEntity> = read_entities(
+    let mut entities: Vec<CapturedEntity> = message::read_entities(
         &mut reader,
         &ENTITY_FIELDS,
         &expected.new_entities,
@@ -144,10 +144,11 @@ impl Expected {
         let mut new_entities = vec![EntityState::default(); usize::from(ENTITY_NUMBER_END)];
         for (client, player) in players {
             let number = u16::from(*client);
-            new_entities[usize::from(number)] = predicted_entity(EntityState::default(), player);
+            new_entities[usize::from(number)] =
+                prediction::predicted_entity(EntityState::default(), player);
             if let Ok(index) = known_entities.binary_search_by_key(&number, |entity| entity.number)
             {
-                known_entities[index] = predicted_entity(known_entities[index], player);
+                known_entities[index] = prediction::predicted_entity(known_entities[index], player);
             }
         }
         Self {
@@ -188,20 +189,23 @@ fn visibility_of(entities: &[CapturedEntity], number: u16) -> Visibility {
 #[cfg(test)]
 mod frame_coding_tests {
     use pretty_assertions::assert_eq;
-    use proptest::prelude::*;
+    use proptest::{
+        arbitrary, collection, prop_assert_eq, prop_oneof, proptest,
+        strategy::{Just, Strategy},
+    };
 
     use super::*;
-    use crate::fields::{entity_field, player_field};
+    use crate::fields;
 
     /// A frame with one player and the entity of this player, from arbitrary bits.
     fn frame() -> impl Strategy<Value = Frame> {
-        let sparse = || prop_oneof![3 => Just(0u32), 1 => any::<u32>()];
+        let sparse = || prop_oneof![3 => Just(0u32), 1 => arbitrary::any::<u32>()];
         (
-            any::<i32>(),
-            prop::collection::vec(sparse(), 58),
-            prop::collection::vec(sparse(), 58),
-            any::<[i16; 16]>(),
-            any::<bool>(),
+            arbitrary::any::<i32>(),
+            collection::vec(sparse(), 58),
+            collection::vec(sparse(), 58),
+            arbitrary::any::<[i16; 16]>(),
+            arbitrary::any::<bool>(),
         )
             .prop_map(|(server_time, entity, player, stats, has_entity)| {
                 let entity = CapturedEntity {
@@ -227,7 +231,7 @@ mod frame_coding_tests {
     proptest! {
         #[test]
         #[cfg_attr(miri, ignore = "proptest needs the working directory, which Miri's isolation forbids, and its cases take minutes")]
-        fn frames_are_read_back_as_carried(frames in prop::collection::vec(frame(), 1..5)) {
+        fn frames_are_read_back_as_carried(frames in collection::vec(frame(), 1..5)) {
             let (mut written, mut read) = (Previous::default(), Previous::default());
 
             for frame in frames {
@@ -243,9 +247,9 @@ mod frame_coding_tests {
     fn an_entity_following_its_player_costs_nothing() {
         let frame = |server_time, x: f32, with_entity: bool| {
             let mut player = PlayerState::default();
-            player.fields[player_field("origin[0]")] = x.to_bits();
+            player.fields[fields::player_field("origin[0]")] = x.to_bits();
             let mut entity = EntityState::default();
-            entity.fields[entity_field("pos.trBase[0]")] = x.trunc().to_bits();
+            entity.fields[fields::entity_field("pos.trBase[0]")] = x.trunc().to_bits();
             let entity = CapturedEntity {
                 state: entity,
                 visibility: Visibility::Everyone,

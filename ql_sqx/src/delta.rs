@@ -2,7 +2,7 @@ use super::{
     bits::{BitReader, BitWriter},
     error::DemoError,
     fields::{Field, FieldKind},
-    state::{ARRAY_LENGTH, ENTITY_NUMBER_BITS, EntityState, PlayerState, float_bits},
+    state::{self, ARRAY_LENGTH, ENTITY_NUMBER_BITS, EntityState, PlayerState},
 };
 
 /// Whole floats within this many bits are sent as integers.
@@ -115,7 +115,7 @@ impl ValueCoding for Netfields {
 /// What a reader gets back for a value written as a netfield.
 pub(super) fn carried(kind: FieldKind, value: u32) -> u32 {
     match kind {
-        FieldKind::Float => float_bits(f32::from_bits(value)),
+        FieldKind::Float => state::float_bits(f32::from_bits(value)),
         FieldKind::Unsigned(width) => value & (u32::MAX >> (32 - u32::from(width))),
         FieldKind::Signed(width) => sign_extend(value, width),
     }
@@ -262,11 +262,11 @@ fn write_array<T: Copy>(
         return;
     }
     writer.write(u32::from(mask), 16);
-    values
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| mask & (1 << index) != 0)
-        .for_each(|(_, &value)| write(writer, value));
+    for (index, &value) in values.iter().enumerate() {
+        if mask & (1 << index) != 0 {
+            write(writer, value);
+        }
+    }
 }
 
 fn read_array<'a, T>(
@@ -289,7 +289,10 @@ fn read_array<'a, T>(
 #[cfg(test)]
 mod delta_tests {
     use pretty_assertions::assert_eq;
-    use proptest::prelude::*;
+    use proptest::{
+        arbitrary, collection, prop_assert_eq, prop_oneof, proptest,
+        strategy::{Just, Strategy},
+    };
 
     use super::*;
     use crate::fields::{ENTITY_FIELD_COUNT, ENTITY_FIELDS, PLAYER_FIELD_COUNT, PLAYER_FIELDS};
@@ -312,11 +315,11 @@ mod delta_tests {
     }
 
     fn sparse() -> impl Strategy<Value = u32> {
-        prop_oneof![3 => Just(0u32), 1 => any::<u32>()]
+        prop_oneof![3 => Just(0u32), 1 => arbitrary::any::<u32>()]
     }
 
     fn entity() -> impl Strategy<Value = EntityState> {
-        prop::collection::vec(sparse(), ENTITY_FIELD_COUNT).prop_map(|raw| EntityState {
+        collection::vec(sparse(), ENTITY_FIELD_COUNT).prop_map(|raw| EntityState {
             number: 17,
             fields: core::array::from_fn(|index| {
                 representable(ENTITY_FIELDS[index].kind, raw[index])
@@ -325,7 +328,7 @@ mod delta_tests {
     }
 
     fn player() -> impl Strategy<Value = PlayerState> {
-        prop::collection::vec(sparse(), PLAYER_FIELD_COUNT + 4 * ARRAY_LENGTH).prop_map(|raw| {
+        collection::vec(sparse(), PLAYER_FIELD_COUNT + 4 * ARRAY_LENGTH).prop_map(|raw| {
             let (fields, arrays) = raw.split_at(PLAYER_FIELD_COUNT);
             let short = |array: usize, index: usize| arrays[array * ARRAY_LENGTH + index] as i16;
             PlayerState {

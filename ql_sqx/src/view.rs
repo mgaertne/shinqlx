@@ -1,7 +1,7 @@
 //! Reads the raw bits of the states as what they mean in the game.
 
 use super::{
-    fields::{entity_field, player_field},
+    fields,
     state::{ARRAY_LENGTH, EntityState, PlayerState},
 };
 
@@ -177,6 +177,7 @@ pub struct Trajectory {
 
 impl Trajectory {
     /// The value at a server time.
+    #[must_use]
     pub fn at(&self, time: i32) -> [f32; 3] {
         let seconds = |until: i32| until.saturating_sub(self.start) as f32 / 1000.0;
         let moved =
@@ -219,20 +220,20 @@ macro_rules! trajectory_fields {
     ($prefix:literal) => {
         const {
             TrajectoryFields {
-                kind: entity_field(concat!($prefix, ".trType")),
-                start: entity_field(concat!($prefix, ".trTime")),
-                duration: entity_field(concat!($prefix, ".trDuration")),
+                kind: fields::entity_field(concat!($prefix, ".trType")),
+                start: fields::entity_field(concat!($prefix, ".trTime")),
+                duration: fields::entity_field(concat!($prefix, ".trDuration")),
                 base: [
-                    entity_field(concat!($prefix, ".trBase[0]")),
-                    entity_field(concat!($prefix, ".trBase[1]")),
-                    entity_field(concat!($prefix, ".trBase[2]")),
+                    fields::entity_field(concat!($prefix, ".trBase[0]")),
+                    fields::entity_field(concat!($prefix, ".trBase[1]")),
+                    fields::entity_field(concat!($prefix, ".trBase[2]")),
                 ],
                 delta: [
-                    entity_field(concat!($prefix, ".trDelta[0]")),
-                    entity_field(concat!($prefix, ".trDelta[1]")),
-                    entity_field(concat!($prefix, ".trDelta[2]")),
+                    fields::entity_field(concat!($prefix, ".trDelta[0]")),
+                    fields::entity_field(concat!($prefix, ".trDelta[1]")),
+                    fields::entity_field(concat!($prefix, ".trDelta[2]")),
                 ],
-                gravity: entity_field(concat!($prefix, ".gravity")),
+                gravity: fields::entity_field(concat!($prefix, ".gravity")),
             }
         }
     };
@@ -242,7 +243,7 @@ macro_rules! entity_value {
     ($(#[$meta:meta])* $name:ident, $field:literal) => {
         $(#[$meta])*
         pub fn $name(&self) -> u32 {
-            self.fields[const { entity_field($field) }]
+            self.fields[const { fields::entity_field($field) }]
         }
     };
 }
@@ -285,8 +286,9 @@ impl EntityState {
     );
 
     /// What the entity is.
+    #[must_use]
     pub fn kind(&self) -> EntityKind {
-        match self.fields[const { entity_field("eType") }] {
+        match self.fields[const { fields::entity_field("eType") }] {
             0 => EntityKind::General,
             1 => EntityKind::Player,
             2 => EntityKind::Item,
@@ -305,51 +307,59 @@ impl EntityState {
     }
 
     /// How the position changes.
+    #[must_use]
     pub fn trajectory(&self) -> Trajectory {
         self.read_trajectory(&trajectory_fields!("pos"))
     }
 
     /// How the angles (pitch, yaw, roll) change.
+    #[must_use]
     pub fn angle_trajectory(&self) -> Trajectory {
         self.read_trajectory(&trajectory_fields!("apos"))
     }
 
     /// The position at a server time.
+    #[must_use]
     pub fn position_at(&self, time: i32) -> [f32; 3] {
         self.trajectory().at(time)
     }
 
     /// The fixed point of entities that do not move, like the place an event happens at.
+    #[must_use]
     pub fn origin(&self) -> [f32; 3] {
         self.floats([
-            const { entity_field("origin[0]") },
-            const { entity_field("origin[1]") },
-            const { entity_field("origin[2]") },
+            const { fields::entity_field("origin[0]") },
+            const { fields::entity_field("origin[1]") },
+            const { fields::entity_field("origin[2]") },
         ])
     }
 
     /// A second point, like the end of a rail trail.
+    #[must_use]
     pub fn second_origin(&self) -> [f32; 3] {
         self.floats([
-            const { entity_field("origin2[0]") },
-            const { entity_field("origin2[1]") },
-            const { entity_field("origin2[2]") },
+            const { fields::entity_field("origin2[0]") },
+            const { fields::entity_field("origin2[1]") },
+            const { fields::entity_field("origin2[2]") },
         ])
     }
 
     /// The weapon held or fired.
+    #[must_use]
     pub fn weapon(&self) -> Option<Weapon> {
-        Weapon::from_number(self.fields[const { entity_field("weapon") }])
+        Weapon::from_number(self.fields[const { fields::entity_field("weapon") }])
     }
 
     /// The event attached to an entity that is not an event itself, `0` without one.
+    #[must_use]
     pub fn attached_event(&self) -> u32 {
-        self.fields[const { entity_field("event") }] & EVENT_NUMBER_MASK
+        self.fields[const { fields::entity_field("event") }] & EVENT_NUMBER_MASK
     }
 
     /// The event field as it is, whose upper bits change when the same event happens again.
+    #[must_use]
     pub fn event_field(&self) -> u32 {
-        self.fields[const { entity_field("event") }]
+        self.fields[const { fields::entity_field("event") }]
     }
 
     fn read_trajectory(&self, fields: &TrajectoryFields) -> Trajectory {
@@ -370,40 +380,46 @@ impl EntityState {
 
 impl PlayerState {
     /// The flags of the game, like those of the entities.
+    #[must_use]
     pub fn flags(&self) -> u32 {
-        self.fields[const { player_field("eFlags") }]
+        self.fields[const { fields::player_field("eFlags") }]
     }
 
     /// The animation of the legs; the bit 128 changes when the same animation starts again.
+    #[must_use]
     pub fn legs_animation(&self) -> u32 {
-        self.fields[const { player_field("legsAnim") }]
+        self.fields[const { fields::player_field("legsAnim") }]
     }
 
     /// The animation of the torso, like [`PlayerState::legs_animation`].
+    #[must_use]
     pub fn torso_animation(&self) -> u32 {
-        self.fields[const { player_field("torsoAnim") }]
+        self.fields[const { fields::player_field("torsoAnim") }]
     }
 
     /// The direction of the movement relative to the view, from 0 for ahead to 7.
+    #[must_use]
     pub fn movement_direction(&self) -> u32 {
-        self.fields[const { player_field("movementDir") }]
+        self.fields[const { fields::player_field("movementDir") }]
     }
 
     /// How many events the player has had, counted in 16 bits.
+    #[must_use]
     pub fn event_sequence(&self) -> u32 {
-        self.fields[const { player_field("eventSequence") }]
+        self.fields[const { fields::player_field("eventSequence") }]
     }
 
     /// The last two events and their details; the event number `n` is in the slot `n % 2`.
+    #[must_use]
     pub fn events(&self) -> [(u32, u32); 2] {
         [
             (
-                const { player_field("events[0]") },
-                const { player_field("eventParms[0]") },
+                const { fields::player_field("events[0]") },
+                const { fields::player_field("eventParms[0]") },
             ),
             (
-                const { player_field("events[1]") },
-                const { player_field("eventParms[1]") },
+                const { fields::player_field("events[1]") },
+                const { fields::player_field("eventParms[1]") },
             ),
         ]
         .map(|(event, detail)| (self.fields[event] & EVENT_NUMBER_MASK, self.fields[detail]))
@@ -411,65 +427,75 @@ impl PlayerState {
 
     /// The event the server gave the player, `0` without one. Its upper bits change when the same
     /// event happens again.
+    #[must_use]
     pub fn external_event(&self) -> u32 {
-        self.fields[const { player_field("externalEvent") }]
+        self.fields[const { fields::player_field("externalEvent") }]
     }
 
     /// The detail of [`PlayerState::external_event`].
+    #[must_use]
     pub fn external_event_parameter(&self) -> u32 {
-        self.fields[const { player_field("externalEventParm") }]
+        self.fields[const { fields::player_field("externalEventParm") }]
     }
 
     /// The player whose view this is, who differs from the owner of the state while spectating.
+    #[must_use]
     pub fn client_number(&self) -> i32 {
-        self.fields[const { player_field("clientNum") }].cast_signed()
+        self.fields[const { fields::player_field("clientNum") }].cast_signed()
     }
 
     /// The position.
+    #[must_use]
     pub fn origin(&self) -> [f32; 3] {
         self.floats([
-            const { player_field("origin[0]") },
-            const { player_field("origin[1]") },
-            const { player_field("origin[2]") },
+            const { fields::player_field("origin[0]") },
+            const { fields::player_field("origin[1]") },
+            const { fields::player_field("origin[2]") },
         ])
     }
 
     /// The speed in units per second.
+    #[must_use]
     pub fn velocity(&self) -> [f32; 3] {
         self.floats([
-            const { player_field("velocity[0]") },
-            const { player_field("velocity[1]") },
-            const { player_field("velocity[2]") },
+            const { fields::player_field("velocity[0]") },
+            const { fields::player_field("velocity[1]") },
+            const { fields::player_field("velocity[2]") },
         ])
     }
 
     /// Pitch, yaw and roll of the view in degrees.
+    #[must_use]
     pub fn view_angles(&self) -> [f32; 3] {
         self.floats([
-            const { player_field("viewangles[0]") },
-            const { player_field("viewangles[1]") },
-            const { player_field("viewangles[2]") },
+            const { fields::player_field("viewangles[0]") },
+            const { fields::player_field("viewangles[1]") },
+            const { fields::player_field("viewangles[2]") },
         ])
     }
 
     /// The height of the eyes above the position.
+    #[must_use]
     pub fn view_height(&self) -> i32 {
-        self.fields[const { player_field("viewheight") }].cast_signed()
+        self.fields[const { fields::player_field("viewheight") }].cast_signed()
     }
 
     /// The health, `0` or less for the dead.
+    #[must_use]
     pub fn health(&self) -> i16 {
         self.stats[STAT_HEALTH]
     }
 
     /// The armor.
+    #[must_use]
     pub fn armor(&self) -> i16 {
         self.stats[STAT_ARMOR]
     }
 
     /// The weapon held.
+    #[must_use]
     pub fn weapon(&self) -> Option<Weapon> {
-        Weapon::from_number(self.fields[const { player_field("weapon") }])
+        Weapon::from_number(self.fields[const { fields::player_field("weapon") }])
     }
 
     /// A bit for every weapon the player carries, by the numbers of the weapons.
@@ -478,11 +504,13 @@ impl PlayerState {
     }
 
     /// Whether the player carries a weapon.
+    #[must_use]
     pub fn has_weapon(&self, weapon: Weapon) -> bool {
         self.stats[STAT_WEAPONS].cast_unsigned() & (1 << weapon.number()) != 0
     }
 
     /// The ammunition of a weapon, negative if it needs none.
+    #[must_use]
     pub fn ammo_of(&self, weapon: Weapon) -> Option<i16> {
         let index = usize::try_from(weapon.number()).ok()?;
         (index < ARRAY_LENGTH).then(|| self.ammo[index])
@@ -555,7 +583,7 @@ mod view_tests {
     fn every_type_of_an_entity_has_a_kind() {
         let kind = |number| {
             let mut entity = EntityState::default();
-            entity.fields[entity_field("eType")] = number;
+            entity.fields[fields::entity_field("eType")] = number;
             entity.kind()
         };
         let kinds: Vec<_> = (0..14).map(kind).collect();
@@ -584,7 +612,8 @@ mod view_tests {
     #[test]
     fn angles_and_second_points_are_read_from_fields_of_their_own() {
         let mut entity = EntityState::default();
-        let mut set = |name, value: f32| entity.fields[entity_field(name)] = value.to_bits();
+        let mut set =
+            |name, value: f32| entity.fields[fields::entity_field(name)] = value.to_bits();
         set("apos.trBase[1]", 90.0);
         set("origin[0]", 1.0);
         set("origin2[2]", 2.0);
@@ -597,7 +626,7 @@ mod view_tests {
     #[test]
     fn an_entity_is_read_by_the_meaning_of_its_fields() {
         let mut entity = EntityState::default();
-        let mut set = |name, value| entity.fields[entity_field(name)] = value;
+        let mut set = |name, value| entity.fields[fields::entity_field(name)] = value;
         set("eType", 13 + 58);
         set("weapon", 5);
         set("event", 0x314);
@@ -615,8 +644,8 @@ mod view_tests {
     #[test]
     fn a_player_is_read_by_the_meaning_of_its_fields() {
         let mut player = PlayerState::default();
-        player.fields[player_field("origin[2]")] = 64.0f32.to_bits();
-        player.fields[player_field("weapon")] = 7;
+        player.fields[fields::player_field("origin[2]")] = 64.0f32.to_bits();
+        player.fields[fields::player_field("weapon")] = 7;
         player.stats[STAT_HEALTH] = 90;
         player.stats[STAT_ARMOR] = 50;
         player.stats[STAT_WEAPONS] = 1 << 7;

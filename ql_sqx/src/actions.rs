@@ -51,6 +51,7 @@ pub struct Shot {
 
 impl Shot {
     /// The weapon, `None` for one that is not known.
+    #[must_use]
     pub fn weapon(&self) -> Option<Weapon> {
         Weapon::from_number(self.weapon_number)
     }
@@ -68,6 +69,7 @@ impl Shot {
 
 impl Damage {
     /// How the damage was done, `None` for a way that is not known.
+    #[must_use]
     pub fn means(&self) -> Option<MeansOfDeath> {
         MeansOfDeath::from_number(self.means_number)
     }
@@ -129,7 +131,9 @@ pub(super) fn encode_inputs(
         let changed = rest != rest_of(&before);
         writer.write_flag(changed);
         if changed {
-            rest.into_iter().for_each(|byte| writer.write_byte(byte));
+            for byte in rest {
+                writer.write_byte(byte);
+            }
         }
     }
     Ok(writer.into_message())
@@ -197,17 +201,19 @@ fn read_changed(reader: &mut BitReader<'_>, value: &mut i32) -> Result<(), DemoE
 #[cfg(test)]
 mod actions_tests {
     use pretty_assertions::assert_eq;
-    use proptest::prelude::*;
+    use proptest::{
+        arbitrary, collection, prop_assert_eq, prop_oneof, proptest, strategy::Strategy,
+    };
 
     use super::*;
 
     fn input() -> impl Strategy<Value = Input> {
         (
             0u8..3,
-            prop_oneof![0i32..600, any::<i32>()],
-            any::<[i32; 3]>(),
-            any::<i32>(),
-            any::<(u8, u8, u8, i8, i8, i8)>(),
+            prop_oneof![0i32..600, arbitrary::any::<i32>()],
+            arbitrary::any::<[i32; 3]>(),
+            arbitrary::any::<i32>(),
+            arbitrary::any::<(u8, u8, u8, i8, i8, i8)>(),
         )
             .prop_map(|(client, server_time, angles, buttons, rest)| Input {
                 client,
@@ -227,7 +233,7 @@ mod actions_tests {
         #[test]
         #[cfg_attr(miri, ignore = "proptest needs the working directory, which Miri's isolation forbids, and its cases take minutes")]
         fn inputs_survive_the_round_trip(
-            batches in prop::collection::vec(prop::collection::vec(input(), 0..6), 1..4)
+            batches in collection::vec(collection::vec(input(), 0..6), 1..4)
         ) {
             let mut written = BTreeMap::new();
             let mut read = BTreeMap::new();

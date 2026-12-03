@@ -3,8 +3,6 @@
 use alloc::{string::String, vec, vec::Vec};
 use core::time::Duration;
 
-use crate::is_tell;
-
 /// What kind of message the server sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageKind {
@@ -44,6 +42,7 @@ pub struct Message {
 
 impl Message {
     /// Whether the client got this message.
+    #[must_use]
     pub fn reached(&self, client: u8) -> bool {
         match &self.recipients {
             Recipients::All => true,
@@ -57,7 +56,7 @@ fn parse(command: &[u8]) -> Option<(MessageKind, String)> {
     let space = command.iter().position(|&byte| byte == b' ')?;
     let (name, argument) = command.split_at(space);
     let kind = match name {
-        b"chat" if is_tell(command) => MessageKind::Tell,
+        b"chat" if crate::is_tell(command) => MessageKind::Tell,
         b"chat" => MessageKind::Chat,
         b"tchat" => MessageKind::TeamChat,
         b"print" => MessageKind::Console,

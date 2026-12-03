@@ -13,8 +13,7 @@ use crate::{
     ArchiveError, ArchiveReader, EntityKind, Event, Frame, GameEvent, Happening, PlayerState,
     Record, Team, Timeline, Trajectory, Warmup, Weapon,
     clock::Clock,
-    events::info_value,
-    player_info,
+    events,
     scene::{
         actors::Powerup,
         effect::Effects,
@@ -22,7 +21,6 @@ use crate::{
         replay::{Marker, MarkerKind, Replay},
     },
     state::ARRAY_LENGTH,
-    without_colors,
 };
 
 const CS_SERVERINFO: u16 = 0;
@@ -177,7 +175,7 @@ impl Reading {
         if index == CS_SERVERINFO {
             self.replay.ammunition.game_type = core::str::from_utf8(value)
                 .ok()
-                .and_then(|info| info_value(info, "g_gametype")?.parse().ok());
+                .and_then(|info| events::info_value(info, "g_gametype")?.parse().ok());
         }
         let Some(client) = index
             .checked_sub(CS_PLAYERS)
@@ -186,18 +184,18 @@ impl Reading {
         else {
             return;
         };
-        let Some(name) = player_info(value, "n") else {
+        let Some(name) = crate::player_info(value, "n") else {
             return;
         };
-        let team = match player_info(value, "t").as_deref() {
+        let team = match crate::player_info(value, "t").as_deref() {
             Some("1") => Team::Red,
             Some("2") => Team::Blue,
             Some("3") => Team::Spectator,
             _ => Team::Free,
         };
         let colored_name = name;
-        let name = without_colors(&colored_name);
-        let model = player_info(value, "model").unwrap_or_default();
+        let name = crate::without_colors(&colored_name);
+        let model = crate::player_info(value, "model").unwrap_or_default();
         let identities = self.replay.identities.entry(client).or_default();
         let unchanged = identities.last().is_some_and(|last| {
             *last.colored_name == *colored_name && last.team == team && *last.model == *model

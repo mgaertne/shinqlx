@@ -56,6 +56,7 @@ impl Presence {
 }
 
 /// The value of a key in a player configstring like `n\Name\t\1`.
+#[must_use]
 pub fn player_info(info: &[u8], wanted: &str) -> Option<String> {
     let info = String::from_utf8_lossy(info);
     let mut parts = info.trim_start_matches('\\').split('\\');
@@ -64,6 +65,7 @@ pub fn player_info(info: &[u8], wanted: &str) -> Option<String> {
 }
 
 /// A name without its color codes like `^1`.
+#[must_use]
 pub fn without_colors(name: &str) -> String {
     let mut characters = name.chars().peekable();
     core::iter::from_fn(|| {

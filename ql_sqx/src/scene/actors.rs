@@ -127,6 +127,7 @@ pub struct ActivePowerup {
 
 impl Player {
     /// Where the player sees from.
+    #[must_use]
     pub fn eye(&self) -> [f32; 3] {
         let [x, y, z] = self.position;
         [x, y, z + self.eye_height]

@@ -6,7 +6,7 @@ use derive_more::Display;
 use super::{
     capture::Frame,
     error::DemoError,
-    file::{write_block, write_end},
+    file,
     message::{Encoder, Gamestate, MAX_COMMAND_LENGTH, Message, Operation, Snapshot},
 };
 
@@ -148,7 +148,7 @@ impl<W: Write> PovRecorder<W> {
         if !self.pending.is_empty() {
             self.flush()?;
         }
-        write_end(&mut self.output)?;
+        file::write_end(&mut self.output)?;
         self.output.flush()?;
         Ok((self.stats, self.output))
     }
@@ -166,7 +166,7 @@ impl<W: Write> PovRecorder<W> {
             operations,
         };
         let data = self.encoder.encode(self.message_sequence, &message)?;
-        write_block(&mut self.output, self.message_sequence, &data)?;
+        file::write_block(&mut self.output, self.message_sequence, &data)?;
         self.stats.max_message_length = self.stats.max_message_length.max(data.len());
         self.stats.bytes += data.len();
         Ok(data.len())
@@ -180,7 +180,7 @@ mod recorder_tests {
     use super::*;
     use crate::{
         capture::{CapturedEntity, Visibility},
-        file::read_block,
+        file,
         message::Decoder,
         state::{EntityState, PlayerState},
     };
@@ -198,7 +198,7 @@ mod recorder_tests {
     fn decode(demo: &[u8]) -> Vec<Operation> {
         let mut rest = demo;
         let mut decoder = Decoder::default();
-        core::iter::from_fn(|| read_block(&mut rest).expect("well formed"))
+        core::iter::from_fn(|| file::read_block(&mut rest).expect("well formed"))
             .flat_map(|block| {
                 decoder
                     .decode(block.sequence, block.message)
@@ -322,7 +322,8 @@ mod recorder_tests {
         let (_, demo) = recorder.finish().expect("finished");
         let mut rest = demo.as_slice();
 
-        let messages = core::iter::from_fn(|| read_block(&mut rest).expect("well formed")).count();
+        let messages =
+            core::iter::from_fn(|| file::read_block(&mut rest).expect("well formed")).count();
 
         assert_eq!(messages, 4);
     }

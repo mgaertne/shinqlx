@@ -146,7 +146,7 @@ impl<'a> BitReader<'a> {
 #[cfg(test)]
 mod bits_tests {
     use pretty_assertions::assert_eq;
-    use proptest::prelude::*;
+    use proptest::{arbitrary, collection, prop_assert_eq, proptest};
 
     use super::*;
 
@@ -169,7 +169,7 @@ mod bits_tests {
     proptest! {
         #[test]
         #[cfg_attr(miri, ignore = "proptest needs the working directory, which Miri's isolation forbids, and its cases take minutes")]
-        fn written_values_are_read_back(values in prop::collection::vec((any::<u32>(), 1u8..=32), 0..200)) {
+        fn written_values_are_read_back(values in collection::vec((arbitrary::any::<u32>(), 1u8..=32), 0..200)) {
             let mut writer = BitWriter::default();
             for &(value, width) in &values {
                 writer.write(value, width);
@@ -185,7 +185,7 @@ mod bits_tests {
 
         #[test]
         #[cfg_attr(miri, ignore = "proptest needs the working directory, which Miri's isolation forbids, and its cases take minutes")]
-        fn raw_values_are_read_back(values in prop::collection::vec((any::<u32>(), 0u8..=32), 0..200)) {
+        fn raw_values_are_read_back(values in collection::vec((arbitrary::any::<u32>(), 0u8..=32), 0..200)) {
             let mut writer = BitWriter::default();
             for &(value, width) in &values {
                 writer.write_raw(value, width);
@@ -201,7 +201,7 @@ mod bits_tests {
 
         #[test]
         #[cfg_attr(miri, ignore = "proptest needs the working directory, which Miri's isolation forbids, and its cases take minutes")]
-        fn arbitrary_data_never_panics(data in prop::collection::vec(any::<u8>(), 0..64)) {
+        fn arbitrary_data_never_panics(data in collection::vec(arbitrary::any::<u8>(), 0..64)) {
             let mut reader = BitReader::new(&data);
             while reader.read(32).is_ok() {}
         }

@@ -12,7 +12,7 @@ use derive_more::Display;
 
 use super::{
     archive::{ArchiveError, ArchiveReader},
-    export::{ExportError, PrivateMessages, export_dm91_between},
+    export::{self, ExportError, PrivateMessages},
     players::Stay,
     recorder::{RecordingError, RecordingStats},
 };
@@ -69,6 +69,7 @@ pub struct DemoFiles {
 
 /// The name of the demo of a stay: recording, client number, player and, from the second on, the
 /// number of the stay.
+#[must_use]
 pub fn demo_file_name(recording: &Path, stay: &Stay) -> String {
     let stem = recording.file_stem().unwrap_or_default().to_string_lossy();
     named_after(&stem, stay)
@@ -160,7 +161,7 @@ fn write(
     let reader = ArchiveReader::new(BufReader::new(file))?;
     let mut created = Vec::new();
     let mut kept = Vec::new();
-    let result = export_dm91_between(reader, private_messages, section, |stay| {
+    let result = export::export_dm91_between(reader, private_messages, section, |stay| {
         if !select(stay) {
             return Ok(None);
         }

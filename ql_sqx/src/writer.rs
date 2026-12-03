@@ -1,7 +1,7 @@
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
 use std::{
     io::{self, Write},
-    sync::mpsc::{Receiver, SyncSender, sync_channel},
+    sync::mpsc::{self, Receiver, SyncSender},
     thread::{self, JoinHandle},
 };
 
@@ -83,7 +83,7 @@ impl DemoWriter {
     where
         W: Write + Send + 'static,
     {
-        let (sender, receiver) = sync_channel(QUEUE_LENGTH);
+        let (sender, receiver) = mpsc::sync_channel(QUEUE_LENGTH);
         let thread = thread::Builder::new()
             .name("shinqlx-demo".into())
             .spawn(move || done(record(archive, configstrings, &receiver)))?;
@@ -91,11 +91,13 @@ impl DemoWriter {
     }
 
     /// Hands over an event without waiting, returning `false` if the writer cannot take it.
+    #[must_use]
     pub fn send(&self, event: Event) -> bool {
         self.sender.try_send(event).is_ok()
     }
 
     /// Ends the recording; the returned handle finishes once everything is written.
+    #[must_use]
     pub fn finish(self) -> JoinHandle<()> {
         drop(self.sender);
         self.thread
@@ -130,7 +132,6 @@ fn record<W: Write>(
 
 #[cfg(test)]
 mod writer_tests {
-    use std::sync::mpsc::channel;
 
     use pretty_assertions::assert_eq;
 
@@ -141,7 +142,7 @@ mod writer_tests {
         let configstrings = vec![(3, b"same".to_vec())];
         let archive =
             ArchiveWriter::start(Vec::new(), &[], &configstrings).expect("header written");
-        let (report, outcome) = channel();
+        let (report, outcome) = mpsc::channel();
         let writer = DemoWriter::start(archive, configstrings, move |result| {
             report.send(result.expect("recorded")).expect("received");
         })

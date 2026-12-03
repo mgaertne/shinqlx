@@ -34,11 +34,21 @@ const fn int(name: &'static str, bits: u8) -> Field {
 }
 
 /// The position of a field of an entity; a name without a field fails the build in constants.
+///
+/// # Panics
+///
+/// If no field of an entity has the name.
+#[must_use]
 pub(super) const fn entity_field(name: &str) -> usize {
     position(&ENTITY_FIELDS, name)
 }
 
 /// The position of a field of a player state; a name without a field fails the build in constants.
+///
+/// # Panics
+///
+/// If no field of a player state has the name.
+#[must_use]
 pub(super) const fn player_field(name: &str) -> usize {
     position(&PLAYER_FIELDS, name)
 }

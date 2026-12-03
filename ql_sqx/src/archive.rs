@@ -11,10 +11,10 @@ use std::io::{self, Read, Write};
 use derive_more::Display;
 
 use super::{
-    actions::{Damage, Input, Shot, decode_inputs, encode_inputs},
+    actions::{self, Damage, Input, Shot},
     capture::Frame,
     error::DemoError,
-    frame_coding::{Previous, decode_frame, encode_frame},
+    frame_coding::{self, Previous},
     writer::Event,
 };
 
@@ -170,7 +170,7 @@ impl<W: Write> ArchiveWriter<W> {
             Event::End { reason } => self.record(KIND_END, reason.as_bytes()),
             Event::Stats { message } => self.record(KIND_STATS, message.as_bytes()),
             Event::Inputs(inputs) => {
-                let payload = encode_inputs(&mut self.previous_inputs, inputs)?;
+                let payload = actions::encode_inputs(&mut self.previous_inputs, inputs)?;
                 self.record(KIND_INPUTS, &payload)
             }
             Event::Shot(shot) => self.record(KIND_SHOT, &shot_payload(shot)),
@@ -219,7 +219,7 @@ impl<W: Write> ArchiveWriter<W> {
             self.previous_inputs.clear();
             self.key_frame_time = Some(frame.server_time);
         }
-        let payload = encode_frame(&mut self.previous, frame)?;
+        let payload = frame_coding::encode_frame(&mut self.previous, frame)?;
         let kind = if is_key_frame {
             KIND_KEY_FRAME
         } else {
@@ -310,7 +310,10 @@ impl<R: Read> ArchiveReader<R> {
                         self.previous = Previous::default();
                         self.previous_inputs.clear();
                     }
-                    Record::Event(Event::Frame(decode_frame(&mut self.previous, rest)?))
+                    Record::Event(Event::Frame(frame_coding::decode_frame(
+                        &mut self.previous,
+                        rest,
+                    )?))
                 }
                 KIND_COMMAND => {
                     self.queued = read_commands(&mut rest)?;
@@ -326,7 +329,7 @@ impl<R: Read> ArchiveReader<R> {
                 KIND_STATS => Record::Event(Event::Stats {
                     message: String::from_utf8_lossy(rest).to_string(),
                 }),
-                KIND_INPUTS => Record::Event(Event::Inputs(decode_inputs(
+                KIND_INPUTS => Record::Event(Event::Inputs(actions::decode_inputs(
                     &mut self.previous_inputs,
                     rest,
                 )?)),

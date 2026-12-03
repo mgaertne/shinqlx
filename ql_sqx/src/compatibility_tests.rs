@@ -18,9 +18,9 @@ use super::{
     actions::{Damage, Input, Shot},
     archive::{ArchiveReader, ArchiveWriter, FORMAT_VERSION, Record},
     capture::{CapturedEntity, Frame, Visibility},
-    fields::{ENTITY_FIELDS, Field, FieldKind, PLAYER_FIELDS, player_field},
-    prediction::predicted_entity,
-    state::{EntityState, PlayerState, float_bits},
+    fields::{self, ENTITY_FIELDS, Field, FieldKind, PLAYER_FIELDS},
+    prediction,
+    state::{self, EntityState, PlayerState},
     writer::Event,
 };
 
@@ -108,9 +108,9 @@ fn value(kind: FieldKind, seed: u32) -> u32 {
     let raw = scrambled(seed);
     match kind {
         FieldKind::Float => match seed % 3 {
-            0 => float_bits(((raw % 8192) as f32) - 4096.0),
-            1 => float_bits((raw % 100_000) as f32 / 8.0 + 0.125),
-            _ => float_bits(f32::from((raw % 1000) as i16) * (360.0 / 65536.0)),
+            0 => state::float_bits(((raw % 8192) as f32) - 4096.0),
+            1 => state::float_bits((raw % 100_000) as f32 / 8.0 + 0.125),
+            _ => state::float_bits(f32::from((raw % 1000) as i16) * (360.0 / 65536.0)),
         },
         FieldKind::Unsigned(width) => raw & (u32::MAX >> (32 - u32::from(width))),
         FieldKind::Signed(width) => {
@@ -129,7 +129,7 @@ fn player(seed: u32, command_time: i32) -> PlayerState {
         ammo: core::array::from_fn(|index| short(index + 40)),
         powerups: core::array::from_fn(|index| scrambled(seed + index as u32 + 60).cast_signed()),
     };
-    player.fields[player_field("commandTime")] = command_time.cast_unsigned();
+    player.fields[fields::player_field("commandTime")] = command_time.cast_unsigned();
     player
 }
 
@@ -143,7 +143,7 @@ fn entity(number: u16, seed: u32, visibility: Visibility) -> CapturedEntity {
 
 /// The entity of a player as the game derives it, with one field that differs.
 fn player_entity(client: u8, player: &PlayerState, event: u32) -> CapturedEntity {
-    let mut state = predicted_entity(
+    let mut state = prediction::predicted_entity(
         EntityState {
             number: client.into(),
             ..EntityState::default()
