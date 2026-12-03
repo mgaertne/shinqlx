@@ -105,9 +105,12 @@ this page for the ``TYPE`` of the message.
    * - ``EXIT_MSG``
      - ``str``
      - The message that the game shows at the end of the match.
-   * - ``GAME_LENGTH``, ``LAST_LEAD_CHANGE_TIME``
+   * - ``GAME_LENGTH``
      - ``int``
-     - Times in milliseconds.
+     - The length of the match in seconds.
+   * - ``LAST_LEAD_CHANGE_TIME``
+     - ``int``
+     - The time of the last lead change in milliseconds.
    * - ``FIRST_SCORER``, ``LAST_SCORER``, ``LAST_TEAMSCORER``
      - ``str``
      - The names of the scorers.
@@ -140,7 +143,7 @@ this page for the ``TYPE`` of the message.
      - ``"RED"``, ``"BLUE"`` or ``"DRAW"``.
    * - ``TIME``
      - ``int``
-     - The time in the match in milliseconds.
+     - The time in the match in seconds.
    * - ``WARMUP``
      - ``bool``
      - Whether the event happened in the warmup.
@@ -175,7 +178,7 @@ this page for the ``TYPE`` of the message.
      - The identifier of the match.
    * - ``ROUND``, ``TIME``
      - ``int``
-     - The round and the time in the match in milliseconds.
+     - The round and the time in the match in seconds.
    * - ``TEAM_ALIVE``, ``TEAM_DEAD``, ``OTHER_TEAM_ALIVE``, ``OTHER_TEAM_DEAD``
      - ``int``
      - The number of living and dead players of the team of the victim and of the other team.
