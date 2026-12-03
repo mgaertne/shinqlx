@@ -12,9 +12,9 @@ use rayon::{
 };
 
 use crate::{
-    migration::{Migration, migrate},
-    rules::{Rule, Warning, default_rules},
-    walk::list_files,
+    migration::{self, Migration},
+    rules::{self, Rule, Warning},
+    walk,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -30,10 +30,17 @@ pub(crate) struct FileReport {
     pub(crate) warnings: Vec<Warning>,
 }
 
+/// Whether the migrated files are written or only reported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Write,
+    DryRun,
+}
+
 struct Job<'a> {
     input: &'a Path,
     output: &'a Path,
-    dry_run: bool,
+    mode: Mode,
     rules: &'a [Box<dyn Rule>],
 }
 
@@ -52,7 +59,7 @@ fn migrate_python(
             return Err(error).with_context(|| format!("could not read {}", relative.display()));
         }
     };
-    let result = migrate(&text, job.rules);
+    let result = migration::migrate(&text, job.rules);
     Ok(Some((result.migration, result.warnings)))
 }
 
@@ -83,7 +90,7 @@ fn process_file(job: &Job<'_>, relative: &Path) -> anyhow::Result<FileReport> {
         None => (Outcome::Copied, None),
     };
 
-    if !job.dry_run {
+    if job.mode == Mode::Write {
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)
                 .with_context(|| format!("could not create {}", parent.display()))?;
@@ -125,7 +132,7 @@ fn ensure_usable_output(input: &Path, output: &Path) -> anyhow::Result<()> {
 pub(crate) fn run(
     input: &Path,
     output: &Path,
-    dry_run: bool,
+    mode: Mode,
     jobs: Option<usize>,
 ) -> anyhow::Result<Vec<FileReport>> {
     let input = input
@@ -136,13 +143,13 @@ pub(crate) fn run(
     }
     ensure_usable_output(&input, output)?;
 
-    let files = list_files(&input)
+    let files = walk::list_files(&input)
         .with_context(|| format!("could not list the files of {}", input.display()))?;
-    let rules = default_rules();
+    let rules = rules::default_rules();
     let job = Job {
         input: &input,
         output,
-        dry_run,
+        mode,
         rules: &rules,
     };
 
@@ -170,7 +177,7 @@ mod tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::{Outcome, run};
+    use super::{Mode, Outcome, run};
 
     fn write(dir: &std::path::Path, name: &str, content: &str) {
         let path = dir.join(name);
@@ -188,7 +195,7 @@ mod tests {
         write(input.path(), "data/words.txt", "minqlx\n");
         write(input.path(), "broken.py", "def broken(:\n");
 
-        let reports = run(input.path(), output.path(), false, Some(2)).expect("run failed");
+        let reports = run(input.path(), output.path(), Mode::Write, Some(2)).expect("run failed");
 
         let outcomes = reports
             .iter()
@@ -217,7 +224,7 @@ mod tests {
         let output = tempfile::tempdir().expect("could not create temporary directory");
         write(input.path(), "changed.py", "import minqlx\n");
 
-        let reports = run(input.path(), output.path(), true, Some(1)).expect("run failed");
+        let reports = run(input.path(), output.path(), Mode::DryRun, Some(1)).expect("run failed");
 
         assert_eq!(reports.len(), 1);
         assert!(!output.path().join("changed.py").exists());
@@ -229,7 +236,7 @@ mod tests {
         let output = tempfile::tempdir().expect("could not create temporary directory");
         write(output.path(), "existing.py", "");
 
-        assert!(run(input.path(), output.path(), false, Some(1)).is_err());
+        assert!(run(input.path(), output.path(), Mode::Write, Some(1)).is_err());
     }
 
     #[test]
@@ -238,7 +245,7 @@ mod tests {
         let output = tempfile::tempdir().expect("could not create temporary directory");
         fs::write(input.path().join("latin.py"), b"# caf\xe9\n").expect("could not write file");
 
-        let reports = run(input.path(), output.path(), false, Some(1)).expect("run failed");
+        let reports = run(input.path(), output.path(), Mode::Write, Some(1)).expect("run failed");
 
         assert_eq!(reports[0].outcome, Outcome::Copied);
         assert_eq!(reports[0].warnings.len(), 1);
@@ -261,7 +268,7 @@ mod tests {
             self.inherited)\n",
         );
 
-        let reports = run(input.path(), output.path(), false, Some(1)).expect("run failed");
+        let reports = run(input.path(), output.path(), Mode::Write, Some(1)).expect("run failed");
 
         assert_eq!(reports[0].outcome, Outcome::Copied);
         assert_eq!(reports[0].warnings.len(), 1);
@@ -273,8 +280,24 @@ mod tests {
         let output = tempfile::tempdir().expect("could not create temporary directory");
         write(dir.path(), "file.py", "");
 
-        assert!(run(&dir.path().join("missing"), output.path(), false, Some(1)).is_err());
-        assert!(run(&dir.path().join("file.py"), output.path(), false, Some(1)).is_err());
+        assert!(
+            run(
+                &dir.path().join("missing"),
+                output.path(),
+                Mode::Write,
+                Some(1)
+            )
+            .is_err()
+        );
+        assert!(
+            run(
+                &dir.path().join("file.py"),
+                output.path(),
+                Mode::Write,
+                Some(1)
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -283,7 +306,15 @@ mod tests {
         let dir = tempfile::tempdir().expect("could not create temporary directory");
         write(dir.path(), "file", "");
 
-        assert!(run(input.path(), &dir.path().join("file/out"), false, Some(1)).is_err());
+        assert!(
+            run(
+                input.path(),
+                &dir.path().join("file/out"),
+                Mode::Write,
+                Some(1)
+            )
+            .is_err()
+        );
     }
 
     #[cfg(unix)]
@@ -297,7 +328,7 @@ mod tests {
         fs::set_permissions(output.path(), fs::Permissions::from_mode(0o500))
             .expect("could not restrict the folder");
 
-        let result = run(input.path(), output.path(), false, Some(1));
+        let result = run(input.path(), output.path(), Mode::Write, Some(1));
 
         fs::set_permissions(output.path(), fs::Permissions::from_mode(0o700))
             .expect("could not restore the folder");
@@ -308,6 +339,14 @@ mod tests {
     fn refuses_an_output_folder_inside_the_input_folder() {
         let input = tempfile::tempdir().expect("could not create temporary directory");
 
-        assert!(run(input.path(), &input.path().join("out"), false, Some(1)).is_err());
+        assert!(
+            run(
+                input.path(),
+                &input.path().join("out"),
+                Mode::Write,
+                Some(1)
+            )
+            .is_err()
+        );
     }
 }

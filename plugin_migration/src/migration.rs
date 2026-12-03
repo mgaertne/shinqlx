@@ -1,5 +1,5 @@
 use crate::{
-    edit::apply_edits,
+    edit,
     rules::{Rule, Warning},
     source::Source,
 };
@@ -54,7 +54,7 @@ pub(crate) fn migrate(text: &str, rules: &[Box<dyn Rule>]) -> FileMigration {
             continue;
         }
         edit_count += output.edits.len();
-        let Ok(rewritten) = apply_edits(&current, output.edits) else {
+        let Ok(rewritten) = edit::apply_edits(&current, output.edits) else {
             warnings.push(Warning::new(
                 0,
                 format!(
@@ -86,7 +86,7 @@ mod tests {
     use super::{Migration, migrate};
     use crate::{
         edit::Edit,
-        rules::{Rule, RuleOutput, default_rules},
+        rules::{self, Rule, RuleOutput},
         source::Source,
     };
 
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn plugin_without_matches_is_unchanged() {
-        let result = migrate("import os\n\nprint(os.name)\n", &default_rules());
+        let result = migrate("import os\n\nprint(os.name)\n", &rules::default_rules());
         assert_eq!(result.migration, Migration::Unchanged);
         assert!(result.warnings.is_empty());
     }
@@ -150,7 +150,7 @@ mod tests {
     fn plugin_with_matches_is_rewritten() {
         let result = migrate(
             "import minqlx\n\nminqlx.log_exception()\n",
-            &default_rules(),
+            &rules::default_rules(),
         );
         assert_eq!(
             result.migration,
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn unparsable_plugin_is_unchanged_with_a_warning() {
-        let result = migrate("import minqlx\ndef broken(:\n", &default_rules());
+        let result = migrate("import minqlx\ndef broken(:\n", &rules::default_rules());
         assert_eq!(result.migration, Migration::Unchanged);
         assert_eq!(result.warnings.len(), 1);
     }

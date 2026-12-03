@@ -1,7 +1,7 @@
 use tree_sitter::Node;
 
 use super::{Rule, RuleOutput};
-use crate::{edit::Edit, source::Source, stub::shinqlx_stub, tree::walk};
+use crate::{edit::Edit, source::Source, stub, tree};
 
 const ENUMS: [(&str, &str); 8] = [
     ("RET_", "ReturnCodes"),
@@ -21,7 +21,7 @@ const COMPARISON_OPERATORS: [&str; 5] = ["==", "!=", "in", "not", "not in"];
 pub(crate) struct EnumConstants;
 
 pub(super) fn enum_member(constant: &str) -> Option<(&'static str, &str)> {
-    let stub = shinqlx_stub();
+    let stub = stub::shinqlx_stub();
     ENUMS.iter().find_map(|(prefix, class)| {
         let member = constant.strip_prefix(prefix)?;
         (stub.has_constant(constant) && stub.has_member(class, member)).then_some((*class, member))
@@ -128,7 +128,7 @@ impl Rule for EnumConstants {
 
     fn apply(&self, source: &Source<'_>) -> RuleOutput {
         let mut output = RuleOutput::default();
-        walk(source.root(), &mut |node| {
+        tree::walk(source.root(), &mut |node| {
             if node.kind() != "attribute" {
                 return;
             }
@@ -161,11 +161,12 @@ mod tests {
     use rstest::rstest;
 
     use super::{ENUMS, EnumConstants};
-    use crate::{edit::apply_edits, rules::Rule, source::Source, stub::shinqlx_stub};
+    use crate::{edit, rules::Rule, source::Source, stub};
 
     fn run(text: &str) -> String {
         let source = Source::parse(text).expect("the test source is valid python");
-        apply_edits(text, EnumConstants.apply(&source).edits).expect("the edits do not overlap")
+        edit::apply_edits(text, EnumConstants.apply(&source).edits)
+            .expect("the edits do not overlap")
     }
 
     #[rstest]
@@ -229,7 +230,7 @@ mod tests {
 
     #[test]
     fn every_constant_of_a_known_prefix_has_an_enum_member() {
-        let stub = shinqlx_stub();
+        let stub = stub::shinqlx_stub();
         for constant in stub.constants() {
             for (prefix, class) in ENUMS {
                 if let Some(member) = constant.strip_prefix(prefix) {

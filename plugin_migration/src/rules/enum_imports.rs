@@ -1,13 +1,10 @@
 use tree_sitter::Node;
 
-use super::{
-    Rule, RuleOutput, Warning,
-    enum_constants::{enum_member, is_accepted_here},
-};
+use super::{Rule, RuleOutput, Warning, enum_constants};
 use crate::{
     edit::Edit,
-    source::{Source, line_of},
-    tree::walk,
+    source::{self, Source},
+    tree,
 };
 
 /// Replaces constants imported with `from minqlx import RET_STOP` by the members of their enum and
@@ -66,7 +63,7 @@ fn is_inside_import(node: Node<'_>) -> bool {
 
 fn uses_of<'t>(name: &str, source: &'t Source<'_>) -> Vec<Node<'t>> {
     let mut uses = Vec::new();
-    walk(source.root(), &mut |node| {
+    tree::walk(source.root(), &mut |node| {
         if node.kind() == "identifier"
             && source.text_of(node) == name
             && !is_name_in_other_expression(node)
@@ -101,7 +98,7 @@ fn is_otherwise_bound(class: &str, source: &Source<'_>) -> bool {
 
 fn uses_of_everywhere<'t>(name: &str, source: &'t Source<'_>) -> Vec<Node<'t>> {
     let mut found = Vec::new();
-    walk(source.root(), &mut |node| {
+    tree::walk(source.root(), &mut |node| {
         if node.kind() == "identifier" && source.text_of(node) == name {
             found.push(node);
         }
@@ -118,7 +115,7 @@ struct Conversion<'t> {
 }
 
 fn conversion_of<'t>(constant: &'t str, source: &'t Source<'_>) -> Option<Conversion<'t>> {
-    let (class, member) = enum_member(constant)?;
+    let (class, member) = enum_constants::enum_member(constant)?;
     if is_otherwise_bound(class, source) {
         return None;
     }
@@ -128,7 +125,7 @@ fn conversion_of<'t>(constant: &'t str, source: &'t Source<'_>) -> Option<Conver
     }
     let (accepted, others): (Vec<_>, Vec<_>) = uses
         .into_iter()
-        .partition(|node| is_accepted_here(class, *node, source));
+        .partition(|node| enum_constants::is_accepted_here(class, *node, source));
     (!accepted.is_empty()).then_some(Conversion {
         constant,
         class,
@@ -156,7 +153,7 @@ fn convert_import(statement: Node<'_>, source: &Source<'_>, output: &mut RuleOut
     }
     if statement.start_position().row != statement.end_position().row {
         output.warnings.push(Warning::new(
-            line_of(statement),
+            source::line_of(statement),
             "the import spans several lines, its constants were not replaced by enumerations",
         ));
         return;
@@ -195,7 +192,7 @@ impl Rule for EnumImports {
 
     fn apply(&self, source: &Source<'_>) -> RuleOutput {
         let mut output = RuleOutput::default();
-        walk(source.root(), &mut |node| {
+        tree::walk(source.root(), &mut |node| {
             if is_shinqlx_import(node, source) {
                 convert_import(node, source, &mut output);
             }
@@ -210,13 +207,13 @@ mod tests {
     use rstest::rstest;
 
     use super::EnumImports;
-    use crate::{edit::apply_edits, rules::Rule, source::Source};
+    use crate::{edit, rules::Rule, source::Source};
 
     fn run(text: &str) -> (String, usize) {
         let source = Source::parse(text).expect("the test source is valid python");
         let output = EnumImports.apply(&source);
         let warnings = output.warnings.len();
-        let text = apply_edits(text, output.edits).expect("the edits do not overlap");
+        let text = edit::apply_edits(text, output.edits).expect("the edits do not overlap");
         (text, warnings)
     }
 

@@ -1,7 +1,7 @@
 use super::{Rule, RuleOutput, Warning};
 use crate::{
-    source::{Source, line_of},
-    tree::{method_call, walk},
+    source::{self, Source},
+    tree,
 };
 
 /// Handlers that a plugin adds to the logger of shinqlx, and `main_logger`, which the module of
@@ -16,20 +16,20 @@ impl Rule for LoggerHandlers {
     fn apply(&self, source: &Source<'_>) -> RuleOutput {
         let mut output = RuleOutput::default();
         let uses_logger = uses_shinqlx_logger(source);
-        walk(source.root(), &mut |node| {
+        tree::walk(source.root(), &mut |node| {
             if node.kind() == "attribute" && is_main_logger(node, source) {
                 output.warnings.push(Warning::new(
-                    line_of(node),
+                    source::line_of(node),
                     "main_logger is not part of shinqlx, use get_logger()",
                 ));
                 return;
             }
-            let Some(call) = method_call(node) else {
+            let Some(call) = tree::method_call(node) else {
                 return;
             };
             if uses_logger && matches!(source.text_of(call.name), "addHandler" | "removeHandler") {
                 output.warnings.push(Warning::new(
-                    line_of(node),
+                    source::line_of(node),
                     "shinqlx writes its logs through shinqlx_log.yml: \
                     a handler on the logger of shinqlx \
                      still gets the messages of plugins, but not the debug records of the dispatchers and \
@@ -55,7 +55,7 @@ fn is_main_logger(node: tree_sitter::Node<'_>, source: &Source<'_>) -> bool {
 /// does not produce a warning.
 fn uses_shinqlx_logger(source: &Source<'_>) -> bool {
     let mut found = false;
-    walk(source.root(), &mut |node| {
+    tree::walk(source.root(), &mut |node| {
         found = found || names_shinqlx_logger(node, source);
     });
     found

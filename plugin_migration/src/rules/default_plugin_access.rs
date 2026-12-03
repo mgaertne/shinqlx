@@ -1,7 +1,7 @@
 use super::{Rule, RuleOutput, Warning};
 use crate::{
-    source::{Source, line_of},
-    tree::walk,
+    source::{self, Source},
+    tree,
 };
 
 /// A default plugin that shinqlx provides in Rust, with the public members besides the
@@ -107,7 +107,7 @@ impl Rule for DefaultPluginAccess {
 
     fn apply(&self, source: &Source<'_>) -> RuleOutput {
         let mut output = RuleOutput::default();
-        walk(source.root(), &mut |node| {
+        tree::walk(source.root(), &mut |node| {
             if node.kind() != "attribute" {
                 return;
             }
@@ -118,7 +118,7 @@ impl Rule for DefaultPluginAccess {
 
             if member_name == "next_frame_tasks" {
                 output.warnings.push(Warning::new(
-                    line_of(node),
+                    source::line_of(node),
                     "next_frame_tasks is a queue.SimpleQueue in shinqlx (put/get_nowait), use the \
                      next_frame decorator instead",
                 ));
@@ -131,7 +131,7 @@ impl Rule for DefaultPluginAccess {
                     .is_some_and(|object| matches!(source.text_of(object), "minqlx" | "shinqlx"))
             {
                 output.warnings.push(Warning::new(
-                    line_of(node),
+                    source::line_of(node),
                     "the stats listener exists in shinqlx only with the Cargo feature zmq-stats, \
                     the stats \
                      events work without the ZMQ socket",
@@ -145,7 +145,7 @@ impl Rule for DefaultPluginAccess {
                     .is_some_and(|object| is_plugin_class(object, source))
             {
                 output.warnings.push(Warning::new(
-                    line_of(node),
+                    source::line_of(node),
                     "Plugin.cointoss is gone in shinqlx, it did nothing in minqlx either",
                 ));
                 return;
@@ -159,7 +159,7 @@ impl Rule for DefaultPluginAccess {
                 && !is_provided(plugin, member_name)
             {
                 output.warnings.push(Warning::new(
-                    line_of(node),
+                    source::line_of(node),
                     format!(
                         "the default plugin {name} is written in Rust and does not \
                         provide `{member_name}`, \

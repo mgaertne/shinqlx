@@ -2,15 +2,14 @@ mod registration_order;
 
 use std::collections::HashMap;
 
-use registration_order::{Registration, overtaking_registrations, reordered_decorators};
+use registration_order::{Kind, Registration};
 use tree_sitter::Node;
 
 use super::{Rule, RuleOutput, Warning};
 use crate::{
     edit::Edit,
-    source::{Source, line_of},
-    stub::shinqlx_stub,
-    tree::{argument, imported_module_name, is_plain_string, method_call, walk},
+    source::{self, Source},
+    stub, tree,
 };
 
 const HOOK_ARGUMENTS: [&str; 3] = ["event", "handler", "priority"];
@@ -53,7 +52,7 @@ fn is_static(node: Node<'_>, source: &Source<'_>, module: &str) -> bool {
             .all(|child| is_static(child, source, module))
     };
     match node.kind() {
-        "string" => is_plain_string(node),
+        "string" => tree::is_plain_string(node),
         "integer" | "float" | "true" | "false" | "none" => true,
         "unary_operator" => node
             .child_by_field_name("argument")
@@ -74,7 +73,7 @@ fn is_static(node: Node<'_>, source: &Source<'_>, module: &str) -> bool {
 
 /// `module.CONSTANT` or `module.Class.MEMBER` of the shinqlx module.
 fn is_module_member(node: Node<'_>, source: &Source<'_>, module: &str) -> bool {
-    let stub = shinqlx_stub();
+    let stub = stub::shinqlx_stub();
     let (Some(object), Some(name)) = (
         node.child_by_field_name("object"),
         node.child_by_field_name("attribute"),
@@ -104,7 +103,7 @@ fn option_text(
     name: &str,
     index: usize,
 ) -> Result<Option<String>, String> {
-    let Some(value) = argument(arguments, context.source, index, name) else {
+    let Some(value) = tree::argument(arguments, context.source, index, name) else {
         return Ok(None);
     };
     let text = context.source.text_of(value);
@@ -169,7 +168,7 @@ fn only_deferrals(decorated: Node<'_>, context: &Context<'_, '_>) -> bool {
 
 fn handler_method<'t>(arguments: Node<'t>, context: &Context<'_, 't>) -> Result<&'t str, String> {
     let handler =
-        argument(arguments, context.source, 1, "handler").ok_or("the handler is missing")?;
+        tree::argument(arguments, context.source, 1, "handler").ok_or("the handler is missing")?;
     let is_self_attribute = handler.kind() == "attribute"
         && handler
             .child_by_field_name("object")
@@ -194,7 +193,8 @@ fn hook_decorator(arguments: Node<'_>, context: &Context<'_, '_>) -> Result<Stri
     if unknown_arguments(arguments, context, &HOOK_ARGUMENTS) {
         return Err("the arguments are not understood".to_string());
     }
-    let event = argument(arguments, context.source, 0, "event").ok_or("the event is missing")?;
+    let event =
+        tree::argument(arguments, context.source, 0, "event").ok_or("the event is missing")?;
     if !is_static(event, context.source, context.module) {
         return Err("the event is not a constant".to_string());
     }
@@ -207,7 +207,7 @@ fn command_decorator(arguments: Node<'_>, context: &Context<'_, '_>) -> Result<S
     if unknown_arguments(arguments, context, &COMMAND_ARGUMENTS) {
         return Err("the arguments are not understood".to_string());
     }
-    let name = argument(arguments, context.source, 0, "name").ok_or("the name is missing")?;
+    let name = tree::argument(arguments, context.source, 0, "name").ok_or("the name is missing")?;
     if !is_static(name, context.source, context.module) {
         return Err("the name of the command is not a constant".to_string());
     }
@@ -222,7 +222,7 @@ fn convert<'t>(
     statement: Node<'t>,
     context: &Context<'_, 't>,
 ) -> Option<Result<Conversion<'t>, String>> {
-    let call = method_call(
+    let call = tree::method_call(
         statement
             .named_child(0)
             .filter(|_| statement.named_child_count() == 1)?,
@@ -230,21 +230,17 @@ fn convert<'t>(
     if context.source.text_of(call.receiver) != "self" {
         return None;
     }
-    let kind = context.source.text_of(call.name);
-    if !matches!(kind, "add_hook" | "add_command") {
-        return None;
-    }
+    let kind = Kind::of_method(context.source.text_of(call.name))?;
     let result = handler_method(call.arguments, context).and_then(|method| {
-        let decorator = if kind == "add_hook" {
-            hook_decorator(call.arguments, context)?
-        } else {
-            command_decorator(call.arguments, context)?
+        let decorator = match kind {
+            Kind::Hook => hook_decorator(call.arguments, context)?,
+            Kind::Command => command_decorator(call.arguments, context)?,
         };
         Ok(Conversion {
             statement,
             method,
             decorator,
-            registration: Registration::of(call.arguments, context.source, kind == "add_hook"),
+            registration: Registration::of(call.arguments, context.source, kind),
         })
     });
     Some(result)
@@ -280,8 +276,8 @@ fn class_methods<'t>(body: Node<'t>, source: &Source<'t>) -> HashMap<&'t str, No
 
 fn registers_dynamically(class: Node<'_>, source: &Source<'_>) -> bool {
     let mut found = false;
-    walk(class, &mut |node| {
-        found |= method_call(node).is_some_and(|call| {
+    tree::walk(class, &mut |node| {
+        found |= tree::method_call(node).is_some_and(|call| {
             matches!(source.text_of(call.name), "remove_hook" | "remove_command")
         });
     });
@@ -319,7 +315,7 @@ fn convert_class(class: Node<'_>, source: &Source<'_>, module: &str, output: &mu
             Some(Err(reason)) => {
                 remaining += 1;
                 output.warnings.push(Warning::new(
-                    line_of(*statement),
+                    source::line_of(*statement),
                     format!("the registration was kept as it is: {reason}"),
                 ));
             }
@@ -331,7 +327,7 @@ fn convert_class(class: Node<'_>, source: &Source<'_>, module: &str, output: &mu
     }
     if registers_dynamically(class, source) {
         output.warnings.push(Warning::new(
-            line_of(class),
+            source::line_of(class),
             "the class removes hooks or commands, the registrations were kept as they are",
         ));
         return;
@@ -348,7 +344,7 @@ fn convert_class(class: Node<'_>, source: &Source<'_>, module: &str, output: &mu
         if remaining > 0 {
             let Some(lines) = whole_lines(conversion.statement, source.text) else {
                 output.warnings.push(Warning::new(
-                    line_of(conversion.statement),
+                    source::line_of(conversion.statement),
                     "the registration shares its line with other code and was kept as it is",
                 ));
                 return;
@@ -368,10 +364,16 @@ fn convert_class(class: Node<'_>, source: &Source<'_>, module: &str, output: &mu
             format!("{indent}{}\n", conversion.decorator),
         ));
     }
-    output.warnings.extend(reordered_decorators(&conversions));
     output
         .warnings
-        .extend(overtaking_registrations(init, &conversions, source));
+        .extend(registration_order::reordered_decorators(&conversions));
+    output
+        .warnings
+        .extend(registration_order::overtaking_registrations(
+            init,
+            &conversions,
+            source,
+        ));
     output.edits.extend(edits);
 }
 
@@ -382,10 +384,10 @@ impl Rule for Decorators {
 
     fn apply(&self, source: &Source<'_>) -> RuleOutput {
         let mut output = RuleOutput::default();
-        let Some(module) = imported_module_name(source) else {
+        let Some(module) = tree::imported_module_name(source) else {
             return output;
         };
-        walk(source.root(), &mut |node| {
+        tree::walk(source.root(), &mut |node| {
             if node.kind() == "class_definition" {
                 convert_class(node, source, module, &mut output);
             }
@@ -399,14 +401,14 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::Decorators;
-    use crate::{edit::apply_edits, rules::Rule, source::Source};
+    use crate::{edit, rules::Rule, source::Source};
 
     fn run(text: &str) -> (String, usize) {
         let source = Source::parse(text).expect("the test source is valid python");
         let output = Decorators.apply(&source);
         let warnings = output.warnings.len();
         (
-            apply_edits(text, output.edits).expect("the edits do not overlap"),
+            edit::apply_edits(text, output.edits).expect("the edits do not overlap"),
             warnings,
         )
     }

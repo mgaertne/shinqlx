@@ -16,7 +16,12 @@ use cli::Args;
 
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
-    let reports = run::run(&args.input, &args.output, args.dry_run, args.jobs)?;
-    print!("{}", report::render(&reports, args.dry_run));
+    let mode = if args.dry_run {
+        run::Mode::DryRun
+    } else {
+        run::Mode::Write
+    };
+    let reports = run::run(&args.input, &args.output, mode, args.jobs)?;
+    print!("{}", report::render(&reports, mode));
     Ok(())
 }

@@ -1,9 +1,5 @@
 use super::{Rule, RuleOutput};
-use crate::{
-    edit::Edit,
-    source::Source,
-    tree::{method_call, walk},
-};
+use crate::{edit::Edit, source::Source, tree};
 
 /// `Player.slay_with_mod` calls its parameter `means_of_death`, the module function `mean_of_death`,
 /// both not `mod`, which is a reserved word in Rust.
@@ -16,8 +12,8 @@ impl Rule for SlayWithMod {
 
     fn apply(&self, source: &Source<'_>) -> RuleOutput {
         let mut output = RuleOutput::default();
-        walk(source.root(), &mut |node| {
-            let Some(call) = method_call(node) else {
+        tree::walk(source.root(), &mut |node| {
+            let Some(call) = tree::method_call(node) else {
                 return;
             };
             if source.text_of(call.name) != "slay_with_mod" {
@@ -50,11 +46,11 @@ mod tests {
     use rstest::rstest;
 
     use super::SlayWithMod;
-    use crate::{edit::apply_edits, rules::Rule, source::Source};
+    use crate::{edit, rules::Rule, source::Source};
 
     fn run(text: &str) -> String {
         let source = Source::parse(text).expect("the test source is valid python");
-        apply_edits(text, SlayWithMod.apply(&source).edits).expect("the edits do not overlap")
+        edit::apply_edits(text, SlayWithMod.apply(&source).edits).expect("the edits do not overlap")
     }
 
     #[rstest]

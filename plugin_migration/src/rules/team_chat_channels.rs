@@ -3,8 +3,8 @@ use std::collections::HashSet;
 use super::{Rule, RuleOutput, Warning};
 use crate::{
     edit::Edit,
-    source::{Source, line_of},
-    tree::walk,
+    source::{self, Source},
+    tree,
 };
 
 /// The classes of minqlx that shinqlx replaced by `TeamChatChannel` and the constant of the same channel.
@@ -39,7 +39,7 @@ impl Rule for TeamChatChannels {
     fn apply(&self, source: &Source<'_>) -> RuleOutput {
         let mut output = RuleOutput::default();
         let mut rewritten_functions = HashSet::new();
-        walk(source.root(), &mut |node| match node.kind() {
+        tree::walk(source.root(), &mut |node| match node.kind() {
             "call" => {
                 let Some(function) = node.child_by_field_name("function") else {
                     return;
@@ -67,7 +67,7 @@ impl Rule for TeamChatChannels {
                 if let Some((_, (team, constant))) = module_class(node, source) {
                     output
                         .warnings
-                        .push(unavailable_class(line_of(node), team, constant));
+                        .push(unavailable_class(source::line_of(node), team, constant));
                 }
             }
             "identifier" => {
@@ -80,7 +80,7 @@ impl Rule for TeamChatChannels {
                 if let Some((team, constant)) = channel_class(source.text_of(node)) {
                     output
                         .warnings
-                        .push(unavailable_class(line_of(node), team, constant));
+                        .push(unavailable_class(source::line_of(node), team, constant));
                 }
             }
             _ => {}
@@ -118,14 +118,14 @@ mod tests {
     use rstest::rstest;
 
     use super::TeamChatChannels;
-    use crate::{edit::apply_edits, rules::Rule, source::Source};
+    use crate::{edit, rules::Rule, source::Source};
 
     fn run(text: &str) -> (String, usize) {
         let source = Source::parse(text).expect("the test source is valid python");
         let output = TeamChatChannels.apply(&source);
         let warnings = output.warnings.len();
         (
-            apply_edits(text, output.edits).expect("the edits do not overlap"),
+            edit::apply_edits(text, output.edits).expect("the edits do not overlap"),
             warnings,
         )
     }

@@ -3,8 +3,8 @@ use tree_sitter::Node;
 use super::{Rule, RuleOutput, Warning};
 use crate::{
     edit::Edit,
-    source::{Source, line_of},
-    tree::{method_call, positional_arguments, walk},
+    source::{self, Source},
+    tree,
 };
 
 /// The redis wrapper of shinqlx takes `value`, `time`, `amount` and `count` by keyword only.
@@ -51,17 +51,19 @@ impl Rule for RedisKeywords {
 
     fn apply(&self, source: &Source<'_>) -> RuleOutput {
         let mut output = RuleOutput::default();
-        walk(source.root(), &mut |node| {
-            let Some(call) = method_call(node) else {
+        tree::walk(source.root(), &mut |node| {
+            let Some(call) = tree::method_call(node) else {
                 return;
             };
-            let Some(arguments) = positional_arguments(call.arguments) else {
+            let Some(arguments) = tree::positional_arguments(call.arguments) else {
                 return;
             };
             match (source.text_of(call.name), arguments.len()) {
                 ("setex", 3) => insert_keywords(&mut output, &arguments, ["time", "value"]),
                 ("lrem", 3) => insert_keywords(&mut output, &arguments, ["count", "value"]),
-                ("zincrby", 2 | 3) => rewrite_zincrby(&mut output, line_of(node), &arguments),
+                ("zincrby", 2 | 3) => {
+                    rewrite_zincrby(&mut output, source::line_of(node), &arguments)
+                }
                 _ => {}
             }
         });
@@ -75,14 +77,14 @@ mod tests {
     use rstest::rstest;
 
     use super::RedisKeywords;
-    use crate::{edit::apply_edits, rules::Rule, source::Source};
+    use crate::{edit, rules::Rule, source::Source};
 
     fn run(text: &str) -> (String, usize) {
         let source = Source::parse(text).expect("the test source is valid python");
         let output = RedisKeywords.apply(&source);
         let warnings = output.warnings.len();
         (
-            apply_edits(text, output.edits).expect("the edits do not overlap"),
+            edit::apply_edits(text, output.edits).expect("the edits do not overlap"),
             warnings,
         )
     }

@@ -3,7 +3,7 @@ use tree_sitter::Node;
 use super::{Rule, RuleOutput, Warning};
 use crate::{
     edit::Edit,
-    source::{Source, line_of},
+    source::{self, Source},
 };
 
 const OLD_NAME: &str = "minqlx";
@@ -86,7 +86,7 @@ impl Rule for ModuleRename {
             return RuleOutput {
                 edits: vec![],
                 warnings: vec![Warning::new(
-                    line_of(*node),
+                    source::line_of(*node),
                     format!("`{OLD_NAME}` is rebound in this file, the module was not renamed"),
                 )],
             };
@@ -111,7 +111,7 @@ mod tests {
 
     use super::ModuleRename;
     use crate::{
-        edit::apply_edits,
+        edit,
         rules::{Rule, RuleOutput},
         source::Source,
     };
@@ -120,7 +120,7 @@ mod tests {
         let source = Source::parse(text).expect("the test source is valid python");
         let mut output = ModuleRename.apply(&source);
         let edits = core::mem::take(&mut output.edits);
-        let migrated = apply_edits(text, edits).expect("the edits do not overlap");
+        let migrated = edit::apply_edits(text, edits).expect("the edits do not overlap");
         (migrated, output)
     }
 

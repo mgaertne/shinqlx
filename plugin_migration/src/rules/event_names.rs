@@ -1,10 +1,5 @@
 use super::{Rule, RuleOutput};
-use crate::{
-    edit::Edit,
-    source::Source,
-    stub::shinqlx_stub,
-    tree::{argument, imported_module_name, is_plain_string, method_call, walk},
-};
+use crate::{edit::Edit, source::Source, stub, tree};
 
 /// Replaces the event name strings in `add_hook` and `remove_hook` by the members of `Events`.
 pub(crate) struct EventNames;
@@ -16,20 +11,20 @@ impl Rule for EventNames {
 
     fn apply(&self, source: &Source<'_>) -> RuleOutput {
         let mut output = RuleOutput::default();
-        let Some(module) = imported_module_name(source) else {
+        let Some(module) = tree::imported_module_name(source) else {
             return output;
         };
-        let stub = shinqlx_stub();
+        let stub = stub::shinqlx_stub();
 
-        walk(source.root(), &mut |node| {
-            let Some(call) = method_call(node) else {
+        tree::walk(source.root(), &mut |node| {
+            let Some(call) = tree::method_call(node) else {
                 return;
             };
             if !matches!(source.text_of(call.name), "add_hook" | "remove_hook") {
                 return;
             }
-            let Some(event) =
-                argument(call.arguments, source, 0, "event").filter(|e| is_plain_string(*e))
+            let Some(event) = tree::argument(call.arguments, source, 0, "event")
+                .filter(|e| tree::is_plain_string(*e))
             else {
                 return;
             };
@@ -51,11 +46,11 @@ mod tests {
     use rstest::rstest;
 
     use super::EventNames;
-    use crate::{edit::apply_edits, rules::Rule, source::Source};
+    use crate::{edit, rules::Rule, source::Source};
 
     fn run(text: &str) -> String {
         let source = Source::parse(text).expect("the test source is valid python");
-        apply_edits(text, EventNames.apply(&source).edits).expect("the edits do not overlap")
+        edit::apply_edits(text, EventNames.apply(&source).edits).expect("the edits do not overlap")
     }
 
     #[rstest]

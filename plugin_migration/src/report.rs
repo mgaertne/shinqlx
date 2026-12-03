@@ -1,10 +1,15 @@
 use core::fmt::Write;
 
-use crate::run::{FileReport, Outcome};
+use crate::run::{FileReport, Mode, Outcome};
+
+const INFALLIBLE: &str = "writing to a String cannot fail";
 
 /// Lists the migrated files and all warnings, followed by a summary line.
-pub(crate) fn render(reports: &[FileReport], dry_run: bool) -> String {
-    let migrated_label = if dry_run { "would migrate" } else { "migrated" };
+pub(crate) fn render(reports: &[FileReport], mode: Mode) -> String {
+    let (migrated_label, summary_label) = match mode {
+        Mode::Write => ("migrated", "migrated"),
+        Mode::DryRun => ("would migrate", "would be migrated"),
+    };
     let mut text = String::new();
     let mut migrated = 0;
     let mut warnings = 0;
@@ -13,33 +18,30 @@ pub(crate) fn render(reports: &[FileReport], dry_run: bool) -> String {
         let path = report.path.display();
         if let Outcome::Migrated { edits } = report.outcome {
             migrated += 1;
-            let _ = writeln!(text, "{migrated_label}: {path} ({edits} edits)");
+            writeln!(text, "{migrated_label}: {path} ({edits} edits)").expect(INFALLIBLE);
         }
         for warning in &report.warnings {
             warnings += 1;
             if warning.line == 0 {
-                let _ = writeln!(text, "warning: {path}: {}", warning.message);
+                writeln!(text, "warning: {path}: {}", warning.message).expect(INFALLIBLE);
             } else {
-                let _ = writeln!(
+                writeln!(
                     text,
                     "warning: {path}:{}: {}",
                     warning.line, warning.message
-                );
+                )
+                .expect(INFALLIBLE);
             }
         }
     }
 
-    let _ = writeln!(
+    writeln!(
         text,
-        "{} files: {migrated} {}, {} copied unchanged, {warnings} warnings",
+        "{} files: {migrated} {summary_label}, {} copied unchanged, {warnings} warnings",
         reports.len(),
-        if dry_run {
-            "would be migrated"
-        } else {
-            "migrated"
-        },
         reports.len() - migrated,
-    );
+    )
+    .expect(INFALLIBLE);
     text
 }
 
@@ -52,7 +54,7 @@ mod tests {
     use super::render;
     use crate::{
         rules::Warning,
-        run::{FileReport, Outcome},
+        run::{FileReport, Mode, Outcome},
     };
 
     fn reports() -> Vec<FileReport> {
@@ -73,7 +75,7 @@ mod tests {
     #[test]
     fn renders_migrated_files_warnings_and_summary() {
         assert_eq!(
-            render(&reports(), false),
+            render(&reports(), Mode::Write),
             "migrated: a.py (2 edits)\nwarning: a.py:7: check this\n\
             2 files: 1 migrated, 1 copied unchanged, 1 warnings\n"
         );
@@ -81,6 +83,6 @@ mod tests {
 
     #[test]
     fn dry_run_uses_the_conditional() {
-        assert!(render(&reports(), true).starts_with("would migrate: a.py (2 edits)"));
+        assert!(render(&reports(), Mode::DryRun).starts_with("would migrate: a.py (2 edits)"));
     }
 }
