@@ -4,12 +4,10 @@ use alloc::{boxed::Box, format, vec::Vec};
 use std::{io, path::PathBuf};
 
 use directories::ProjectDirs;
-use ql_sqx::file_name_part;
-use ql_zmq::servers::{read_document, write_private};
-use toml_edit::value;
+use ql_zmq::servers;
 
 use super::maps::{Place, Places, ServerMaps};
-use crate::{connections::SshTarget, map::GameFolder, ssh::remote};
+use crate::{connections::SshTarget, map::GameFolder, ssh};
 
 const FOLDER: &str = "maps";
 
@@ -36,7 +34,7 @@ impl MapPlaces {
 
     /// The folder of this machine that was chosen for maps.
     pub fn folder(&self) -> Option<PathBuf> {
-        let document = read_document(self.settings.as_deref()?).ok()?;
+        let document = servers::read_document(self.settings.as_deref()?).ok()?;
         document.get(FOLDER)?.as_str().map(PathBuf::from)
     }
 
@@ -48,9 +46,9 @@ impl MapPlaces {
                 "there is no configuration directory",
             )
         })?;
-        let mut document = read_document(settings)?;
-        document[FOLDER] = value(folder.to_string_lossy().as_ref());
-        write_private(settings, &document.to_string())
+        let mut document = servers::read_document(settings)?;
+        document[FOLDER] = toml_edit::value(folder.to_string_lossy().as_ref());
+        servers::write_private(settings, &document.to_string())
     }
 
     /// The chosen folder, then the server of the recording.
@@ -61,7 +59,7 @@ impl MapPlaces {
         }
         if let Some(server) = server {
             places.push(Box::new(ServerMaps::new(
-                remote(server.clone()),
+                ssh::remote(server.clone()),
                 &server.game,
                 self.copies_of(server),
             )));
@@ -77,14 +75,17 @@ impl MapPlaces {
             server.port.unwrap_or_default(),
             server.game
         );
-        Some(self.cache.as_ref()?.join(file_name_part(identity.chars())))
+        Some(
+            self.cache
+                .as_ref()?
+                .join(ql_sqx::file_name_part(identity.chars())),
+        )
     }
 }
 
 #[cfg(test)]
 mod places_tests {
     use pretty_assertions::assert_eq;
-    use tempfile::tempdir;
 
     use super::*;
 
@@ -94,7 +95,7 @@ mod places_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn the_chosen_folder_is_remembered_and_searched_first() {
-        let config = tempdir().expect("a directory");
+        let config = tempfile::tempdir().expect("a directory");
         let places = MapPlaces {
             settings: Some(config.path().join("ql_deck/settings.toml")),
             cache: None,

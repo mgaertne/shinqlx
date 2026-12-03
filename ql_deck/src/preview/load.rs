@@ -12,14 +12,14 @@ use ql_sqx::{
 
 use super::{
     audio::{self, Announcer, Bank, Score},
-    figures::appearance,
+    figures,
     icons::Icons,
     maps::Place,
 };
 use crate::{
     connections::SshTarget,
     demos::{Recording, RecordingSource, SourceError},
-    map::{BspError, Geometry, MapError, MapName, Texture, Walls, textures},
+    map::{self, BspError, Geometry, MapError, MapName, Texture, Walls},
     model::Library,
 };
 
@@ -136,7 +136,7 @@ pub(super) fn load(request: &PreviewRequest, maps: &dyn Place) -> Result<Loaded,
         .map(|world| Walls::new(&geometry, world))
         .unwrap_or_default();
     // The map can be shown without its pictures.
-    let (textures, texture_problem) = match textures(&geometry.materials, maps) {
+    let (textures, texture_problem) = match map::textures(&geometry.materials, maps) {
         Ok(textures) if textures.iter().all(Option::is_none) => {
             (textures, Some("No textures were found.".into()))
         }
@@ -146,7 +146,7 @@ pub(super) fn load(request: &PreviewRequest, maps: &dyn Place) -> Result<Loaded,
     // Without models the players are shown as boxes.
     let appearances = replay
         .models()
-        .map(|(model, team)| appearance(model, team))
+        .map(|(model, team)| figures::appearance(model, team))
         .collect();
     let (models, model_problem) = match Library::load(&appearances, maps) {
         Ok(library) if library.is_empty() => (None, Some("No models were found.".into())),

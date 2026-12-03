@@ -11,7 +11,6 @@ use ql_zmq::{
     LinkEvent, LinkState, POLL_INTERVAL, Reconnect,
     sockets::{MonitoredDealer, MonitoredSubscriber},
 };
-use tokio::sync::mpsc::unbounded_channel;
 use tokio_util::sync::CancellationToken;
 
 use super::talk::{Console, Listening, Outcome, Request, Talk};
@@ -164,7 +163,7 @@ fn converse<L: Link>(
     running: &CancellationToken,
 ) -> Result<()> {
     let mut state = LinkState::default();
-    let (notice_sender, mut notices) = unbounded_channel();
+    let (notice_sender, mut notices) = tokio::sync::mpsc::unbounded_channel();
     let act = |outcome: Outcome| -> Result<()> {
         for line in outcome.show {
             events.send(Event::Server(line))?;

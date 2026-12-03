@@ -11,7 +11,7 @@ use eframe::{egui, egui_wgpu::RenderState};
 
 use super::{
     audio::SpeakerOpener,
-    load::{LoadError, Loaded, PreviewRequest, load},
+    load::{self, LoadError, Loaded, PreviewRequest},
     places::MapPlaces,
     preferences::Preferences,
     stage::Stage,
@@ -196,7 +196,7 @@ fn loading(
 ) -> Task<Result<Loaded, LoadError>> {
     let request = request.clone();
     let maps = places.source(request.server.as_ref());
-    Task::spawn(context, move || load(&request, &maps))
+    Task::spawn(context, move || load::load(&request, &maps))
 }
 
 #[cfg(test)]
@@ -211,12 +211,12 @@ mod panel_tests {
 
     use egui_kittest::{Harness, kittest::Queryable};
     use pretty_assertions::assert_eq;
-    use tempfile::{TempDir, tempdir};
+    use tempfile::TempDir;
 
     use super::*;
     use crate::{
         demos::{LocalFolder, RecordingSource},
-        map::bsp_of_quads,
+        map,
         preview::viewer::Camera,
     };
 
@@ -242,7 +242,7 @@ mod panel_tests {
     }
 
     fn game_with_the_map() -> TempDir {
-        let game = tempdir().expect("a directory");
+        let game = tempfile::tempdir().expect("a directory");
         let maps = game.path().join("baseq3/maps");
         fs::create_dir_all(&maps).expect("created");
         let floor = [
@@ -251,7 +251,7 @@ mod panel_tests {
             [64.0, 64.0, 0.0],
             [0.0, 64.0, 0.0],
         ];
-        fs::write(maps.join("campgrounds.bsp"), bsp_of_quads(&[floor])).expect("written");
+        fs::write(maps.join("campgrounds.bsp"), map::bsp_of_quads(&[floor])).expect("written");
         game
     }
 
@@ -272,7 +272,7 @@ mod panel_tests {
         ignore = "the font rasterizer of egui casts bytes to u32, which panics with the minimal alignment of Miri"
     )]
     fn a_recording_is_shown_once_its_map_is_found() {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let game = game_with_the_map();
         let surroundings = Surroundings {
             places: MapPlaces {

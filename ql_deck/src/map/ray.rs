@@ -186,7 +186,7 @@ mod ray_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::map::bsp_of_quads;
+    use crate::map;
 
     fn walls_at(distances: &[f32]) -> Walls {
         let quads: Vec<_> = distances
@@ -200,7 +200,7 @@ mod ray_tests {
                 ]
             })
             .collect();
-        let geometry = Geometry::parse(&bsp_of_quads(&quads)).expect("a map");
+        let geometry = Geometry::parse(&map::bsp_of_quads(&quads)).expect("a map");
         Walls::new(&geometry, &geometry.models[0])
     }
 

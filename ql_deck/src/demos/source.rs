@@ -180,13 +180,12 @@ fn recording_at(path: &Path) -> Option<Recording> {
 mod source_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use tempfile::tempdir;
 
     use super::*;
 
     #[test]
     fn recordings_are_listed_newest_first_with_their_description() {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let path = |name: &str| directory.path().join(name);
         for name in ["old.dm_sqx", "new.dm_sqx", "bare.dm_sqx", "broken.dm_sqx"] {
             fs::write(path(name), b"content").expect("written");
@@ -246,7 +245,7 @@ mod source_tests {
     #[case::outside("../match.dm_sqx")]
     #[case::other_file("notes.txt")]
     fn only_recordings_of_the_folder_are_fetched(#[case] name: &str) {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let folder = directory.path().join("demos");
         fs::create_dir(&folder).expect("created");
         for file in ["match.dm_sqx", "demos/match.dm_sqx", "demos/notes.txt"] {

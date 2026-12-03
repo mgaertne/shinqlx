@@ -112,7 +112,6 @@ mod start_tests {
     use std::fs;
 
     use pretty_assertions::assert_eq;
-    use tempfile::tempdir;
 
     use super::*;
 
@@ -122,8 +121,8 @@ mod start_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn every_saved_server_is_offered_once_with_all_it_can_do() {
-        let own = tempdir().expect("a directory");
-        let shared = tempdir().expect("a directory");
+        let own = tempfile::tempdir().expect("a directory");
+        let shared = tempfile::tempdir().expect("a directory");
         let rcon = "[rcon]\nhost = \"192.0.2.1:28960\"\n";
         fs::write(own.path().join("crimson-arena.toml"), rcon).expect("written");
         let both = "[rcon]\nhost = \"192.0.2.2:28960\"\n[stats]\nhost = \"192.0.2.2:27960\"\n";

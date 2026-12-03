@@ -12,7 +12,7 @@ use std::io::Cursor;
 
 use rodio::{Decoder, Source};
 
-use crate::map::{AssetSource, MapError, is_asset_name};
+use crate::map::{self, AssetSource, MapError};
 
 /// More than any sound of the game lasts, in samples.
 const LONGEST: usize = 48_000 * 60;
@@ -56,7 +56,7 @@ impl Bank {
         source: &dyn AssetSource,
     ) -> Result<Self, MapError> {
         // Some names come from the recording.
-        let names: BTreeSet<String> = names.filter(|name| is_asset_name(name)).collect();
+        let names: BTreeSet<String> = names.filter(|name| map::is_asset_name(name)).collect();
         let files: Vec<String> = names
             .iter()
             .flat_map(|name| ENDINGS.map(|ending| format!("{name}.{ending}")))

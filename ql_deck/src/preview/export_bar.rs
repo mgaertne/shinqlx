@@ -19,11 +19,11 @@ use super::{
     export_dialog::{self, Answer, Draft, Format},
     load::{Loaded, PreviewRequest},
     talk::Talk,
-    timeline::clock,
+    timeline,
     viewer::Viewer,
 };
 use crate::{
-    demos::{Conversion, ConversionError, Recording, convert, report},
+    demos::{self, Conversion, ConversionError, Recording},
     dialogs::FolderPicker,
     shortcuts::{self, Action},
     task::{Progress, Task},
@@ -71,7 +71,7 @@ fn saved_demos(demos: &DemoFiles) -> Saved {
     }
     Saved {
         summary,
-        files: report(demos).join("\n"),
+        files: demos::report(demos).join("\n"),
     }
 }
 
@@ -272,7 +272,7 @@ impl ExportBar {
         };
         let source = Arc::clone(&self.request.source);
         Some(Running::Demos(Task::spawn(context, move || {
-            convert(source.as_ref(), &conversion)
+            demos::convert(source.as_ref(), &conversion)
         })))
     }
 
@@ -285,7 +285,11 @@ impl ExportBar {
             let time = viewer.playback.time;
             let (from, to) = viewer.section.within(viewer.playback.length);
             ui.label(if viewer.section.is_marked() {
-                format!("Section {} – {}", clock(from), clock(to))
+                format!(
+                    "Section {} – {}",
+                    timeline::clock(from),
+                    timeline::clock(to)
+                )
             } else {
                 "Whole recording".into()
             });

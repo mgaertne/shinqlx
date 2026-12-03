@@ -452,7 +452,7 @@ mod library_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::model::test_models::md3;
+    use crate::model::test_models;
 
     struct Invented(BTreeMap<String, Vec<u8>>);
 
@@ -478,7 +478,7 @@ mod library_tests {
     }
 
     fn game() -> Invented {
-        let model = md3(&[], "models/invented/shader.tga", 1);
+        let model = test_models::md3(&[], "models/invented/shader.tga", 1);
         let mut files = BTreeMap::new();
         for half in HALVES {
             let folder = "models/players/sarge";

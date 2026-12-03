@@ -7,17 +7,15 @@ use eframe::egui;
 use ql_sqx::{PrivateMessages, sidecar::PlayerEntry};
 
 use super::{
-    export::{Finding, Quality, instructions},
+    export::{self, Finding, Quality},
     load::Loaded,
     playback::SPEEDS,
-    roster::roster,
-    settings,
-    stage::named_choice,
+    roster, settings, stage,
     talk::Talk,
-    timeline::clock,
+    timeline,
     viewer::{Camera, Viewer},
 };
-use crate::demos::{PlayerSelection, player_checkboxes};
+use crate::demos::{self, PlayerSelection};
 
 /// What an export writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,7 +115,7 @@ fn time_field(ui: &mut egui::Ui, label: &str, time: &mut Duration, length: Durat
     let mut value = time.as_secs_f64();
     let field = egui::DragValue::new(&mut value)
         .range(0.0..=length.as_secs_f64())
-        .custom_formatter(|value, _| clock(Duration::from_secs_f64(value.max(0.0))))
+        .custom_formatter(|value, _| timeline::clock(Duration::from_secs_f64(value.max(0.0))))
         .custom_parser(seconds);
     if ui.add(field).labelled_by(label.id).changed() {
         *time = Duration::from_secs_f64(value.max(0.0)).min(length);
@@ -130,7 +128,7 @@ fn player_choice(ui: &mut egui::Ui, loaded: &Loaded, draft: &mut Draft) {
     let scenes = [draft.viewer.playback.time, draft.from].map(|time| loaded.replay.scene(time));
     let mut players: Vec<(u8, &str)> = Vec::new();
     for scene in &scenes {
-        for player in roster(scene, draft.viewer.order) {
+        for player in roster::roster(scene, draft.viewer.order) {
             if players.iter().all(|&(client, _)| client != player.client) {
                 players.push((player.client, player.name));
             }
@@ -147,7 +145,7 @@ fn player_choice(ui: &mut egui::Ui, loaded: &Loaded, draft: &mut Draft) {
                 ui.selectable_value(&mut draft.viewer.followed, Some(client), name);
             }
         });
-    named_choice(&choice.response, "Followed player");
+    stage::named_choice(&choice.response, "Followed player");
 }
 
 fn section_settings(ui: &mut egui::Ui, draft: &mut Draft) {
@@ -171,7 +169,7 @@ fn film_settings(ui: &mut egui::Ui, draft: &mut Draft) {
                     ui.selectable_value(&mut draft.quality, quality, quality.title());
                 }
             });
-        named_choice(&quality.response, "Quality");
+        stage::named_choice(&quality.response, "Quality");
         let label = ui.label("Speed");
         let speed = &mut draft.viewer.playback.speed;
         let choice = egui::ComboBox::from_id_salt("export speed")
@@ -205,7 +203,7 @@ fn picture_settings(ui: &mut egui::Ui, loaded: &Loaded, draft: &mut Draft) {
 
 fn demo_settings(ui: &mut egui::Ui, listed: &[PlayerEntry], draft: &mut Draft) {
     ui.weak("One demo for every chosen player who is there in the section.");
-    player_checkboxes(ui, listed, &mut draft.players);
+    demos::player_checkboxes(ui, listed, &mut draft.players);
     ui.separator();
     let mut include = draft.private_messages == PrivateMessages::Include;
     if ui
@@ -263,7 +261,7 @@ fn program_state(ui: &mut egui::Ui, finding: Option<&Finding>, answer: &mut Answ
         Some(Finding::Missing) => "Videos need the program ffmpeg, which was not found.".into(),
     };
     ui.colored_label(ui.visuals().error_fg_color, problem);
-    let help = instructions(std::env::consts::OS);
+    let help = export::instructions(std::env::consts::OS);
     ui.label(help.text);
     for &command in help.commands {
         ui.horizontal(|ui| {

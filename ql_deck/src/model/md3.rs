@@ -267,11 +267,11 @@ mod md3_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::model::{animation::Blend, test_models::md3};
+    use crate::model::{animation::Blend, test_models};
 
     #[test]
     fn surfaces_and_tags_of_every_frame_are_read() {
-        let file = md3(&[("tag_head", [0.0, 0.0, 8.0])], "models/test/skin.tga", 2);
+        let file = test_models::md3(&[("tag_head", [0.0, 0.0, 8.0])], "models/test/skin.tga", 2);
 
         let model = Model::parse(&file).expect("a model");
 
@@ -300,14 +300,14 @@ mod md3_tests {
     #[case::header_only(108)]
     #[case::cut_off(300)]
     fn damaged_files_are_refused(#[case] length: usize) {
-        let file = md3(&[("tag_head", [0.0; 3])], "skin", 2);
+        let file = test_models::md3(&[("tag_head", [0.0; 3])], "skin", 2);
 
         assert_eq!(Model::parse(&file[..length]), Err(Md3Error));
     }
 
     #[test]
     fn a_huge_count_reserves_nothing() {
-        let mut file = md3(&[], "skin", 1);
+        let mut file = test_models::md3(&[], "skin", 1);
         file[76..80].copy_from_slice(&i32::MAX.to_le_bytes());
 
         assert_eq!(Model::parse(&file), Err(Md3Error));

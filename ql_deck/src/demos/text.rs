@@ -7,10 +7,7 @@ use alloc::{
 };
 
 use chrono::{DateTime, Local, TimeZone};
-use ql_sqx::{
-    sidecar::{PlayerEntry, Request, Sidecar},
-    without_colors,
-};
+use ql_sqx::sidecar::{PlayerEntry, Request, Sidecar};
 
 /// A time in seconds since the Unix epoch, in the time zone of the user.
 pub(crate) fn local_time(seconds: u64) -> String {
@@ -79,7 +76,7 @@ pub(crate) fn request(request: &Request, players: &[PlayerEntry]) -> String {
                 .find(|player| player.steam_id == steam_id)
                 .map_or_else(
                     || format!("SteamID {steam_id}"),
-                    |player| without_colors(&player.name),
+                    |player| ql_sqx::without_colors(&player.name),
                 )
         },
     );

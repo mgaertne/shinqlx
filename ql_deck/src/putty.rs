@@ -6,7 +6,7 @@ use alloc::{
 };
 use std::{path::Path, process::Command};
 
-use super::ssh::{run, without_console};
+use super::ssh;
 
 const SESSIONS: &str = r"HKCU\Software\SimonTatham\PuTTY\Sessions";
 const BELOW: &str = r"\PuTTY\Sessions\";
@@ -16,9 +16,9 @@ const DEFAULTS: &str = "Default Settings";
 pub(crate) fn saved_sessions(registry: &Path) -> Vec<String> {
     let mut command = Command::new(registry);
     command.args(["query", SESSIONS, "/s"]);
-    without_console(&mut command);
+    ssh::without_console(&mut command);
     let mut listing = Vec::new();
-    match run(command, &mut listing) {
+    match ssh::run(command, &mut listing) {
         Ok(()) => sessions(&String::from_utf8_lossy(&listing)),
         Err(_) => Vec::new(),
     }

@@ -2,7 +2,7 @@
 
 use alloc::{string::String, vec::Vec};
 
-use ql_sqx::{PrivateMessages, sidecar::PlayerEntry, without_colors};
+use ql_sqx::{PrivateMessages, sidecar::PlayerEntry};
 
 use super::{
     conversion::Choice,
@@ -33,7 +33,7 @@ fn matches(recording: &Recording, search: &str) -> bool {
         let players = sidecar
             .players
             .iter()
-            .map(|player| without_colors(&player.name));
+            .map(|player| ql_sqx::without_colors(&player.name));
         [sidecar.map.clone(), sidecar.gametype.clone()]
             .into_iter()
             .chain(players)

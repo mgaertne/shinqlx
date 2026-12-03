@@ -3,7 +3,7 @@
 use alloc::{collections::BTreeSet, format, string::String, vec::Vec};
 
 use eframe::egui;
-use ql_sqx::{sidecar::PlayerEntry, without_colors};
+use ql_sqx::sidecar::PlayerEntry;
 
 use super::conversion::Choice;
 
@@ -72,7 +72,7 @@ pub(crate) fn player_checkboxes(
         else {
             continue;
         };
-        let name = without_colors(&player.name);
+        let name = ql_sqx::without_colors(&player.name);
         let label = format!("{name} (client {})", player.client_id);
         let mut chosen = selection.contains(first);
         if ui.checkbox(&mut chosen, label).changed() {
@@ -88,7 +88,7 @@ pub(crate) fn player_checkboxes(
 fn grouped(listed: &[PlayerEntry]) -> Vec<Vec<usize>> {
     let mut groups: Vec<((String, u8), Vec<usize>)> = Vec::new();
     for (position, player) in listed.iter().enumerate() {
-        let who = (without_colors(&player.name), player.client_id);
+        let who = (ql_sqx::without_colors(&player.name), player.client_id);
         match groups.iter_mut().find(|(known, _)| *known == who) {
             Some((_, positions)) => positions.push(position),
             None => groups.push((who, Vec::from([position]))),

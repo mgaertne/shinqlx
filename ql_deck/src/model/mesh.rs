@@ -122,10 +122,10 @@ mod mesh_tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::model::test_models::md3;
+    use crate::model::test_models;
 
     fn mesh(cover: Cover) -> Mesh {
-        let file = md3(&[("tag_head", [0.0, 0.0, 8.0])], "skin", 2);
+        let file = test_models::md3(&[("tag_head", [0.0, 0.0, 8.0])], "skin", 2);
         Mesh {
             model: Model::parse(&file).expect("a model"),
             covers: Vec::from([cover]),

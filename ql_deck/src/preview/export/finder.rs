@@ -7,10 +7,9 @@ use std::{
     process::{Command, Stdio},
 };
 
-use ql_zmq::servers::{read_document, write_private};
-use toml_edit::value;
+use ql_zmq::servers;
 
-use crate::ssh::without_console;
+use crate::ssh;
 
 const CHOSEN: &str = "ffmpeg";
 const ENCODERS: [&str; 2] = ["libx264", "aac"];
@@ -85,7 +84,7 @@ fn probe(program: &Path) -> Finding {
     command
         .args(["-hide_banner", "-encoders"])
         .stdin(Stdio::null());
-    without_console(&mut command);
+    ssh::without_console(&mut command);
     match command.output() {
         Ok(output)
             if output.status.success()
@@ -120,7 +119,7 @@ pub(crate) struct Finder {
 
 impl Finder {
     fn chosen(&self) -> Option<PathBuf> {
-        let document = read_document(self.settings.as_deref()?).ok()?;
+        let document = servers::read_document(self.settings.as_deref()?).ok()?;
         document.get(CHOSEN)?.as_str().map(PathBuf::from)
     }
 
@@ -132,12 +131,12 @@ impl Finder {
                 "there is no configuration directory",
             )
         })?;
-        let mut document = read_document(settings)?;
+        let mut document = servers::read_document(settings)?;
         let program = program
             .to_str()
             .ok_or_else(|| io::Error::other(format!("{} is no text", program.display())))?;
-        document[CHOSEN] = value(program);
-        write_private(settings, &document.to_string())
+        document[CHOSEN] = toml_edit::value(program);
+        servers::write_private(settings, &document.to_string())
     }
 
     /// The chosen program, then that of `PATH`, then those of the usual places.
@@ -158,7 +157,6 @@ impl Finder {
 mod finder_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use tempfile::tempdir;
 
     use super::*;
 
@@ -186,7 +184,7 @@ mod finder_tests {
     #[test]
     #[cfg_attr(miri, ignore = "runs a program, which Miri cannot do")]
     fn the_chosen_program_is_remembered_and_tried_first() {
-        let config = tempdir().expect("a directory");
+        let config = tempfile::tempdir().expect("a directory");
         let finder = Finder {
             settings: Some(config.path().join("settings.toml")),
         };

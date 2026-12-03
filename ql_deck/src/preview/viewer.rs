@@ -11,10 +11,10 @@ use super::{
     camera::View,
     follow,
     hud::Hud,
-    moments::{Choice, countdowns, is_frag},
+    moments::{self, Choice},
     playback::Playback,
     renderer::Look,
-    roster::{Order, roster},
+    roster::{self, Order},
     section::Section,
     talk::Talk,
 };
@@ -186,7 +186,7 @@ impl Viewer {
     /// Follows the player above or below the followed one in the list, passing over those who are
     /// not in the picture.
     pub(super) fn follow_neighbor(&mut self, scene: &Scene, way: Way) {
-        let listed: Vec<u8> = roster(scene, self.order)
+        let listed: Vec<u8> = roster::roster(scene, self.order)
             .iter()
             .map(|entry| entry.client)
             .collect();
@@ -313,7 +313,7 @@ impl Viewer {
         let followed = self.watched();
         let kills = markers
             .iter()
-            .filter(|marker| is_frag(&marker.kind))
+            .filter(|marker| moments::is_frag(&marker.kind))
             .filter(|marker| followed.is_none_or(|client| concerns(marker, client)))
             .map(|marker| marker.at.saturating_sub(LEAD));
         self.jump(kills, way);
@@ -321,7 +321,7 @@ impl Viewer {
 
     /// Goes to the previous or next countdown of a round or of the match.
     pub(super) fn jump_to_countdown(&mut self, markers: &[Marker], way: Way) {
-        self.jump(countdowns(markers), way);
+        self.jump(moments::countdowns(markers), way);
     }
 }
 
@@ -333,13 +333,16 @@ mod viewer_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::preview::test_scenes::{kill, player};
+    use crate::preview::test_scenes;
 
     const SECOND: Duration = Duration::from_secs(1);
 
     fn scene(clients: &[u8]) -> Scene {
         Scene {
-            players: clients.iter().map(|&client| player(client)).collect(),
+            players: clients
+                .iter()
+                .map(|&client| test_scenes::player(client))
+                .collect(),
             ..Scene::default()
         }
     }
@@ -418,7 +421,11 @@ mod viewer_tests {
 
     #[test]
     fn jumps_go_to_shortly_before_the_kills_of_the_followed_player() {
-        let markers: Vec<Marker> = vec![kill(10, 1, 0), kill(20, 2, 1), kill(30, 0, 2)];
+        let markers: Vec<Marker> = vec![
+            test_scenes::kill(10, 1, 0),
+            test_scenes::kill(20, 2, 1),
+            test_scenes::kill(30, 0, 2),
+        ];
         let mut viewer = viewer(&[0, 1, 2]);
         let mut jumped = |way| {
             viewer.jump_to_kill(&markers, way);

@@ -5,7 +5,7 @@ use core::time::Duration;
 
 use ql_sqx::scene::{Marker, MarkerKind, Scene};
 
-use super::moments::is_frag;
+use super::moments;
 
 /// The choices for how long the view stays with a player who died.
 pub(super) const DELAYS: [Duration; 5] = [
@@ -33,7 +33,7 @@ fn deaths(markers: &[Marker], of: u8) -> impl Iterator<Item = Death> {
             victim_client,
             killer_client,
             ..
-        } if victim_client == of && is_frag(&marker.kind) => Some(Death {
+        } if victim_client == of && moments::is_frag(&marker.kind) => Some(Death {
             at: marker.at,
             killer: killer_client,
         }),
@@ -133,7 +133,7 @@ mod follow_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::preview::test_scenes::{kill, marker, player};
+    use crate::preview::test_scenes;
 
     const SECOND: Duration = Duration::from_secs(1);
 
@@ -162,7 +162,7 @@ mod follow_tests {
     #[case::with_the_next_killer(23, Some(2))]
     #[case::who_survives(60, Some(2))]
     fn the_view_goes_from_killer_to_killer(#[case] second: u64, #[case] expected: Option<u8>) {
-        let markers: Vec<Marker> = vec![kill(10, 1, 0), kill(20, 2, 1)];
+        let markers: Vec<Marker> = vec![test_scenes::kill(10, 1, 0), test_scenes::kill(20, 2, 1)];
 
         assert_eq!(watched(&markers, second), expected);
     }
@@ -176,7 +176,7 @@ mod follow_tests {
         #[case] second: u32,
         #[case] expected: Option<u8>,
     ) {
-        let markers = vec![kill(10, 1, 0)];
+        let markers = vec![test_scenes::kill(10, 1, 0)];
 
         let found = stand_in(
             &markers,
@@ -192,14 +192,14 @@ mod follow_tests {
 
     #[test]
     fn a_killer_who_is_dead_already_is_passed_over() {
-        let markers = vec![kill(10, 1, 0), kill(11, 2, 1)];
+        let markers = vec![test_scenes::kill(10, 1, 0), test_scenes::kill(11, 2, 1)];
 
         assert_eq!(watched(&markers, 13), Some(2));
     }
 
     #[rstest]
-    #[case::by_the_own_hand(vec![kill(10, 0, 0)], Some(1))]
-    #[case::each_other(vec![kill(10, 1, 0), kill(11, 0, 1)], Some(2))]
+    #[case::by_the_own_hand(vec![test_scenes::kill(10, 0, 0)], Some(1))]
+    #[case::each_other(vec![test_scenes::kill(10, 1, 0), test_scenes::kill(11, 0, 1)], Some(2))]
     fn without_a_living_killer_the_view_stays_or_goes_to_another(
         #[case] markers: Vec<Marker>,
         #[case] another: Option<u8>,
@@ -211,7 +211,7 @@ mod follow_tests {
 
     #[test]
     fn the_view_stays_with_a_killer_who_died_by_the_own_hand() {
-        let markers = vec![kill(10, 1, 0), kill(20, 1, 1)];
+        let markers = vec![test_scenes::kill(10, 1, 0), test_scenes::kill(20, 1, 1)];
 
         assert_eq!(watched(&markers, 30), Some(1));
         assert_eq!(watched_or_another(&markers, 22), Some(1));
@@ -220,7 +220,7 @@ mod follow_tests {
 
     #[test]
     fn after_another_player_the_view_goes_to_their_killer() {
-        let markers = vec![kill(10, 0, 0), kill(20, 3, 1)];
+        let markers = vec![test_scenes::kill(10, 0, 0), test_scenes::kill(20, 3, 1)];
 
         assert_eq!(watched_or_another(&markers, 19), Some(1));
         assert_eq!(watched_or_another(&markers, 23), Some(3));
@@ -228,7 +228,7 @@ mod follow_tests {
 
     #[test]
     fn a_player_who_is_back_is_followed_again() {
-        let markers = vec![kill(10, 1, 0)];
+        let markers = vec![test_scenes::kill(10, 1, 0)];
 
         let back = stand_in(
             &markers,
@@ -245,8 +245,8 @@ mod follow_tests {
     #[test]
     fn an_absence_after_a_new_round_is_not_explained_by_an_older_death() {
         let markers = vec![
-            kill(10, 1, 0),
-            marker(30, MarkerKind::RoundStart { number: 2 }),
+            test_scenes::kill(10, 1, 0),
+            test_scenes::marker(30, MarkerKind::RoundStart { number: 2 }),
         ];
 
         assert_eq!(watched(&markers, 20), Some(1));
@@ -255,7 +255,11 @@ mod follow_tests {
 
     #[test]
     fn a_killer_who_came_back_can_be_gone_to_again() {
-        let markers = vec![kill(10, 1, 0), kill(20, 2, 1), kill(30, 1, 2)];
+        let markers = vec![
+            test_scenes::kill(10, 1, 0),
+            test_scenes::kill(20, 2, 1),
+            test_scenes::kill(30, 1, 2),
+        ];
         // Player 1 respawns at once, as in games without rounds.
         let alive = |client: u8, at: Duration| match client {
             0 => false,
@@ -282,11 +286,11 @@ mod follow_tests {
         let others = others.iter().map(|&(client, team, alive)| Player {
             team,
             alive,
-            ..player(client)
+            ..test_scenes::player(client)
         });
         let dead = Player {
             alive: false,
-            ..player(0)
+            ..test_scenes::player(0)
         };
         let scene = Scene {
             players: core::iter::once(dead).chain(others).collect(),

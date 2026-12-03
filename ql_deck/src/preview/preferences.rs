@@ -10,8 +10,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ql_zmq::servers::{read_document, write_private};
-use toml_edit::{Item, Table, value};
+use ql_zmq::servers;
+use toml_edit::{Item, Table};
 
 use super::{
     audio::Announcer,
@@ -37,7 +37,7 @@ impl Exchange<'_> {
                     *option = kept;
                 }
             }
-            Self::Keep(table) => table[key] = value(*option),
+            Self::Keep(table) => table[key] = toml_edit::value(*option),
         }
     }
 
@@ -55,7 +55,7 @@ impl Exchange<'_> {
                     *option = kept;
                 }
             }
-            Self::Keep(table) => table[key] = value(title(*option)),
+            Self::Keep(table) => table[key] = toml_edit::value(title(*option)),
         }
     }
 
@@ -66,7 +66,7 @@ impl Exchange<'_> {
                     *option = (kept as f32).clamp(0.0, 1.0);
                 }
             }
-            Self::Keep(table) => table[key] = value(f64::from(*option)),
+            Self::Keep(table) => table[key] = toml_edit::value(f64::from(*option)),
         }
     }
 }
@@ -142,7 +142,11 @@ fn options_of(viewer: &Viewer) -> Table {
 }
 
 fn stored(file: &Path) -> Option<Table> {
-    read_document(file).ok()?.get(SECTION)?.as_table().cloned()
+    servers::read_document(file)
+        .ok()?
+        .get(SECTION)?
+        .as_table()
+        .cloned()
 }
 
 #[derive(Debug, Default)]
@@ -157,9 +161,9 @@ impl Memory {
         let Some(file) = &self.file else {
             return Ok(());
         };
-        let mut document = read_document(file)?;
+        let mut document = servers::read_document(file)?;
         document[SECTION] = Item::Table(self.options.clone());
-        write_private(file, &document.to_string())
+        servers::write_private(file, &document.to_string())
     }
 }
 
@@ -221,13 +225,12 @@ mod preferences_tests {
     use std::fs;
 
     use pretty_assertions::assert_eq;
-    use tempfile::tempdir;
 
     use super::*;
-    use crate::preview::test_scenes::viewer;
+    use crate::preview::test_scenes;
 
     fn changed() -> Viewer {
-        let mut viewer = viewer();
+        let mut viewer = test_scenes::viewer();
         viewer.camera = Camera::Chase;
         viewer.follow_killer = true;
         viewer.follow_living = true;
@@ -246,7 +249,7 @@ mod preferences_tests {
     }
 
     fn applied(preferences: &Preferences) -> Viewer {
-        let mut viewer = viewer();
+        let mut viewer = test_scenes::viewer();
         preferences.apply(&mut viewer, &mut Known::default());
         viewer
     }
@@ -254,12 +257,12 @@ mod preferences_tests {
     #[test]
     #[cfg_attr(miri, ignore = "reads and writes files")]
     fn the_options_are_there_again_at_the_next_start() {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("settings.toml");
         fs::write(&file, "maps = \"/games/quake\"\n").expect("written");
         let preferences = Preferences::of(Some(file.clone()));
         let mut known = Known::default();
-        preferences.apply(&mut viewer(), &mut known);
+        preferences.apply(&mut test_scenes::viewer(), &mut known);
 
         preferences.remember(&changed(), &mut known).expect("saved");
 
@@ -275,7 +278,7 @@ mod preferences_tests {
     #[test]
     fn a_change_reaches_the_other_previews_and_an_unchanged_one_does_not_undo_it() {
         let preferences = Preferences::default();
-        let (mut first, mut second) = (viewer(), viewer());
+        let (mut first, mut second) = (test_scenes::viewer(), test_scenes::viewer());
         let (mut of_first, mut of_second) = (Known::default(), Known::default());
         preferences.apply(&mut first, &mut of_first);
         preferences.apply(&mut second, &mut of_second);
@@ -296,12 +299,12 @@ mod preferences_tests {
     fn the_free_camera_is_neither_remembered_nor_left() {
         let preferences = Preferences::default();
         let mut known = Known::default();
-        let mut chasing = viewer();
+        let mut chasing = test_scenes::viewer();
         chasing.camera = Camera::Chase;
         preferences
             .remember(&chasing, &mut known)
             .expect("nothing to save");
-        let mut flying = viewer();
+        let mut flying = test_scenes::viewer();
         flying.camera = Camera::Free;
 
         preferences
@@ -316,7 +319,7 @@ mod preferences_tests {
     #[test]
     #[cfg_attr(miri, ignore = "reads and writes files")]
     fn what_makes_no_sense_leaves_the_defaults() {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("settings.toml");
         let broken =
             "[preview]\ncamera = \"Free\"\nnames = 3\nvolume = 7.5\nannouncer = \"Loud\"\n";

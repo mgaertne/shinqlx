@@ -8,7 +8,7 @@ use alloc::{
 
 use derive_more::Display;
 use eframe::egui;
-use ql_zmq::servers::with_scheme;
+use ql_zmq::servers;
 
 use super::{
     connections::{Connections, Kind, Origin, SshClient, SshTarget, Target, ZmqTarget},
@@ -109,7 +109,7 @@ impl Fields {
     }
 
     fn zmq(&self) -> Result<ZmqTarget, TargetError> {
-        let host = with_scheme(given(&self.host).ok_or(TargetError::Host)?);
+        let host = servers::with_scheme(given(&self.host).ok_or(TargetError::Host)?);
         let has_port = host
             .rsplit_once(':')
             .is_some_and(|(_, port)| port.parse::<u16>().is_ok_and(|port| port > 0));
@@ -524,7 +524,6 @@ mod connect_tests {
     use egui_kittest::{Harness, kittest::Queryable};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use tempfile::tempdir;
 
     use super::*;
 
@@ -637,7 +636,7 @@ mod connect_tests {
         ignore = "the font rasterizer of egui casts bytes to u32, which panics with the minimal alignment of Miri"
     )]
     fn a_server_of_the_zmq_tools_is_offered_for_its_interfaces() {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         fs::write(
             directory.path().join("duel.toml"),
             "[rcon]\nhost = \"192.0.2.1:28960\"\n",
@@ -670,7 +669,7 @@ mod connect_tests {
         ignore = "the font rasterizer of egui casts bytes to u32, which panics with the minimal alignment of Miri"
     )]
     fn a_saved_connection_is_deleted_after_a_second_click() {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let connections = Connections {
             servers: Some(directory.path().join("servers")),
             ..Connections::default()
@@ -701,7 +700,7 @@ mod connect_tests {
         ignore = "the font rasterizer of egui casts bytes to u32, which panics with the minimal alignment of Miri"
     )]
     fn a_host_of_openssh_is_completed_saved_and_connected_to() {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let config = directory.path().join("config");
         fs::write(&config, "Host crimson-arena\n").expect("written");
         let connections = Connections {
@@ -742,7 +741,7 @@ mod connect_tests {
     fn a_session_of_putty_is_connected_to_with_plink() {
         use std::os::unix::fs::PermissionsExt;
 
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let listing = directory.path().join("listing");
         fs::write(&listing, crate::putty::putty_tests::LISTING).expect("written");
         let registry = directory.path().join("reg");

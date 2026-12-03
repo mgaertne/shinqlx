@@ -19,7 +19,7 @@ use tempfile::NamedTempFile;
 
 use crate::{
     map::{AssetSource, MapError, MapName, MapSource},
-    ssh::{Remote, quoted},
+    ssh::{self, Remote},
 };
 
 /// The directory of the server that is meant if none is given.
@@ -147,10 +147,10 @@ impl<R: Remote> MapSource for ServerMaps<R> {
         self.kept_or_fetched(&format!("{map}.bsp"), |known| {
             format!(
                 "python3 -I -c {} {} {} {}",
-                quoted(SCRIPT),
-                quoted(&self.directory),
-                quoted(map.as_str()),
-                quoted(known),
+                ssh::quoted(SCRIPT),
+                ssh::quoted(&self.directory),
+                ssh::quoted(map.as_str()),
+                ssh::quoted(known),
             )
         })
     }
@@ -253,10 +253,10 @@ impl<R: Remote> ServerMaps<R> {
         let bundle = self.kept_or_fetched(&format!("{name}.bundle"), |known| {
             format!(
                 "python3 -I -c {} {} {} {}",
-                quoted(ASSET_SCRIPT),
-                quoted(&self.directory),
-                quoted(known),
-                quoted(list),
+                ssh::quoted(ASSET_SCRIPT),
+                ssh::quoted(&self.directory),
+                ssh::quoted(known),
+                ssh::quoted(list),
             )
         })?;
         unbundled(&bundle)
@@ -349,7 +349,6 @@ mod maps_tests {
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use tempfile::tempdir;
     use zip::{ZipWriter, write::SimpleFileOptions};
 
     use super::*;
@@ -394,8 +393,8 @@ mod maps_tests {
     #[test]
     #[cfg_attr(miri, ignore = "runs a program, which Miri cannot do")]
     fn a_map_is_fetched_once_and_again_after_a_change() -> io::Result<()> {
-        let server = tempdir()?;
-        let kept = tempdir()?;
+        let server = tempfile::tempdir()?;
+        let kept = tempfile::tempdir()?;
         let game = server.path().join("qlds");
         archive(&game.join("baseq3/pak00.pk3"), b"first version\n\0");
         let here = Here(server.path().into(), Arc::default());
@@ -420,8 +419,8 @@ mod maps_tests {
     #[test]
     #[cfg_attr(miri, ignore = "runs a program, which Miri cannot do")]
     fn textures_of_a_server_are_fetched_once_and_found_like_in_a_folder() -> io::Result<()> {
-        let server = tempdir()?;
-        let kept = tempdir()?;
+        let server = tempfile::tempdir()?;
+        let kept = tempfile::tempdir()?;
         let game = server.path().join("qlds");
         let put = |place: &str, name: &str, content: &[u8]| {
             let path = game.join(place);
@@ -463,8 +462,8 @@ mod maps_tests {
     #[case::empty(b"".as_slice())]
     #[cfg_attr(miri, ignore = "runs a program, which Miri cannot do")]
     fn a_damaged_copy_is_fetched_again(#[case] damage: &[u8]) -> io::Result<()> {
-        let server = tempdir()?;
-        let kept = tempdir()?;
+        let server = tempfile::tempdir()?;
+        let kept = tempfile::tempdir()?;
         archive(&server.path().join("qlds/baseq3/pak00.pk3"), b"content");
         let here = Here(server.path().into(), Arc::default());
         let maps = ServerMaps::new(here, "", Some(kept.path().into()));
@@ -493,7 +492,7 @@ mod maps_tests {
     #[test]
     #[cfg_attr(miri, ignore = "runs a program, which Miri cannot do")]
     fn a_missing_map_is_explained() {
-        let server = tempdir().expect("a directory");
+        let server = tempfile::tempdir().expect("a directory");
         let maps = ServerMaps::new(Here(server.path().into(), Arc::default()), "game's", None);
 
         let places = Places(Vec::from([Box::new(maps) as Box<dyn Place>]));

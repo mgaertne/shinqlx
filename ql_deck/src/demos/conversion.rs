@@ -5,10 +5,7 @@ use core::time::Duration;
 use std::{fs, io, path::PathBuf};
 
 use derive_more::Display;
-use ql_sqx::{
-    DemoFileError, DemoFiles, PrivateMessages, Stay, sidecar::PlayerEntry, without_colors,
-    write_demo_files, write_demo_files_between,
-};
+use ql_sqx::{DemoFileError, DemoFiles, PrivateMessages, Stay, sidecar::PlayerEntry};
 
 use super::source::{RecordingSource, SourceError};
 
@@ -44,7 +41,7 @@ fn is_stay_of(stay: &Stay, player: &PlayerEntry, listed: &[PlayerEntry]) -> bool
             Some(steam_id) => steam_id == player.steam_id,
             None => {
                 let sharing = listed.iter().filter(|other| other.client_id == stay.client);
-                sharing.count() == 1 || stay.name == Some(without_colors(&player.name))
+                sharing.count() == 1 || stay.name == Some(ql_sqx::without_colors(&player.name))
             }
         }
 }
@@ -96,10 +93,14 @@ pub fn convert(
     let (directory, private_messages) = (&conversion.directory, conversion.private_messages);
     let select = |stay: &Stay| conversion.choice.includes(stay);
     let demos = match conversion.section {
-        None => write_demo_files(&recording, directory, private_messages, select),
-        Some((from, to)) => {
-            write_demo_files_between(&recording, directory, private_messages, from..=to, select)
-        }
+        None => ql_sqx::write_demo_files(&recording, directory, private_messages, select),
+        Some((from, to)) => ql_sqx::write_demo_files_between(
+            &recording,
+            directory,
+            private_messages,
+            from..=to,
+            select,
+        ),
     }
     .map_err(ConversionError::Demos)?;
     if demos.written.is_empty() && demos.kept.is_empty() {
@@ -125,10 +126,9 @@ pub(crate) fn report(demos: &DemoFiles) -> Vec<String> {
 mod conversion_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use tempfile::tempdir;
 
     use super::*;
-    use crate::demos::{source::LocalFolder, test_recordings::write_recording};
+    use crate::demos::{source::LocalFolder, test_recordings};
 
     fn player(steam_id: u64, name: &str, client_id: u8) -> PlayerEntry {
         PlayerEntry {
@@ -173,8 +173,8 @@ mod conversion_tests {
 
     #[test]
     fn the_demos_of_the_chosen_players_are_written() {
-        let directory = tempdir().expect("a directory");
-        write_recording(&directory.path().join("match.dm_sqx"), &["Alice", "Bob"]);
+        let directory = tempfile::tempdir().expect("a directory");
+        test_recordings::write_recording(&directory.path().join("match.dm_sqx"), &["Alice", "Bob"]);
         let listed = Vec::from([player(100, "Alice", 0), player(101, "Bob", 1)]);
         let conversion = Conversion {
             recording: "match.dm_sqx".into(),
@@ -202,8 +202,8 @@ mod conversion_tests {
 
     #[test]
     fn a_choice_without_a_player_of_the_recording_fails() {
-        let directory = tempdir().expect("a directory");
-        write_recording(&directory.path().join("match.dm_sqx"), &["Alice"]);
+        let directory = tempfile::tempdir().expect("a directory");
+        test_recordings::write_recording(&directory.path().join("match.dm_sqx"), &["Alice"]);
         let conversion = Conversion {
             recording: "match.dm_sqx".into(),
             choice: Choice::Players {

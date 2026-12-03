@@ -13,11 +13,9 @@ use std::{
 use directories::{BaseDirs, ProjectDirs};
 use ql_zmq::{
     console::{ServerFile, SessionFiles},
-    servers::{
-        self, Endpoint, Interface, read_document, read_endpoint, save_endpoint, with_scheme,
-    },
+    servers::{self, Endpoint, Interface},
 };
-use toml_edit::{Item, Table, value};
+use toml_edit::{Item, Table};
 
 use super::putty;
 
@@ -289,7 +287,7 @@ fn invalid(message: &str) -> io::Error {
 }
 
 fn load_ssh(path: &Path) -> io::Result<SshTarget> {
-    let document = read_document(path)?;
+    let document = servers::read_document(path)?;
     let table = document
         .get(TABLE)
         .and_then(Item::as_table_like)
@@ -325,35 +323,38 @@ fn load_ssh(path: &Path) -> io::Result<SshTarget> {
 }
 
 fn load_zmq(path: &Path, interface: Interface) -> io::Result<ZmqTarget> {
-    let endpoint = read_endpoint(path, interface)?;
+    let endpoint = servers::read_endpoint(path, interface)?;
     let host = endpoint
         .host
         .ok_or_else(|| invalid("the file does not name a host for this interface"))?;
     Ok(ZmqTarget {
-        host: with_scheme(host),
+        host: servers::with_scheme(host),
         password: endpoint.password.unwrap_or_default(),
     })
 }
 
 fn save_ssh(path: &Path, target: &SshTarget) -> io::Result<()> {
-    let mut document = read_document(path)?;
+    let mut document = servers::read_document(path)?;
     let mut table = Table::new();
     if target.client == SshClient::Plink {
-        table.insert("client", value(PLINK));
+        table.insert("client", toml_edit::value(PLINK));
     }
-    table.insert("host", value(&target.host));
+    table.insert("host", toml_edit::value(&target.host));
     if let Some(user) = &target.user {
-        table.insert("user", value(user));
+        table.insert("user", toml_edit::value(user));
     }
     if let Some(port) = target.port {
-        table.insert("port", value(i64::from(port)));
+        table.insert("port", toml_edit::value(i64::from(port)));
     }
     if let Some(identity) = &target.identity {
-        table.insert("identity", value(identity.to_string_lossy().as_ref()));
+        table.insert(
+            "identity",
+            toml_edit::value(identity.to_string_lossy().as_ref()),
+        );
     }
-    table.insert("recordings", value(&target.recordings));
+    table.insert("recordings", toml_edit::value(&target.recordings));
     if !target.game.is_empty() {
-        table.insert("game", value(&target.game));
+        table.insert("game", toml_edit::value(&target.game));
     }
     document.insert(TABLE, Item::Table(table));
     servers::write_private(path, &document.to_string())
@@ -364,7 +365,7 @@ fn save_zmq(path: &Path, interface: Interface, target: &ZmqTarget) -> io::Result
         host: Some(target.host.clone()),
         password: Some(target.password.clone()),
     };
-    save_endpoint(path, interface, &endpoint)
+    servers::save_endpoint(path, interface, &endpoint)
 }
 
 fn collect_hosts(file: &Path, ssh_directory: &Path, depth: u8, hosts: &mut Vec<String>) {
@@ -416,12 +417,12 @@ mod connections_tests {
     use pretty_assertions::assert_eq;
     use ql_zmq::console::{CompletionStore, Fetched, Knowledge};
     use rstest::rstest;
-    use tempfile::{TempDir, tempdir};
+    use tempfile::TempDir;
 
     use super::*;
 
     fn connections() -> (TempDir, Connections) {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let connections = Connections {
             servers: Some(directory.path().join("servers")),
             zmq_servers: Some(directory.path().join("zmq")),
@@ -572,7 +573,7 @@ mod connections_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn completions_come_from_both_configurations_and_stay_in_the_own_one() {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let tools = directory.path().join("ql_zmq");
         let connections = Connections {
             servers: Some(directory.path().join("ql_deck/servers")),
@@ -612,7 +613,7 @@ mod connections_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn a_server_file_of_another_host_does_not_count() {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let tools = directory.path().join("ql_zmq");
         let connections = Connections {
             zmq_servers: Some(tools.join("servers")),

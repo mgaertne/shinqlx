@@ -286,7 +286,6 @@ mod source_tests {
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use tempfile::tempdir;
     use zip::{ZipWriter, write::SimpleFileOptions};
 
     use super::*;
@@ -318,7 +317,7 @@ mod source_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn maps_are_found_in_the_game_and_in_workshop_items() {
-        let game = tempdir().expect("a directory");
+        let game = tempfile::tempdir().expect("a directory");
         archive(
             &game.path().join("baseq3/pak00.pk3"),
             &[("maps/Arena.bsp", "from the game")],
@@ -340,7 +339,7 @@ mod source_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn the_later_place_wins() {
-        let game = tempdir().expect("a directory");
+        let game = tempfile::tempdir().expect("a directory");
         let put = |place: &str, content: &str| {
             archive(&game.path().join(place), &[("maps/arena.bsp", content)]);
         };
@@ -363,7 +362,7 @@ mod source_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn a_folder_of_archives_is_enough() {
-        let folder = tempdir().expect("a directory");
+        let folder = tempfile::tempdir().expect("a directory");
         archive(
             &folder.path().join("maps.pk3"),
             &[("maps/arena.bsp", "plain")],
@@ -378,7 +377,7 @@ mod source_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn textures_and_shader_scripts_come_from_all_places() {
-        let game = tempdir().expect("a directory");
+        let game = tempfile::tempdir().expect("a directory");
         archive(
             &game.path().join("baseq3/pak00.pk3"),
             &[

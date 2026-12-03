@@ -9,8 +9,8 @@ use std::{fs, io, path::PathBuf};
 
 use tempfile::{NamedTempFile, TempDir};
 
-use super::source::{Description, Recording, RecordingSource, SourceError, newest_first};
-use crate::ssh::{Remote, quoted};
+use super::source::{self, Description, Recording, RecordingSource, SourceError};
+use crate::ssh::{self, Remote};
 
 const SUFFIX: &str = ".dm_sqx";
 
@@ -48,15 +48,15 @@ impl<R: Remote> ServerFolder<R> {
 
     /// Runs a script of a POSIX shell in the directory, whatever shell the user logs in with.
     fn in_directory(&self, script: &str, output: &mut dyn io::Write) -> Result<(), SourceError> {
-        let script = format!("cd -- {} || exit 1\n{script}", quoted(&self.directory));
+        let script = format!("cd -- {} || exit 1\n{script}", ssh::quoted(&self.directory));
         self.remote
-            .run(&format!("sh -c {}", quoted(&script)), output)
+            .run(&format!("sh -c {}", ssh::quoted(&script)), output)
             .map_err(SourceError::Remote)
     }
 
     fn size_of(&self, name: &str) -> Result<u64, SourceError> {
         let mut output = Vec::new();
-        self.in_directory(&format!("wc -c < {}", quoted(name)), &mut output)?;
+        self.in_directory(&format!("wc -c < {}", ssh::quoted(name)), &mut output)?;
         String::from_utf8_lossy(&output)
             .trim()
             .parse()
@@ -73,7 +73,7 @@ impl<R: Remote> RecordingSource for ServerFolder<R> {
         let mut output = Vec::new();
         self.in_directory(LIST, &mut output)?;
         let mut recordings = parse_list(&output)?;
-        newest_first(&mut recordings);
+        source::newest_first(&mut recordings);
         Ok(recordings)
     }
 
@@ -89,7 +89,7 @@ impl<R: Remote> RecordingSource for ServerFolder<R> {
         let unwritable = |error| SourceError::Download(path.clone(), error);
         // A file of its own, as the same recording may be fetched twice at once.
         let mut download = NamedTempFile::new_in(self.downloads.path()).map_err(unwritable)?;
-        let command = format!("cat -- {}", quoted(name));
+        let command = format!("cat -- {}", ssh::quoted(name));
         self.in_directory(&command, download.as_file_mut())?;
         let received = download.as_file().metadata().map_err(unwritable)?.len();
         // A recording that is still running may have grown in the meantime.
@@ -161,7 +161,6 @@ mod server_tests {
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use tempfile::tempdir;
 
     use super::*;
     use crate::{
@@ -221,7 +220,7 @@ mod server_tests {
     const DIRECTORY: &str = "it's the demos";
 
     fn home() -> TempDir {
-        let home = tempdir().expect("a directory");
+        let home = tempfile::tempdir().expect("a directory");
         let demos = home.path().join(DIRECTORY);
         fs::create_dir(&demos).expect("created");
         for name in ["old.dm_sqx", "new match.dm_sqx", "bare.dm_sqx"] {
@@ -259,7 +258,7 @@ mod server_tests {
     #[test]
     #[cfg_attr(miri, ignore = "runs a program, which Miri cannot do")]
     fn an_empty_directory_lists_nothing() {
-        let home = tempdir().expect("a directory");
+        let home = tempfile::tempdir().expect("a directory");
 
         let listed = folder(home.path(), "~").recordings().expect("listed");
 
@@ -269,7 +268,7 @@ mod server_tests {
     #[test]
     #[cfg_attr(miri, ignore = "runs a program, which Miri cannot do")]
     fn a_missing_directory_is_reported() {
-        let home = tempdir().expect("a directory");
+        let home = tempfile::tempdir().expect("a directory");
 
         let listed = folder(home.path(), "nowhere").recordings();
 

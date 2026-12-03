@@ -451,7 +451,7 @@ mod geometry_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::map::bsp_of_quads;
+    use crate::map;
 
     const FLOOR: [[f32; 3]; 4] = [
         [0.0, 0.0, 0.0],
@@ -462,7 +462,7 @@ mod geometry_tests {
 
     #[test]
     fn the_surfaces_of_the_world_become_triangles() {
-        let geometry = Geometry::parse(&bsp_of_quads(&[FLOOR, FLOOR])).expect("a map");
+        let geometry = Geometry::parse(&map::bsp_of_quads(&[FLOOR, FLOOR])).expect("a map");
 
         assert_eq!(geometry.models.len(), 1);
         assert_eq!(
@@ -476,7 +476,7 @@ mod geometry_tests {
     #[case::empty(Vec::new(), BspError::NotAMap)]
     #[case::other_file(b"PK\x03\x04 something".to_vec(), BspError::NotAMap)]
     #[case::other_game(b"IBSP\x1e\0\0\0".to_vec(), BspError::Version(30))]
-    #[case::cut_off(bsp_of_quads(&[FLOOR])[..200].to_vec(), BspError::Damaged)]
+    #[case::cut_off(map::bsp_of_quads(&[FLOOR])[..200].to_vec(), BspError::Damaged)]
     fn unusable_files_are_refused(#[case] file: Vec<u8>, #[case] expected: BspError) {
         assert_eq!(Geometry::parse(&file), Err(expected));
     }
@@ -487,7 +487,7 @@ mod geometry_tests {
         ignore = "takes minutes under Miri: parses a damaged map for every byte"
     )]
     fn damaged_files_never_end_the_program() {
-        let map = bsp_of_quads(&[FLOOR]);
+        let map = map::bsp_of_quads(&[FLOOR]);
         for position in 0..map.len() {
             let mut damaged = map.clone();
             damaged[position] = 0xff;

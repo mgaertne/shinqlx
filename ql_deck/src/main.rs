@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use clap::Parser;
 use eframe::egui;
-use ql_deck::{App, Connections, FolderPicker, MapPlaces, demos::LocalFolder, icon};
+use ql_deck::{App, Connections, FolderPicker, MapPlaces, demos::LocalFolder};
 
 /// QL Deck: browses the recordings (`.dm_sqx`) of shinqlx and converts them to demos.
 #[derive(Debug, Parser)]
@@ -43,7 +43,7 @@ fn main() -> eframe::Result {
     let mut viewport = egui::ViewportBuilder::default()
         .with_app_id("ql_deck")
         .with_inner_size([1000.0, 720.0]);
-    if let Some(icon) = icon() {
+    if let Some(icon) = ql_deck::icon() {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions {

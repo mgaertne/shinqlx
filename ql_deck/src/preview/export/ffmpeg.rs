@@ -10,7 +10,7 @@ use std::{
 };
 
 use super::{ExportError, plan::Quality};
-use crate::ssh::without_console;
+use crate::ssh;
 
 fn arguments(quality: Quality, sound: Option<&Path>, target: &Path) -> Vec<OsString> {
     let size = format!("{}x{}", quality.size[0], quality.size[1]);
@@ -80,7 +80,7 @@ impl Encoder {
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(complaints.try_clone().map_err(ExportError::Io)?);
-        without_console(&mut command);
+        ssh::without_console(&mut command);
         let mut process = command.spawn().map_err(ExportError::Start)?;
         Ok(Self {
             pictures: process.stdin.take(),

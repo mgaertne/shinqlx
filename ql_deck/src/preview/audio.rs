@@ -15,7 +15,7 @@ use glam::Vec3;
 use ql_sqx::scene::{Occurrence, Replay};
 pub(crate) use speaker::{Silent, Speaker, SpeakerOpener, loudspeaker, silent};
 
-use super::camera::{View, direction};
+use super::camera::{self, View};
 
 /// What is closer than this is heard at full volume.
 const NEAR: f32 = 80.0;
@@ -51,7 +51,7 @@ impl Listener {
         }
         let towards = Vec3::from(occurrence.position) - self.view.eye;
         let volume = (1.0 - (towards.length() - NEAR) / REACH).clamp(0.0, 1.0);
-        let right = direction(0.0, self.view.yaw - 90.0).dot(towards.normalize_or_zero());
+        let right = camera::direction(0.0, self.view.yaw - 90.0).dot(towards.normalize_or_zero());
         [right, -right].map(|away| volume * (1.0 - SHADOW * away.max(0.0)))
     }
 }

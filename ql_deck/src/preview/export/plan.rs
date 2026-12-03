@@ -4,8 +4,6 @@ use alloc::format;
 use core::time::Duration;
 use std::path::{Path, PathBuf};
 
-use ql_sqx::file_name_part;
-
 /// Size and pictures per second of a video.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Quality {
@@ -63,7 +61,7 @@ impl Plan {
     pub(crate) fn target(&self, folder: &Path, recording: &str) -> PathBuf {
         let stem = recording.strip_suffix(".dm_sqx").unwrap_or(recording);
         // The name may come from a server.
-        let stem = file_name_part(stem.chars());
+        let stem = ql_sqx::file_name_part(stem.chars());
         let at = |time: Duration| format!("{}m{:02}s", time.as_secs() / 60, time.as_secs() % 60);
         let name = format!("{stem}_{}-{}", at(self.from), at(self.to));
         (1_u32..)
@@ -82,7 +80,6 @@ mod plan_tests {
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use tempfile::tempdir;
 
     use super::*;
 
@@ -120,7 +117,7 @@ mod plan_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn existing_videos_are_kept() {
-        let folder = tempdir().expect("a directory");
+        let folder = tempfile::tempdir().expect("a directory");
         let plan = plan(65, 130, 1.0);
 
         let first = plan.target(folder.path(), "../a match.dm_sqx");

@@ -99,7 +99,7 @@ mod announcer_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::preview::test_scenes::marker;
+    use crate::preview::test_scenes;
 
     fn words(said: &[Occurrence]) -> Vec<(u128, &str)> {
         said.iter()
@@ -115,8 +115,8 @@ mod announcer_tests {
     #[test]
     fn fight_ends_as_the_round_starts() {
         let markers = [
-            marker(10, MarkerKind::RoundCountdown { number: 1 }),
-            marker(20, MarkerKind::RoundStart { number: 1 }),
+            test_scenes::marker(10, MarkerKind::RoundCountdown { number: 1 }),
+            test_scenes::marker(20, MarkerKind::RoundStart { number: 1 }),
         ];
 
         let said = announcements(&markers);
@@ -138,10 +138,10 @@ mod announcer_tests {
     #[test]
     fn nothing_is_said_before_the_countdown_or_without_one() {
         let markers = [
-            marker(5, MarkerKind::RoundStart { number: 1 }),
-            marker(18, MarkerKind::RoundCountdown { number: 2 }),
-            marker(20, MarkerKind::RoundStart { number: 2 }),
-            marker(30, MarkerKind::RoundCountdown { number: 3 }),
+            test_scenes::marker(5, MarkerKind::RoundStart { number: 1 }),
+            test_scenes::marker(18, MarkerKind::RoundCountdown { number: 2 }),
+            test_scenes::marker(20, MarkerKind::RoundStart { number: 2 }),
+            test_scenes::marker(30, MarkerKind::RoundCountdown { number: 3 }),
         ];
 
         let said = announcements(&markers);

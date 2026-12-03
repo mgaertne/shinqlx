@@ -15,13 +15,13 @@ use eframe::{egui, egui_wgpu::RenderState};
 use egui_kittest::kittest::NodeT;
 use egui_kittest::{Harness, kittest::Queryable};
 use pretty_assertions::assert_eq;
-use tempfile::{TempDir, tempdir};
+use tempfile::TempDir;
 
 use super::{
     Preferences,
     export::camera_crew::CameraCrew,
     hud::Style,
-    load::{Loaded, PreviewRequest, load},
+    load::{self, Loaded, PreviewRequest},
     panel::Surroundings,
     places::MapPlaces,
     screen::Screen,
@@ -31,8 +31,8 @@ use super::{
 use crate::{
     demos::{LocalFolder, RecordingSource},
     dialogs::FolderPicker,
-    map::{AssetSource, MapError, MapName, MapSource, bsp_of_quads},
-    model::md3,
+    map::{self, AssetSource, MapError, MapName, MapSource},
+    model,
 };
 
 const RECORDING: &[u8] = include_bytes!("../../../ql_sqx/testdata/arena.dm_sqx");
@@ -95,7 +95,7 @@ impl AssetSource for Everything {
 
     fn files(&self, names: &[String]) -> Result<BTreeMap<String, Vec<u8>>, MapError> {
         let content = |name: &str| match name.rsplit_once('.')?.1 {
-            "md3" => Some(md3(&TAGS, "textures/test/wall", 1)),
+            "md3" => Some(model::md3(&TAGS, "textures/test/wall", 1)),
             "skin" => Some(b"body,models/invented/skin.png\n".to_vec()),
             "cfg" => Some(Vec::new()),
             "wav" => Some(wave()),
@@ -125,7 +125,7 @@ impl MapSource for Everything {
             [400.0, 512.0, 256.0],
             [400.0, -512.0, 256.0],
         ];
-        Ok(bsp_of_quads(&[square(0.0), wall]))
+        Ok(map::bsp_of_quads(&[square(0.0), wall]))
     }
 }
 
@@ -151,7 +151,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         fs::write(directory.path().join("arena.dm_sqx"), RECORDING).expect("written");
         fs::write(directory.path().join("arena.json"), SIDECAR).expect("written");
         Self { directory }
@@ -172,7 +172,7 @@ impl Fixture {
     }
 
     fn loaded(&self) -> Loaded {
-        load(&self.request(), &Everything).expect("loaded")
+        load::load(&self.request(), &Everything).expect("loaded")
     }
 
     /// A program that behaves like `ffmpeg`, but only notes how many bytes of pictures it got.
