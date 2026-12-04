@@ -60,8 +60,15 @@ impl From<&[&str]> for CommandNames {
 impl CommandNames {
     /// Whether `names` are the same names, in any order.
     pub(crate) fn are(&self, names: &[String]) -> bool {
-        self.0.len() == names.len() && names.iter().all(|name| self.0.contains(name))
+        same_names(&self.0, names)
     }
+}
+
+/// Whether both hold the same names as often, in any order.
+fn same_names(left: &[String], right: &[String]) -> bool {
+    use itertools::Itertools;
+
+    left.len() == right.len() && left.iter().sorted().eq(right.iter().sorted())
 }
 
 /// A class representing an input-triggered command.
@@ -1977,11 +1984,7 @@ impl CommandInvokerMethods for Bound<'_, CommandInvoker> {
         self.get().commands.read().iter().any(|prio_cmds| {
             prio_cmds.iter().any(|cmd| {
                 let bound_cmd = cmd.bind(self.py()).get();
-                bound_cmd.name.len() == borrowed_command.name.len()
-                    && bound_cmd
-                        .name
-                        .iter()
-                        .all(|name| borrowed_command.name.contains(name))
+                same_names(&bound_cmd.name, &borrowed_command.name)
                     && bound_cmd
                         .handler
                         .bind(self.py())
@@ -2055,11 +2058,7 @@ def remove_command(cmd):
         for prio_commands in commands.iter_mut() {
             prio_commands.retain(|cmd| {
                 let bound_cmd = cmd.bind(self.py()).get();
-                bound_cmd.name.len() != borrowed_command.name.len()
-                    || !borrowed_command
-                        .name
-                        .iter()
-                        .all(|name| bound_cmd.name.contains(name))
+                !same_names(&bound_cmd.name, &borrowed_command.name)
                     || bound_cmd
                         .handler
                         .bind(self.py())

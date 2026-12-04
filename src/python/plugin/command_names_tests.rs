@@ -104,6 +104,37 @@ fn remove_command_matches_all_names_in_any_order(
 }
 
 #[rstest]
+#[case("['foo', 'foo']", "['foo', 'bar']", 1)]
+#[case("['foo', 'bar']", "['foo', 'foo']", 1)]
+#[case("['foo', 'foo']", "['foo', 'foo']", 0)]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn remove_command_counts_repeated_names(
+    _pyshinqlx_setup: (),
+    #[case] added: &str,
+    #[case] removed: &str,
+    #[case] left: usize,
+) {
+    let code = format!(
+        "plugin.add_command({added}, handler)\n\
+         plugin.remove_command({removed}, handler)\n\
+         assert len(plugin.commands) == {left}",
+    );
+    run_with_plugin(&CString::new(code).expect("the code has no NUL"));
+}
+
+#[rstest]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn a_command_with_other_repeated_names_is_no_duplicate(_pyshinqlx_setup: ()) {
+    run_with_plugin(
+        c"plugin.add_command(['foo', 'foo'], handler)
+plugin.add_command(['foo', 'bar'], handler)
+assert [command.name for command in plugin.commands] == [['foo', 'foo'], ['foo', 'bar']]",
+    );
+}
+
+#[rstest]
 #[case(
     "",
     "Command(plugin, ['ok', 3], handler, 0, None, None, False, 0, True, '')",
