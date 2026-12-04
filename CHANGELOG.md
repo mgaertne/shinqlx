@@ -100,6 +100,10 @@ Changes since 0.9.1.
 * The crates follow the Rust style guide of Google: imports name what they use (only the preludes of shinqlx are
   imported as a whole), free functions are called through their modules, loops replace `for_each`, and arguments that
   are only read are borrowed. The public functions of `ql_zmq` that only return a value are `#[must_use]`.
+* The plugin API reads what it is given into its own types: a player (`PlayerRef`), a list of players
+  (`PlayerList`), a team, privilege level or holdable (`MemberName`), the names of a command (`CommandNames`) and a
+  player of a database (`DatabasePlayer`). Each rule of minqlx for these arguments now lives in one place; tests
+  through Python pin what the methods accept.
 
 ## 0.9.1 (2026-11-29)
 
