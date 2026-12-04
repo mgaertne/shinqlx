@@ -128,7 +128,7 @@ pub fn write_demo_files(
     write(recording, directory, private_messages, whole, name, select)
 }
 
-/// Like [`write_demo_files`] for the demos of a section, see [`export_dm91_between`]. Their names
+/// Like [`write_demo_files`] for the demos of a section, see [`export::export_dm91_between`]. Their names
 /// also tell where the section begins and ends.
 pub fn write_demo_files_between(
     recording: &Path,
