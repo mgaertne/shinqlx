@@ -56,6 +56,7 @@ pub struct Renderer {
 impl Renderer {
     /// Shows the messages of the types of `include`, all of them if it is empty, without those of `exclude`.
     /// `coloring` says whether the lines carry ANSI escape sequences.
+    #[must_use]
     pub fn new(
         format: OutputFormat,
         include: &[String],

@@ -29,6 +29,7 @@ pub struct SessionFiles {
 impl SessionFiles {
     /// The files of a session with the server at `host`. `profile` is the name of its server file below
     /// `config`; without one, what the server reports goes into text files named after the host.
+    #[must_use]
     pub fn new(host: String, profile: Option<String>, config: Option<PathBuf>) -> Self {
         Self {
             host,
@@ -38,11 +39,13 @@ impl SessionFiles {
     }
 
     /// The files of a session that uses the config directory of the ZMQ tools.
+    #[must_use]
     pub fn of_zmq_tools(host: String, profile: Option<String>) -> Self {
         Self::new(host, profile, config_dir())
     }
 
     /// The host as part of a file name, none for another transport than TCP.
+    #[must_use]
     pub fn host_slug(&self) -> Option<String> {
         self.host
             .strip_prefix("tcp://")

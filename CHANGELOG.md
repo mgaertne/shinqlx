@@ -92,6 +92,9 @@ Changes since 0.9.1.
 * The structures and enums are compared with the 64-bit and the 32-bit game module; the entry of the admin command
   table now has the layout of the game module, and tests pin the layout of the entity, the client, the level and the
   item of the game module.
+* The crates follow the Rust style guide of Google: imports name what they use (only the preludes of shinqlx are
+  imported as a whole), free functions are called through their modules, loops replace `for_each`, and arguments that
+  are only read are borrowed. The public functions of `ql_zmq` that only return a value are `#[must_use]`.
 
 ## 0.9.1 (2026-11-29)
 

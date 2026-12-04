@@ -36,6 +36,7 @@ pub enum ColorChoice {
 
 impl ColorChoice {
     /// Whether the output is colored now.
+    #[must_use]
     pub fn enabled(self) -> bool {
         match self {
             Self::Always => true,
@@ -55,6 +56,7 @@ impl ColorChoice {
     }
 
     /// The name of the choice in a server file.
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Auto => "auto",
@@ -66,6 +68,7 @@ impl ColorChoice {
 
 /// Whether a switch is on: `--x` (`on`) and `--no-x` (`off`) win over `file`, `off` wins when both are set, and
 /// without any of them the file decides, off by default.
+#[must_use]
 pub const fn switch(on: bool, off: bool, file: Option<bool>) -> bool {
     !off && (on || matches!(file, Some(true)))
 }
@@ -104,6 +107,7 @@ pub fn context(io_threads: i32) -> ZmqResult<Context> {
 }
 
 /// The events of a connection that are worth a message; `connected` adds the first connect of the socket.
+#[must_use]
 pub fn monitor_flags(connected: bool) -> MonitorFlags {
     let flags = MonitorFlags::HandshakeSucceeded
         | MonitorFlags::HandshakeFailedAuth

@@ -13,6 +13,7 @@ use uuid::Uuid;
 use crate::{LinkEvent, Reconnect, context, monitor_flags};
 
 /// A reply of the rcon interface without line breaks and the marker Quake puts in front of some lines.
+#[must_use]
 pub fn trim_ql_msg(msg: &str) -> String {
     msg.replace("\n", "")
         .replace("\\n", "")

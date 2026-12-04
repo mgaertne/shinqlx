@@ -8,6 +8,7 @@ fn is_color_code(bytes: &[u8], at: usize) -> bool {
 }
 
 /// Splits `input` at its color codes into `(code, text)` pairs; text before the first code has the code `"reset"`.
+#[must_use]
 pub fn split_ql_colors(input: &str) -> Vec<(&str, &str)> {
     let bytes = input.as_bytes();
     let first_code = (0..bytes.len())
@@ -43,6 +44,7 @@ pub fn split_ql_colors(input: &str) -> Vec<(&str, &str)> {
 
 /// The RGB values of `^1` to `^7`, from the 8 color palette in the guide at <https://www.euere.eu/ql/>.
 /// `^0` is `None`: it stays the black of the terminal theme, so that it remains readable.
+#[must_use]
 pub fn ql_rgb(code: &str) -> Option<(u8, u8, u8)> {
     match code {
         "^0" => None,

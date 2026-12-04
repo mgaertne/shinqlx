@@ -91,11 +91,13 @@ fn merge_list(table: &mut Table, key: &str, found: &[String]) {
 
 impl ServerFile {
     /// The server file at `path`, which does not have to exist yet.
+    #[must_use]
     pub fn new(path: PathBuf) -> Self {
         Self { path }
     }
 
     /// Where the file is.
+    #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -111,6 +113,7 @@ impl ServerFile {
     }
 
     /// What to tell the user when other users can read a password in the file.
+    #[must_use]
     pub fn exposure_warning(&self) -> Option<String> {
         exposure_warning(&self.path)
     }
@@ -156,6 +159,7 @@ impl ServerFile {
     }
 
     /// The names of commands and cvars the server listed.
+    #[must_use]
     pub fn names(&self) -> Vec<String> {
         self.completions("names")
     }

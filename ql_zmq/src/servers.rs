@@ -18,11 +18,13 @@ use toml_edit::{Item, Table, TableLike, value};
 const CONFIG_DIR_NAME: &str = "ql_zmq";
 
 /// The config directory, `~/.config/ql_zmq/` on Linux.
+#[must_use]
 pub fn config_dir() -> Option<PathBuf> {
     ProjectDirs::from("", "", CONFIG_DIR_NAME).map(|dirs| dirs.config_dir().to_path_buf())
 }
 
 /// A server name becomes a file name, so it may not contain path separators or start with a dot.
+#[must_use]
 pub fn is_server_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('.')
@@ -32,16 +34,19 @@ pub fn is_server_name(name: &str) -> bool {
 }
 
 /// The file `servers/<name>.toml` in the config directory.
+#[must_use]
 pub fn server_file(name: &str) -> Option<PathBuf> {
     config_dir().and_then(|dir| server_file_in(&dir, name))
 }
 
 /// The file `servers/<name>.toml` below `dir`, if `name` is a valid server name.
+#[must_use]
 pub fn server_file_in(dir: &Path, name: &str) -> Option<PathBuf> {
     is_server_name(name).then(|| dir.join("servers").join(format!("{name}.toml")))
 }
 
 /// `host` as a ZMQ URI, `tcp://` is assumed when it names no scheme.
+#[must_use]
 pub fn with_scheme(host: String) -> String {
     if host.contains("://") {
         host
@@ -76,6 +81,7 @@ pub fn existing(name: &str, path: PathBuf) -> io::Result<PathBuf> {
 }
 
 /// What to tell the user when other users can read a password in the file.
+#[must_use]
 pub fn exposure_warning(path: &Path) -> Option<String> {
     password_is_exposed(path).then(|| {
         format!(
@@ -121,6 +127,7 @@ pub struct Endpoint {
 }
 
 /// `endpoint` with its port replaced, `tcp://127.0.0.1:27961` and `27962` give `tcp://127.0.0.1:27962`.
+#[must_use]
 pub fn with_port(endpoint: &str, port: i64) -> String {
     let base = endpoint
         .rsplit_once(':')
@@ -294,6 +301,7 @@ pub fn write_private(path: &Path, text: &str) -> io::Result<()> {
 
 /// `true` when other users can read a file that holds a password.
 #[cfg(unix)]
+#[must_use]
 pub fn password_is_exposed(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
 

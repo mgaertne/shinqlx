@@ -51,6 +51,7 @@ pub struct Dialogue {
 
 impl Dialogue {
     /// A new exchange; `completions` says whether the lists of the server are asked for once it is connected.
+    #[must_use]
     pub fn new(completions: Completions) -> Self {
         Self {
             fetch: FetchState::new(completions),

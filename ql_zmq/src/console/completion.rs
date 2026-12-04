@@ -381,6 +381,7 @@ pub struct Completion {
 
 impl Completion {
     /// The word of `typed` that the suggestions replace.
+    #[must_use]
     pub fn word<'a>(&self, typed: &'a str) -> &'a str {
         typed.get(self.start..).unwrap_or_default()
     }
