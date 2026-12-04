@@ -1253,6 +1253,116 @@ mod stats_hook_tests {
             })
             .run(|| shinqlx_stats_flag_status(1, 0, ptr::null_mut()));
     }
+
+    #[rstest]
+    #[serial]
+    fn stats_medal_without_a_name_is_only_forwarded() {
+        let try_from_ctx = MockGameEntity::try_from_context();
+        try_from_ctx.expect().times(0);
+        let medal_dispatcher_ctx = medal_dispatcher_context();
+        medal_dispatcher_ctx.expect().times(0);
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine.expect_stats_medal().times(1);
+            })
+            .run(|| shinqlx_stats_medal(ptr::null_mut(), ptr::null(), 1));
+    }
+}
+
+#[cfg(test)]
+mod scoreboard_hook_tests {
+    use core::{borrow::BorrowMut, ffi::CStr, ptr};
+
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::{fits_into_a_command, shinqlx_scoreboard};
+    use crate::{
+        engine::types::{GEntityBuilder, gentity_t},
+        fixes::scoreboard_trim::LONGEST_COMMAND,
+        prelude::*,
+        test_prelude::*,
+    };
+
+    const SCOREBOARD: &CStr = c"scores 0";
+
+    fn scoreboard_of(ent: *mut gentity_t) -> *const core::ffi::c_char {
+        let mut result = ptr::null();
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine
+                    .expect_build_scoreboard()
+                    .returning(|_, _| SCOREBOARD.as_ptr())
+                    .times(1);
+            })
+            .run(|| result = shinqlx_scoreboard::<0>(ent));
+        result
+    }
+
+    #[test]
+    #[serial]
+    fn scoreboard_with_no_main_engine_lets_the_game_send_the_short_one() {
+        assert!(shinqlx_scoreboard::<0>(ptr::null_mut()).is_null());
+    }
+
+    #[test]
+    #[serial]
+    fn scoreboard_without_a_level_is_built_as_it_is() {
+        let level_ctx = MockCurrentLevel::try_get_context();
+        level_ctx
+            .expect()
+            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+
+        assert_eq!(scoreboard_of(ptr::null_mut()), SCOREBOARD.as_ptr());
+    }
+
+    #[test]
+    #[serial]
+    fn scoreboard_for_something_that_is_no_entity_is_built_as_it_is() {
+        let level_ctx = MockCurrentLevel::try_get_context();
+        level_ctx.expect().returning(|| Ok(MockCurrentLevel::new()));
+        let try_from_ctx = MockGameEntity::try_from_context();
+        try_from_ctx
+            .expect()
+            .returning(|_| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+
+        assert_eq!(scoreboard_of(ptr::null_mut()), SCOREBOARD.as_ptr());
+    }
+
+    #[test]
+    #[serial]
+    fn a_scoreboard_that_fits_is_sent_as_it_is() {
+        let level_ctx = MockCurrentLevel::try_get_context();
+        level_ctx.expect().returning(|| Ok(MockCurrentLevel::new()));
+        let try_from_ctx = MockGameEntity::try_from_context();
+        try_from_ctx.expect().returning(|_| {
+            let mut mock_gentity = MockGameEntity::new();
+            mock_gentity.expect_get_entity_id().return_const(3);
+            Ok(mock_gentity)
+        });
+        let mut ent = GEntityBuilder::default()
+            .build()
+            .expect("this should not happen");
+
+        assert_eq!(scoreboard_of(ent.borrow_mut()), SCOREBOARD.as_ptr());
+    }
+
+    #[rstest]
+    #[case(0, true)]
+    #[case(LONGEST_COMMAND, true)]
+    #[case(LONGEST_COMMAND + 1, false)]
+    fn a_scoreboard_fits_up_to_the_longest_command(#[case] length: usize, #[case] fits: bool) {
+        let mut scoreboard = vec![b'x'; length];
+        scoreboard.push(0);
+
+        assert_eq!(fits_into_a_command(scoreboard.as_ptr().cast()), fits);
+    }
+
+    #[test]
+    fn no_scoreboard_does_not_fit() {
+        assert!(!fits_into_a_command(ptr::null()));
+    }
 }
 
 #[cfg(test)]
@@ -1457,6 +1567,32 @@ mod cvar_get_hook_tests {
             })
             .run(|| {
                 let result = shinqlx_cvar_get(name.as_ptr(), c"40".as_ptr(), flags);
+                assert_eq!(result, pointer);
+            });
+    }
+
+    #[test]
+    #[serial]
+    fn cvar_get_of_sv_fps_with_a_rate_returns_the_cvar() {
+        let mut cvar = CVarBuilder::default()
+            .string(c"125".as_ptr().cast_mut())
+            .build()
+            .expect("this should not happen");
+        let pointer = ptr::from_mut(cvar.borrow_mut());
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine
+                    .expect_get_cvar_undetected()
+                    .returning_st(move |_, _, _| pointer)
+                    .times(1);
+            })
+            .run(|| {
+                let result = shinqlx_cvar_get(
+                    c"sv_fps".as_ptr(),
+                    c"40".as_ptr(),
+                    cvar_flags::CVAR_ROM as i32,
+                );
                 assert_eq!(result, pointer);
             });
     }
@@ -2473,6 +2609,22 @@ mod hooks_tests {
     #[serial]
     fn set_configstring_with_no_main_engine() {
         shinqlx_set_configstring(42u32, "some value");
+    }
+
+    #[rstest]
+    #[serial]
+    fn set_configstring_with_an_index_beyond_the_engine_is_ignored(
+        set_configstring_dispatcher_ctx: __set_configstring_dispatcher::Context,
+    ) {
+        set_configstring_dispatcher_ctx.expect().times(0);
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine.expect_set_configstring().times(0);
+            })
+            .run(|| {
+                shinqlx_set_configstring(u32::MAX, "some value");
+            });
     }
 
     #[rstest]
@@ -3527,6 +3679,19 @@ mod hooks_tests {
             .expect("this should not happen");
 
         shinqlx_sv_dropclient(client.borrow_mut(), c"bye".as_ptr());
+    }
+
+    #[test]
+    #[serial]
+    fn sv_dropclient_of_an_invalid_client_does_nothing() {
+        let client_try_from_ctx = MockClient::try_from_context();
+        client_try_from_ctx
+            .expect()
+            .returning(|_| Err(QuakeLiveEngineError::NullPointerPassed));
+        let client_disconnect_dispatcher_ctx = client_disconnect_dispatcher_context();
+        client_disconnect_dispatcher_ctx.expect().times(0);
+
+        shinqlx_sv_dropclient(ptr::null_mut(), c"bye".as_ptr());
     }
 
     fn query_address(type_: netadrtype_t) -> netadr_t {
