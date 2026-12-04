@@ -18,8 +18,8 @@ use pyo3::{
 use tap::{TapOptional, TryConv};
 
 use super::{
-    ConnectionStates, PlayerRef, Teams, addadmin, addmod, addscore, ban, demote, mute, put,
-    quoted_text, tempban, unmute,
+    ConnectionStates, MemberName, PlayerRef, Teams, addadmin, addmod, addscore, ban, demote, mute,
+    put, quoted_text, tempban, unmute,
 };
 use crate::{
     MAIN_ENGINE,
@@ -317,8 +317,8 @@ impl Player {
     }
 
     #[setter(team)]
-    fn set_team(slf: &Bound<'_, Self>, new_team: &Bound<'_, PyAny>) -> PyResult<()> {
-        slf.set_team(&python::name_of(new_team)?)
+    fn set_team(slf: &Bound<'_, Self>, new_team: MemberName) -> PyResult<()> {
+        slf.set_team(new_team.as_str())
     }
 
     /// The values of `color1` and `color2` in the player's cvars.
@@ -417,9 +417,8 @@ impl Player {
     }
 
     #[setter(privileges)]
-    fn set_privileges(slf: &Bound<'_, Self>, value: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let value = value.map(python::name_of).transpose()?;
-        slf.set_privileges(value.as_deref())
+    fn set_privileges(slf: &Bound<'_, Self>, value: Option<MemberName>) -> PyResult<()> {
+        slf.set_privileges(value.as_ref().map(MemberName::as_str))
     }
 
     /// The country of the player.
@@ -522,9 +521,8 @@ impl Player {
     }
 
     #[setter(holdable)]
-    fn set_holdable(slf: &Bound<'_, Self>, holdable: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let holdable = holdable.map(python::name_of).transpose()?;
-        slf.set_holdable(holdable.as_deref())
+    fn set_holdable(slf: &Bound<'_, Self>, holdable: Option<MemberName>) -> PyResult<()> {
+        slf.set_holdable(holdable.as_ref().map(MemberName::as_str))
     }
 
     /// Drop the player's holdable.
@@ -738,8 +736,8 @@ impl Player {
     }
 
     /// Put a player on a specific team.
-    pub(crate) fn put(slf: &Bound<'_, Self>, team: &Bound<'_, PyAny>) -> PyResult<()> {
-        slf.put(&python::name_of(team)?)
+    pub(crate) fn put(slf: &Bound<'_, Self>, team: MemberName) -> PyResult<()> {
+        slf.put(team.as_str())
     }
 
     /// Add the given score to the player.

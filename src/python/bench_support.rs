@@ -15,8 +15,8 @@ use pyo3::{
 };
 
 use super::{
-    EVENT_DISPATCHERS, PYSHINQLX_INITIALIZED, PythonReturnCodes, clean_text as clean_text_impl,
-    decorators, dispatchers,
+    EVENT_DISPATCHERS, MemberName, PYSHINQLX_INITIALIZED, PythonReturnCodes,
+    clean_text as clean_text_impl, decorators, dispatchers,
     events::{
         ChatEventDispatcher, ClientCommandDispatcher, CommandDispatcher, ConsolePrintDispatcher,
         DamageDispatcher, DeathDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
@@ -24,7 +24,7 @@ use super::{
         ServerCommandDispatcher, SetConfigstringDispatcher, StatsDispatcher, VoteCalledDispatcher,
         VoteDispatcher, VoteStartedDispatcher, dispatcher_debug_log as dispatcher_debug_log_impl,
     },
-    name_of, pyshinqlx_module, stats_listener,
+    pyshinqlx_module, stats_listener,
 };
 use crate::python::prelude::*;
 
@@ -388,7 +388,9 @@ impl NameOfCase {
         Python::attach(|py| {
             let value = self.0.bind(py);
             for _ in 0..iterations {
-                name_of(value).expect("could not determine the name");
+                value
+                    .extract::<MemberName>()
+                    .expect("could not determine the name");
             }
         });
     }

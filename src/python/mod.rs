@@ -114,8 +114,8 @@ pub(crate) use flag_enums::{CvarFlags, DamageFlags};
 pub(crate) use flight::Flight;
 pub(crate) use game::{Game, GameMethods, NonexistentGameError};
 pub(crate) use game_enums::{
-    ConnectionState, GameState, Priority, Privileges, ReturnCode, RoundState, Team, VoteState,
-    Weapon, name_of,
+    ConnectionState, GameState, MemberName, Priority, Privileges, ReturnCode, RoundState, Team,
+    VoteState, Weapon,
 };
 pub(crate) use holdable::Holdable;
 use log::{debug, error};
@@ -1936,8 +1936,8 @@ pub(crate) mod pyshinqlx_test_support {
     use pyo3::intern;
 
     use super::{
-        AbstractChannel, Command, Flight, Holdable, Player, PlayerInfo, PlayerRef, PlayerState,
-        Powerups, Vector3, Weapons,
+        AbstractChannel, Command, Flight, Holdable, MemberName, Player, PlayerInfo, PlayerRef,
+        PlayerState, Powerups, Vector3, Weapons,
     };
     use crate::{
         engine::{
@@ -2179,6 +2179,11 @@ while not shinqlx.next_frame_tasks.empty():
             team: team_t::TEAM_SPECTATOR.0,
             privileges: privileges_t::PRIV_NONE.0,
         }
+    }
+
+    /// What the plugin API reads from `name` where it asks for a team, privilege level or holdable.
+    pub(crate) fn member_name(name: &Bound<'_, PyAny>) -> MemberName {
+        name.extract().expect("the text names a member")
     }
 
     /// What the plugin API reads from `name` where it asks for a player.

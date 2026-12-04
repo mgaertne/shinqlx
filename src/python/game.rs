@@ -21,7 +21,7 @@ use crate::{
     },
     prelude::CurrentLevel,
     python,
-    python::{MapInfo, PlayerRef, embed, game_enums::RoundState, prelude::*},
+    python::{MapInfo, MemberName, PlayerRef, embed, game_enums::RoundState, prelude::*},
 };
 
 create_exception!(
@@ -439,29 +439,23 @@ impl Game {
     #[classmethod]
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
     /// Lock all teams or just the given team.
-    fn lock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let team = team.map(python::name_of).transpose()?;
-        let team = team.as_deref();
+    fn lock(cls: &Bound<'_, PyType>, team: Option<MemberName>) -> PyResult<()> {
+        let team = team.as_ref().map(MemberName::as_str);
         cls.py().detach(|| lock(team))
     }
 
     #[classmethod]
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
     /// Unlock all teams or just the given team.
-    fn unlock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let team = team.map(python::name_of).transpose()?;
-        let team = team.as_deref();
+    fn unlock(cls: &Bound<'_, PyType>, team: Option<MemberName>) -> PyResult<()> {
+        let team = team.as_ref().map(MemberName::as_str);
         cls.py().detach(|| unlock(team))
     }
 
     #[classmethod]
     /// Put a player on a specific team.
-    fn put(
-        cls: &Bound<'_, PyType>,
-        player: PlayerRef<'_>,
-        team: &Bound<'_, PyAny>,
-    ) -> PyResult<()> {
-        put(cls.py(), &player, &python::name_of(team)?)
+    fn put(cls: &Bound<'_, PyType>, player: PlayerRef<'_>, team: MemberName) -> PyResult<()> {
+        put(cls.py(), &player, team.as_str())
     }
 
     #[classmethod]
@@ -532,9 +526,8 @@ impl Game {
 
     #[classmethod]
     /// Add the given score to the given team.
-    fn addteamscore(cls: &Bound<'_, PyType>, team: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
-        let team = python::name_of(team)?;
-        cls.py().detach(|| addteamscore(&team, score))
+    fn addteamscore(cls: &Bound<'_, PyType>, team: MemberName, score: i32) -> PyResult<()> {
+        cls.py().detach(|| addteamscore(team.as_str(), score))
     }
 
     #[classmethod]
@@ -2781,7 +2774,9 @@ mod pyshinqlx_game_tests {
                 Python::attach(|py| {
                     let result = Game::lock(
                         &py.get_type::<Game>(),
-                        Some(PyString::new(py, "invalid_team").as_any()),
+                        Some(pyshinqlx_test_support::member_name(
+                            PyString::new(py, "invalid_team").as_any(),
+                        )),
                     );
                     assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
                 });
@@ -2815,7 +2810,9 @@ mod pyshinqlx_game_tests {
                 let result = Python::attach(|py| {
                     Game::lock(
                         &py.get_type::<Game>(),
-                        Some(PyString::new(py, locked_team).as_any()),
+                        Some(pyshinqlx_test_support::member_name(
+                            PyString::new(py, locked_team).as_any(),
+                        )),
                     )
                 });
                 assert!(result.is_ok());
@@ -2830,7 +2827,9 @@ mod pyshinqlx_game_tests {
             Python::attach(|py| {
                 let result = Game::unlock(
                     &py.get_type::<Game>(),
-                    Some(PyString::new(py, "invalid_team").as_any()),
+                    Some(pyshinqlx_test_support::member_name(
+                        PyString::new(py, "invalid_team").as_any(),
+                    )),
                 );
                 assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
             });
@@ -2864,7 +2863,9 @@ mod pyshinqlx_game_tests {
                 let result = Python::attach(|py| {
                     Game::unlock(
                         &py.get_type::<Game>(),
-                        Some(PyString::new(py, locked_team).as_any()),
+                        Some(pyshinqlx_test_support::member_name(
+                            PyString::new(py, locked_team).as_any(),
+                        )),
                     )
                 });
                 assert!(result.is_ok());
@@ -2879,7 +2880,7 @@ mod pyshinqlx_game_tests {
             let result = Game::put(
                 &py.get_type::<Game>(),
                 pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                PyString::new(py, "invalid team").as_any(),
+                pyshinqlx_test_support::member_name(PyString::new(py, "invalid team").as_any()),
             );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
@@ -2893,7 +2894,7 @@ mod pyshinqlx_game_tests {
             let result = Game::put(
                 &py.get_type::<Game>(),
                 pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
-                PyString::new(py, "red").as_any(),
+                pyshinqlx_test_support::member_name(PyString::new(py, "red").as_any()),
             );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
@@ -2915,7 +2916,7 @@ mod pyshinqlx_game_tests {
                     Game::put(
                         &py.get_type::<Game>(),
                         pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                        PyString::new(py, new_team).as_any(),
+                        pyshinqlx_test_support::member_name(PyString::new(py, new_team).as_any()),
                     )
                 });
                 assert!(result.is_ok());
@@ -3225,7 +3226,7 @@ mod pyshinqlx_game_tests {
         Python::attach(|py| {
             let result = Game::addteamscore(
                 &py.get_type::<Game>(),
-                PyString::new(py, "invalid_team").as_any(),
+                pyshinqlx_test_support::member_name(PyString::new(py, "invalid_team").as_any()),
                 42,
             );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
@@ -3250,7 +3251,9 @@ mod pyshinqlx_game_tests {
                 let result = Python::attach(|py| {
                     Game::addteamscore(
                         &py.get_type::<Game>(),
-                        PyString::new(py, locked_team).as_any(),
+                        pyshinqlx_test_support::member_name(
+                            PyString::new(py, locked_team).as_any(),
+                        ),
                         42,
                     )
                 });

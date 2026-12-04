@@ -40,7 +40,7 @@ pub(super) fn richcmp_with_index(
 }
 
 /// Returns the name of a team or privilege level, given as enum member or as string.
-pub(crate) fn name_of(value: &Bound<'_, PyAny>) -> PyResult<String> {
+fn name_of(value: &Bound<'_, PyAny>) -> PyResult<String> {
     if let Ok(team) = value.cast::<Team>() {
         return Ok(team.get().to_string());
     }
@@ -51,6 +51,23 @@ pub(crate) fn name_of(value: &Bound<'_, PyAny>) -> PyResult<String> {
         return Ok(holdable.get().to_string().to_lowercase());
     }
     value.extract::<String>()
+}
+
+/// The name of a team, privilege level or holdable, given as enum member or as text.
+pub(crate) struct MemberName(String);
+
+impl<'a, 'py> FromPyObject<'a, 'py> for MemberName {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        name_of(&obj).map(Self)
+    }
+}
+
+impl MemberName {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// Whether the display of `name` is exactly `other`, without allocating a string for it.

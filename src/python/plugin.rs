@@ -14,7 +14,7 @@ use tap::TapOptional;
 use crate::{
     python,
     python::{
-        AbstractChannel, Command, Game, PlayerList, PlayerRef, TellChannel,
+        AbstractChannel, Command, Game, MemberName, PlayerList, PlayerRef, TellChannel,
         channels::AbstractChannelMethods,
         embed,
         events::{VoteStartedDispatcher, VoteStartedDispatcherMethods},
@@ -1061,29 +1061,23 @@ impl Plugin {
     /// Lock all teams or just the given team.
     #[classmethod]
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
-    fn lock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let team = team.map(python::name_of).transpose()?;
-        let team = team.as_deref();
+    fn lock(cls: &Bound<'_, PyType>, team: Option<MemberName>) -> PyResult<()> {
+        let team = team.as_ref().map(MemberName::as_str);
         cls.py().detach(|| lock(team))
     }
 
     /// Unlock all teams or just the given team.
     #[classmethod]
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
-    fn unlock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let team = team.map(python::name_of).transpose()?;
-        let team = team.as_deref();
+    fn unlock(cls: &Bound<'_, PyType>, team: Option<MemberName>) -> PyResult<()> {
+        let team = team.as_ref().map(MemberName::as_str);
         cls.py().detach(|| unlock(team))
     }
 
     /// Put a player on a specific team.
     #[classmethod]
-    fn put(
-        cls: &Bound<'_, PyType>,
-        player: PlayerRef<'_>,
-        team: &Bound<'_, PyAny>,
-    ) -> PyResult<()> {
-        put(cls.py(), &player, &python::name_of(team)?)
+    fn put(cls: &Bound<'_, PyType>, player: PlayerRef<'_>, team: MemberName) -> PyResult<()> {
+        put(cls.py(), &player, team.as_str())
     }
 
     /// Mute the given player.
@@ -1154,9 +1148,8 @@ impl Plugin {
 
     /// Add the given score to the given team.
     #[classmethod]
-    fn addteamscore(cls: &Bound<'_, PyType>, team: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
-        let team = python::name_of(team)?;
-        cls.py().detach(|| addteamscore(&team, score))
+    fn addteamscore(cls: &Bound<'_, PyType>, team: MemberName, score: i32) -> PyResult<()> {
+        cls.py().detach(|| addteamscore(team.as_str(), score))
     }
 
     /// Set the match time to the one provided.
