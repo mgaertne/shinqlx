@@ -128,7 +128,7 @@ mod handle_rcon_tests {
                 .expect("could not get handler from test module");
             let command = Command::py_new(
                 &plugin,
-                PyString::intern(py, "asdf").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "asdf").as_any()),
                 &cmd_handler,
                 0,
                 py.None().bind(py),
@@ -179,7 +179,7 @@ mod handle_rcon_tests {
 
             let command = Command::py_new(
                 &plugin,
-                PyString::intern(py, "asdf").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "asdf").as_any()),
                 &cmd_handler,
                 0,
                 py.None().bind(py),

@@ -618,7 +618,9 @@ def returns_string_hook(*args, **kwargs):
                     );
                     let command = Command::py_new(
                         &plugin,
-                        PyString::intern(py, "asdf").as_any(),
+                        pyshinqlx_test_support::command_names(
+                            PyString::intern(py, "asdf").as_any(),
+                        ),
                         &cmd_handler,
                         0,
                         py.None().bind(py),

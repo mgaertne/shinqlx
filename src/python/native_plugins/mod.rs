@@ -19,12 +19,12 @@ mod workshop;
 
 use std::sync::LazyLock;
 
-use pyo3::{intern, types::PyString};
+use pyo3::intern;
 use regex_lite::Regex;
 
 use super::{
     Player, PlayerMethods,
-    commands::CommandPriorities,
+    commands::{CommandNames, CommandPriorities},
     plugin::{Plugin, PluginMethods, cvar_flag, cvar_float, cvar_int},
 };
 use crate::python::{embed, prelude::*};
@@ -119,13 +119,8 @@ fn add_command(
     usage: &str,
     channels: Option<Bound<'_, PyAny>>,
 ) -> PyResult<()> {
-    let py = plugin.py();
-    let name = match names {
-        [single] => PyString::new(py, single).into_any(),
-        several => pyo3::types::PyTuple::new(py, several)?.into_any(),
-    };
     plugin.add_command(
-        &name,
+        CommandNames::from(names),
         &plugin.getattr(handler)?,
         permission,
         channels,

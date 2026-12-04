@@ -9,12 +9,12 @@ use pyo3::{
     intern,
     types::{PyBool, PyDict, PyFloat, PyInt, PyList, PySet, PyString, PyTuple, PyType},
 };
-use tap::TapOptional;
 
 use crate::{
     python,
     python::{
-        AbstractChannel, Command, Game, MemberName, PlayerList, PlayerRef, TellChannel,
+        AbstractChannel, Command, CommandNames, Game, MemberName, PlayerList, PlayerRef,
+        TellChannel,
         channels::AbstractChannelMethods,
         embed,
         events::{VoteStartedDispatcher, VoteStartedDispatcherMethods},
@@ -367,7 +367,7 @@ impl Plugin {
     )]
     fn add_command(
         slf: &Bound<'_, Self>,
-        name: &Bound<'_, PyAny>,
+        name: CommandNames,
         handler: &Bound<'_, PyAny>,
         permission: i32,
         channels: Option<Bound<'_, PyAny>>,
@@ -395,7 +395,7 @@ impl Plugin {
     /// Remove a command from this plugin.
     fn remove_command(
         slf: &Bound<'_, Self>,
-        name: &Bound<'_, PyAny>,
+        name: CommandNames,
         handler: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
         slf.remove_command(name, handler)
@@ -1178,7 +1178,7 @@ pub(crate) trait PluginMethods<'py> {
     )]
     fn add_command(
         &self,
-        name: &Bound<'_, PyAny>,
+        name: CommandNames,
         handler: &Bound<'_, PyAny>,
         permission: i32,
         channels: Option<Bound<'_, PyAny>>,
@@ -1189,8 +1189,7 @@ pub(crate) trait PluginMethods<'py> {
         prefix: bool,
         usage: &str,
     ) -> PyResult<()>;
-    fn remove_command(&self, name: &Bound<'py, PyAny>, handler: &Bound<'py, PyAny>)
-    -> PyResult<()>;
+    fn remove_command(&self, name: CommandNames, handler: &Bound<'py, PyAny>) -> PyResult<()>;
 }
 
 impl<'py> PluginMethods<'py> for Bound<'py, Plugin> {
@@ -1320,7 +1319,7 @@ impl<'py> PluginMethods<'py> for Bound<'py, Plugin> {
 
     fn add_command(
         &self,
-        name: &Bound<'_, PyAny>,
+        name: CommandNames,
         handler: &Bound<'_, PyAny>,
         permission: i32,
         channels: Option<Bound<'_, PyAny>>,
@@ -1360,44 +1359,13 @@ impl<'py> PluginMethods<'py> for Bound<'py, Plugin> {
         })
     }
 
-    fn remove_command(
-        &self,
-        name: &Bound<'py, PyAny>,
-        handler: &Bound<'py, PyAny>,
-    ) -> PyResult<()> {
-        let mut names = vec![];
-        name.cast::<PyList>().ok().tap_some(|py_list| {
-            names.extend(py_list.iter().filter_map(|py_alias| {
-                py_alias
-                    .extract::<String>()
-                    .ok()
-                    .map(|alias| alias.to_lowercase())
-            }));
-        });
-        name.cast::<PyTuple>().ok().tap_some(|py_tuple| {
-            names.extend(py_tuple.iter().filter_map(|py_alias| {
-                py_alias
-                    .extract::<String>()
-                    .ok()
-                    .map(|alias| alias.to_lowercase())
-            }));
-        });
-        name.extract::<String>().ok().tap_some(|py_string| {
-            names.push(py_string.to_lowercase());
-        });
-
+    fn remove_command(&self, name: CommandNames, handler: &Bound<'py, PyAny>) -> PyResult<()> {
         self.get()
             .commands
             .read()
             .iter()
             .find(|&existing_command| {
-                existing_command.bind(self.py()).get().name.len() == names.len()
-                    && existing_command
-                        .bind(self.py())
-                        .get()
-                        .name
-                        .iter()
-                        .all(|name| names.contains(name))
+                name.are(&existing_command.bind(self.py()).get().name)
                     && existing_command
                         .bind(self.py())
                         .get()
@@ -1423,13 +1391,7 @@ impl<'py> PluginMethods<'py> for Bound<'py, Plugin> {
             })?;
 
         self.get().commands.write().retain(|existing_command| {
-            existing_command.bind(self.py()).get().name.len() != names.len()
-                || !existing_command
-                    .bind(self.py())
-                    .get()
-                    .name
-                    .iter()
-                    .all(|name| names.contains(name))
+            !name.are(&existing_command.bind(self.py()).get().name)
                 || existing_command
                     .bind(self.py())
                     .get()

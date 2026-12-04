@@ -847,7 +847,7 @@ fn add_command_adds_a_new_command(_pyshinqlx_setup: ()) {
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
             .add_command(
-                PyString::intern(py, "slap").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "slap").as_any()),
                 &command_handler,
                 0,
                 None,
@@ -902,7 +902,7 @@ fn add_command_stores_command_in_plugin(_pyshinqlx_setup: ()) {
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
             .add_command(
-                PyString::intern(py, "slap").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "slap").as_any()),
                 &command_handler,
                 0,
                 None,
@@ -948,7 +948,7 @@ fn remove_command_removes_command(_pyshinqlx_setup: ()) {
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
             .add_command(
-                PyString::intern(py, "slap").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "slap").as_any()),
                 &command_handler,
                 0,
                 None,
@@ -964,7 +964,10 @@ fn remove_command_removes_command(_pyshinqlx_setup: ()) {
         let result = plugin_instance
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
-            .remove_command(PyString::intern(py, "slap").as_any(), &command_handler);
+            .remove_command(
+                pyshinqlx_test_support::command_names(PyString::intern(py, "slap").as_any()),
+                &command_handler,
+            );
 
         assert!(result.is_ok());
         assert!(
@@ -1002,7 +1005,7 @@ fn remove_command_removes_command_with_other_cmd_left_in_place(_pyshinqlx_setup:
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
             .add_command(
-                PyString::intern(py, "slap").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "slap").as_any()),
                 &command_handler,
                 0,
                 None,
@@ -1019,9 +1022,11 @@ fn remove_command_removes_command_with_other_cmd_left_in_place(_pyshinqlx_setup:
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
             .add_command(
-                PyTuple::new(py, ["slay", "asdf"])
-                    .expect("this should not happen")
-                    .as_any(),
+                pyshinqlx_test_support::command_names(
+                    PyTuple::new(py, ["slay", "asdf"])
+                        .expect("this should not happen")
+                        .as_any(),
+                ),
                 &command_handler,
                 0,
                 None,
@@ -1038,9 +1043,11 @@ fn remove_command_removes_command_with_other_cmd_left_in_place(_pyshinqlx_setup:
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
             .remove_command(
-                PyTuple::new(py, ["slay", "asdf"])
-                    .expect("this should not happen")
-                    .as_any(),
+                pyshinqlx_test_support::command_names(
+                    PyTuple::new(py, ["slay", "asdf"])
+                        .expect("this should not happen")
+                        .as_any(),
+                ),
                 &command_handler,
             );
 
@@ -1082,9 +1089,11 @@ fn remove_command_for_list_of_command_names(_pyshinqlx_setup: ()) {
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
             .add_command(
-                PyTuple::new(py, ["slay", "asdf"])
-                    .expect("this should not happen")
-                    .as_any(),
+                pyshinqlx_test_support::command_names(
+                    PyTuple::new(py, ["slay", "asdf"])
+                        .expect("this should not happen")
+                        .as_any(),
+                ),
                 &command_handler,
                 0,
                 None,
@@ -1101,9 +1110,11 @@ fn remove_command_for_list_of_command_names(_pyshinqlx_setup: ()) {
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
             .remove_command(
-                PyTuple::new(py, ["slay", "asdf"])
-                    .expect("this should not happen")
-                    .as_any(),
+                pyshinqlx_test_support::command_names(
+                    PyTuple::new(py, ["slay", "asdf"])
+                        .expect("this should not happen")
+                        .as_any(),
+                ),
                 &command_handler,
             );
 
@@ -1144,7 +1155,7 @@ fn remove_command_removes_command_in_plugin_instance(_pyshinqlx_setup: ()) {
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
             .add_command(
-                PyString::intern(py, "slap").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "slap").as_any()),
                 &command_handler,
                 0,
                 None,
@@ -1160,7 +1171,10 @@ fn remove_command_removes_command_in_plugin_instance(_pyshinqlx_setup: ()) {
         let result = plugin_instance
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
-            .remove_command(PyString::intern(py, "slap").as_any(), &command_handler);
+            .remove_command(
+                pyshinqlx_test_support::command_names(PyString::intern(py, "slap").as_any()),
+                &command_handler,
+            );
 
         assert!(result.is_ok());
         assert!(
@@ -4914,7 +4928,7 @@ fn remove_command_can_be_called_from_python(_pyshinqlx_setup: ()) {
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
             .add_command(
-                PyString::intern(py, "slap").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "slap").as_any()),
                 &command_handler,
                 0,
                 None,
@@ -4962,7 +4976,7 @@ fn remove_command_without_command_invoker_fails(_pyshinqlx_setup: ()) {
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
             .add_command(
-                PyString::intern(py, "slap").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "slap").as_any()),
                 &command_handler,
                 0,
                 None,
@@ -4979,7 +4993,10 @@ fn remove_command_without_command_invoker_fails(_pyshinqlx_setup: ()) {
         let result = plugin_instance
             .cast::<Plugin>()
             .expect("could not downcast instance to plugin")
-            .remove_command(PyString::intern(py, "slap").as_any(), &command_handler);
+            .remove_command(
+                pyshinqlx_test_support::command_names(PyString::intern(py, "slap").as_any()),
+                &command_handler,
+            );
 
         assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
     });

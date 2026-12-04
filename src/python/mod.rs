@@ -89,7 +89,8 @@ pub(crate) use channels::{
     MAX_MSG_LENGTH, TeamChatChannel, TellChannel,
 };
 pub(crate) use commands::{
-    Command, CommandInvoker, CommandInvokerMethods, PluginCommandEntry, plugin_command_entries,
+    Command, CommandInvoker, CommandInvokerMethods, CommandNames, PluginCommandEntry,
+    plugin_command_entries,
 };
 pub(crate) use config_string::ConfigString;
 pub(crate) use database::{AbstractDatabase, Redis, player_key};
@@ -1936,8 +1937,8 @@ pub(crate) mod pyshinqlx_test_support {
     use pyo3::intern;
 
     use super::{
-        AbstractChannel, Command, Flight, Holdable, MemberName, Player, PlayerInfo, PlayerRef,
-        PlayerState, Powerups, Vector3, Weapons,
+        AbstractChannel, Command, CommandNames, Flight, Holdable, MemberName, Player, PlayerInfo,
+        PlayerRef, PlayerState, Powerups, Vector3, Weapons,
     };
     use crate::{
         engine::{
@@ -2179,6 +2180,11 @@ while not shinqlx.next_frame_tasks.empty():
             team: team_t::TEAM_SPECTATOR.0,
             privileges: privileges_t::PRIV_NONE.0,
         }
+    }
+
+    /// What the plugin API reads from `name` where it asks for the names of a command.
+    pub(crate) fn command_names(name: &Bound<'_, PyAny>) -> CommandNames {
+        name.extract().expect("every object names commands")
     }
 
     /// What the plugin API reads from `name` where it asks for a team, privilege level or holdable.

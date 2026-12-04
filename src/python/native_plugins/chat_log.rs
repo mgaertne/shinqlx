@@ -164,7 +164,7 @@ mod chat_log_tests {
 
     use log::Record;
     use log4rs::append::Append;
-    use pyo3::{intern, types::PyString};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::{ChatLog, create};
@@ -174,7 +174,7 @@ mod chat_log_tests {
             types::{CVarBuilder, cvar_t},
         },
         python::{
-            Command, EVENT_DISPATCHERS, Player, Plugin,
+            Command, CommandNames, EVENT_DISPATCHERS, Player, Plugin,
             events::{
                 ChatEventDispatcher, CommandDispatcher, EventDispatcherManager,
                 EventDispatcherManagerMethods, PlayerConnectDispatcher, PlayerDisconnectDispatcher,
@@ -320,7 +320,7 @@ mod chat_log_tests {
                 .expect("could not get a callable");
             let command = Command::py_new(
                 fixtures.plugin.as_any(),
-                PyString::new(py, "slap").as_any(),
+                CommandNames::from(["slap"].as_slice()),
                 &handler,
                 0,
                 py.None().bind(py),

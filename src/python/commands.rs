@@ -7,7 +7,6 @@ use pyo3::{
     intern,
     types::{PyList, PyTuple},
 };
-use tap::TapOptional;
 
 use super::{COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, is_false, owner};
 use crate::{
@@ -16,6 +15,47 @@ use crate::{
     python,
     python::{Plugin, events::CommandDispatcherMethods, plugin::PluginMethods, prelude::*},
 };
+
+/// The names of a command as the plugin API takes them: a text, or a list or tuple of texts, in
+/// lower case. Other items and other objects name nothing.
+pub(crate) struct CommandNames(Vec<String>);
+
+impl<'a, 'py> FromPyObject<'a, 'py> for CommandNames {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        if let Ok(name) = obj.extract::<String>() {
+            return Ok(Self(vec![name.to_lowercase()]));
+        }
+        let items = if let Ok(list) = obj.cast::<PyList>() {
+            list.iter().collect()
+        } else if let Ok(tuple) = obj.cast::<PyTuple>() {
+            tuple.iter().collect()
+        } else {
+            vec![]
+        };
+        Ok(Self(
+            items
+                .iter()
+                .filter_map(|item| item.extract::<String>().ok())
+                .map(|name| name.to_lowercase())
+                .collect(),
+        ))
+    }
+}
+
+impl From<&[&str]> for CommandNames {
+    fn from(names: &[&str]) -> Self {
+        Self(names.iter().map(|name| name.to_lowercase()).collect())
+    }
+}
+
+impl CommandNames {
+    /// Whether `names` are the same names, in any order.
+    pub(crate) fn are(&self, names: &[String]) -> bool {
+        self.0.len() == names.len() && names.iter().all(|name| self.0.contains(name))
+    }
+}
 
 /// A class representing an input-triggered command.
 #[pyclass(module = "_commands", name = "Command", frozen)]
@@ -68,7 +108,7 @@ impl Command {
     )]
     pub(crate) fn py_new(
         plugin: &Bound<'_, PyAny>,
-        name: &Bound<'_, PyAny>,
+        name: CommandNames,
         handler: &Bound<'_, PyAny>,
         permission: i32,
         channels: &Bound<'_, PyAny>,
@@ -105,29 +145,6 @@ impl Command {
             ));
         }
 
-        let mut names = vec![];
-        name.cast::<PyList>().ok().tap_some(|py_list| {
-            names.extend(py_list.iter().filter_map(|py_alias| {
-                py_alias
-                    .extract::<String>()
-                    .ok()
-                    .map(|alias| alias.to_lowercase())
-            }));
-        });
-
-        name.cast::<PyTuple>().ok().tap_some(|py_tuple| {
-            names.extend(py_tuple.iter().filter_map(|py_alias| {
-                py_alias
-                    .extract::<String>()
-                    .ok()
-                    .map(|alias| alias.to_lowercase())
-            }));
-        });
-
-        name.extract::<String>().ok().tap_some(|py_string| {
-            names.push(py_string.to_lowercase());
-        });
-
         let channels_vec = if channels.is_none() {
             vec![]
         } else {
@@ -149,7 +166,7 @@ impl Command {
 
         Ok(Self {
             plugin: plugin.to_owned().unbind(),
-            name: names,
+            name: name.0,
             handler: handler.to_owned().unbind(),
             permission,
             channels: channels_vec.into(),
@@ -465,7 +482,7 @@ class mocked_db:
         Python::attach(|py| {
             let command = Command::py_new(
                 &test_plugin(py).call0().expect("this should not happen"),
-                py.None().bind(py),
+                pyshinqlx_test_support::command_names(py.None().bind(py)),
                 PyBool::new(py, true).as_any(),
                 0,
                 py.None().bind(py),
@@ -494,7 +511,7 @@ class mocked_db:
 
             let command = Command::py_new(
                 &test_plugin(py).call0().expect("this should not happen"),
-                py.None().bind(py),
+                pyshinqlx_test_support::command_names(py.None().bind(py)),
                 &capturing_hook
                     .getattr(intern!(py, "hook"))
                     .expect("could not get capturing hook"),
@@ -525,7 +542,7 @@ class mocked_db:
 
             let command = Command::py_new(
                 &test_plugin(py).call0().expect("this should not happen"),
-                py.None().bind(py),
+                pyshinqlx_test_support::command_names(py.None().bind(py)),
                 &capturing_hook
                     .getattr(intern!(py, "hook"))
                     .expect("could not get capturing hook"),
@@ -557,7 +574,7 @@ class mocked_db:
 
             let command = Command::py_new(
                 &test_plugin(py).call0().expect("this should not happen"),
-                names_pylist.as_any(),
+                pyshinqlx_test_support::command_names(names_pylist.as_any()),
                 &capturing_hook
                     .getattr(intern!(py, "hook"))
                     .expect("could not get capturing hook"),
@@ -589,7 +606,7 @@ class mocked_db:
 
             let command = Command::py_new(
                 &test_plugin(py).call0().expect("this should not happen"),
-                names_pytuple.as_any(),
+                pyshinqlx_test_support::command_names(names_pytuple.as_any()),
                 &capturing_hook
                     .getattr(intern!(py, "hook"))
                     .expect("could not get capturing hook"),
@@ -614,7 +631,7 @@ class mocked_db:
 
             let command = Command::py_new(
                 &test_plugin(py).call0().expect("this should not happen"),
-                PyString::intern(py, "cmd_name").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "cmd_name").as_any()),
                 &capturing_hook
                     .getattr(intern!(py, "hook"))
                     .expect("could not get capturing hook"),
@@ -648,7 +665,7 @@ class mocked_db:
 
             let command = Command::py_new(
                 &test_plugin(py).call0().expect("this should not happen"),
-                PyString::intern(py, "cmd_name").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "cmd_name").as_any()),
                 &capturing_hook
                     .getattr(intern!(py, "hook"))
                     .expect("could not get capturing hook"),
@@ -702,7 +719,7 @@ class mocked_db:
 
             let command = Command::py_new(
                 &test_plugin(py).call0().expect("this should not happen"),
-                PyString::intern(py, "cmd_name").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "cmd_name").as_any()),
                 &capturing_hook
                     .getattr(intern!(py, "hook"))
                     .expect("could not get capturing hook"),
@@ -756,7 +773,7 @@ class mocked_db:
 
             let command = Command::py_new(
                 &test_plugin(py).call0().expect("this should not happen"),
-                PyString::intern(py, "cmd_name").as_any(),
+                pyshinqlx_test_support::command_names(PyString::intern(py, "cmd_name").as_any()),
                 &capturing_hook
                     .getattr(intern!(py, "hook"))
                     .expect("could not get capturing hook"),
