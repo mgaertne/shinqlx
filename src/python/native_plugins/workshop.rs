@@ -10,21 +10,18 @@ use pyo3::{
     types::{PyDict, PyList, PyTuple},
 };
 
-use super::{
-    create_cvar, register_command, register_hook,
-    target::{reply, usage},
-};
+use super::{create_cvar, register_command, register_hook, target};
 use crate::{
     maps::loader,
+    python,
     python::{
         AbstractChannel,
         commands::CommandPriorities,
-        defer_delay,
-        engine_api::console_command,
+        engine_api,
         events_enum::EventName,
         game::GameMethods,
-        get_cvar,
-        plugin::{Plugin, PluginMethods, cvar_items},
+        plugin,
+        plugin::{Plugin, PluginMethods},
         prelude::*,
     },
     workshop::{
@@ -101,7 +98,7 @@ impl Workshop {
 }
 
 fn cvar_text(name: &str, default: &str) -> PyResult<String> {
-    Ok(get_cvar(name)?
+    Ok(python::get_cvar(name)?
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| default.to_owned()))
 }
@@ -207,7 +204,7 @@ impl Workshop {
             Some("add") => add_item(slf, &msg, channel),
             Some("remove") => remove_item(slf, &msg, channel),
             Some("list") => list_items(&msg, channel),
-            _ => usage(),
+            _ => target::usage(),
         }
     }
 
@@ -225,7 +222,7 @@ impl Workshop {
     ) -> PyResult<()> {
         let failure = slf.get().take_download(id);
         let Some(root) = content_root()? else {
-            return reply(channel, "The workshop directory was not found.").map(|_| ());
+            return target::reply(channel, "The workshop directory was not found.").map(|_| ());
         };
         let pk3s = installed_pk3s(&root, id);
         if let Some(code) = failure {
@@ -242,7 +239,7 @@ impl Workshop {
             Some(pk3s) if !state.is_busy() && (!state.needs_update() || attempts_left == 0) => {
                 finish_install(channel, id, &root, &pk3s)
             }
-            None if !state.is_busy() && attempts_left == 0 => reply(
+            None if !state.is_busy() && attempts_left == 0 => target::reply(
                 channel,
                 &format!("Item {id} did not arrive, see the server log for the download result."),
             )
@@ -260,7 +257,7 @@ fn report_failure(
     root: &Path,
     installed: Option<&[Pk3Maps]>,
 ) -> PyResult<()> {
-    reply(
+    target::reply(
         channel,
         &format!("The download of item {id} failed with EResult code {code}."),
     )?;
@@ -273,7 +270,7 @@ fn report_failure(
 
 /// Lets the engine download the item, or mount it when it is on the disk already.
 fn mount(id: u64) -> PyResult<()> {
-    console_command(&format!("steam_downloadugc {id}"))
+    engine_api::console_command(&format!("steam_downloadugc {id}"))
 }
 
 fn finish_install(
@@ -285,11 +282,11 @@ fn finish_install(
     let description = item::describe(pk3s);
     update_list(|list| list.add(id, &description))?;
     loader::request_refresh();
-    reply(channel, &format!("Item {id} is installed: {description}"))?;
+    target::reply(channel, &format!("Item {id} is installed: {description}"))?;
 
     let files = list_files()?;
     if let Some(warning) = pk3_warning(root, &read_list(&files)?)? {
-        reply(channel, &warning)?;
+        target::reply(channel, &warning)?;
     }
     Ok(())
 }
@@ -300,7 +297,7 @@ fn wait_for_download(
     id: u64,
     attempts_left: u32,
 ) -> PyResult<()> {
-    defer_delay(
+    python::defer_delay(
         &slf.getattr(intern!(slf.py(), "check_download"))?,
         POLL_SECONDS,
         (channel, id, attempts_left),
@@ -315,13 +312,13 @@ fn add_item(
     channel: &Bound<'_, AbstractChannel>,
 ) -> PyResult<Option<i32>> {
     let Some(id) = parse_id(msg.get(2)) else {
-        return usage();
+        return target::usage();
     };
     if slf.get().is_downloading(id) {
-        return reply(channel, &slf.get().still_downloading(id));
+        return target::reply(channel, &slf.get().still_downloading(id));
     }
     let Some(root) = content_root()? else {
-        return reply(channel, "The workshop directory was not found.");
+        return target::reply(channel, "The workshop directory was not found.");
     };
 
     let cached = installed_pk3s(&root, id);
@@ -339,7 +336,7 @@ fn add_item(
         format!("Downloading item {id}...")
     };
 
-    let reply_result = reply(channel, &text);
+    let reply_result = target::reply(channel, &text);
     wait_for_download(slf, channel, id, POLL_ATTEMPTS)?;
     reply_result
 }
@@ -350,23 +347,23 @@ fn remove_item(
     channel: &Bound<'_, AbstractChannel>,
 ) -> PyResult<Option<i32>> {
     let Some(id) = parse_id(msg.get(2)) else {
-        return usage();
+        return target::usage();
     };
     let purge = match msg.get(3).map(|word| word.to_ascii_lowercase()).as_deref() {
         Some("purge") => true,
         Some("keep") => false,
-        Some(_) => return usage(),
+        Some(_) => return target::usage(),
         None => cvar_text("qlx_workshopPurge", "0")? == "1",
     };
     if slf.get().is_downloading(id) {
-        return reply(
+        return target::reply(
             channel,
             &format!("Item {id} is still downloading, remove it afterwards."),
         );
     }
     // players could not connect any more once the files they are checked against are gone
     if is_in_use(slf, id)? {
-        return reply(
+        return target::reply(
             channel,
             &format!("Item {id} is in use by the running game and cannot be removed."),
         );
@@ -385,7 +382,7 @@ fn remove_item(
         text.push(' ');
         text.push_str(&purge_item(slf.get(), id)?);
     }
-    reply(channel, &text)
+    target::reply(channel, &text)
 }
 
 /// Whether the running game tells its players to have the item.
@@ -425,7 +422,7 @@ fn list_items(msg: &[String], channel: &Bound<'_, AbstractChannel>) -> PyResult<
     let files = list_files()?;
     let list = read_list(&files)?;
     let Some(root) = content_root()? else {
-        return reply(channel, "The workshop directory was not found.");
+        return target::reply(channel, "The workshop directory was not found.");
     };
 
     let (installed, missing): (Vec<_>, Vec<_>) = list
@@ -435,7 +432,7 @@ fn list_items(msg: &[String], channel: &Bound<'_, AbstractChannel>) -> PyResult<
         .iter()
         .map(|(id, _)| item::pk3_count(&root, *id))
         .sum::<usize>();
-    reply(
+    target::reply(
         channel,
         &format!(
             "{} items in {}: {} installed with {pk3_total} pk3 files, {} missing.",
@@ -456,10 +453,10 @@ fn list_items(msg: &[String], channel: &Bound<'_, AbstractChannel>) -> PyResult<
         } else {
             ""
         };
-        reply(channel, &format!("{id}{state} {comment}"))?;
+        target::reply(channel, &format!("{id}{state} {comment}"))?;
     }
     if let Some(warning) = pk3_warning(&root, &list)? {
-        reply(channel, &warning)?;
+        target::reply(channel, &warning)?;
     }
     Ok(None)
 }
@@ -472,7 +469,7 @@ fn add_references(plugin: &Bound<'_, Workshop>) -> PyResult<()> {
     let game = Bound::new(py, game)?;
 
     let present = game.get_workshop_items()?;
-    let missing_references = cvar_items("qlx_workshopReferences")
+    let missing_references = plugin::cvar_items("qlx_workshopReferences")
         .into_iter()
         .filter(|reference| {
             !reference
@@ -547,12 +544,8 @@ mod workshop_tests {
             types::{CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, CVarBuilder, cvar_t},
         },
         python::{
-            AbstractChannel, Plugin, PythonReturnCodes,
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{
-                drop_pending_frame_tasks, recorded_replies, recording_channel,
-            },
+            AbstractChannel, Plugin, PythonReturnCodes, prelude::*,
+            pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
         },
         test_prelude::*,
         workshop::steam::{ItemState, Progress, SteamWorkshop},
@@ -613,7 +606,7 @@ mod workshop_tests {
             Python::attach(|py| {
                 let steam = FakeSteam::default();
                 let plugin = plugin_with(py, Workshop::with_steam(Box::new(steam.clone())));
-                let channel = recording_channel(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
                 command(&plugin, &channel, &["workshop", "add", "99"]);
                 steam.state.store(DOWNLOADING, Ordering::Relaxed);
@@ -625,7 +618,7 @@ mod workshop_tests {
 
                 assert_eq!(steam.downloads.load(Ordering::Relaxed), 1);
                 assert_eq!(
-                    recorded_replies(&channel),
+                    pyshinqlx_test_support::recorded_replies(&channel),
                     vec![
                         "Downloading item 99...",
                         "Item 99 is still downloading: 25 % (1 of 4 MB).",
@@ -633,7 +626,7 @@ mod workshop_tests {
                         "Item 99 is still downloading, remove it afterwards.",
                     ]
                 );
-                drop_pending_frame_tasks(py);
+                pyshinqlx_test_support::drop_pending_frame_tasks(py);
             });
         });
     }
@@ -659,13 +652,16 @@ mod workshop_tests {
             || {
                 Python::attach(|py| {
                     let plugin = workshop_plugin(py);
-                    let channel = recording_channel(py);
+                    let channel = pyshinqlx_test_support::recording_channel(py);
 
                     command(&plugin, &channel, &["workshop", "remove", "7"]);
                     command(&plugin, &channel, &["workshop", "remove", "7", "keep"]);
 
                     let refusal = "Item 7 is in use by the running game and cannot be removed.";
-                    assert_eq!(recorded_replies(&channel), vec![refusal, refusal]);
+                    assert_eq!(
+                        pyshinqlx_test_support::recorded_replies(&channel),
+                        vec![refusal, refusal]
+                    );
                 });
             },
         );
@@ -717,7 +713,7 @@ mod workshop_tests {
             || {
                 Python::attach(|py| {
                     let plugin = workshop_plugin(py);
-                    let channel = recording_channel(py);
+                    let channel = pyshinqlx_test_support::recording_channel(py);
 
                     command(&plugin, &channel, &["workshop", "add", "99"]);
                     plugin
@@ -727,14 +723,14 @@ mod workshop_tests {
                     command(&plugin, &channel, &["workshop", "add", "99"]);
 
                     assert_eq!(
-                        recorded_replies(&channel),
+                        pyshinqlx_test_support::recorded_replies(&channel),
                         vec![
                             "Downloading item 99...",
                             "The download of item 99 failed with EResult code 9.",
                             "Downloading item 99...",
                         ]
                     );
-                    drop_pending_frame_tasks(py);
+                    pyshinqlx_test_support::drop_pending_frame_tasks(py);
                 });
             },
         );
@@ -757,12 +753,12 @@ mod workshop_tests {
                 let steam = FakeSteam::default();
                 steam.state.store(INSTALLED | QUEUED, Ordering::Relaxed);
                 let plugin = plugin_with(py, Workshop::with_steam(Box::new(steam.clone())));
-                let channel = recording_channel(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
                 command(&plugin, &channel, &["workshop", "add", "7"]);
                 Workshop::check_download(&plugin, &channel, 7, 3).expect("waits");
                 assert_eq!(
-                    recorded_replies(&channel),
+                    pyshinqlx_test_support::recorded_replies(&channel),
                     vec!["Item 7 is on the disk, checking for an update..."]
                 );
 
@@ -770,9 +766,9 @@ mod workshop_tests {
                 Workshop::check_download(&plugin, &channel, 7, 2).expect("done");
 
                 assert_eq!(steam.downloads.load(Ordering::Relaxed), 1);
-                let replies = recorded_replies(&channel);
+                let replies = pyshinqlx_test_support::recorded_replies(&channel);
                 assert!(replies[1].starts_with("Item 7 is installed"), "{replies:?}");
-                drop_pending_frame_tasks(py);
+                pyshinqlx_test_support::drop_pending_frame_tasks(py);
             });
         });
     }
@@ -802,7 +798,7 @@ mod workshop_tests {
                     let steam = FakeSteam::default();
                     steam.state.store(state, Ordering::Relaxed);
                     let plugin = plugin_with(py, Workshop::with_steam(Box::new(steam)));
-                    let channel = recording_channel(py);
+                    let channel = pyshinqlx_test_support::recording_channel(py);
 
                     command(&plugin, &channel, &["workshop", "add", "7"]);
                     plugin
@@ -810,7 +806,7 @@ mod workshop_tests {
                         .handle_console_print("Download item 7 failed with EResult code 2");
                     Workshop::check_download(&plugin, &channel, 7, 3).expect("failed");
 
-                    let replies = recorded_replies(&channel);
+                    let replies = pyshinqlx_test_support::recorded_replies(&channel);
                     assert_eq!(
                         replies[1],
                         "The download of item 7 failed with EResult code 2."
@@ -822,7 +818,7 @@ mod workshop_tests {
                             .all(|reply| reply.starts_with("Item 7 is installed")),
                         "{replies:?}"
                     );
-                    drop_pending_frame_tasks(py);
+                    pyshinqlx_test_support::drop_pending_frame_tasks(py);
                 });
             },
         );
@@ -1173,11 +1169,11 @@ mod workshop_tests {
             || {
                 Python::attach(|py| {
                     let plugin = workshop_plugin(py);
-                    let channel = recording_channel(py);
+                    let channel = pyshinqlx_test_support::recording_channel(py);
 
                     assert_eq!(command(&plugin, &channel, &["workshop", "add", "7"]), None);
 
-                    let replies = recorded_replies(&channel);
+                    let replies = pyshinqlx_test_support::recorded_replies(&channel);
                     assert!(
                         replies[0].starts_with("Item 7 is installed: "),
                         "{replies:?}"
@@ -1207,12 +1203,15 @@ mod workshop_tests {
             || {
                 Python::attach(|py| {
                     let plugin = workshop_plugin(py);
-                    let channel = recording_channel(py);
+                    let channel = pyshinqlx_test_support::recording_channel(py);
 
                     command(&plugin, &channel, &["workshop", "add", "99"]);
 
-                    assert_eq!(recorded_replies(&channel), vec!["Downloading item 99..."]);
-                    drop_pending_frame_tasks(py);
+                    assert_eq!(
+                        pyshinqlx_test_support::recorded_replies(&channel),
+                        vec!["Downloading item 99..."]
+                    );
+                    pyshinqlx_test_support::drop_pending_frame_tasks(py);
                 });
             },
         );
@@ -1238,7 +1237,7 @@ mod workshop_tests {
             || {
                 Python::attach(|py| {
                     let plugin = workshop_plugin(py);
-                    let channel = recording_channel(py);
+                    let channel = pyshinqlx_test_support::recording_channel(py);
 
                     command(&plugin, &channel, &["workshop", "add", "99"]);
                     command(&plugin, &channel, &["workshop", "add", "99"]);
@@ -1249,7 +1248,7 @@ mod workshop_tests {
                     command(&plugin, &channel, &["workshop", "add", "99"]);
 
                     assert_eq!(
-                        recorded_replies(&channel),
+                        pyshinqlx_test_support::recorded_replies(&channel),
                         vec![
                             "Downloading item 99...",
                             "Item 99 is still downloading.",
@@ -1259,7 +1258,7 @@ mod workshop_tests {
                             "Downloading item 99...",
                         ]
                     );
-                    drop_pending_frame_tasks(py);
+                    pyshinqlx_test_support::drop_pending_frame_tasks(py);
                 });
             },
         );
@@ -1277,12 +1276,12 @@ mod workshop_tests {
         with_cvars(&directory_cvars(&home, &base), || {
             Python::attach(|py| {
                 let plugin = workshop_plugin(py);
-                let channel = recording_channel(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
                 command(&plugin, &channel, &["workshop", "add", "5"]);
 
                 assert_eq!(
-                    recorded_replies(&channel),
+                    pyshinqlx_test_support::recorded_replies(&channel),
                     vec!["The workshop directory was not found."]
                 );
             });
@@ -1302,17 +1301,17 @@ mod workshop_tests {
         with_cvars(&directory_cvars(&home, &base), || {
             Python::attach(|py| {
                 let plugin = workshop_plugin(py);
-                let channel = recording_channel(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
                 Workshop::check_download(&plugin, &channel, 8, 3).expect("arrived");
                 Workshop::check_download(&plugin, &channel, 9, 0).expect("gave up");
                 Workshop::check_download(&plugin, &channel, 9, 2).expect("waits");
 
-                let replies = recorded_replies(&channel);
+                let replies = pyshinqlx_test_support::recorded_replies(&channel);
                 assert!(replies[0].starts_with("Item 8 is installed"), "{replies:?}");
                 assert!(replies[1].contains("Item 9 did not arrive"), "{replies:?}");
                 assert_eq!(replies.len(), 2);
-                drop_pending_frame_tasks(py);
+                pyshinqlx_test_support::drop_pending_frame_tasks(py);
             });
         });
     }
@@ -1331,13 +1330,13 @@ mod workshop_tests {
         without_a_game(&directory_cvars(&home, &base), || {
             Python::attach(|py| {
                 let plugin = workshop_plugin(py);
-                let channel = recording_channel(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
                 command(&plugin, &channel, &["workshop", "remove", "3"]);
                 command(&plugin, &channel, &["workshop", "remove", "3", "keep"]);
                 command(&plugin, &channel, &["workshop", "remove", "4", "PURGE"]);
 
-                let replies = recorded_replies(&channel);
+                let replies = pyshinqlx_test_support::recorded_replies(&channel);
                 assert!(replies[0].starts_with("Item 3 is removed"), "{replies:?}");
                 assert_eq!(replies[1], "Item 3 is not in the list.");
                 assert!(replies[2].contains("Deleted its files"), "{replies:?}");
@@ -1364,7 +1363,7 @@ mod workshop_tests {
         without_a_game(&cvars, || {
             Python::attach(|py| {
                 let plugin = workshop_plugin(py);
-                let channel = recording_channel(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
                 let unknown = command(&plugin, &channel, &["workshop", "remove", "3", "maybe"]);
                 let no_id = command(&plugin, &channel, &["workshop", "remove"]);
@@ -1372,7 +1371,7 @@ mod workshop_tests {
 
                 let usage = Some(PythonReturnCodes::RET_USAGE as i32);
                 assert_eq!((unknown, no_id), (usage, usage));
-                let replies = recorded_replies(&channel);
+                let replies = pyshinqlx_test_support::recorded_replies(&channel);
                 assert!(replies[0].contains("Deleted its files"), "{replies:?}");
             });
         });
@@ -1396,13 +1395,13 @@ mod workshop_tests {
         with_cvars(&cvars, || {
             Python::attach(|py| {
                 let plugin = workshop_plugin(py);
-                let short = recording_channel(py);
-                let full = recording_channel(py);
+                let short = pyshinqlx_test_support::recording_channel(py);
+                let full = pyshinqlx_test_support::recording_channel(py);
 
                 command(&plugin, &short, &["workshop", "list"]);
                 command(&plugin, &full, &["workshop", "list", "ALL"]);
 
-                let short = recorded_replies(&short);
+                let short = pyshinqlx_test_support::recorded_replies(&short);
                 assert!(
                     short[0].contains("2 items in")
                         && short[0].contains("1 installed with 2 pk3 files, 1 missing."),
@@ -1410,7 +1409,7 @@ mod workshop_tests {
                 );
                 assert_eq!(short[1], "2 (missing) gone");
                 assert!(short[2].contains("2 pk3 files, more than 1"), "{short:?}");
-                let full = recorded_replies(&full);
+                let full = pyshinqlx_test_support::recorded_replies(&full);
                 assert_eq!(full[1], "1 a.pk3");
                 assert_eq!(full[2], "2 (missing) gone");
             });
@@ -1429,12 +1428,12 @@ mod workshop_tests {
         with_cvars(&directory_cvars(&home, &base), || {
             Python::attach(|py| {
                 let plugin = workshop_plugin(py);
-                let channel = recording_channel(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
                 command(&plugin, &channel, &["workshop", "list"]);
 
                 assert_eq!(
-                    recorded_replies(&channel),
+                    pyshinqlx_test_support::recorded_replies(&channel),
                     vec!["The workshop directory was not found."]
                 );
             });

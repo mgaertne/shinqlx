@@ -10,7 +10,8 @@ use std::{io, os::unix::ffi::OsStrExt, path::Path, thread, time::SystemTime};
 use super::{
     catalog::Space,
     settings::Settings,
-    storage::{Deleted, DeletionCause, Limits, sweep},
+    storage,
+    storage::{Deleted, DeletionCause, Limits},
 };
 
 static SWEEPING: AtomicBool = AtomicBool::new(false);
@@ -51,7 +52,7 @@ pub(super) fn start_sweep(settings: &Settings) {
 }
 
 fn run(directory: &Path, limits: &Limits) {
-    let outcome = sweep(directory, limits, SystemTime::now(), || {
+    let outcome = storage::sweep(directory, limits, SystemTime::now(), || {
         free_space(directory)
     });
     let outcome = match outcome {

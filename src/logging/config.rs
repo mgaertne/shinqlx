@@ -11,10 +11,8 @@ use log4rs::{
 use super::{
     DottedPatternEncoder,
     dotted_encoder::DottedPatternEncoderDeserializer,
-    log_file::{
-        LogFileDeserializer, LogFileSpec, RotationDefaults, attach_log_files, clear_pending_files,
-        pending_log_file,
-    },
+    log_file,
+    log_file::{LogFileDeserializer, LogFileSpec, RotationDefaults},
 };
 
 pub(super) const CONFIG_FILE_NAME: &str = "shinqlx_log.yml";
@@ -40,9 +38,10 @@ pub(super) fn default_config() -> Config {
                 .filter(Box::new(ThresholdFilter::new(LevelFilter::Info)))
                 .build("stdout", Box::new(console)),
         )
-        .appender(
-            Appender::builder().build("file", Box::new(pending_log_file(LogFileSpec::default()))),
-        )
+        .appender(Appender::builder().build(
+            "file",
+            Box::new(log_file::pending_log_file(LogFileSpec::default())),
+        ))
         .build(
             Root::builder()
                 .appender("stdout")
@@ -55,11 +54,11 @@ pub(super) fn default_config() -> Config {
 /// The configuration of `path`, or the default one together with the reason why the file was
 /// not used.
 pub(super) fn config_from_file_or_default(path: &Path) -> (Config, Option<anyhow::Error>) {
-    clear_pending_files();
+    log_file::clear_pending_files();
     match log4rs::config::load_config_file(path, deserializers()) {
         Ok(config) => (config, None),
         Err(error) => {
-            clear_pending_files();
+            log_file::clear_pending_files();
             (default_config(), Some(error))
         }
     }
@@ -107,7 +106,7 @@ pub(crate) fn finish_logging(directory: &Path, defaults: RotationDefaults) -> Ve
         handle.set_config(config);
     }
     problems.extend(
-        attach_log_files(directory, defaults)
+        log_file::attach_log_files(directory, defaults)
             .into_iter()
             .map(|(path, error)| format!("could not write {}: {error:#}", path.display())),
     );
@@ -137,7 +136,7 @@ mod tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn the_shipped_configuration_says_what_the_default_says() {
-        clear_pending_files();
+        log_file::clear_pending_files();
         let shipped = log4rs::config::load_config_file(CONFIG_FILE_NAME, deserializers())
             .expect("the shipped configuration is valid");
         let default = default_config();
@@ -145,7 +144,7 @@ mod tests {
         assert_eq!(appender_names(&shipped), appender_names(&default));
         assert_eq!(shipped.root().level(), default.root().level());
         assert_eq!(shipped.root().appenders(), default.root().appenders());
-        clear_pending_files();
+        log_file::clear_pending_files();
     }
 
     #[test]
@@ -161,7 +160,7 @@ mod tests {
 
         assert!(error.is_some());
         assert_eq!(appender_names(&config), vec!["file", "stdout"]);
-        clear_pending_files();
+        log_file::clear_pending_files();
         let _ = fs::remove_dir_all(directory);
     }
 
@@ -173,7 +172,7 @@ mod tests {
 
         assert!(error.is_none());
         assert_eq!(appender_names(&config), vec!["file", "stdout"]);
-        clear_pending_files();
+        log_file::clear_pending_files();
     }
 
     #[test]
@@ -188,7 +187,7 @@ mod tests {
 
         assert!(error.is_some());
         assert_eq!(appender_names(&config), vec!["file", "stdout"]);
-        clear_pending_files();
+        log_file::clear_pending_files();
     }
 
     #[test]
@@ -198,7 +197,7 @@ mod tests {
         let directory =
             std::env::temp_dir().join(format!("shinqlx-cfg-finish-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
-        clear_pending_files();
+        log_file::clear_pending_files();
         let _config = default_config();
 
         let problems = finish_logging(
@@ -223,7 +222,7 @@ mod tests {
         fs::create_dir_all(&directory).unwrap();
         let blocker = directory.join("not-a-directory");
         fs::write(&blocker, "").unwrap();
-        clear_pending_files();
+        log_file::clear_pending_files();
         let _config = default_config();
 
         let problems = finish_logging(

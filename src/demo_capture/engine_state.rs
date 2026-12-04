@@ -7,7 +7,8 @@ use ql_sqx::{CapturedEntity, Frame, Input, Shot, sidecar::PlayerEntry};
 
 use super::{
     catalog::Space,
-    convert::{Vitals, entity_state, input, player_state, shot, visibility},
+    convert,
+    convert::{Vitals, visibility},
     lifecycle::{GameState, Observation},
 };
 use crate::{
@@ -133,14 +134,14 @@ pub(super) fn capture(main_engine: &QuakeLiveEngine, server_time: i32) -> Frame 
             }
             let visibility = visibility(entity.r.svFlags, entity.r.singleClient)?;
             Some(CapturedEntity {
-                state: entity_state(u16::try_from(number).ok()?, &entity.s),
+                state: convert::entity_state(u16::try_from(number).ok()?, &entity.s),
                 visibility,
             })
         })
         .collect();
     let clients = u8::try_from(main_engine.get_max_clients()).unwrap_or_default();
     let players = (0..clients)
-        .filter_map(|client| Some((client, player_state(&read_player(client)?))))
+        .filter_map(|client| Some((client, convert::player_state(&read_player(client)?))))
         .collect();
     Frame {
         server_time,
@@ -155,13 +156,13 @@ pub(super) fn last_command(client_num: i32) -> Option<Input> {
     let mut entity = GameEntity::try_from(u32::from(client)).ok()?;
     // SAFETY: a non-null client pointer of an entity points to a client of the loaded game module.
     let game_client = unsafe { entity.as_mut().client.as_ref() }?;
-    Some(input(client, &game_client.pers.cmd))
+    Some(convert::input(client, &game_client.pers.cmd))
 }
 
 /// The shot the player of this entity is about to fire.
 pub(super) fn shot_of(entity: *mut gentity_t) -> Option<Shot> {
     let client = u8::try_from(GameEntity::try_from(entity).ok()?.get_entity_id()).ok()?;
-    Some(shot(client, &read_player(client)?))
+    Some(convert::shot(client, &read_player(client)?))
 }
 
 /// The client number, health and armor of an entity that is a player.

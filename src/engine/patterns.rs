@@ -1,11 +1,12 @@
-#[cfg(target_os = "linux")]
-use core::borrow::Borrow;
 use core::ptr;
 
 use derive_more::Display;
 use detour::{Function, HookableWith, TypedDetour};
 #[cfg(target_os = "linux")]
-use procfs::process::{MMPermissions, MemoryMap};
+use {
+    core::borrow::Borrow,
+    procfs::process::{MMPermissions, MemoryMap},
+};
 
 use crate::prelude::*;
 

@@ -85,7 +85,7 @@ mod flag_status_dispatcher_tests {
         },
         python::{
             commands::CommandPriorities, events::EventDispatcherMethods, prelude::*,
-            pyshinqlx_test_support::default_test_player,
+            pyshinqlx_test_support,
         },
         test_prelude::{pyshinqlx_setup, *},
     };
@@ -151,7 +151,8 @@ def handler(team, status, player):
                         "blue",
                         "taken",
                         Some(
-                            &Bound::new(py, default_test_player()).expect("this should not happen"),
+                            &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                                .expect("this should not happen"),
                         ),
                     );
                     assert!(result.is_ok_and(|value| {

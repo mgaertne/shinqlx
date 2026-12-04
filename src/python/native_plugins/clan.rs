@@ -1,16 +1,11 @@
-use super::{
-    register_client_command, register_hook, target::find_player, without_excessive_colors,
-};
+use super::{register_client_command, register_hook, target, without_excessive_colors};
 use crate::{
     engine::types::{CS_PLAYERS, MAX_CLIENTS},
+    python,
     python::{
-        AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, clean_text,
-        commands::CommandPriorities,
-        events_enum::EventName,
-        get_configstring, parse_variables, player_key,
-        plugin::{PluginMethods, chat},
+        AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
+        commands::CommandPriorities, events_enum::EventName, plugin, plugin::PluginMethods,
         prelude::*,
-        set_configstring,
     },
 };
 
@@ -22,7 +17,7 @@ const MAX_TAG_LENGTH: usize = 5;
 pub(super) struct Clan;
 
 fn tag_key(steam_id: i64) -> String {
-    format!("{}:clantag", player_key(steam_id))
+    format!("{}:clantag", python::player_key(steam_id))
 }
 
 fn client_id_of(index: u32) -> Option<i64> {
@@ -33,7 +28,7 @@ fn client_id_of(index: u32) -> Option<i64> {
 }
 
 fn configstring_without_clan_tag(configstring: &str) -> String {
-    let remaining = parse_variables(configstring)
+    let remaining = python::parse_variables(configstring)
         .iter()
         .filter(|(key, _)| key != "cn" && key != "xcn")
         .map(|(key, value)| format!("\\{key}\\{value}"))
@@ -44,7 +39,7 @@ fn configstring_without_clan_tag(configstring: &str) -> String {
 }
 
 fn configstring_with_clan_tag(configstring: &str, tag: &str) -> String {
-    let mut variables = parse_variables(configstring);
+    let mut variables = python::parse_variables(configstring);
     variables.set("xcn", tag);
     variables.set("cn", tag);
     variables.into()
@@ -63,7 +58,7 @@ impl Clan {
         let Some(client_id) = client_id_of(index) else {
             return Ok(None);
         };
-        let Some(player) = find_player(slf.py(), client_id)? else {
+        let Some(player) = target::find_player(slf.py(), client_id)? else {
             return Ok(None);
         };
 
@@ -91,9 +86,9 @@ impl Clan {
         let Some(requested_tag) = msg.get(1) else {
             if database.contains(&key)? {
                 database.del_item(&key)?;
-                set_configstring(
+                python::set_configstring(
                     index,
-                    &configstring_without_clan_tag(&get_configstring(index)?),
+                    &configstring_without_clan_tag(&python::get_configstring(index)?),
                 )?;
                 player.tell("The clan tag has been cleared.", None)?;
             } else {
@@ -106,7 +101,7 @@ impl Clan {
             return Ok(Some(STOP_EVENT));
         };
 
-        if clean_text(requested_tag).chars().count() > MAX_TAG_LENGTH {
+        if python::clean_text(requested_tag).chars().count() > MAX_TAG_LENGTH {
             player.tell(
                 "The clan tag can only be at most 5 characters long, excluding colors.",
                 None,
@@ -116,11 +111,11 @@ impl Clan {
 
         let tag = without_excessive_colors(requested_tag);
         database.set_item(&key, &tag)?;
-        set_configstring(
+        python::set_configstring(
             index,
-            &configstring_with_clan_tag(&get_configstring(index)?, &tag),
+            &configstring_with_clan_tag(&python::get_configstring(index)?, &tag),
         )?;
-        chat(py, &format!("{player} changed clan tag to {tag}"), 100, " ")?;
+        plugin::chat(py, &format!("{player} changed clan tag to {tag}"), 100, " ")?;
         Ok(Some(STOP_EVENT))
     }
 }
@@ -158,16 +153,15 @@ mod clan_tests {
     };
     use crate::{
         engine::types::CS_PLAYERS,
-        hooks::mock_hooks::shinqlx_set_configstring_context,
+        hooks::mock_hooks,
         python::{
             AbstractChannel, Player, Plugin,
-            native_plugins::test_support::{ServerCommands, real_player},
+            native_plugins::{test_support, test_support::ServerCommands},
             plugin::PluginMethods,
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{
-                RestoredAttribute, recording_channel, with_connected_players,
-            },
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -215,12 +209,15 @@ mod clan_tests {
     where
         F: FnOnce(Fixtures<'_>),
     {
-        with_connected_players(engine, &[(2, "Ada^7"), (3, "Eve^7")], || {
-            let commands = ServerCommands::capture();
-            Python::attach(|py| {
-                let module = PyModule::from_code(
-                    py,
-                    c"
+        pyshinqlx_test_support::with_connected_players(
+            engine,
+            &[(2, "Ada^7"), (3, "Eve^7")],
+            || {
+                let commands = ServerCommands::capture();
+                Python::attach(|py| {
+                    let module = PyModule::from_code(
+                        py,
+                        c"
 class Database:
     def __init__(self, plugin):
         self.data = {}
@@ -237,35 +234,36 @@ class Database:
     def __delitem__(self, key):
         del self.data[key]
 ",
-                    c"",
-                    c"",
-                )
-                .expect("could not create the fixtures");
-                let plugin_class = py.get_type::<Plugin>();
-                let _restore_database =
-                    RestoredAttribute::capture(plugin_class.as_any(), "database");
-                plugin_class
-                    .setattr("database", module.getattr("Database").expect("no Database"))
-                    .expect("could not replace the database");
+                        c"",
+                        c"",
+                    )
+                    .expect("could not create the fixtures");
+                    let plugin_class = py.get_type::<Plugin>();
+                    let _restore_database =
+                        RestoredAttribute::capture(plugin_class.as_any(), "database");
+                    plugin_class
+                        .setattr("database", module.getattr("Database").expect("no Database"))
+                        .expect("could not replace the database");
 
-                let plugin = Bound::new(
-                    py,
-                    PyClassInitializer::from(Plugin::py_new(py)).add_subclass(Clan),
-                )
-                .expect("could not create the plugin");
-                let database = plugin
-                    .as_super()
-                    .get_db()
-                    .expect("could not get the database");
-                test(Fixtures {
-                    plugin,
-                    player: real_player(py, STEAM_ID, "Ada^7", ""),
-                    channel: recording_channel(py),
-                    database,
-                    commands,
+                    let plugin = Bound::new(
+                        py,
+                        PyClassInitializer::from(Plugin::py_new(py)).add_subclass(Clan),
+                    )
+                    .expect("could not create the plugin");
+                    let database = plugin
+                        .as_super()
+                        .get_db()
+                        .expect("could not get the database");
+                    test(Fixtures {
+                        plugin,
+                        player: test_support::real_player(py, STEAM_ID, "Ada^7", ""),
+                        channel: pyshinqlx_test_support::recording_channel(py),
+                        database,
+                        commands,
+                    });
                 });
-            });
-        });
+            },
+        );
     }
 
     fn msg(words: &[&str]) -> Vec<String> {
@@ -373,7 +371,7 @@ class Database:
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn clan_without_a_tag_clears_the_registered_one(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .with(
@@ -428,7 +426,7 @@ class Database:
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn clan_sets_the_cleaned_tag_and_tells_everybody(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .with(
@@ -472,7 +470,8 @@ mod clan_creation_tests {
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{RestoredAttribute, engine_with_cvars},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -481,7 +480,7 @@ mod clan_creation_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn creating_the_plugin_registers_the_hook_and_the_client_command(_pyshinqlx_setup: ()) {
-        let mut engine = engine_with_cvars(&[("zmq_stats_enable", c"0")]);
+        let mut engine = pyshinqlx_test_support::engine_with_cvars(&[("zmq_stats_enable", c"0")]);
         engine.run(|| {
             Python::attach(|py| {
                 let module = PyModule::from_code(

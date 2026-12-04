@@ -193,7 +193,7 @@ mod current_level_tests {
                 qboolean, roundStateState_t, team_t,
             },
         },
-        hooks::mock_hooks::shinqlx_set_configstring_context,
+        hooks::mock_hooks,
         prelude::*,
         test_prelude::*,
     };
@@ -384,7 +384,7 @@ mod current_level_tests {
     #[test]
     #[serial]
     fn current_level_callvote_with_main_engine_set() {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .with(
@@ -458,7 +458,7 @@ mod current_level_tests {
     #[test]
     #[serial]
     fn current_level_callvote_with_vote_time_value() {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .with(predicate::eq(CS_VOTE_STRING), predicate::eq("map asdf"))

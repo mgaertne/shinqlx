@@ -10,27 +10,18 @@ use pyo3::{PyTraverseError, exceptions::PyValueError, gc::PyVisit, intern, types
 use rand::RngExt;
 
 use super::{
-    create_cvar, create_cvar_limit, cvar_flag, cvar_float, cvar_int,
-    name_search::with_known_player,
-    register_client_command, register_command, register_hook,
-    target::{Target, display_name, find_player, reply, stop_all, usage},
-    tell,
-    timed_entries::{local_time, now},
+    create_cvar, create_cvar_limit, cvar_flag, cvar_float, cvar_int, name_search,
+    register_client_command, register_command, register_hook, target, target::Target, tell,
+    timed_entries,
 };
-use crate::python::{
-    AbstractChannel, Game, GameMethods, Player, PlayerMethods, Plugin, abort, allready, change_map,
-    commands::CommandPriorities,
-    console_command, defer_delay,
-    embed::pyshinqlx_force_vote,
-    events_enum::EventName,
-    get_cvar,
-    handlers::{PrintRedirectorMethods, redirect_print},
-    is_vote_active, lock, pause, player_key,
-    plugin::{PluginMethods, chat},
-    prelude::*,
-    pyshinqlx_owner, shuffle,
-    string_enums::VoteType,
-    unlock, unpause,
+use crate::{
+    python,
+    python::{
+        AbstractChannel, Game, GameMethods, Player, PlayerMethods, Plugin,
+        commands::CommandPriorities, embed, events_enum::EventName, handlers,
+        handlers::PrintRedirectorMethods, lock, plugin, plugin::PluginMethods, prelude::*,
+        string_enums::VoteType, unlock,
+    },
 };
 
 mod bookkeeping;
@@ -38,12 +29,7 @@ mod lookup;
 mod mappool;
 mod sounds;
 
-use self::{
-    bookkeeping::update_player,
-    lookup::{Lookup, act_on_player, lookup_player},
-    mappool::{Mappool, load_mappool, mappool_error, mappool_listing},
-    sounds::{SOUNDS_FLAG, sounds_enabled, tell_sounds_disabled},
-};
+use self::{lookup::Lookup, mappool::Mappool, sounds::SOUNDS_FLAG};
 
 type PlaySound = fn(&Bound<'_, pyo3::types::PyType>, &str, Option<Player>) -> PyResult<bool>;
 type StopSound = fn(&Bound<'_, pyo3::types::PyType>, Option<Player>) -> PyResult<()>;
@@ -69,7 +55,7 @@ fn plugin_class(py: Python<'_>) -> Bound<'_, pyo3::types::PyType> {
 }
 
 fn command_prefix() -> PyResult<String> {
-    Ok(get_cvar("qlx_commandPrefix")?.unwrap_or_default())
+    Ok(python::get_cvar("qlx_commandPrefix")?.unwrap_or_default())
 }
 
 fn connected_players(py: Python<'_>) -> PyResult<Vec<Bound<'_, Player>>> {
@@ -109,26 +95,26 @@ impl Essentials {
         play: PlaySound,
     ) -> PyResult<Option<i32>> {
         let Some(path) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
         let database = slf.as_super().get_db()?;
-        if !sounds_enabled(&database, player)? {
-            tell_sounds_disabled(player)?;
-            return stop_all();
+        if !sounds::sounds_enabled(&database, player)? {
+            sounds::tell_sounds_disabled(player)?;
+            return target::stop_all();
         }
 
         let class = plugin_class(slf.py());
         if !play(&class, path, Some(player.get().clone()))? {
             tell(player, "Invalid sound.")?;
-            return stop_all();
+            return target::stop_all();
         }
 
         for other in connected_players(slf.py())? {
-            if !other.as_any().eq(player)? && sounds_enabled(&database, &other)? {
+            if !other.as_any().eq(player)? && sounds::sounds_enabled(&database, &other)? {
                 play(&class, path, Some(other.get().clone()))?;
             }
         }
-        stop_all()
+        target::stop_all()
     }
 
     fn stop_playing(
@@ -136,9 +122,9 @@ impl Essentials {
         player: &Bound<'_, Player>,
         stop: StopSound,
     ) -> PyResult<Option<i32>> {
-        if !sounds_enabled(&slf.as_super().get_db()?, player)? {
-            tell_sounds_disabled(player)?;
-            return stop_all();
+        if !sounds::sounds_enabled(&slf.as_super().get_db()?, player)? {
+            sounds::tell_sounds_disabled(player)?;
+            return target::stop_all();
         }
         stop(&plugin_class(slf.py()), None).map(|()| None)
     }
@@ -148,10 +134,10 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
         pass_it: bool,
     ) -> PyResult<Option<i32>> {
-        if !is_vote_active() {
-            return reply(channel, "There is no active vote!");
+        if !python::is_vote_active() {
+            return target::reply(channel, "There is no active vote!");
         }
-        pyshinqlx_force_vote(py, pass_it).map(|_| None)
+        embed::pyshinqlx_force_vote(py, pass_it).map(|_| None)
     }
 
     fn change_lock(
@@ -171,7 +157,7 @@ impl Essentials {
                 Some('b') => Some("blue"),
                 _ => {
                     tell(player, "Invalid team.")?;
-                    return stop_all();
+                    return target::stop_all();
                 }
             },
         };
@@ -185,7 +171,7 @@ fn report_last_seen(
     target: &Target<'_>,
 ) -> PyResult<Option<i32>> {
     if let Some(online) = target.player() {
-        return reply(
+        return target::reply(
             channel,
             &format!(
                 "That would be {}^7, who is currently on this very server!",
@@ -195,17 +181,17 @@ fn report_last_seen(
     }
 
     let steam_id = target.steam_id();
-    let name = if pyshinqlx_owner(database.py())? == Some(steam_id) {
+    let name = if python::pyshinqlx_owner(database.py())? == Some(steam_id) {
         "my ^6master^7".to_owned()
     } else if matches!(target, Target::Offline(..)) {
-        display_name(target)?
+        target::display_name(target)?
     } else {
         "that player".to_owned()
     };
 
-    let key = format!("{}:last_seen", player_key(steam_id));
+    let key = format!("{}:last_seen", python::player_key(steam_id));
     if !database.contains(&key)? {
-        return reply(channel, &format!("^7I have never seen {name} before."));
+        return target::reply(channel, &format!("^7I have never seen {name} before."));
     }
 
     let last_seen = database.get_item(&key)?.extract::<String>()?;
@@ -224,7 +210,7 @@ fn report_last_seen(
     } else {
         format!("^6{days}^7 day(s), ")
     };
-    reply(
+    target::reply(
         channel,
         &format!("^7I saw {name} {days}^6{hours}^7 hour(s) and ^6{minutes}^7 minute(s) ago."),
     )
@@ -244,7 +230,7 @@ impl Essentials {
     }
 
     fn handle_player_connect(slf: &Bound<'_, Self>, player: &Bound<'_, Player>) -> PyResult<()> {
-        update_player(&slf.as_super().get_db()?, player)
+        bookkeeping::update_player(&slf.as_super().get_db()?, player)
     }
 
     fn handle_player_disconnect(
@@ -254,12 +240,14 @@ impl Essentials {
     ) -> PyResult<()> {
         {
             let mut recent = slf.get().recent_disconnects.lock();
-            recent.push_front((player.clone().unbind(), now()));
+            recent.push_front((player.clone().unbind(), timed_entries::now()));
             recent.truncate(RECENT_DISCONNECTS);
         }
 
-        let key = format!("{}:last_seen", player_key(player.get_steam_id()));
-        slf.as_super().get_db()?.set_item(key, local_time(now())?)
+        let key = format!("{}:last_seen", python::player_key(player.get_steam_id()));
+        slf.as_super()
+            .get_db()?
+            .set_item(key, timed_entries::local_time(timed_entries::now())?)
     }
 
     fn handle_vote_called(
@@ -280,14 +268,14 @@ impl Essentials {
                     caller,
                     "The team size is larger than what the server allows.",
                 )?;
-                return stop_all();
+                return target::stop_all();
             }
             if size < cvar_int("qlx_teamsizeMinimum")? {
                 tell(
                     caller,
                     "The team size is smaller than what the server allows.",
                 )?;
-                return stop_all();
+                return target::stop_all();
             }
         }
 
@@ -298,12 +286,12 @@ impl Essentials {
             let mut split_args = args.split_whitespace();
             let Some(map_name) = split_args.next() else {
                 tell(caller, "Available maps and factories:")?;
-                tell(caller, &mappool_listing(mappool, 2))?;
-                return stop_all();
+                tell(caller, &mappool::mappool_listing(mappool, 2))?;
+                return target::stop_all();
             };
 
             let Some(factories) = mappool.get(&map_name.to_lowercase()) else {
-                return mappool_error(caller, "This map is not allowed.");
+                return mappool::mappool_error(caller, "This map is not allowed.");
             };
             let factory = match split_args.next() {
                 Some(factory) => Some(factory.to_owned()),
@@ -312,7 +300,7 @@ impl Essentials {
                     .transpose()?,
             };
             if factory.is_some_and(|factory| !factory.is_empty() && !factories.contains(&factory)) {
-                return mappool_error(caller, "This factory is not allowed on that map.");
+                return mappool::mappool_error(caller, "This factory is not allowed on that map.");
             }
         }
 
@@ -320,7 +308,7 @@ impl Essentials {
             let vote_id = slf.get().vote_count.fetch_add(1, Ordering::SeqCst);
             slf.get().last_vote.store(vote_id, Ordering::SeqCst);
             let threshold = cvar_float("qlx_votepassThreshold")?;
-            defer_delay(
+            python::defer_delay(
                 &slf.getattr(intern!(py, "force"))?,
                 VOTE_RESOLUTION_DELAY,
                 (threshold, vote_id),
@@ -335,7 +323,7 @@ impl Essentials {
             return Ok(());
         }
 
-        if !is_vote_active() {
+        if !python::is_vote_active() {
             return Ok(());
         }
         let votes = Plugin::current_vote_count(&plugin_class(py))?;
@@ -353,7 +341,7 @@ impl Essentials {
                 return Ok(());
             }
         }
-        pyshinqlx_force_vote(py, true).map(|_| ())
+        embed::pyshinqlx_force_vote(py, true).map(|_| ())
     }
 
     fn handle_command(
@@ -413,7 +401,7 @@ impl Essentials {
                 list_alternatives(&found)?;
             }
         }
-        stop_all()
+        target::stop_all()
     }
 
     fn cmd_players(
@@ -426,7 +414,7 @@ impl Essentials {
         let connected = connected_players(py)?;
         if connected.is_empty() {
             tell(player, "There are no players connected at the moment.")?;
-            return stop_all();
+            return target::stop_all();
         }
 
         let mut table = format!(
@@ -443,7 +431,7 @@ impl Essentials {
             ));
         }
         tell(player, &table)?;
-        stop_all()
+        target::stop_all()
     }
 
     fn cmd_disconnects(
@@ -475,12 +463,12 @@ impl Essentials {
                         "  {} ({}): ^6{}^7 seconds ago",
                         disconnected.get_name(),
                         disconnected.get_steam_id(),
-                        (now() - at).round()
+                        (timed_entries::now() - at).round()
                     ),
                 )?;
             }
         }
-        stop_all()
+        target::stop_all()
     }
 
     fn cmd_commands(
@@ -512,7 +500,7 @@ impl Essentials {
                 )?;
             }
         }
-        stop_all()
+        target::stop_all()
     }
 
     fn cmd_db(
@@ -522,7 +510,7 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(key) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
         let py = slf.py();
         let database = slf.as_super().get_db()?;
@@ -550,14 +538,14 @@ impl Essentials {
         };
 
         match lookup() {
-            Ok(Some(value)) => reply(channel, &value),
-            Ok(None) => reply(channel, "The key is not present in the database."),
+            Ok(Some(value)) => target::reply(channel, &value),
+            Ok(None) => target::reply(channel, "The key is not present in the database."),
             Err(err) => {
                 let name = err
                     .get_type(py)
                     .name()
                     .map_or_else(|_| "Exception".to_owned(), |name| name.to_string());
-                reply(channel, &format!("^1{name}^7: {}", err.value(py)))?;
+                target::reply(channel, &format!("^1{name}^7: {}", err.value(py)))?;
                 Err(err)
             }
         }
@@ -570,19 +558,25 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(ident) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
         let py = slf.py();
 
         let Ok(steam_id) = ident.parse::<i64>() else {
             let database = slf.as_super().get_db()?;
-            return with_known_player(player, channel, database, ident, report_last_seen);
+            return name_search::with_known_player(
+                player,
+                channel,
+                database,
+                ident,
+                report_last_seen,
+            );
         };
         if steam_id < 64 {
-            return reply(channel, "Invalid SteamID64.");
+            return target::reply(channel, "Invalid SteamID64.");
         }
 
-        let target = find_player(py, steam_id)?.map_or(Target::Id(steam_id), |online| {
+        let target = target::find_player(py, steam_id)?.map_or(Target::Id(steam_id), |online| {
             Target::Player(steam_id, online)
         });
         report_last_seen(&slf.as_super().get_db()?, channel, &target)
@@ -599,7 +593,7 @@ impl Essentials {
         if let Some(requested) = msg.get(1) {
             match requested.parse::<i64>() {
                 Ok(requested) if requested.abs() < 24 => offset = requested,
-                _ => return reply(channel, "Unintelligible time zone offset."),
+                _ => return target::reply(channel, "Unintelligible time zone offset."),
             }
         }
 
@@ -617,7 +611,7 @@ impl Essentials {
             offset if offset > 0 => format!("The current time is: ^6{current} UTC+{offset}"),
             offset => format!("The current time is: ^6{current} UTC{offset}"),
         };
-        reply(channel, &message)
+        target::reply(channel, &message)
     }
 
     fn cmd_help(
@@ -640,7 +634,7 @@ impl Essentials {
             player,
             "See ^6github.com/mgaertne/shinqlx^7 for more info about the mod and its commands.",
         )?;
-        stop_all()
+        target::stop_all()
     }
 
     fn cmd_rcon(
@@ -650,12 +644,15 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         if msg.len() < 2 {
-            return usage();
+            return target::usage();
         }
         let py = slf.py();
-        let redirector = Bound::new(py, redirect_print(py, channel.clone().into_any())?)?;
+        let redirector = Bound::new(
+            py,
+            handlers::redirect_print(py, channel.clone().into_any())?,
+        )?;
         let redirector = redirector.context_manager_enter();
-        let result = console_command(&msg[1..].join(" "));
+        let result = python::console_command(&msg[1..].join(" "));
         redirector.context_manager_exit(py.None(), py.None(), py.None())?;
         result.map(|()| None)
     }
@@ -666,7 +663,7 @@ impl Essentials {
         _msg: Vec<String>,
         _channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        shuffle(slf.py()).map(|_| None)
+        python::shuffle(slf.py()).map(|_| None)
     }
 
     fn cmd_pause(
@@ -675,7 +672,7 @@ impl Essentials {
         _msg: Vec<String>,
         _channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        pause(slf.py()).map(|_| None)
+        python::pause(slf.py()).map(|_| None)
     }
 
     fn cmd_unpause(
@@ -684,7 +681,7 @@ impl Essentials {
         _msg: Vec<String>,
         _channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        unpause(slf.py()).map(|_| None)
+        python::unpause(slf.py()).map(|_| None)
     }
 
     fn cmd_slap(
@@ -694,11 +691,12 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(ident) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
-        let Lookup::Found(target) = lookup_player(player, channel, ident, "Invalid ID.", true)?
+        let Lookup::Found(target) =
+            lookup::lookup_player(player, channel, ident, "Invalid ID.", true)?
         else {
-            return stop_all();
+            return target::stop_all();
         };
 
         let damage = match msg.get(2).map(|damage| damage.parse::<i32>()) {
@@ -706,11 +704,11 @@ impl Essentials {
             Some(Ok(damage)) => damage,
             Some(Err(_)) => {
                 tell(player, "Invalid damage value.")?;
-                return stop_all();
+                return target::stop_all();
             }
         };
         target.slap(damage)?;
-        stop_all()
+        target::stop_all()
     }
 
     fn cmd_slay(
@@ -720,15 +718,16 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(ident) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
-        let Lookup::Found(target) = lookup_player(player, channel, ident, "Invalid ID.", true)?
+        let Lookup::Found(target) =
+            lookup::lookup_player(player, channel, ident, "Invalid ID.", true)?
         else {
-            return stop_all();
+            return target::stop_all();
         };
 
         target.slay()?;
-        stop_all()
+        target::stop_all()
     }
 
     fn cmd_enable_sounds(
@@ -738,7 +737,7 @@ impl Essentials {
         _channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let database = slf.as_super().get_db()?;
-        let enabled = sounds_enabled(&database, player)?;
+        let enabled = sounds::sounds_enabled(&database, player)?;
         database.call_method1(
             intern!(slf.py(), "set_flag"),
             (player, SOUNDS_FLAG, !enabled),
@@ -756,7 +755,7 @@ impl Essentials {
                 command_prefix()?
             ),
         )?;
-        stop_all()
+        target::stop_all()
     }
 
     fn cmd_sound(
@@ -802,7 +801,7 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let reason = msg.get(2..).unwrap_or_default().join(" ");
-        act_on_player(player, &msg, channel, |target| target.kick(&reason))
+        lookup::act_on_player(player, &msg, channel, |target| target.kick(&reason))
     }
 
     fn cmd_kickban(
@@ -811,7 +810,7 @@ impl Essentials {
         msg: Vec<String>,
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        act_on_player(player, &msg, channel, |target| target.tempban())
+        lookup::act_on_player(player, &msg, channel, |target| target.tempban())
     }
 
     fn cmd_yes(
@@ -839,15 +838,15 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(limit) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
         let Ok(limit @ 1..) = limit.parse::<i64>() else {
             tell(player, "Invalid upper limit. Use a positive integer.")?;
-            return stop_all();
+            return target::stop_all();
         };
 
         let number = rand::rng().random_range(1..=limit);
-        reply(channel, &format!("^3Random number is: ^5{number}"))
+        target::reply(channel, &format!("^3Random number is: ^5{number}"))
     }
 
     fn cmd_switch(
@@ -857,15 +856,15 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let [_, first, second, ..] = msg.as_slice() else {
-            return usage();
+            return target::usage();
         };
         let Lookup::Found(first) =
-            lookup_player(player, channel, first, "The first ID is invalid.", false)?
+            lookup::lookup_player(player, channel, first, "The first ID is invalid.", false)?
         else {
             return Ok(None);
         };
         let Lookup::Found(second) =
-            lookup_player(player, channel, second, "The second ID is invalid.", false)?
+            lookup::lookup_player(player, channel, second, "The second ID is invalid.", false)?
         else {
             return Ok(None);
         };
@@ -879,7 +878,7 @@ impl Essentials {
         msg: Vec<String>,
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        act_on_player(player, &msg, channel, |target| target.put("red"))
+        lookup::act_on_player(player, &msg, channel, |target| target.put("red"))
     }
 
     fn cmd_blue(
@@ -888,7 +887,7 @@ impl Essentials {
         msg: Vec<String>,
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        act_on_player(player, &msg, channel, |target| target.put("blue"))
+        lookup::act_on_player(player, &msg, channel, |target| target.put("blue"))
     }
 
     fn cmd_spectate(
@@ -897,7 +896,7 @@ impl Essentials {
         msg: Vec<String>,
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        act_on_player(player, &msg, channel, |target| target.put("spectator"))
+        lookup::act_on_player(player, &msg, channel, |target| target.put("spectator"))
     }
 
     fn cmd_free(
@@ -906,7 +905,7 @@ impl Essentials {
         msg: Vec<String>,
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        act_on_player(player, &msg, channel, |target| target.put("free"))
+        lookup::act_on_player(player, &msg, channel, |target| target.put("free"))
     }
 
     fn cmd_addmod(
@@ -915,7 +914,7 @@ impl Essentials {
         msg: Vec<String>,
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        act_on_player(player, &msg, channel, |target| target.addmod())
+        lookup::act_on_player(player, &msg, channel, |target| target.addmod())
     }
 
     fn cmd_addadmin(
@@ -924,7 +923,7 @@ impl Essentials {
         msg: Vec<String>,
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        act_on_player(player, &msg, channel, |target| target.addadmin())
+        lookup::act_on_player(player, &msg, channel, |target| target.addadmin())
     }
 
     fn cmd_demote(
@@ -933,7 +932,7 @@ impl Essentials {
         msg: Vec<String>,
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        act_on_player(player, &msg, channel, |target| target.demote())
+        lookup::act_on_player(player, &msg, channel, |target| target.demote())
     }
 
     fn cmd_mute(
@@ -943,10 +942,12 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(ident) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
-        match lookup_player(player, channel, ident, "Invalid ID.", false)? {
-            Lookup::Found(target) if target.as_any().eq(player)? => reply(channel, "I refuse."),
+        match lookup::lookup_player(player, channel, ident, "Invalid ID.", false)? {
+            Lookup::Found(target) if target.as_any().eq(player)? => {
+                target::reply(channel, "I refuse.")
+            }
             Lookup::Found(target) => target.mute().map(|()| None),
             Lookup::Finished(code) => Ok(code),
         }
@@ -958,7 +959,7 @@ impl Essentials {
         msg: Vec<String>,
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        act_on_player(player, &msg, channel, |target| target.unmute())
+        lookup::act_on_player(player, &msg, channel, |target| target.unmute())
     }
 
     fn cmd_lock(
@@ -986,9 +987,9 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         match game_state(slf.py())?.as_deref() {
-            None => reply(channel, "There is no game running."),
-            Some("warmup") => allready(slf.py()).map(|_| None),
-            Some(_) => reply(
+            None => target::reply(channel, "There is no game running."),
+            Some("warmup") => python::allready(slf.py()).map(|_| None),
+            Some(_) => target::reply(
                 channel,
                 "But the game's already in progress, you silly goose!",
             ),
@@ -1002,9 +1003,9 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         match game_state(slf.py())?.as_deref() {
-            None => reply(channel, "There is no game running."),
-            Some("warmup") => reply(channel, "But the game isn't even on, you doofus!"),
-            Some(_) => abort(slf.py()).map(|_| None),
+            None => target::reply(channel, "There is no game running."),
+            Some("warmup") => target::reply(channel, "But the game isn't even on, you doofus!"),
+            Some(_) => python::abort(slf.py()).map(|_| None),
         }
     }
 
@@ -1015,9 +1016,9 @@ impl Essentials {
         _channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(map_name) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
-        change_map(slf.py(), map_name, msg.get(2).map(String::as_str)).map(|_| None)
+        python::change_map(slf.py(), map_name, msg.get(2).map(String::as_str)).map(|_| None)
     }
 
     fn cmd_teamsize(
@@ -1027,18 +1028,18 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(size) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
         let Ok(size) = size.parse::<i32>() else {
-            return reply(channel, "^7Unintelligible size.");
+            return target::reply(channel, "^7Unintelligible size.");
         };
 
         let py = slf.py();
         let Some(game) = current_game(py)? else {
-            return reply(channel, "There is no game running.");
+            return target::reply(channel, "There is no game running.");
         };
         game.set_teamsize(size)?;
-        chat(
+        plugin::chat(
             py,
             &format!(
                 "The teamsize has been set to ^6{size}^7 by {}.",
@@ -1047,7 +1048,7 @@ impl Essentials {
             100,
             " ",
         )?;
-        stop_all()
+        target::stop_all()
     }
 
     fn cmd_mappool(
@@ -1058,14 +1059,14 @@ impl Essentials {
     ) -> PyResult<Option<i32>> {
         match &slf.get().mappool {
             Some(mappool) if cvar_flag("qlx_enforceMappool")? => {
-                tell(player, &mappool_listing(mappool, 0))?;
+                tell(player, &mappool::mappool_listing(mappool, 0))?;
             }
             _ => tell(
                 player,
                 "No map pool is being enforced. You are free to vote any map.",
             )?,
         }
-        stop_all()
+        target::stop_all()
     }
 }
 
@@ -1083,7 +1084,7 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
             last_vote: AtomicI64::new(0),
             recent_commands: Mutex::new(VecDeque::new()),
             recent_disconnects: Mutex::new(VecDeque::new()),
-            mappool: load_mappool()?,
+            mappool: mappool::load_mappool()?,
         }),
     )?;
 

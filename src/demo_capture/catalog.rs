@@ -17,10 +17,10 @@ use parking_lot::{Mutex, MutexGuard};
 use ql_sqx::{
     DemoFileError, PrivateMessages, Stay, sidecar,
     sidecar::{PlayerEntry, Request, Sidecar},
-    without_colors, write_demo_files,
+    {self},
 };
 
-use super::{storage, storage::is_recording_name};
+use super::storage;
 
 static CATALOG: LazyLock<Mutex<Catalog>> = LazyLock::new(Mutex::default);
 static GAME_THREAD: OnceLock<ThreadId> = OnceLock::new();
@@ -203,7 +203,7 @@ impl Catalog {
                 let file = format!("{name}.dm_sqx");
                 self.directory
                     .as_ref()
-                    .filter(|_| is_recording_name(&file))?
+                    .filter(|_| storage::is_recording_name(&file))?
                     .join(file)
             }
         };
@@ -331,7 +331,7 @@ pub(crate) fn export(
     fs::create_dir_all(directory)
         .map_err(|error| ExportFailure::Directory(directory.into(), error))?;
     let players = &recording.sidecar.players;
-    let demos = write_demo_files(&recording.path, directory, private_messages, |stay| {
+    let demos = ql_sqx::write_demo_files(&recording.path, directory, private_messages, |stay| {
         steam_ids.is_none_or(|wanted| {
             listed(players, stay)
                 .map(|player| player.steam_id)
@@ -370,7 +370,7 @@ fn listed<'a>(players: &'a [PlayerEntry], stay: &Stay) -> Option<&'a PlayerEntry
         player.client_id == stay.client
             && match stay.steam_id {
                 Some(steam_id) => player.steam_id == steam_id,
-                None => stay.name.as_deref() == Some(&without_colors(&player.name)),
+                None => stay.name.as_deref() == Some(&ql_sqx::without_colors(&player.name)),
             }
     })
 }
@@ -380,7 +380,9 @@ mod catalog_tests {
     use pretty_assertions::assert_eq;
     use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState};
     use rstest::rstest;
-    use tempfile::{TempDir, tempdir};
+    use tempfile::{
+        TempDir, {self},
+    };
 
     use super::*;
 
@@ -410,7 +412,7 @@ mod catalog_tests {
 
     /// Two finished recordings, the older one with a match, and a running one.
     fn catalog_with(running_has_match: bool) -> (TempDir, Catalog) {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         for (name, match_played) in [(FIRST, true), (SECOND, false)] {
             fs::write(path(&directory, name), b"content").expect("written");
             sidecar::write(&path(&directory, name), &sidecar(match_played)).expect("written");
@@ -636,7 +638,7 @@ mod catalog_tests {
         #[case] steam_ids: Option<Vec<u64>>,
         #[case] expected: &[&str],
     ) {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let recording = exportable(&directory);
 
         let demos = export(
@@ -658,7 +660,7 @@ mod catalog_tests {
         ignore = "reads and writes files, which Miri's isolation forbids"
     )]
     fn an_existing_demo_stops_the_whole_export() {
-        let directory = tempdir().expect("a directory");
+        let directory = tempfile::tempdir().expect("a directory");
         let recording = exportable(&directory);
         let target = directory.path().join("demos");
         let run = |steam_ids: Option<&[u64]>| {

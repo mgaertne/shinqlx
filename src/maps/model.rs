@@ -2,7 +2,7 @@
 
 use alloc::collections::BTreeMap;
 
-use super::{block::Block, factory::Factory, gametype::parse_type, name::map_key};
+use super::{block::Block, factory::Factory, gametype, name};
 use crate::gametypes::GameTypes;
 
 /// The Steam app id of Quake Live, which names the workshop directory.
@@ -95,7 +95,7 @@ impl ArenaInfo {
     pub(crate) fn from_block(block: &Block, source: Option<MapSource>) -> Option<Self> {
         let map = block.get("map").filter(|map| !map.is_empty())?.to_owned();
         let text = |key: &str| block.get(key).map(str::to_owned);
-        let (gametypes, type_tokens) = parse_type(block);
+        let (gametypes, type_tokens) = gametype::parse_type(block);
         let number = |key: &str| block.get(key).and_then(|value| value.trim().parse().ok());
         Some(Self {
             map,
@@ -198,7 +198,7 @@ impl MapInfo {
 
     /// The key under which the map is looked up.
     pub(crate) fn key(&self) -> String {
-        map_key(&self.name)
+        name::map_key(&self.name)
     }
 }
 
@@ -208,10 +208,10 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::maps::block::parse_blocks;
+    use crate::maps::block;
 
     fn arena(text: &str) -> ArenaInfo {
-        ArenaInfo::from_block(&parse_blocks(text).blocks[0], None).unwrap()
+        ArenaInfo::from_block(&block::parse_blocks(text).blocks[0], None).unwrap()
     }
 
     #[rstest]
@@ -287,7 +287,7 @@ mod tests {
 
     #[test]
     fn block_without_a_map_gives_no_arena() {
-        let block = &parse_blocks(r#"{ longname "x" } { map "" }"#).blocks;
+        let block = &block::parse_blocks(r#"{ longname "x" } { map "" }"#).blocks;
 
         assert!(
             block

@@ -1,14 +1,10 @@
-use super::{
-    create_cvar, register_command,
-    target::{stop_all, usage},
-};
-use crate::python::{
-    AbstractChannel, Player, PlayerMethods,
-    demos::{Recording, all_recordings, pyshinqlx_demo_status, pyshinqlx_request_demo},
-    get_cvar,
-    plugin::{Plugin, cvar_int},
-    prelude::*,
-    string_enums::DemoStates,
+use super::{create_cvar, register_command, target};
+use crate::{
+    python,
+    python::{
+        AbstractChannel, Player, PlayerMethods, demos, demos::Recording, plugin, plugin::Plugin,
+        prelude::*, string_enums::DemoStates,
+    },
 };
 
 const LISTED_BY_DEFAULT: usize = 10;
@@ -29,17 +25,17 @@ impl Demos {
         _channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let [_, subject, reason @ ..] = msg.as_slice() else {
-            return usage();
+            return target::usage();
         };
         if !subject.eq_ignore_ascii_case("demo") {
-            return usage();
+            return target::usage();
         }
         let py = player.py();
-        let status = pyshinqlx_demo_status(py);
+        let status = demos::pyshinqlx_demo_status(py);
         if DemoStates::from_name(status.state) == Some(DemoStates::Unavailable) {
             return tell_privately(player, UNAVAILABLE);
         }
-        let requested = pyshinqlx_request_demo(
+        let requested = demos::pyshinqlx_request_demo(
             py,
             None,
             requester(player.get_steam_id()),
@@ -64,15 +60,15 @@ impl Demos {
         _channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(limit) = listing_limit(msg.get(1)) else {
-            return usage();
+            return target::usage();
         };
         let py = player.py();
-        let status = pyshinqlx_demo_status(py);
+        let status = demos::pyshinqlx_demo_status(py);
         if DemoStates::from_name(status.state) == Some(DemoStates::Unavailable) {
             return tell_privately(player, UNAVAILABLE);
         }
         let current = status.current.map(|current| current.name);
-        let listing = listing(&all_recordings(py)?, current.as_deref(), limit);
+        let listing = listing(&demos::all_recordings(py)?, current.as_deref(), limit);
         tell_privately(player, &listing)
     }
 
@@ -83,7 +79,7 @@ impl Demos {
         _channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let py = player.py();
-        let status = pyshinqlx_demo_status(py);
+        let status = demos::pyshinqlx_demo_status(py);
         let state = match DemoStates::from_name(status.state) {
             None | Some(DemoStates::Unavailable) => {
                 return tell_privately(player, UNAVAILABLE);
@@ -107,7 +103,7 @@ impl Demos {
                 },
             ),
         };
-        let totals = totals(&all_recordings(py)?);
+        let totals = totals(&demos::all_recordings(py)?);
         tell_privately(player, &format!("{state}\n{totals}"))
     }
 }
@@ -115,7 +111,7 @@ impl Demos {
 /// Replies to the caller only and keeps the command out of the chat.
 fn tell_privately(player: &Bound<'_, Player>, message: &str) -> PyResult<Option<i32>> {
     player.tell(message, None)?;
-    stop_all()
+    target::stop_all()
 }
 
 /// A console without an owner has no SteamID.
@@ -126,8 +122,8 @@ fn requester(steam_id: i64) -> Option<u64> {
 }
 
 fn keep_days() -> PyResult<i64> {
-    Ok(match get_cvar("qlx_demoKeepRequestedDays")? {
-        Some(_) => cvar_int("qlx_demoKeepRequestedDays")?,
+    Ok(match python::get_cvar("qlx_demoKeepRequestedDays")? {
+        Some(_) => plugin::cvar_int("qlx_demoKeepRequestedDays")?,
         None => 30,
     })
 }
@@ -225,7 +221,8 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
         PyClassInitializer::from(Plugin::py_new(py)).add_subclass(Demos),
     )?;
     create_cvar(py, "qlx_demoRequestPermission", "1")?;
-    let request_permission = i32::try_from(cvar_int("qlx_demoRequestPermission")?).unwrap_or(5);
+    let request_permission =
+        i32::try_from(plugin::cvar_int("qlx_demoRequestPermission")?).unwrap_or(5);
     register_command(
         plugin.as_super(),
         &["request"],
@@ -435,7 +432,10 @@ caller = Caller()
         use ql_sqx::sidecar::Sidecar;
 
         use crate::{
-            demo_capture::catalog::{Recording, Space, catalog},
+            demo_capture::{
+                catalog,
+                catalog::{Recording, Space},
+            },
             engine::{
                 CVar,
                 types::{CVarBuilder, cvar_t},
@@ -457,19 +457,19 @@ caller = Caller()
                 0..,
             )
             .run(|| {
-                catalog().configure(directory.path(), Recording::Enabled, Space::Available);
+                catalog::catalog().configure(directory.path(), Recording::Enabled, Space::Available);
                 assert!(told(&["demostatus"])[0].starts_with(
                     "Demo recording is waiting for something to record.\n"
                 ));
-                catalog().configure(directory.path(), Recording::Enabled, Space::Short);
+                catalog::catalog().configure(directory.path(), Recording::Enabled, Space::Short);
                 assert!(told(&["demostatus"])[0]
                     .starts_with("Demo recording is paused, the disk is full.\n"));
 
-                catalog()
+                catalog::catalog()
                     .begin(path, Sidecar::default())
                     .expect("described");
                 let replies = told(&["demostatus", "request demo aim", "demos 1"]);
-                catalog().end(1).expect("ended");
+                catalog::catalog().end(1).expect("ended");
 
                 assert_eq!(
                     replies,
@@ -495,7 +495,10 @@ caller = Caller()
         use core::borrow::BorrowMut;
 
         use crate::{
-            demo_capture::catalog::{Recording, Space, catalog},
+            demo_capture::{
+                catalog,
+                catalog::{Recording, Space},
+            },
             engine::{
                 CVar,
                 types::{CVarBuilder, cvar_t},
@@ -503,7 +506,7 @@ caller = Caller()
         };
 
         let directory = tempfile::tempdir().expect("a directory");
-        catalog().configure(directory.path(), Recording::Disabled, Space::Available);
+        catalog::catalog().configure(directory.path(), Recording::Disabled, Space::Available);
         let mut raw_cvar = CVarBuilder::default()
             .string(c"7".as_ptr().cast_mut())
             .integer(7)

@@ -5,7 +5,10 @@ use core::{
     time::Duration,
 };
 use std::{
-    sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel},
+    sync::{
+        mpsc,
+        mpsc::{Receiver, SyncSender, TrySendError},
+    },
     thread,
 };
 
@@ -143,7 +146,7 @@ impl AsyncAppender {
     }
 
     fn spawn_with_capacity(capacity: usize) -> Self {
-        let (sender, receiver) = sync_channel(capacity);
+        let (sender, receiver) = mpsc::sync_channel(capacity);
         let dropped = Arc::new(AtomicU64::new(0));
         let writer_dropped = Arc::clone(&dropped);
         thread::Builder::new()
@@ -160,7 +163,7 @@ impl AsyncAppender {
 
     /// Waits until everything enqueued before has been written, at most for `timeout`.
     pub(crate) fn wait_until_written(&self, timeout: Duration) {
-        let (acknowledge, acknowledged) = sync_channel(1);
+        let (acknowledge, acknowledged) = mpsc::sync_channel(1);
         if self.sender.send(Message::Flush(acknowledge)).is_ok() {
             let _ = acknowledged.recv_timeout(timeout);
         }
@@ -190,7 +193,7 @@ impl Append for AsyncAppender {
     fn append(&self, record: &Record<'_>) -> anyhow::Result<()> {
         let urgency = Urgency::of(record.level());
         let (written, acknowledged) = if urgency == Urgency::Urgent {
-            let (sender, receiver) = sync_channel(1);
+            let (sender, receiver) = mpsc::sync_channel(1);
             (Some(sender), Some(receiver))
         } else {
             (None, None)

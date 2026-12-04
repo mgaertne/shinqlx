@@ -33,10 +33,7 @@ mod player_state_tests {
     use crate::{
         engine::types::weapon_t,
         prelude::*,
-        python::{
-            Holdable, embed::pyshinqlx_player_state, prelude::*,
-            pyshinqlx_test_support::default_player_state,
-        },
+        python::{Holdable, embed::pyshinqlx_player_state, prelude::*, pyshinqlx_test_support},
         test_prelude::*,
     };
 
@@ -137,7 +134,7 @@ mod player_state_tests {
                     let result = Python::attach(|py| pyshinqlx_player_state(py, 2));
                     assert_eq!(
                         result.expect("result was not OK"),
-                        Some(default_player_state())
+                        Some(pyshinqlx_test_support::default_player_state())
                     );
                 });
             });

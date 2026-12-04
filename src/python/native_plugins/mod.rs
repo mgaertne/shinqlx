@@ -27,10 +27,7 @@ use super::{
     commands::CommandPriorities,
     plugin::{Plugin, PluginMethods, cvar_flag, cvar_float, cvar_int},
 };
-use crate::python::{
-    embed::{pyshinqlx_set_cvar_limit_once, set_cvar_once},
-    prelude::*,
-};
+use crate::python::{embed, prelude::*};
 
 type Constructor = for<'py> fn(Python<'py>) -> PyResult<Bound<'py, Plugin>>;
 
@@ -78,7 +75,7 @@ fn tell(player: &Bound<'_, Player>, message: &str) -> PyResult<()> {
 
 /// Creates the cvar with the value unless it exists already.
 fn create_cvar(py: Python<'_>, name: &str, value: &str) -> PyResult<()> {
-    set_cvar_once(py, name, value, 0).map(|_| ())
+    embed::set_cvar_once(py, name, value, 0).map(|_| ())
 }
 
 /// Creates the cvar with the value and the limits unless it exists already.
@@ -89,7 +86,7 @@ fn create_cvar_limit(
     minimum: &str,
     maximum: &str,
 ) -> PyResult<()> {
-    pyshinqlx_set_cvar_limit_once(py, name, value, minimum, maximum, 0).map(|_| ())
+    embed::pyshinqlx_set_cvar_limit_once(py, name, value, minimum, maximum, 0).map(|_| ())
 }
 
 fn register_command(

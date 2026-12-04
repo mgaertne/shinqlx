@@ -17,7 +17,8 @@ use super::{
     game::{Game, GameMethods},
     game_enums::GameState,
     player::Player,
-    plugin::{CvarType, Plugin, PluginMethods, read_cvar_as},
+    plugin,
+    plugin::{CvarType, Plugin, PluginMethods},
 };
 use crate::python::prelude::*;
 
@@ -693,7 +694,7 @@ impl Cvar {
         }
 
         let declaration = slf.get();
-        read_cvar_as(slf.py(), &declaration.name, declaration.value_type)
+        plugin::read_cvar_as(slf.py(), &declaration.name, declaration.value_type)
     }
 
     fn __set__(&self, _instance: &Bound<'_, PyAny>, _value: &Bound<'_, PyAny>) -> PyResult<()> {
@@ -1012,7 +1013,7 @@ mod decorators_tests {
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::recording_channel,
+            pyshinqlx_test_support,
         },
         test_prelude::*,
     };
@@ -1203,7 +1204,7 @@ def handler(self, *args): pass
             .set_item("shinqlx", py.import("shinqlx").expect("no shinqlx"))
             .expect("could not set shinqlx");
         locals
-            .set_item("channel", recording_channel(py))
+            .set_item("channel", pyshinqlx_test_support::recording_channel(py))
             .expect("could not set channel");
         let code = alloc::ffi::CString::new(checks).expect("this should not happen");
         py.run(&code, Some(&locals), Some(&locals))
@@ -1735,10 +1736,7 @@ mod next_frame_tests {
     use rstest::rstest;
 
     use crate::{
-        python::{
-            prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::run_all_frame_tasks,
-        },
+        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support},
         test_prelude::*,
     };
 
@@ -1811,7 +1809,7 @@ TestClass().test_func()
             );
             assert!(result.is_ok());
 
-            let result2 = run_all_frame_tasks(py);
+            let result2 = pyshinqlx_test_support::run_all_frame_tasks(py);
             assert!(result2.is_ok());
             let shinqlx_module = py
                 .import(intern!(py, "shinqlx"))

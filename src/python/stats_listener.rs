@@ -13,9 +13,7 @@ use super::{
     EVENT_DISPATCHERS, defer_next_frame, event_dispatcher, events_enum::EventName, is_false,
     log_exception, string_enums::StatsType,
 };
-use crate::python::{
-    PlayerInfo, embed::pyshinqlx_players_info, events::EventDispatcher, prelude::*,
-};
+use crate::python::{PlayerInfo, embed, events::EventDispatcher, prelude::*};
 fn to_py_json_data<'py>(py: Python<'py>, json_str: &str) -> PyResult<Bound<'py, PyAny>> {
     py.import(intern!(py, "json"))
         .and_then(|json_module| json_module.call_method1(intern!(py, "loads"), (json_str,)))
@@ -309,13 +307,15 @@ fn player_matching<F>(py: Python<'_>, predicate: F) -> Option<Player>
 where
     F: Fn(&PlayerInfo) -> bool,
 {
-    pyshinqlx_players_info(py).ok().and_then(|players_info| {
-        players_info
-            .into_iter()
-            .flatten()
-            .find(|player_info| predicate(player_info))
-            .map(Player::from)
-    })
+    embed::pyshinqlx_players_info(py)
+        .ok()
+        .and_then(|players_info| {
+            players_info
+                .into_iter()
+                .flatten()
+                .find(|player_info| predicate(player_info))
+                .map(Player::from)
+        })
 }
 
 fn player_by_steam_id(py: Python<'_>, steam_id: &i64) -> Option<Player> {
@@ -471,11 +471,7 @@ pub(crate) mod socket {
         },
         security::SecurityMechanism,
     };
-    use async_io::block_on;
-    use futures::{
-        future::{Either, poll_fn, select},
-        task::AtomicWaker,
-    };
+    use futures::{future, future::Either, task::AtomicWaker};
     use pyo3::exceptions::{PyEnvironmentError, PyIOError};
 
     use super::{handle_zmq_msg, log_exception};
@@ -599,7 +595,7 @@ pub(crate) mod socket {
 
     /// Waits until the listener is stopped.
     fn stopped(listener: &StatsListener) -> impl Future<Output = ()> {
-        poll_fn(|context| {
+        future::poll_fn(|context| {
             listener.stopped.register(context.waker());
             if listener.done.load(Ordering::Acquire) {
                 Poll::Ready(())
@@ -618,7 +614,7 @@ pub(crate) mod socket {
         let mut stopped = pin!(stopped(listener));
 
         while !listener.done.load(Ordering::Acquire) {
-            match select(pin!(socket.recv_msg_wait()), stopped.as_mut()).await {
+            match future::select(pin!(socket.recv_msg_wait()), stopped.as_mut()).await {
                 Either::Left((message, _)) => handle_message(&message?.to_string()),
                 Either::Right(_) => break,
             }
@@ -631,7 +627,7 @@ pub(crate) mod socket {
         std::thread::Builder::new()
             .name("shinqlx-stats".into())
             .spawn(move || {
-                let result = block_on(receive_stats(listener.get(), |message| {
+                let result = async_io::block_on(receive_stats(listener.get(), |message| {
                     Python::attach(|py| handle_zmq_msg(py, message));
                 }));
                 if let Err(err) = result {
@@ -683,7 +679,6 @@ pub(crate) mod socket {
         use std::sync::mpsc;
 
         use arzmq::prelude::{Context, PublishSocket, SendFlags, Sender};
-        use async_io::block_on;
         use pretty_assertions::assert_eq;
         use pyo3::exceptions::PyEnvironmentError;
         use rstest::rstest;
@@ -879,7 +874,7 @@ pub(crate) mod socket {
             let (finished, result) = mpsc::channel();
             let receiving = listener.clone();
             std::thread::spawn(move || {
-                let outcome = block_on(receive_stats(&receiving, |message| {
+                let outcome = async_io::block_on(receive_stats(&receiving, |message| {
                     let _ = messages.send(message.to_owned());
                 }));
                 let _ = finished.send(outcome.map_err(|err| format!("{err:?}")));
@@ -897,7 +892,7 @@ pub(crate) mod socket {
         fn receive_stats_returns_right_away_when_already_done() {
             let listener = StatsListener::new(true, "tcp://127.0.0.1:1".into(), String::new());
 
-            let result = block_on(receive_stats(&listener, |_| {}));
+            let result = async_io::block_on(receive_stats(&listener, |_| {}));
 
             assert!(result.is_ok());
         }
@@ -1043,7 +1038,8 @@ mod handle_zmq_msg_tests {
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{run_all_frame_tasks, *},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::*,
         },
         test_prelude::{MockClient, MockGameEntity, *},
     };
@@ -1117,7 +1113,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, stats_msg);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data =
                         to_py_json_data(py, stats_msg).expect("this should not happen");
@@ -1209,7 +1206,8 @@ mod handle_zmq_msg_tests {
                     assert!(result.is_ok());
                     assert!(IN_PROGRESS.load(Ordering::Acquire));
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data =
                         to_py_json_data(py, game_start_data).expect("this should not happen");
@@ -1318,7 +1316,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, round_end_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data =
                         to_py_json_data(py, round_end_data).expect("this should not happen");
@@ -1430,7 +1429,8 @@ mod handle_zmq_msg_tests {
                     assert!(result.is_ok());
                     assert!(!IN_PROGRESS.load(Ordering::Acquire));
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data =
                         to_py_json_data(py, game_end_data).expect("this should not happen");
@@ -1523,7 +1523,8 @@ mod handle_zmq_msg_tests {
                     assert!(result.is_ok());
                     assert!(!IN_PROGRESS.load(Ordering::Acquire));
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data =
                         to_py_json_data(py, game_end_data).expect("this should not happen");
@@ -1616,7 +1617,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_death_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data =
                         to_py_json_data(py, player_death_data).expect("this should not happen");
@@ -1756,7 +1758,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_death_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data =
                         to_py_json_data(py, player_death_data).expect("this should not happen");
@@ -1913,7 +1916,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_death_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data =
                         to_py_json_data(py, player_death_data).expect("this should not happen");
@@ -2024,7 +2028,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_death_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data =
                         to_py_json_data(py, player_death_data).expect("this should not happen");
@@ -2118,7 +2123,7 @@ mod handle_zmq_msg_tests {
                 EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
                 let result = try_handle_zmq_msg(py, player_death_data);
-                run_all_frame_tasks(py).expect("this should not happen");
+                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
                 assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
             });
@@ -2300,7 +2305,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_death_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data =
                         to_py_json_data(py, player_death_data).expect("this should not happen");
@@ -2519,7 +2525,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_death_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data =
                         to_py_json_data(py, player_death_data).expect("this should not happen");
@@ -2675,7 +2682,7 @@ mod handle_zmq_msg_tests {
                 EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
                 let result = try_handle_zmq_msg(py, player_death_data);
-                run_all_frame_tasks(py).expect("this should not happen");
+                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
                 assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
             });
@@ -2809,7 +2816,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_teamswitch_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data = to_py_json_data(py, player_teamswitch_data)
                         .expect("this should not happen");
@@ -2957,7 +2965,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_teamswitch_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data = to_py_json_data(py, player_teamswitch_data)
                         .expect("this should not happen");
@@ -3089,7 +3098,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_teamswitch_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data = to_py_json_data(py, player_teamswitch_data)
                         .expect("this should not happen");
@@ -3211,7 +3221,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_teamswitch_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data = to_py_json_data(py, player_teamswitch_data)
                         .expect("this should not happen");
@@ -3333,7 +3344,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_teamswitch_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data = to_py_json_data(py, player_teamswitch_data)
                         .expect("this should not happen");
@@ -3455,7 +3467,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_teamswitch_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data = to_py_json_data(py, player_teamswitch_data)
                         .expect("this should not happen");
@@ -3547,7 +3560,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_teamswitch_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
 
                     let expected_json_data = to_py_json_data(py, player_teamswitch_data)
                         .expect("this should not happen");
@@ -3639,7 +3653,7 @@ mod handle_zmq_msg_tests {
                 EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
                 let result = try_handle_zmq_msg(py, player_teamswitch_data);
-                run_all_frame_tasks(py).expect("this should not happen");
+                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
                 assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
             });
@@ -3756,7 +3770,8 @@ mod handle_zmq_msg_tests {
                     let result = try_handle_zmq_msg(py, player_teamswitch_data);
                     assert!(result.is_ok());
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
                 });
             });
     }

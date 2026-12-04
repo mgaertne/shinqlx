@@ -4,13 +4,10 @@ use alloc::collections::BTreeMap;
 use core::cmp::Reverse;
 
 use super::{
-    block::parse_blocks,
-    bsp::parse_worldspawn,
-    factory::parse_factories,
+    block, bsp, factory,
     filesystem::{FsError, MapFileSystem},
     model::{ArenaInfo, FactoryInfo, MapInfo, MapSource, SourceKind, WorldSpawn},
-    name::{map_key, map_name_from_bsp_path},
-    strip_control,
+    name, strip_control,
 };
 
 const SCRIPT_LIMIT: u64 = 1 << 20;
@@ -77,7 +74,7 @@ fn scan_with(
     let mut paths = Vec::new();
     for file in fs.list_files("maps", ".bsp") {
         let path = format!("maps/{file}");
-        if map_name_from_bsp_path(&path).is_some() {
+        if name::map_name_from_bsp_path(&path).is_some() {
             paths.push(path);
         } else {
             snapshot
@@ -88,11 +85,11 @@ fn scan_with(
     let worldspawns = read_worldspawns(&paths);
 
     for (path, (worldspawn, problem)) in paths.into_iter().zip(worldspawns) {
-        let Some(name) = map_name_from_bsp_path(&path) else {
+        let Some(name) = name::map_name_from_bsp_path(&path) else {
             continue;
         };
         snapshot.problems.extend(problem);
-        let key = map_key(name);
+        let key = name::map_key(name);
         let mut map_arenas = arenas.remove(&key).unwrap_or_default();
         map_arenas.sort_by_key(|arena| rank(arena.source.as_ref()));
         let mut sources = source_of(&path).into_iter().collect::<Vec<_>>();
@@ -159,7 +156,7 @@ fn read_script(fs: &dyn MapFileSystem, path: &str, problems: &mut Vec<String>) -
 
 fn read_worldspawn(fs: &dyn MapFileSystem, path: &str) -> WorldspawnResult {
     let reason = match fs.read_file(path, BSP_LIMIT) {
-        Ok(bytes) => match parse_worldspawn(&bytes) {
+        Ok(bytes) => match bsp::parse_worldspawn(&bytes) {
             Ok(worldspawn) => return (Some(worldspawn), None),
             Err(error) => error.to_string(),
         },
@@ -179,7 +176,7 @@ fn collect_arenas(
         let Some(text) = read_script(fs, &path, problems) else {
             continue;
         };
-        let parsed = parse_blocks(&text);
+        let parsed = block::parse_blocks(&text);
         if let Some(error) = parsed.error {
             problems.push(format!(
                 "{}: {error:?}, the rest of the file is ignored",
@@ -192,7 +189,10 @@ fn collect_arenas(
             .iter()
             .filter_map(|block| ArenaInfo::from_block(block, source.clone()))
         {
-            arenas.entry(map_key(&arena.map)).or_default().push(arena);
+            arenas
+                .entry(name::map_key(&arena.map))
+                .or_default()
+                .push(arena);
         }
     }
     arenas
@@ -208,7 +208,7 @@ fn collect_factories(
         let Some(text) = read_script(fs, &path, problems) else {
             continue;
         };
-        match parse_factories(&text) {
+        match factory::parse_factories(&text) {
             Ok(parsed) => {
                 if parsed.skipped > 0 {
                     problems.push(format!(
@@ -242,7 +242,7 @@ fn find_files(fs: &dyn MapFileSystem, dir: &str, extensions: &[&str]) -> BTreeMa
         for file in fs.list_files(dir, extension) {
             let stem = &file[..file.len() - extension.len()];
             files
-                .entry(map_key(stem))
+                .entry(name::map_key(stem))
                 .or_insert_with(|| format!("{dir}/{file}"));
         }
     }
@@ -256,7 +256,7 @@ mod tests {
     use super::*;
     use crate::{
         gametypes::GameTypes,
-        maps::{bsp::mini_bsp, filesystem::MemoryFileSystem},
+        maps::{bsp, filesystem::MemoryFileSystem},
     };
 
     const HOME: &str = "/home/ql/.quakelive/27960";
@@ -265,11 +265,13 @@ mod tests {
     const ITEM_HIGH: &str = "/srv/qlds/steamapps/workshop/content/282440/200/map-b.pk3";
 
     fn plain_bsp() -> Vec<u8> {
-        mini_bsp(r#"{ "classname" "worldspawn" }"#)
+        bsp::mini_bsp(r#"{ "classname" "worldspawn" }"#)
     }
 
     fn named_bsp() -> Vec<u8> {
-        mini_bsp(r#"{ "classname" "worldspawn" "message" "Simplicity CA" "author2" "Second" }"#)
+        bsp::mini_bsp(
+            r#"{ "classname" "worldspawn" "message" "Simplicity CA" "author2" "Second" }"#,
+        )
     }
 
     fn fixture() -> MemoryFileSystem {

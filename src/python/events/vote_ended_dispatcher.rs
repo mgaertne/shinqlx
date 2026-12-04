@@ -10,7 +10,8 @@ use crate::{
         GetConfigstring,
         types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES},
     },
-    python::{events_enum::EventName, prelude::*, with_main_engine},
+    python,
+    python::{events_enum::EventName, prelude::*},
 };
 
 static RE_VOTE: LazyLock<Regex> = LazyLock::new(|| {
@@ -53,10 +54,9 @@ pub(crate) trait VoteEndedDispatcherMethods<'py> {
 
 impl<'py> VoteEndedDispatcherMethods<'py> for Bound<'py, VoteEndedDispatcher> {
     fn dispatch(&self, passed: bool) -> PyResult<()> {
-        let configstring =
-            with_main_engine(
-                |main_engine| Ok(main_engine.get_configstring(CS_VOTE_STRING as u16)),
-            )?;
+        let configstring = python::with_main_engine(|main_engine| {
+            Ok(main_engine.get_configstring(CS_VOTE_STRING as u16))
+        })?;
 
         if configstring.is_empty() {
             cold_path();
@@ -78,7 +78,7 @@ impl<'py> VoteEndedDispatcherMethods<'py> for Bound<'py, VoteEndedDispatcher> {
             .name("args")
             .map(|value| value.as_str())
             .unwrap_or("");
-        let (yes_votes, no_votes) = with_main_engine(|main_engine| {
+        let (yes_votes, no_votes) = python::with_main_engine(|main_engine| {
             Ok((
                 main_engine
                     .get_configstring(CS_VOTE_YES as u16)
@@ -120,13 +120,8 @@ mod vote_ended_dispatcher_tests {
             types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, CVarBuilder, cvar_t},
         },
         python::{
-            PythonReturnCodes,
-            commands::CommandPriorities,
-            events::EventDispatcherMethods,
-            prelude::*,
-            pyshinqlx_test_support::{
-                python_function_raising_exception, python_function_returning,
-            },
+            PythonReturnCodes, commands::CommandPriorities, events::EventDispatcherMethods,
+            prelude::*, pyshinqlx_test_support,
         },
         test_prelude::{pyshinqlx_setup, *},
     };
@@ -173,7 +168,8 @@ mod vote_ended_dispatcher_tests {
                     let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let throws_exception_hook = python_function_raising_exception(py);
+                    let throws_exception_hook =
+                        pyshinqlx_test_support::python_function_raising_exception(py);
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -212,8 +208,10 @@ mod vote_ended_dispatcher_tests {
                     let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_none_hook =
-                        python_function_returning(py, &py.None().into_bound(py));
+                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &py.None().into_bound(py),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -252,8 +250,10 @@ mod vote_ended_dispatcher_tests {
                     let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_none_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_NONE as i32));
+                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_NONE as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -292,8 +292,10 @@ mod vote_ended_dispatcher_tests {
                     let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_stop_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP as i32));
+                    let returns_stop_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -332,8 +334,10 @@ mod vote_ended_dispatcher_tests {
                     let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_stop_event_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP_EVENT as i32));
+                    let returns_stop_event_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP_EVENT as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -372,8 +376,10 @@ mod vote_ended_dispatcher_tests {
                     let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_stop_all_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP_ALL as i32));
+                    let returns_stop_all_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP_ALL as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -412,7 +418,8 @@ mod vote_ended_dispatcher_tests {
                     let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_string_hook = python_function_returning(py, &"return string");
+                    let returns_string_hook =
+                        pyshinqlx_test_support::python_function_returning(py, &"return string");
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -449,8 +456,10 @@ mod vote_ended_dispatcher_tests {
                     let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_none_hook =
-                        python_function_returning(py, &py.None().into_bound(py));
+                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &py.None().into_bound(py),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -487,8 +496,10 @@ mod vote_ended_dispatcher_tests {
                     let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_none_hook =
-                        python_function_returning(py, &py.None().into_bound(py));
+                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &py.None().into_bound(py),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(

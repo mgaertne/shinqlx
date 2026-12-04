@@ -9,7 +9,8 @@ use parking_lot::Mutex;
 use zip::{ZipArchive, result::ZipError};
 
 use super::{
-    filesystem::{FsError, MapFileSystem, has_extension},
+    filesystem,
+    filesystem::{FsError, MapFileSystem},
     sources::{Located, SourceIndex},
 };
 
@@ -82,7 +83,7 @@ impl MapFileSystem for ArchiveFileSystem {
             names.extend(entries.filter_map(|entry| {
                 let entry = entry.ok()?;
                 let name = entry.file_name().to_string_lossy().into_owned();
-                (entry.metadata().ok()?.is_file() && has_extension(&name, extension))
+                (entry.metadata().ok()?.is_file() && filesystem::has_extension(&name, extension))
                     .then_some(name)
             }));
         }

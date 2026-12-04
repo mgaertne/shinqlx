@@ -15,12 +15,7 @@ use arc_swap::ArcSwapOption;
 use derive_more::Display;
 use log::{error, info, warn};
 
-use super::{
-    archive::ArchiveFileSystem,
-    scan::{Snapshot, scan, scan_parallel},
-    sources::SourceIndex,
-    store,
-};
+use super::{archive::ArchiveFileSystem, scan, scan::Snapshot, sources::SourceIndex, store};
 
 const MAX_WORKERS: usize = 4;
 const PROBLEMS_LOGGED: usize = 50;
@@ -130,17 +125,17 @@ fn run(setup: &ScanSetup) -> Snapshot {
     let workers = worker_count();
     let reader = || ArchiveFileSystem::new(setup.index.clone());
     if workers == 1 {
-        return scan(&reader(), &setup.homepath);
+        return scan::scan(&reader(), &setup.homepath);
     }
     match rayon::ThreadPoolBuilder::new()
         .num_threads(workers)
         .start_handler(|_| lower_priority_of_this_thread())
         .build()
     {
-        Ok(pool) => scan_parallel(&reader(), &setup.homepath, &pool, reader),
+        Ok(pool) => scan::scan_parallel(&reader(), &setup.homepath, &pool, reader),
         Err(error) => {
             warn!(target: "shinqlx", func = "run"; "No pool of {workers} threads ({error}), scanning in this thread");
-            scan(&reader(), &setup.homepath)
+            scan::scan(&reader(), &setup.homepath)
         }
     }
 }
@@ -189,13 +184,13 @@ mod tests {
     use serial_test::serial;
 
     use super::*;
-    use crate::maps::{bsp::mini_bsp, sources::SearchEntry};
+    use crate::maps::{bsp, sources::SearchEntry};
 
     fn index_with_one_loose_map(root: &std::path::Path) -> SourceIndex {
         std::fs::create_dir_all(root.join("baseq3/maps")).expect("dirs");
         std::fs::write(
             root.join("baseq3/maps/sample.bsp"),
-            mini_bsp(r#"{ "classname" "worldspawn" "message" "Sample" }"#),
+            bsp::mini_bsp(r#"{ "classname" "worldspawn" "message" "Sample" }"#),
         )
         .expect("bsp");
         SourceIndex::new(vec![SearchEntry::Directory {

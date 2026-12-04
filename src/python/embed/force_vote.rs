@@ -3,7 +3,8 @@ use tap::TryConv;
 use crate::{
     engine::types::{clientState_t, voteState_t},
     prelude::*,
-    python::{prelude::*, with_main_engine},
+    python,
+    python::prelude::*,
 };
 
 /// Forces the current vote to either fail or pass.
@@ -19,7 +20,7 @@ pub(crate) fn pyshinqlx_force_vote(py: Python<'_>, _pass: bool) -> PyResult<bool
             return Ok(false);
         }
 
-        with_main_engine(|main_engine| {
+        python::with_main_engine(|main_engine| {
             let maxclients = main_engine.get_max_clients();
 
             let vote = if _pass {

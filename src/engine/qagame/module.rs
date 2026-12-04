@@ -8,10 +8,13 @@ use core::{
 
 use detour::TypedDetour;
 use log::debug;
-#[cfg(target_os = "linux")]
-use procfs::process::{MMapPath, MemoryMap, Process};
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use tap::TapFallible;
+#[cfg(target_os = "linux")]
+use {
+    crate::engine::{patterns, symbols::try_find_static_function},
+    procfs::process::{MMapPath, MemoryMap, Process},
+};
 
 #[cfg(all(target_os = "linux", not(test)))]
 use crate::engine::qagame::stats_feed;
@@ -23,8 +26,6 @@ use crate::engine::{
 };
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
-#[cfg(target_os = "linux")]
-use crate::engine::{patterns::pattern_search_module, symbols::try_find_static_function};
 
 /// The functions of the game module, which are searched and hooked anew for every map.
 #[derive(Default)]
@@ -110,7 +111,7 @@ impl VmFunctions {
                 .collect::<Vec<_>>()
             .par_iter()
             .filter_map(
-                |(ql_func, field)| match pattern_search_module(&qagame_maps, ql_func) {
+                |(ql_func, field)| match patterns::pattern_search_module(&qagame_maps, ql_func) {
                     None => Some(*ql_func),
                     Some(orig_func) => {
                         debug!(target: "shinqlx", func = "try_initialize_from"; "{ql_func}: {orig_func:#X}");
@@ -593,14 +594,14 @@ mod vm_functions_tests {
 mod quake_live_engine_tests {
     use core::sync::atomic::Ordering;
 
-    use super::{mock_quake_functions::G_InitGame, test_helpers::default_quake_engine};
+    use super::{mock_quake_functions::G_InitGame, test_helpers};
     use crate::{
         engine::patterns::QuakeLiveFunction, prelude::QuakeLiveEngineError, test_prelude::serial,
     };
 
     #[test]
     fn unhook_vm_when_restarted() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine
             .vm_functions
             .game
@@ -616,7 +617,7 @@ mod quake_live_engine_tests {
 
     #[test]
     fn unhook_vm_when_game_not_restarted() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine
             .vm_functions
             .game
@@ -635,7 +636,7 @@ mod quake_live_engine_tests {
     #[cfg_attr(miri, ignore)]
     #[cfg(target_os = "linux")]
     fn initialize_vm_without_game_module_reports_missing_function() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.initialize_vm(0);
 
@@ -665,17 +666,14 @@ mod set_module_offset_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        QuakeLiveEngine, SetModuleOffset,
-        mock_quake_functions::Sys_SetModuleOffset_context,
-        test_helpers::{
-            default_quake_engine, default_static_detours, default_static_functions, test_func,
-        },
+        QuakeLiveEngine, SetModuleOffset, mock_quake_functions::Sys_SetModuleOffset_context,
+        test_helpers, test_helpers::test_func,
     };
     use crate::test_prelude::serial;
 
     #[test]
     fn set_module_offset_with_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.set_module_offset("qagame", test_func);
     }
@@ -694,9 +692,9 @@ mod set_module_offset_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.set_module_offset("qagame", test_func);
@@ -793,19 +791,15 @@ mod table_accessor_tests {
 
     use crate::{
         engine::{
-            QuakeLiveEngine,
-            mock_quake_functions::Sys_SetModuleOffset,
-            patterns::QuakeLiveFunction,
-            test_helpers::{
-                default_quake_engine, default_static_detours, default_static_functions,
-            },
+            QuakeLiveEngine, mock_quake_functions::Sys_SetModuleOffset,
+            patterns::QuakeLiveFunction, test_helpers,
         },
         prelude::QuakeLiveEngineError,
     };
 
     #[test]
     fn sys_setmoduleoffset_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sys_setmoduleoffset_orig();
         assert!(result.is_err_and(|err| err
@@ -818,9 +812,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sys_moduleoffset_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sys_setmoduleoffset_orig();
@@ -832,7 +826,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sys_setmoduleoffset_detour_when_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sys_setmoduleoffset_detour();
         assert!(
@@ -847,9 +841,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sys_setmoduleoffset_detour_when_detour_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sys_setmoduleoffset_detour();

@@ -78,11 +78,8 @@ mod item_touch_dispatcher_tests {
             types::{CVarBuilder, cvar_t},
         },
         python::{
-            PythonReturnCodes,
-            commands::CommandPriorities,
-            events::EventDispatcherMethods,
-            prelude::*,
-            pyshinqlx_test_support::{default_test_player, python_function_returning},
+            PythonReturnCodes, commands::CommandPriorities, events::EventDispatcherMethods,
+            prelude::*, pyshinqlx_test_support,
         },
         test_prelude::{pyshinqlx_setup, *},
     };
@@ -111,7 +108,8 @@ mod item_touch_dispatcher_tests {
                 Bound::new(py, ItemTouchDispatcher::py_new(py)).expect("this should not happen");
 
             let result = dispatcher.dispatch(
-                &Bound::new(py, default_test_player()).expect("this should not happen"),
+                &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen"),
                 42,
                 "item_armor_body",
             );
@@ -131,7 +129,7 @@ mod item_touch_dispatcher_tests {
             Python::attach(|py| {
                 let dispatcher = Bound::new(py, ItemTouchDispatcher::py_new(py))
                     .expect("this should not happen");
-                let stops_event_hook = python_function_returning(
+                let stops_event_hook = pyshinqlx_test_support::python_function_returning(
                     py,
                     &(PythonReturnCodes::RET_STOP_EVENT as i32)
                         .into_pyobject(py)
@@ -147,7 +145,8 @@ mod item_touch_dispatcher_tests {
                     .expect("this should not happen");
 
                 let result = dispatcher.dispatch(
-                    &Bound::new(py, default_test_player()).expect("this should not happen"),
+                    &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen"),
                     42,
                     "item_armor_body",
                 );
@@ -191,7 +190,8 @@ def hook(player, entity_id, classname):
 
                 dispatcher
                     .dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                         42,
                         "item_armor_body",
                     )

@@ -8,10 +8,7 @@ use pyo3::{
 };
 
 use super::{Teams, last_color_tag};
-use crate::python::{
-    embed::{pyshinqlx_console_print, pyshinqlx_players_info, pyshinqlx_send_server_command},
-    prelude::*,
-};
+use crate::python::{embed, embed::pyshinqlx_send_server_command, prelude::*};
 
 /// An abstract class of a chat channel.
 #[pyclass(module = "_commands", name = "AbstractChannel", subclass, frozen, str)]
@@ -482,7 +479,7 @@ impl AbstractChannelMethods for Bound<'_, ConsoleChannel> {
         )]
         delimiter: &str,
     ) -> PyResult<()> {
-        pyshinqlx_console_print(self.py(), msg);
+        embed::pyshinqlx_console_print(self.py(), msg);
         Ok(())
     }
 }
@@ -493,7 +490,7 @@ mod console_channel_tests {
     use rstest::rstest;
 
     use crate::{
-        hooks::mock_hooks::shinqlx_com_printf_context,
+        hooks::mock_hooks,
         python::{AbstractChannelMethods, ConsoleChannel, prelude::*},
         test_prelude::*,
     };
@@ -520,7 +517,7 @@ console_channel = shinqlx.ConsoleChannel()
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn reply_prints_text_to_console(_pyshinqlx_setup: ()) {
-        let com_printf_ctx = shinqlx_com_printf_context();
+        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
         com_printf_ctx
             .expect()
             .with(predicate::eq("asdf\n"))
@@ -703,13 +700,10 @@ mod chat_channel_tests {
 
     use crate::{
         engine::types::clientState_t,
-        hooks::mock_hooks::shinqlx_send_server_command_context,
+        hooks::mock_hooks,
         python::{
             AbstractChannelMethods, ChatChannel, ChatChannelMethods, PlayerInfo, TellChannel,
-            prelude::*,
-            pyshinqlx_test_support::{
-                default_test_player, default_test_player_info, run_all_frame_tasks,
-            },
+            prelude::*, pyshinqlx_test_support, pyshinqlx_test_support::default_test_player_info,
         },
         test_prelude::{MockClient, *},
     };
@@ -789,7 +783,7 @@ test_channel.reply("asdf")
             mock_client
         });
 
-        let send_server_cmd_ctx = shinqlx_send_server_command_context();
+        let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
         send_server_cmd_ctx
             .expect()
             .withf(|_client, msg| _client.is_some() && msg == "print \"asdf\n\"\n")
@@ -801,7 +795,7 @@ test_channel.reply("asdf")
                 ..default_test_player_info()
             }
             .into(),
-            ..default_test_player()
+            ..pyshinqlx_test_support::default_test_player()
         };
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {
@@ -814,7 +808,7 @@ test_channel.reply("asdf")
                 let result = tell_channel.as_super().reply("asdf", 100, " ");
                 assert!(result.is_ok());
 
-                let _ = run_all_frame_tasks(py);
+                let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
             });
         });
     }
@@ -837,7 +831,7 @@ test_channel.reply("asdf")
             mock_client
         });
 
-        let send_server_cmd_ctx = shinqlx_send_server_command_context();
+        let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
         send_server_cmd_ctx
             .expect()
             .withf(|_client, msg| msg == "print \"These \nare \nfour \nlines\n\"\n")
@@ -849,7 +843,7 @@ test_channel.reply("asdf")
                 ..default_test_player_info()
             }
             .into(),
-            ..default_test_player()
+            ..pyshinqlx_test_support::default_test_player()
         };
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {
@@ -865,7 +859,7 @@ test_channel.reply("asdf")
                     .reply("These are four lines", 5, " ");
                 assert!(result.is_ok());
 
-                let _ = run_all_frame_tasks(py);
+                let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
             });
         });
     }
@@ -888,7 +882,7 @@ test_channel.reply("asdf")
             mock_client
         });
 
-        let send_server_cmd_ctx = shinqlx_send_server_command_context();
+        let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
         send_server_cmd_ctx
             .expect()
             .withf(|_client, msg| msg == "print \"These_\nare_\nfour_\nlines\n\"\n")
@@ -900,7 +894,7 @@ test_channel.reply("asdf")
                 ..default_test_player_info()
             }
             .into(),
-            ..default_test_player()
+            ..pyshinqlx_test_support::default_test_player()
         };
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {
@@ -916,7 +910,7 @@ test_channel.reply("asdf")
                     .reply("These_are_four_lines", 5, "_");
                 assert!(result.is_ok());
 
-                let _ = run_all_frame_tasks(py);
+                let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
             });
         });
     }
@@ -939,7 +933,7 @@ test_channel.reply("asdf")
             mock_client
         });
 
-        let send_server_cmd_ctx = shinqlx_send_server_command_context();
+        let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
         send_server_cmd_ctx
             .expect()
             .withf(|_client, msg| {
@@ -991,7 +985,7 @@ test_channel.reply("asdf")
                 ..default_test_player_info()
             }
             .into(),
-            ..default_test_player()
+            ..pyshinqlx_test_support::default_test_player()
         };
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {
@@ -1036,7 +1030,7 @@ test_channel.reply("asdf")
                 );
                 assert!(result.is_ok());
 
-                let _ = run_all_frame_tasks(py);
+                let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
             });
         });
     }
@@ -1146,7 +1140,7 @@ mod tell_channel_tests {
         engine::types::{clientState_t, privileges_t, team_t},
         python::{
             AbstractChannel, ChatChannel, ChatChannelMethods, TellChannel, TellChannelMethods,
-            prelude::*, pyshinqlx_test_support::default_test_player,
+            prelude::*, pyshinqlx_test_support,
         },
         test_prelude::*,
     };
@@ -1155,7 +1149,7 @@ mod tell_channel_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn tell_channel_can_be_created_from_python(_pyshinqlx_setup: ()) {
-        let player = default_test_player();
+        let player = pyshinqlx_test_support::default_test_player();
 
         Python::attach(|py| {
             let tell_channel_constructor = py.run(
@@ -1239,7 +1233,7 @@ tell_channel = shinqlx.TellChannel(player)
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn recipients_returns_vec_with_client_id(_pyshinqlx_setup: ()) {
-        let player = default_test_player();
+        let player = pyshinqlx_test_support::default_test_player();
         Python::attach(|py| {
             let py_tell_channel = Bound::new(
                 py,
@@ -1332,7 +1326,7 @@ impl ChatChannelMethods for Bound<'_, TeamChatChannel> {
         }
 
         let filtered_team = Teams::from(self.get().team.read().as_str()) as i32;
-        let players_info = pyshinqlx_players_info(self.py())?;
+        let players_info = embed::pyshinqlx_players_info(self.py())?;
         Ok(Some(
             players_info
                 .iter()
@@ -1641,14 +1635,11 @@ mod client_command_channel_tests {
 
     use crate::{
         engine::types::{clientState_t, privileges_t, team_t},
-        hooks::mock_hooks::shinqlx_send_server_command_context,
+        hooks::mock_hooks,
         python::{
             AbstractChannel, AbstractChannelMethods, ClientCommandChannel,
-            ClientCommandChannelMethods, PlayerInfo, TellChannelMethods,
-            prelude::*,
-            pyshinqlx_test_support::{
-                default_test_player, default_test_player_info, run_all_frame_tasks,
-            },
+            ClientCommandChannelMethods, PlayerInfo, TellChannelMethods, prelude::*,
+            pyshinqlx_test_support, pyshinqlx_test_support::default_test_player_info,
         },
         test_prelude::*,
     };
@@ -1658,7 +1649,7 @@ mod client_command_channel_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_command_channel_can_be_created_from_python(_pyshinqlx_setup: ()) {
-        let player = default_test_player();
+        let player = pyshinqlx_test_support::default_test_player();
 
         Python::attach(|py| {
             let client_command_channel_constructor = py.run(
@@ -1797,7 +1788,7 @@ shinqlx.ClientCommandChannel(player)
             mock_client
         });
 
-        let send_server_cmd_ctx = shinqlx_send_server_command_context();
+        let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
         send_server_cmd_ctx
             .expect()
             .withf(|_client, msg| _client.is_some() && msg == "print \"asdf\n\"\n")
@@ -1809,7 +1800,7 @@ shinqlx.ClientCommandChannel(player)
                 ..default_test_player_info()
             }
             .into(),
-            ..default_test_player()
+            ..pyshinqlx_test_support::default_test_player()
         };
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {
@@ -1823,7 +1814,7 @@ shinqlx.ClientCommandChannel(player)
                 let result = client_command_channel.reply("asdf", 100, " ");
                 assert!(result.is_ok());
 
-                let _ = run_all_frame_tasks(py);
+                let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
             });
         });
     }
@@ -1839,10 +1830,7 @@ mod channel_python_interface_tests {
         TellChannel,
     };
     use crate::{
-        python::{
-            prelude::*,
-            pyshinqlx_test_support::{default_test_player, with_connected_players},
-        },
+        python::{prelude::*, pyshinqlx_test_support},
         test_prelude::*,
     };
 
@@ -1870,7 +1858,9 @@ def create(player):
         module
             .getattr("create")
             .and_then(|create| {
-                create.call1((Bound::new(py, default_test_player()).expect("player"),))
+                create.call1((
+                    Bound::new(py, pyshinqlx_test_support::default_test_player()).expect("player"),
+                ))
             })
             .and_then(|channels| channels.cast_into::<PyDict>().map_err(PyErr::from))
             .expect("could not create the channels")
@@ -1928,51 +1918,59 @@ def create(player):
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn the_client_command_channel_exposes_its_tell_channel_and_recipient(_pyshinqlx_setup: ()) {
-        with_connected_players(MockEngineBuilder::default(), &[(2, "Ada")], || {
-            Python::attach(|py| {
-                let channels = channels(py);
-                let command = channels
-                    .get_item("command")
-                    .ok()
-                    .flatten()
-                    .expect("no client command channel");
+        pyshinqlx_test_support::with_connected_players(
+            MockEngineBuilder::default(),
+            &[(2, "Ada")],
+            || {
+                Python::attach(|py| {
+                    let channels = channels(py);
+                    let command = channels
+                        .get_item("command")
+                        .ok()
+                        .flatten()
+                        .expect("no client command channel");
 
-                let tell_channel_id = command
-                    .getattr("tell_channel")
-                    .and_then(|tell_channel| tell_channel.getattr("client_id"))
-                    .map(|client_id| client_id.to_string());
-                let recipient_id = command
-                    .getattr("recipient")
-                    .and_then(|recipient| recipient.getattr("id"))
-                    .map(|id| id.to_string());
+                    let tell_channel_id = command
+                        .getattr("tell_channel")
+                        .and_then(|tell_channel| tell_channel.getattr("client_id"))
+                        .map(|client_id| client_id.to_string());
+                    let recipient_id = command
+                        .getattr("recipient")
+                        .and_then(|recipient| recipient.getattr("id"))
+                        .map(|id| id.to_string());
 
-                assert_eq!(tell_channel_id.ok(), Some("2".to_string()));
-                assert_eq!(recipient_id.ok(), Some("2".to_string()));
-            });
-        });
+                    assert_eq!(tell_channel_id.ok(), Some("2".to_string()));
+                    assert_eq!(recipient_id.ok(), Some("2".to_string()));
+                });
+            },
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn the_tell_channel_exposes_its_recipient(_pyshinqlx_setup: ()) {
-        with_connected_players(MockEngineBuilder::default(), &[(2, "Ada")], || {
-            Python::attach(|py| {
-                let channels = channels(py);
-                let tell = channels
-                    .get_item("tell")
-                    .ok()
-                    .flatten()
-                    .expect("no tell channel");
+        pyshinqlx_test_support::with_connected_players(
+            MockEngineBuilder::default(),
+            &[(2, "Ada")],
+            || {
+                Python::attach(|py| {
+                    let channels = channels(py);
+                    let tell = channels
+                        .get_item("tell")
+                        .ok()
+                        .flatten()
+                        .expect("no tell channel");
 
-                let recipient_id = tell
-                    .getattr("recipient")
-                    .and_then(|recipient| recipient.getattr("id"))
-                    .map(|id| id.to_string());
+                    let recipient_id = tell
+                        .getattr("recipient")
+                        .and_then(|recipient| recipient.getattr("id"))
+                        .map(|id| id.to_string());
 
-                assert_eq!(recipient_id.ok(), Some("2".to_string()));
-            });
-        });
+                    assert_eq!(recipient_id.ok(), Some("2".to_string()));
+                });
+            },
+        );
     }
 
     #[rstest]

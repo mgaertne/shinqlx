@@ -222,7 +222,7 @@ impl EngineFileSystem {
 
         use crate::{
             QZERODED,
-            engine::patterns::{QuakeLiveFunction, pattern_search_module},
+            engine::{patterns, patterns::QuakeLiveFunction},
         };
 
         let maps = Process::myself()
@@ -239,7 +239,7 @@ impl EngineFileSystem {
             })
             .collect::<Vec<_>>();
         let find = |function: QuakeLiveFunction, name: &'static str| {
-            pattern_search_module(&engine_maps, function)
+            patterns::pattern_search_module(&engine_maps, function)
                 .ok_or(EngineFsError::FunctionNotFound(name))
         };
         let read_file = find(QuakeLiveFunction::FS_ReadFile, "FS_ReadFile")?;
@@ -358,10 +358,7 @@ fn compare_with_archive_scan(reference: &Snapshot, index: SourceIndex, homepath:
 
     use log::warn;
 
-    use crate::maps::{
-        archive::ArchiveFileSystem,
-        scan::{scan, scan_parallel},
-    };
+    use crate::maps::{archive::ArchiveFileSystem, scan};
 
     for workers in [0_usize, 1, 2, 4] {
         let started = Instant::now();
@@ -369,13 +366,13 @@ fn compare_with_archive_scan(reference: &Snapshot, index: SourceIndex, homepath:
         let index = index.clone();
         let Ok(other) = std::thread::spawn(move || {
             if workers == 0 {
-                return scan(&ArchiveFileSystem::new(index), &homepath);
+                return scan::scan(&ArchiveFileSystem::new(index), &homepath);
             }
             let pool = rayon::ThreadPoolBuilder::new()
                 .num_threads(workers)
                 .build()
                 .expect("a pool of a few threads can be built");
-            scan_parallel(
+            scan::scan_parallel(
                 &ArchiveFileSystem::new(index.clone()),
                 &homepath,
                 &pool,
@@ -523,7 +520,7 @@ pub(crate) unsafe fn scan_installed_maps(
 
     use log::{error, info, warn};
 
-    use crate::maps::scan::scan;
+    use crate::maps::scan;
 
     let started = Instant::now();
     // SAFETY: the caller guarantees the conditions of `locate`.
@@ -534,7 +531,7 @@ pub(crate) unsafe fn scan_installed_maps(
             return None;
         }
     };
-    let mut snapshot = scan(&engine_fs, homepath);
+    let mut snapshot = scan::scan(&engine_fs, homepath);
     snapshot
         .problems
         .splice(0..0, engine_fs.problems.iter().cloned());

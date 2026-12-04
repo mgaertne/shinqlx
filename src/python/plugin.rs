@@ -10,20 +10,18 @@ use pyo3::{
 };
 use tap::TapOptional;
 
-use crate::python::{
-    AbstractChannel, Command, Game, TellChannel,
-    channels::AbstractChannelMethods,
-    clean_py_text, clean_text,
-    embed::{
-        pyshinqlx_callvote, pyshinqlx_force_vote, pyshinqlx_kick, pyshinqlx_send_server_command,
+use crate::{
+    python,
+    python::{
+        AbstractChannel, Command, Game, TellChannel,
+        channels::AbstractChannelMethods,
+        embed,
+        events::{VoteStartedDispatcher, VoteStartedDispatcherMethods},
+        prelude::*,
     },
-    events::{VoteStartedDispatcher, VoteStartedDispatcherMethods},
-    name_of,
-    prelude::*,
 };
 
 mod lookup;
-use self::lookup::players_matching_name;
 pub(super) use self::lookup::{TargetLookup, lookup_target};
 use super::{
     BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvokerMethods,
@@ -41,10 +39,6 @@ use crate::{
     engine::{
         ConsoleCommand, FindCVar, GetCVar, GetConfigstring, SetCVarLimit,
         types::{CS_VOTE_NO, CS_VOTE_YES},
-    },
-    python::{
-        console_command,
-        embed::{pyshinqlx_set_cvar_limit_once, pyshinqlx_set_cvar_once},
     },
 };
 
@@ -505,7 +499,7 @@ impl Plugin {
         value: &Bound<'_, PyAny>,
         flags: i32,
     ) -> PyResult<bool> {
-        pyshinqlx_set_cvar_once(cls.py(), name, value, flags)
+        embed::pyshinqlx_set_cvar_once(cls.py(), name, value, flags)
     }
 
     /// Sets a cvar with upper and lower limits unless it exists already.
@@ -519,7 +513,7 @@ impl Plugin {
         maximum: &Bound<'_, PyAny>,
         flags: i32,
     ) -> PyResult<bool> {
-        pyshinqlx_set_cvar_limit_once(
+        embed::pyshinqlx_set_cvar_limit_once(
             cls.py(),
             name,
             &value.str()?.to_string(),
@@ -660,7 +654,7 @@ impl Plugin {
         _cls: &Bound<'py, PyType>,
         text: &Bound<'py, PyString>,
     ) -> PyResult<Bound<'py, PyString>> {
-        clean_py_text(text)
+        python::clean_py_text(text)
     }
 
     /// Get the colored name of a decolored name if the player can be found.
@@ -678,12 +672,12 @@ impl Plugin {
                 .map(|searched_name| {
                     let players =
                         player_list.unwrap_or_else(|| Self::players(cls).unwrap_or_default());
-                    let clean_name = clean_text(&searched_name.to_string()).to_lowercase();
+                    let clean_name = python::clean_text(&searched_name.to_string()).to_lowercase();
 
                     players
                         .iter()
                         .find(|&player| {
-                            clean_text(&(&*player.name.read())).to_lowercase() == clean_name
+                            python::clean_text(&(&*player.name.read())).to_lowercase() == clean_name
                         })
                         .map(|found_player| found_player.name.read().to_owned())
                 })
@@ -713,7 +707,7 @@ impl Plugin {
     ) -> Vec<Player> {
         let players = player_list.unwrap_or_else(|| Self::players(cls).unwrap_or_default());
 
-        players_matching_name(players, name)
+        lookup::players_matching_name(players, name)
     }
 
     /// Find exactly one player by client ID or by name, for commands that should accept either.
@@ -792,7 +786,7 @@ impl Plugin {
         let client_id = recipient.and_then(|recipient| client_id(cls.py(), &recipient, None));
 
         let center_printed_cmd = format!(r#"cp "{}""#, quoted_text(msg));
-        pyshinqlx_send_server_command(cls.py(), client_id, &center_printed_cmd).map(|_| ())
+        embed::pyshinqlx_send_server_command(cls.py(), client_id, &center_printed_cmd).map(|_| ())
     }
 
     /// Send a private message (tell) to someone.
@@ -890,7 +884,7 @@ impl Plugin {
                 },
             )?;
 
-        pyshinqlx_callvote(cls.py(), vote, display, Some(time));
+        embed::pyshinqlx_callvote(cls.py(), vote, display, Some(time));
 
         Ok(true)
     }
@@ -901,7 +895,7 @@ impl Plugin {
         pass_it
             .cast::<PyBool>()
             .map_err(|_| PyValueError::new_err("pass_it must be either True or False."))
-            .and_then(|vote_passed| pyshinqlx_force_vote(cls.py(), vote_passed.is_true()))
+            .and_then(|vote_passed| embed::pyshinqlx_force_vote(cls.py(), vote_passed.is_true()))
     }
 
     /// Changes the team size to the given value.
@@ -925,7 +919,7 @@ impl Plugin {
             Some(reason)
         };
 
-        pyshinqlx_kick(cls.py(), client_id, forwarded_reason)
+        embed::pyshinqlx_kick(cls.py(), client_id, forwarded_reason)
     }
 
     /// Shuffle the players.
@@ -973,8 +967,12 @@ impl Plugin {
         }
 
         let play_sound_cmd = format!("playSound {}", console_word("sound_path", sound_path)?);
-        pyshinqlx_send_server_command(cls.py(), player.map(|player| player.id), &play_sound_cmd)
-            .map(|_| true)
+        embed::pyshinqlx_send_server_command(
+            cls.py(),
+            player.map(|player| player.id),
+            &play_sound_cmd,
+        )
+        .map(|_| true)
     }
 
     /// Play a music to one player or all players.
@@ -990,23 +988,31 @@ impl Plugin {
         }
 
         let play_music_cmd = format!("playMusic {}", console_word("music_path", music_path)?);
-        pyshinqlx_send_server_command(cls.py(), player.map(|player| player.id), &play_music_cmd)
-            .map(|_| true)
+        embed::pyshinqlx_send_server_command(
+            cls.py(),
+            player.map(|player| player.id),
+            &play_music_cmd,
+        )
+        .map(|_| true)
     }
 
     /// Stop sounds playing for one or all players.
     #[classmethod]
     #[pyo3(signature = (player = None), text_signature = "(player = None)")]
     pub(crate) fn stop_sound(cls: &Bound<'_, PyType>, player: Option<Player>) -> PyResult<()> {
-        pyshinqlx_send_server_command(cls.py(), player.map(|player| player.id), "clearSounds")
-            .map(|_| ())
+        embed::pyshinqlx_send_server_command(
+            cls.py(),
+            player.map(|player| player.id),
+            "clearSounds",
+        )
+        .map(|_| ())
     }
 
     /// Stop music playing for one or all players.
     #[classmethod]
     #[pyo3(signature = (player = None), text_signature = "(player = None)")]
     pub(crate) fn stop_music(cls: &Bound<'_, PyType>, player: Option<Player>) -> PyResult<()> {
-        pyshinqlx_send_server_command(cls.py(), player.map(|player| player.id), "stopMusic")
+        embed::pyshinqlx_send_server_command(cls.py(), player.map(|player| player.id), "stopMusic")
             .map(|_| ())
     }
 
@@ -1019,7 +1025,7 @@ impl Plugin {
             |client_id| {
                 cls.py().detach(|| {
                     let slap_cmd = format!("slap {client_id} {damage}");
-                    console_command(&slap_cmd)
+                    python::console_command(&slap_cmd)
                 })
             },
         )
@@ -1033,7 +1039,7 @@ impl Plugin {
             |client_id| {
                 cls.py().detach(|| {
                     let slay_cmd = format!("slay {client_id}");
-                    console_command(&slay_cmd)
+                    python::console_command(&slay_cmd)
                 })
             },
         )
@@ -1042,13 +1048,13 @@ impl Plugin {
     /// Time-out the game.
     #[classmethod]
     fn timeout(cls: &Bound<'_, PyType>) -> PyResult<()> {
-        cls.py().detach(|| console_command("timeout"))
+        cls.py().detach(|| python::console_command("timeout"))
     }
 
     /// Time-in a game that was `timeout` ed.
     #[classmethod]
     fn timein(cls: &Bound<'_, PyType>) -> PyResult<()> {
-        cls.py().detach(|| console_command("timein"))
+        cls.py().detach(|| python::console_command("timein"))
     }
 
     /// Set all players to ready-up.
@@ -1073,7 +1079,7 @@ impl Plugin {
     #[classmethod]
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
     fn lock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let team = team.map(name_of).transpose()?;
+        let team = team.map(python::name_of).transpose()?;
         let team = team.as_deref();
         cls.py().detach(|| lock(team))
     }
@@ -1082,7 +1088,7 @@ impl Plugin {
     #[classmethod]
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
     fn unlock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let team = team.map(name_of).transpose()?;
+        let team = team.map(python::name_of).transpose()?;
         let team = team.as_deref();
         cls.py().detach(|| unlock(team))
     }
@@ -1094,7 +1100,7 @@ impl Plugin {
         player: &Bound<'_, PyAny>,
         team: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        put(cls.py(), player, &name_of(team)?)
+        put(cls.py(), player, &python::name_of(team)?)
     }
 
     /// Mute the given player.
@@ -1166,7 +1172,7 @@ impl Plugin {
     /// Add the given score to the given team.
     #[classmethod]
     fn addteamscore(cls: &Bound<'_, PyType>, team: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
-        let team = name_of(team)?;
+        let team = python::name_of(team)?;
         cls.py().detach(|| addteamscore(&team, score))
     }
 
@@ -1175,7 +1181,7 @@ impl Plugin {
     fn setmatchtime(cls: &Bound<'_, PyType>, time: i32) -> PyResult<()> {
         cls.py().detach(|| {
             let setmatchtime_cmd = format!("setmatchtime {time}");
-            console_command(&setmatchtime_cmd)
+            python::console_command(&setmatchtime_cmd)
         })
     }
 }

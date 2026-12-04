@@ -11,8 +11,8 @@ use pyo3::{
 };
 
 use super::{
-    GameTypes, addadmin, addmod, addscore, addteamscore, ban, demote, engine_api::map_titles, lock,
-    mute, opsay, put, set_teamsize, tempban, unban, unlock, unmute,
+    GameTypes, addadmin, addmod, addscore, addteamscore, ban, demote, engine_api, lock, mute,
+    opsay, put, set_teamsize, tempban, unban, unlock, unmute,
 };
 use crate::{
     engine::{
@@ -20,14 +20,8 @@ use crate::{
         types::{CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS},
     },
     prelude::CurrentLevel,
-    python::{
-        MapInfo, console_command,
-        embed::{pyshinqlx_map_info, pyshinqlx_set_cvar},
-        game_enums::RoundState,
-        name_of, parse_variables,
-        prelude::*,
-        with_main_engine,
-    },
+    python,
+    python::{MapInfo, embed, game_enums::RoundState, prelude::*},
 };
 
 create_exception!(
@@ -92,7 +86,7 @@ impl Game {
     #[pyo3(signature = (cached = true), text_signature = "(cached = True)")]
     pub(crate) fn py_new(py: Python<'_>, cached: bool) -> PyResult<Self> {
         py.detach(|| {
-            with_main_engine(|main_engine| {
+            python::with_main_engine(|main_engine| {
                 let configstring = main_engine.get_configstring(CS_SERVERINFO as u16);
 
                 if configstring.is_empty() {
@@ -132,7 +126,7 @@ impl Game {
     }
 
     fn __contains__(slf: &Bound<'_, Self>, item: &str) -> PyResult<bool> {
-        with_main_engine(|main_engine| {
+        python::with_main_engine(|main_engine| {
             let configstring = main_engine.get_configstring(CS_SERVERINFO as u16);
 
             if configstring.is_empty() {
@@ -143,7 +137,7 @@ impl Game {
                 ));
             }
 
-            Ok(parse_variables(&configstring).get(item).is_some())
+            Ok(python::parse_variables(&configstring).get(item).is_some())
         })
     }
 
@@ -409,44 +403,44 @@ impl Game {
     #[classmethod]
     /// Shuffle the players.
     pub(crate) fn shuffle(cls: &Bound<'_, PyType>) -> PyResult<()> {
-        cls.py().detach(|| console_command("forceshuffle"))
+        cls.py().detach(|| python::console_command("forceshuffle"))
     }
 
     #[classmethod]
     /// Time-out the game.
     fn timeout(cls: &Bound<'_, PyType>) -> PyResult<()> {
-        cls.py().detach(|| console_command("timeout"))
+        cls.py().detach(|| python::console_command("timeout"))
     }
 
     #[classmethod]
     /// Time-in a game that was timeout ed.
     fn timein(cls: &Bound<'_, PyType>) -> PyResult<()> {
-        cls.py().detach(|| console_command("timein"))
+        cls.py().detach(|| python::console_command("timein"))
     }
 
     #[classmethod]
     /// Set all players to ready-up.
     fn allready(cls: &Bound<'_, PyType>) -> PyResult<()> {
-        cls.py().detach(|| console_command("allready"))
+        cls.py().detach(|| python::console_command("allready"))
     }
 
     #[classmethod]
     /// Pause the current game.
     fn pause(cls: &Bound<'_, PyType>) -> PyResult<()> {
-        cls.py().detach(|| console_command("pause"))
+        cls.py().detach(|| python::console_command("pause"))
     }
 
     #[classmethod]
     /// Unpause a pause ed game.
     fn unpause(cls: &Bound<'_, PyType>) -> PyResult<()> {
-        cls.py().detach(|| console_command("unpause"))
+        cls.py().detach(|| python::console_command("unpause"))
     }
 
     #[classmethod]
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
     /// Lock all teams or just the given team.
     fn lock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let team = team.map(name_of).transpose()?;
+        let team = team.map(python::name_of).transpose()?;
         let team = team.as_deref();
         cls.py().detach(|| lock(team))
     }
@@ -455,7 +449,7 @@ impl Game {
     #[pyo3(signature = (team = None), text_signature = "(team = None)")]
     /// Unlock all teams or just the given team.
     fn unlock(cls: &Bound<'_, PyType>, team: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let team = team.map(name_of).transpose()?;
+        let team = team.map(python::name_of).transpose()?;
         let team = team.as_deref();
         cls.py().detach(|| unlock(team))
     }
@@ -467,7 +461,7 @@ impl Game {
         player: &Bound<'_, PyAny>,
         team: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        put(cls.py(), player, &name_of(team)?)
+        put(cls.py(), player, &python::name_of(team)?)
     }
 
     #[classmethod]
@@ -527,7 +521,7 @@ impl Game {
     #[classmethod]
     /// Abort the current game, setting it back to warm-up.
     fn abort(cls: &Bound<'_, PyType>) -> PyResult<()> {
-        cls.py().detach(|| console_command("map_restart"))
+        cls.py().detach(|| python::console_command("map_restart"))
     }
 
     #[classmethod]
@@ -539,7 +533,7 @@ impl Game {
     #[classmethod]
     /// Add the given score to the given team.
     fn addteamscore(cls: &Bound<'_, PyType>, team: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
-        let team = name_of(team)?;
+        let team = python::name_of(team)?;
         cls.py().detach(|| addteamscore(&team, score))
     }
 
@@ -548,7 +542,7 @@ impl Game {
     fn setmatchtime(cls: &Bound<'_, PyType>, time: i32) -> PyResult<()> {
         cls.py().detach(|| {
             let setmatchtime_cmd = format!("setmatchtime {time}");
-            console_command(&setmatchtime_cmd)
+            python::console_command(&setmatchtime_cmd)
         })
     }
 }
@@ -612,7 +606,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
     }
 
     fn get_cvars(&self) -> PyResult<Bound<'py, PyDict>> {
-        with_main_engine(|main_engine| {
+        python::with_main_engine(|main_engine| {
             let configstring = main_engine.get_configstring(CS_SERVERINFO as u16);
             if configstring.is_empty() {
                 cold_path();
@@ -621,13 +615,13 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
                     "Invalid game. Is the server loading a new map?",
                 ));
             }
-            Ok(parse_variables(&configstring))
+            Ok(python::parse_variables(&configstring))
         })
         .and_then(|parsed_variables| parsed_variables.into_py_dict(self.py()))
     }
 
     fn cvar(&self, name: &str) -> PyResult<String> {
-        with_main_engine(|main_engine| {
+        python::with_main_engine(|main_engine| {
             let configstring = main_engine.get_configstring(CS_SERVERINFO as u16);
 
             if configstring.is_empty() {
@@ -638,7 +632,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
                 ));
             }
 
-            parse_variables(&configstring)
+            python::parse_variables(&configstring)
                 .get(name)
                 .ok_or_else(|| PyKeyError::new_err(format!("'{name}'")))
         })
@@ -664,31 +658,31 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn get_map_info(&self) -> PyResult<Option<MapInfo>> {
         let map = self.get_map()?;
-        Ok(pyshinqlx_map_info(&map))
+        Ok(embed::pyshinqlx_map_info(&map))
     }
 
     fn set_map(&self, value: &str) -> PyResult<()> {
         self.py().detach(|| {
             let mapchange_command = format!("map {value}");
-            console_command(&mapchange_command)
+            python::console_command(&mapchange_command)
         })
     }
 
     fn get_map_title(&self) -> PyResult<String> {
-        Ok(map_titles().title)
+        Ok(engine_api::map_titles().title)
     }
 
     fn get_map_subtitle1(&self) -> PyResult<String> {
-        Ok(map_titles().subtitle1)
+        Ok(engine_api::map_titles().subtitle1)
     }
 
     fn get_map_subtitle2(&self) -> PyResult<String> {
-        Ok(map_titles().subtitle2)
+        Ok(engine_api::map_titles().subtitle2)
     }
 
     fn get_red_score(&self) -> PyResult<i32> {
         {
-            with_main_engine(|main_engine| {
+            python::with_main_engine(|main_engine| {
                 let configstring = main_engine.get_configstring(CS_SCORES1 as u16);
                 Ok(configstring.parse::<i32>().unwrap_or_default())
             })
@@ -697,7 +691,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn get_blue_score(&self) -> PyResult<i32> {
         {
-            with_main_engine(|main_engine| {
+            python::with_main_engine(|main_engine| {
                 let configstring = main_engine.get_configstring(CS_SCORES2 as u16);
                 Ok(configstring.parse::<i32>().unwrap_or_default())
             })
@@ -732,7 +726,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
         let mapname = self.get_map()?;
         self.py().detach(|| {
             let mapchange_command = format!("map {mapname} {value}");
-            console_command(&mapchange_command)
+            python::console_command(&mapchange_command)
         })
     }
 
@@ -745,7 +739,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
     }
 
     fn set_hostname(&self, value: &str) -> PyResult<()> {
-        pyshinqlx_set_cvar(self.py(), "sv_hostname", value, None).map(|_| ())
+        embed::pyshinqlx_set_cvar(self.py(), "sv_hostname", value, None).map(|_| ())
     }
 
     fn get_instagib(&self) -> PyResult<bool> {
@@ -755,7 +749,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn set_instagib(&self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         let string_cvar_value = flag_cvar_value(value, "instagib")?;
-        pyshinqlx_set_cvar(self.py(), "g_instagib", string_cvar_value, None).map(|_| ())
+        embed::pyshinqlx_set_cvar(self.py(), "g_instagib", string_cvar_value, None).map(|_| ())
     }
 
     fn get_loadout(&self) -> PyResult<bool> {
@@ -765,7 +759,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn set_loadout(&self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         let string_cvar_value = flag_cvar_value(value, "loadout")?;
-        pyshinqlx_set_cvar(self.py(), "g_loadout", string_cvar_value, None).map(|_| ())
+        embed::pyshinqlx_set_cvar(self.py(), "g_loadout", string_cvar_value, None).map(|_| ())
     }
 
     fn get_maxclients(&self) -> PyResult<i32> {
@@ -775,7 +769,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn set_maxclients(&self, value: i32) -> PyResult<()> {
         let value_str = format!("{value}");
-        pyshinqlx_set_cvar(self.py(), "sv_maxclients", &value_str, None).map(|_| ())
+        embed::pyshinqlx_set_cvar(self.py(), "sv_maxclients", &value_str, None).map(|_| ())
     }
 
     fn get_timelimit(&self) -> PyResult<i32> {
@@ -785,7 +779,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn set_timelimit(&self, value: i32) -> PyResult<()> {
         let value_str = format!("{value}");
-        pyshinqlx_set_cvar(self.py(), "timelimit", &value_str, None).map(|_| ())
+        embed::pyshinqlx_set_cvar(self.py(), "timelimit", &value_str, None).map(|_| ())
     }
 
     fn get_fraglimit(&self) -> PyResult<i32> {
@@ -795,7 +789,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn set_fraglimit(&self, value: i32) -> PyResult<()> {
         let value_str = format!("{value}");
-        pyshinqlx_set_cvar(self.py(), "fraglimit", &value_str, None).map(|_| ())
+        embed::pyshinqlx_set_cvar(self.py(), "fraglimit", &value_str, None).map(|_| ())
     }
 
     fn get_roundlimit(&self) -> PyResult<i32> {
@@ -805,7 +799,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn set_roundlimit(&self, value: i32) -> PyResult<()> {
         let value_str = format!("{value}");
-        pyshinqlx_set_cvar(self.py(), "roundlimit", &value_str, None).map(|_| ())
+        embed::pyshinqlx_set_cvar(self.py(), "roundlimit", &value_str, None).map(|_| ())
     }
 
     fn get_roundtimelimit(&self) -> PyResult<i32> {
@@ -815,7 +809,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn set_roundtimelimit(&self, value: i32) -> PyResult<()> {
         let value_str = format!("{value}");
-        pyshinqlx_set_cvar(self.py(), "roundtimelimit", &value_str, None).map(|_| ())
+        embed::pyshinqlx_set_cvar(self.py(), "roundtimelimit", &value_str, None).map(|_| ())
     }
 
     fn get_scorelimit(&self) -> PyResult<i32> {
@@ -825,7 +819,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn set_scorelimit(&self, value: i32) -> PyResult<()> {
         let value_str = format!("{value}");
-        pyshinqlx_set_cvar(self.py(), "scorelimit", &value_str, None).map(|_| ())
+        embed::pyshinqlx_set_cvar(self.py(), "scorelimit", &value_str, None).map(|_| ())
     }
 
     fn get_capturelimit(&self) -> PyResult<i32> {
@@ -835,7 +829,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn set_capturelimit(&self, value: i32) -> PyResult<()> {
         let value_str = format!("{value}");
-        pyshinqlx_set_cvar(self.py(), "capturelimit", &value_str, None).map(|_| ())
+        embed::pyshinqlx_set_cvar(self.py(), "capturelimit", &value_str, None).map(|_| ())
     }
 
     fn get_teamsize(&self) -> PyResult<i32> {
@@ -863,12 +857,12 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
                 "tags need to be a string or an iterable returning strings.",
             ));
         };
-        pyshinqlx_set_cvar(self.py(), "sv_tags", &string_cvar_value, None).map(|_| ())
+        embed::pyshinqlx_set_cvar(self.py(), "sv_tags", &string_cvar_value, None).map(|_| ())
     }
 
     fn get_workshop_items(&self) -> PyResult<Vec<u64>> {
         self.py().detach(|| {
-            with_main_engine(|main_engine| {
+            python::with_main_engine(|main_engine| {
                 let configstring = main_engine.get_configstring(CS_STEAM_WORKSHOP_IDS as u16);
                 Ok(configstring
                     .split(' ')
@@ -885,7 +879,7 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
         };
 
         self.py().detach(|| {
-            with_main_engine(|main_engine| {
+            python::with_main_engine(|main_engine| {
                 main_engine.set_configstring(CS_STEAM_WORKSHOP_IDS as i32, &workshop_items_str);
                 Ok(())
             })
@@ -910,10 +904,7 @@ mod pyshinqlx_game_tests {
             CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, roundStateState_t,
         },
         prelude::*,
-        python::{
-            engine_api::{MapTitles, store_map_titles},
-            prelude::*,
-        },
+        python::{engine_api, engine_api::MapTitles, prelude::*},
         test_prelude::{MockCurrentLevel, *},
     };
 
@@ -1636,7 +1627,7 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn get_map_title_gets_current_map(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            store_map_titles(MapTitles {
+            engine_api::store_map_titles(MapTitles {
                 title: "eyetoeye".to_string(),
                 ..MapTitles::default()
             });
@@ -1652,7 +1643,7 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn get_map_subtitle1_gets_current_subtitle1(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            store_map_titles(MapTitles {
+            engine_api::store_map_titles(MapTitles {
                 subtitle1: "Clan Arena".to_string(),
                 ..MapTitles::default()
             });
@@ -1671,7 +1662,7 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn get_map_subtitle2_gets_current_subtitle2(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            store_map_titles(MapTitles {
+            engine_api::store_map_titles(MapTitles {
                 subtitle2: "Awesome map!".to_string(),
                 ..MapTitles::default()
             });

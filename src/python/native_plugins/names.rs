@@ -7,10 +7,12 @@ use pyo3::{intern, types::PyDict};
 use super::{
     create_cvar, cvar_flag, register_client_command, register_hook, without_excessive_colors,
 };
-use crate::python::{
-    AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, clean_text,
-    commands::CommandPriorities, events_enum::EventName, get_cvar, player_key,
-    plugin::PluginMethods, prelude::*,
+use crate::{
+    python,
+    python::{
+        AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
+        commands::CommandPriorities, events_enum::EventName, plugin::PluginMethods, prelude::*,
+    },
 };
 
 const STOP_ALL: i32 = PythonReturnCodes::RET_STOP_ALL as i32;
@@ -35,11 +37,11 @@ impl Names {
 }
 
 fn name_key(steam_id: i64) -> String {
-    format!("{}:colored_name", player_key(steam_id))
+    format!("{}:colored_name", python::player_key(steam_id))
 }
 
 fn matches_steam_name(name: &str, player: &Bound<'_, Player>) -> bool {
-    clean_text(&name).to_lowercase() == player.get_clean_name().to_lowercase()
+    python::clean_text(&name).to_lowercase() == player.get_clean_name().to_lowercase()
 }
 
 #[pymethods]
@@ -91,7 +93,7 @@ impl Names {
         let steam_id = player.get_steam_id();
         let database = slf.as_super().get_db()?;
         let key = name_key(steam_id);
-        let new_clean_name = clean_text(&new_name.extract::<String>()?);
+        let new_clean_name = python::clean_text(&new_name.extract::<String>()?);
         if !database.contains(&key)? {
             names.steam_names.lock().insert(steam_id, new_clean_name);
             return Ok(None);
@@ -139,7 +141,7 @@ impl Names {
             Some("The new name must match your current Steam name.")
         } else if name.contains('\\') {
             Some("The character '^6\\^7' cannot be used. Sorry for the inconvenience.")
-        } else if clean_text(&name).trim().is_empty() {
+        } else if python::clean_text(&name).trim().is_empty() {
             Some("Blank names cannot be used. Sorry for the inconvenience.")
         } else {
             None
@@ -153,7 +155,7 @@ impl Names {
         slf.get().name_set.store(true, Ordering::Release);
         player.set_name(&name)?;
         database.set_item(&key, &name)?;
-        let prefix = get_cvar("qlx_commandPrefix")?.unwrap_or_default();
+        let prefix = python::get_cvar("qlx_commandPrefix")?.unwrap_or_default();
         player.tell(
             &format!(
                 "The name has been registered. To make me forget about it, \
@@ -207,13 +209,12 @@ mod names_tests {
     use crate::{
         python::{
             AbstractChannel, Player, Plugin,
-            native_plugins::test_support::{ServerCommands, real_player},
+            native_plugins::{test_support, test_support::ServerCommands},
             plugin::PluginMethods,
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{
-                RestoredAttribute, engine_with_cvars, recording_channel, with_connected_players,
-            },
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -278,11 +279,11 @@ mod names_tests {
     where
         F: FnOnce(Fixtures<'_>),
     {
-        let engine = engine_with_cvars(&[
+        let engine = pyshinqlx_test_support::engine_with_cvars(&[
             ("qlx_enforceSteamName", enforce),
             ("qlx_commandPrefix", c"!"),
         ]);
-        with_connected_players(engine, &[(2, "Ada^7")], || {
+        pyshinqlx_test_support::with_connected_players(engine, &[(2, "Ada^7")], || {
             let commands = ServerCommands::capture();
             Python::attach(|py| {
                 let module = PyModule::from_code(
@@ -326,8 +327,8 @@ class Database:
                     .expect("could not get the database");
                 test(Fixtures {
                     plugin,
-                    player: real_player(py, STEAM_ID, "Ada^7", ""),
-                    channel: recording_channel(py),
+                    player: test_support::real_player(py, STEAM_ID, "Ada^7", ""),
+                    channel: pyshinqlx_test_support::recording_channel(py),
                     database,
                     commands,
                 });
@@ -665,7 +666,8 @@ mod names_creation_tests {
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{RestoredAttribute, engine_with_cvars},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -674,8 +676,10 @@ mod names_creation_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn creating_the_plugin_registers_the_hooks_and_the_client_command(_pyshinqlx_setup: ()) {
-        let mut engine =
-            engine_with_cvars(&[("qlx_enforceSteamName", c"1"), ("zmq_stats_enable", c"0")]);
+        let mut engine = pyshinqlx_test_support::engine_with_cvars(&[
+            ("qlx_enforceSteamName", c"1"),
+            ("zmq_stats_enable", c"0"),
+        ]);
         engine.run(|| {
             Python::attach(|py| {
                 let module = PyModule::from_code(

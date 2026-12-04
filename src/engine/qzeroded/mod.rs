@@ -4,10 +4,11 @@ use core::hint::cold_path;
 
 use log::{debug, error};
 #[cfg(target_os = "linux")]
-use procfs::process::{MMapPath, Process};
+use {
+    crate::QZERODED,
+    procfs::process::{MMapPath, Process},
+};
 
-#[cfg(target_os = "linux")]
-use crate::QZERODED;
 use crate::engine::{
     QuakeLiveEngine, QuakeLiveEngineError,
     qagame::module::{ModuleLoaderDetours, ModuleLoaderFunctions},
@@ -139,9 +140,7 @@ impl QuakeLiveEngine {
 #[cfg(test)]
 mod static_table_tests {
     use crate::{
-        engine::{
-            QuakeLiveEngineError, patterns::QuakeLiveFunction, test_helpers::default_quake_engine,
-        },
+        engine::{QuakeLiveEngineError, patterns::QuakeLiveFunction, test_helpers},
         test_prelude::serial,
     };
 
@@ -150,7 +149,7 @@ mod static_table_tests {
     #[cfg_attr(miri, ignore)]
     #[cfg(target_os = "linux")]
     fn search_static_functions_without_engine_module_reports_missing_memory_mapping() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.search_static_functions();
 
@@ -162,7 +161,7 @@ mod static_table_tests {
 
     #[test]
     fn hook_static_without_static_functions_reports_missing_function() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.hook_static();
 

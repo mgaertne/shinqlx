@@ -6,10 +6,7 @@ use log::{error, info};
 use pyo3::{exceptions::PyEnvironmentError, intern, types::PyTuple};
 
 use crate::{
-    MAIN_ENGINE,
-    engine::FindCVar,
-    logging::{RotationDefaults, finish_logging},
-    python::prelude::*,
+    MAIN_ENGINE, engine::FindCVar, logging, logging::RotationDefaults, python::prelude::*,
 };
 
 pub(super) fn get_logger_name(plugin: Option<Bound<'_, PyAny>>) -> String {
@@ -162,7 +159,7 @@ pub(super) fn pyshinqlx_configure_logger(py: Python<'_>) -> PyResult<()> {
         },
     )?;
 
-    let problems = finish_logging(
+    let problems = logging::finish_logging(
         Path::new(&homepath),
         RotationDefaults {
             max_size: u64::try_from(max_logssize).unwrap_or_default(),

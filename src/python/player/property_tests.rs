@@ -4,14 +4,14 @@ use pyo3::{
 };
 use rstest::rstest;
 
-use super::{super::pyshinqlx_test_support::default_test_player, NonexistentPlayerError, Player};
+use super::{super::pyshinqlx_test_support, NonexistentPlayerError, Player};
 use crate::{
     python::{Flight, Powerups, Vector3, Weapons, prelude::*},
     test_prelude::{pyshinqlx_setup, *},
 };
 
 fn player(py: Python<'_>) -> Bound<'_, Player> {
-    Bound::new(py, default_test_player()).expect("this should not happen")
+    Bound::new(py, pyshinqlx_test_support::default_test_player()).expect("this should not happen")
 }
 
 fn value_for<'py>(py: Python<'py>, property: &str) -> Bound<'py, PyAny> {

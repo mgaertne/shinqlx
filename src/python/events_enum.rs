@@ -4,10 +4,9 @@ use pyo3::{
 };
 
 use super::{
-    GameTypes,
+    GameTypes, string_enums,
     string_enums::{
         ChatChannel, DemoStates, EntityType, Factories, MapSourceKind, StatsType, VoteType,
-        python_class_source,
     },
 };
 use crate::python::prelude::*;
@@ -118,49 +117,49 @@ fn generated_classes_source() -> String {
     );
 
     [
-        python_class_source(
+        string_enums::python_class_source(
             "GameTypes",
             "The game types, as the short names that ``type_short`` returns.",
             &game_type_members,
             &long_name_property,
         ),
-        python_class_source(
+        string_enums::python_class_source(
             "VoteTypes",
             "The votes of the game itself, as the event ``vote_called`` passes them.",
             VoteType::MEMBERS,
             "",
         ),
-        python_class_source(
+        string_enums::python_class_source(
             "StatsTypes",
             "The values of ``TYPE`` in the data of the stats events, see event_data.",
             StatsType::MEMBERS,
             "",
         ),
-        python_class_source(
+        string_enums::python_class_source(
             "ChatChannels",
             "The names of the channels of the framework, as ``name`` returns them.",
             ChatChannel::MEMBERS,
             "",
         ),
-        python_class_source(
+        string_enums::python_class_source(
             "EntityTypes",
             "The types of the entities of the game, as the entity API reports them.",
             EntityType::MEMBERS,
             "",
         ),
-        python_class_source(
+        string_enums::python_class_source(
             "Factories",
             "The ids of the factories of the base game, as ``id`` reports them.",
             Factories::MEMBERS,
             "",
         ),
-        python_class_source(
+        string_enums::python_class_source(
             "MapSourceKind",
             "Where a file of the map information lies, as ``kind`` reports it.",
             MapSourceKind::MEMBERS,
             "",
         ),
-        python_class_source(
+        string_enums::python_class_source(
             "DemoStates",
             "What the recorder of the matches is doing, as ``state`` reports it.",
             DemoStates::MEMBERS,

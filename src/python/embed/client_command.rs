@@ -37,7 +37,7 @@ mod client_command_tests {
 
     use crate::{
         engine::types::clientState_t,
-        hooks::mock_hooks::shinqlx_execute_client_command_context,
+        hooks::mock_hooks,
         python::{embed::pyshinqlx_client_command, prelude::*},
         test_prelude::*,
     };
@@ -56,7 +56,7 @@ mod client_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_command_for_client_id_below_zero(_pyshinqlx_setup: ()) {
-        let hook_ctx = shinqlx_execute_client_command_context();
+        let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
         hook_ctx.expect().times(0);
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {
@@ -71,7 +71,7 @@ mod client_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_command_for_client_id_above_max_clients(_pyshinqlx_setup: ()) {
-        let hook_ctx = shinqlx_execute_client_command_context();
+        let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
         hook_ctx.expect().times(0);
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {
@@ -99,7 +99,7 @@ mod client_command_tests {
             mock_client
         });
 
-        let hook_ctx = shinqlx_execute_client_command_context();
+        let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
         hook_ctx
             .expect()
             .withf(|client, cmd, &client_ok| client.is_some() && cmd == "asdf" && client_ok)
@@ -127,7 +127,7 @@ mod client_command_tests {
             mock_client
         });
 
-        let hook_ctx = shinqlx_execute_client_command_context();
+        let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
         hook_ctx.expect().times(0);
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {

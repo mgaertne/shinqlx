@@ -115,7 +115,7 @@ mod quake_live_engine_tests {
     use super::{
         QuakeLiveEngine,
         mock_quake_functions::{Cmd_AddCommand_context, Cvar_FindVar_context, Cvar_Set2_context},
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::{
         commands::{
@@ -126,12 +126,13 @@ mod quake_live_engine_tests {
         engine::types::CVarBuilder,
         prelude::QuakeLiveEngineError,
         python::PythonInitializationError,
-        test_prelude::{pyshinqlx_initialize_context, serial},
+        test_prelude,
+        test_prelude::serial,
     };
 
     #[test]
     fn set_tag_with_no_cvar() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.set_tag();
     }
@@ -161,9 +162,9 @@ mod quake_live_engine_tests {
         cvar_set2_ctx.expect().times(0);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.set_tag();
@@ -209,9 +210,9 @@ mod quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.set_tag();
@@ -257,9 +258,9 @@ mod quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.set_tag();
@@ -280,9 +281,9 @@ mod quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.initialize_cvars();
@@ -310,9 +311,9 @@ mod quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.initialize_cvars();
@@ -322,7 +323,7 @@ mod quake_live_engine_tests {
 
     #[test]
     fn get_maxclients_returns_stored_value() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.sv_maxclients.store(42, Ordering::Release);
 
@@ -434,13 +435,13 @@ mod quake_live_engine_tests {
             })
             .times(1);
 
-        let pyshinqlx_init_ctx = pyshinqlx_initialize_context();
+        let pyshinqlx_init_ctx = test_prelude::pyshinqlx_initialize_context();
         pyshinqlx_init_ctx.expect().returning(|| Ok(())).times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.initialize_static();
@@ -458,16 +459,16 @@ mod quake_live_engine_tests {
             .expect()
             .with(predicate::always(), predicate::always());
 
-        let pyshinqlx_init_ctx = pyshinqlx_initialize_context();
+        let pyshinqlx_init_ctx = test_prelude::pyshinqlx_initialize_context();
         pyshinqlx_init_ctx
             .expect()
             .returning(|| Err(PythonInitializationError::MainScriptError))
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.initialize_static();
@@ -488,13 +489,13 @@ mod quake_live_engine_tests {
             .expect()
             .with(predicate::always(), predicate::always());
 
-        let pyshinqlx_init_ctx = pyshinqlx_initialize_context();
+        let pyshinqlx_init_ctx = test_prelude::pyshinqlx_initialize_context();
         pyshinqlx_init_ctx.expect().returning(|| Ok(())).times(0);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .common_initialized
@@ -508,14 +509,14 @@ mod quake_live_engine_tests {
 
     #[test]
     fn is_common_initialized_when_not_initialized() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         assert!(!quake_engine.is_common_initialized());
     }
 
     #[test]
     fn is_common_initialized_when_initialized_is_set_to_false() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine
             .common_initialized
             .store(false, Ordering::Release);
@@ -525,7 +526,7 @@ mod quake_live_engine_tests {
 
     #[test]
     fn is_common_initialized_when_initialized_is_set_to_true() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine
             .common_initialized
             .store(true, Ordering::Release);

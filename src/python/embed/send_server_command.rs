@@ -88,7 +88,7 @@ mod send_server_command_tests {
 
     use crate::{
         engine::types::clientState_t,
-        hooks::mock_hooks::shinqlx_send_server_command_context,
+        hooks::mock_hooks,
         python::{embed::pyshinqlx_send_server_command, prelude::*},
         test_prelude::*,
     };
@@ -97,7 +97,7 @@ mod send_server_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn send_server_command_replaces_percent_signs_in_displayed_text(_pyshinqlx_setup: ()) {
-        let hook_ctx = shinqlx_send_server_command_context();
+        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
         hook_ctx
             .expect()
             .withf(|client, cmd| client.is_none() && cmd == "print \"100\u{ff05} sure\n\"")
@@ -111,7 +111,7 @@ mod send_server_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn send_server_command_with_no_client_id(_pyshinqlx_setup: ()) {
-        let hook_ctx = shinqlx_send_server_command_context();
+        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
         hook_ctx
             .expect()
             .withf(|client, cmd| client.is_none() && cmd == "asdf")
@@ -124,7 +124,7 @@ mod send_server_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn send_server_command_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
-        let hook_ctx = shinqlx_send_server_command_context();
+        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
         hook_ctx.expect().times(0);
 
         Python::attach(|py| {
@@ -137,7 +137,7 @@ mod send_server_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_userinfo_for_client_id_below_zero(_pyshinqlx_setup: ()) {
-        let hook_ctx = shinqlx_send_server_command_context();
+        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
         hook_ctx.expect().times(0);
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {
@@ -152,7 +152,7 @@ mod send_server_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn send_server_command_for_client_id_above_max_clients(_pyshinqlx_setup: ()) {
-        let hook_ctx = shinqlx_send_server_command_context();
+        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
         hook_ctx.expect().times(0);
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {
@@ -176,7 +176,7 @@ mod send_server_command_tests {
             mock_client
         });
 
-        let hook_ctx = shinqlx_send_server_command_context();
+        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
         hook_ctx
             .expect()
             .withf(|client, cmd| client.is_some() && cmd == "asdf")
@@ -206,7 +206,7 @@ mod send_server_command_tests {
             mock_client
         });
 
-        let hook_ctx = shinqlx_send_server_command_context();
+        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
         hook_ctx.expect().times(0);
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {

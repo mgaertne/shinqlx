@@ -11,8 +11,7 @@ use pyo3::{
 
 use super::{
     EVENT_DISPATCHERS, PYSHINQLX_INITIALIZED, PythonReturnCodes, clean_text as clean_text_impl,
-    decorators::register_declared_cvars,
-    dispatchers,
+    decorators, dispatchers,
     events::{
         ChatEventDispatcher, ClientCommandDispatcher, CommandDispatcher, ConsolePrintDispatcher,
         DamageDispatcher, DeathDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
@@ -20,8 +19,7 @@ use super::{
         ServerCommandDispatcher, SetConfigstringDispatcher, StatsDispatcher, VoteCalledDispatcher,
         VoteDispatcher, VoteStartedDispatcher, dispatcher_debug_log as dispatcher_debug_log_impl,
     },
-    name_of, pyshinqlx_module,
-    stats_listener::handle_zmq_msg,
+    name_of, pyshinqlx_module, stats_listener,
 };
 use crate::python::prelude::*;
 
@@ -173,7 +171,7 @@ pub fn format_client_command_arguments() -> String {
 /// Handles a message of the ZMQ stats protocol the way the stats listener does.
 pub fn handle_stats_message(message: &str) {
     Python::attach(|py| {
-        handle_zmq_msg(py, message);
+        stats_listener::handle_zmq_msg(py, message);
     });
 }
 
@@ -249,7 +247,7 @@ pub fn console_print_dispatcher(text: &str) -> Option<usize> {
 /// queue is part of the measured time.
 pub fn handle_stats_message_draining(message: &str) {
     Python::attach(|py| {
-        handle_zmq_msg(py, message);
+        stats_listener::handle_zmq_msg(py, message);
         let next_frame_tasks = py
             .import(intern!(py, "shinqlx"))
             .and_then(|shinqlx_module| shinqlx_module.getattr(intern!(py, "next_frame_tasks")))
@@ -424,7 +422,8 @@ impl DeclaredCvarsCase {
     /// Registers the declared cvars once.
     pub fn register(&self) {
         Python::attach(|py| {
-            register_declared_cvars(self.0.bind(py)).expect("could not register the cvars");
+            decorators::register_declared_cvars(self.0.bind(py))
+                .expect("could not register the cvars");
         });
     }
 }

@@ -15,7 +15,7 @@ use ql_sqx::{
     sidecar::{PlayerEntry, Sidecar},
 };
 
-use super::{catalog::catalog, disk, engine_state, settings::Settings, storage::create_recording};
+use super::{catalog, disk, engine_state, settings::Settings, storage};
 use crate::QuakeLiveEngine;
 
 /// How long the end of a map waits for the rest of a recording to be written.
@@ -51,7 +51,7 @@ impl Session {
         let now = SystemTime::now();
         let configstrings = engine_state::configstrings(main_engine);
         let map = engine_state::map_name(main_engine);
-        let (file, path) = create_recording(&settings.directory, now, &map)?;
+        let (file, path) = storage::create_recording(&settings.directory, now, &map)?;
         let archive = ArchiveWriter::start(
             BufWriter::new(file),
             &engine_state::meta(main_engine, now),
@@ -59,7 +59,7 @@ impl Session {
         )?;
         let name = path.clone();
         let writer = DemoWriter::start(archive, configstrings, move |outcome| {
-            catalog().finished(name.clone());
+            catalog::catalog().finished(name.clone());
             match outcome {
                 Ok(stats) => log::info!(
                     target: "shinqlx",
@@ -99,7 +99,7 @@ impl Session {
             longest: Duration::ZERO,
             stats: Vec::new(),
         };
-        let described = catalog().begin(session.path.clone(), sidecar);
+        let described = catalog::catalog().begin(session.path.clone(), sidecar);
         session.report_description(described);
         Ok(session)
     }
@@ -119,7 +119,7 @@ impl Session {
             players()
         });
         let stats = core::mem::take(&mut self.stats);
-        let described = catalog().update(|sidecar| {
+        let described = catalog::catalog().update(|sidecar| {
             let match_began = in_match && sidecar.note_match();
             let stats_news = note_all(sidecar, &stats);
             seen.is_some_and(|seen| sidecar.add_players(seen)) || match_began || stats_news
@@ -162,9 +162,9 @@ impl Session {
     /// server may quit right after it.
     pub(super) fn end(mut self, reason: &str, closing: Closing) {
         let stats = core::mem::take(&mut self.stats);
-        let described = catalog().update(|sidecar| note_all(sidecar, &stats));
+        let described = catalog::catalog().update(|sidecar| note_all(sidecar, &stats));
         self.report_description(described);
-        let described = catalog().end(seconds_since_epoch(SystemTime::now()));
+        let described = catalog::catalog().end(seconds_since_epoch(SystemTime::now()));
         self.report_description(described);
         let ended = self.writer.send(Event::End {
             reason: reason.into(),

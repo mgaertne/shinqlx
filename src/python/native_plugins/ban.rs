@@ -12,25 +12,18 @@ use pyo3::{
 use super::{
     create_cvar, create_cvar_limit, cvar_flag, cvar_float, cvar_int,
     departures::RecentDepartures,
-    name_search::with_known_player,
-    register_command, register_hook,
-    target::{
-        INVALID_CLIENT_ID, Resolution, Target, display_name, reply, resolve_with_departures,
-        stop_all, usage,
-    },
-    timed_entries::{
-        Entry, active_entries, expiry_datetime, latest_entry, length_in_seconds, revoke_entries,
-        store_entry,
-    },
+    name_search, register_command, register_hook, target,
+    target::{INVALID_CLIENT_ID, Resolution, Target},
+    timed_entries,
+    timed_entries::Entry,
 };
-use crate::python::{
-    AbstractChannel, GameMethods, NonexistentPlayerError, Player, PlayerMethods, Plugin,
-    commands::CommandPriorities,
-    defer_delay,
-    events_enum::EventName,
-    player_key,
-    plugin::{PluginMethods, chat},
-    prelude::*,
+use crate::{
+    python,
+    python::{
+        AbstractChannel, GameMethods, NonexistentPlayerError, Player, PlayerMethods, Plugin,
+        commands::CommandPriorities, events_enum::EventName, player_key, plugin,
+        plugin::PluginMethods, prelude::*,
+    },
 };
 
 const LEAVER_BAN_CVAR: &str = "qlx_leaverBan";
@@ -177,8 +170,13 @@ impl Ban {
         steam_id: i64,
     ) -> PyResult<Option<(Bound<'py, PyAny>, String)>> {
         let database = slf.as_super().get_db()?;
-        latest_entry(&database, &bans_key(steam_id))?
-            .map(|banned| Ok((expiry_datetime(slf.py(), &banned.expires)?, banned.reason)))
+        timed_entries::latest_entry(&database, &bans_key(steam_id))?
+            .map(|banned| {
+                Ok((
+                    timed_entries::expiry_datetime(slf.py(), &banned.expires)?,
+                    banned.reason,
+                ))
+            })
             .transpose()
     }
 
@@ -226,12 +224,13 @@ impl Ban {
             _ => {}
         }
 
-        Ok(latest_entry(&database, &bans_key(steam_id))?.map(|banned| ban_notice(&banned)))
+        Ok(timed_entries::latest_entry(&database, &bans_key(steam_id))?
+            .map(|banned| ban_notice(&banned)))
     }
 
     fn handle_player_loaded(slf: &Bound<'_, Self>, player: &Bound<'_, Player>) -> PyResult<()> {
         let py = slf.py();
-        defer_delay(
+        python::defer_delay(
             &slf.getattr(intern!(py, "deliver_warning"))?,
             4.0,
             (player,),
@@ -272,7 +271,7 @@ impl Ban {
     fn handle_game_countdown(slf: &Bound<'_, Self>) -> PyResult<()> {
         let py = slf.py();
         if cvar_flag(LEAVER_BAN_CVAR)? {
-            chat(
+            plugin::chat(
                 py,
                 "Leavers are being kept track of. Repeat offenders ^6will^7 be banned.",
                 100,
@@ -284,7 +283,7 @@ impl Ban {
 
     fn handle_game_start(slf: &Bound<'_, Self>, _data: &Bound<'_, PyDict>) -> PyResult<()> {
         let py = slf.py();
-        defer_delay(&slf.getattr(intern!(py, "remember_players"))?, 1.0, ())
+        python::defer_delay(&slf.getattr(intern!(py, "remember_players"))?, 1.0, ())
     }
 
     fn remember_players(&self, py: Python<'_>) -> PyResult<()> {
@@ -342,7 +341,7 @@ impl Ban {
             .iter()
             .map(|(_, player)| player.bind(py).get_clean_name())
             .collect::<Vec<_>>();
-        chat(py, &format!("^7Leavers: ^6{}", names.join(" ")), 100, " ")?;
+        plugin::chat(py, &format!("^7Leavers: ^6{}", names.join(" ")), 100, " ")?;
         slf.get().players_start.lock().clear();
         Ok(())
     }
@@ -389,15 +388,16 @@ impl Ban {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         if msg.len() < 4 {
-            return usage();
+            return target::usage();
         }
         let py = slf.py();
-        let target = match resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
-            Resolution::Target(target) => target,
-            Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
-            Resolution::Reported => return stop_all(),
-        };
-        let name = display_name(&target)?;
+        let target =
+            match target::resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
+                Resolution::Target(target) => target,
+                Resolution::UnknownClientId => return target::reply(channel, INVALID_CLIENT_ID),
+                Resolution::Reported => return target::stop_all(),
+            };
+        let name = target::display_name(&target)?;
         let steam_id = target.steam_id();
         let database = slf.as_super().get_db()?;
 
@@ -408,7 +408,7 @@ impl Ban {
             )?
             .is_truthy()?
         {
-            return reply(
+            return target::reply(
                 channel,
                 &format!(
                     "^6{name}^7 has permission level {MINIMUM_PERMISSION_TO_BE_PROTECTED} \
@@ -417,10 +417,11 @@ impl Ban {
             );
         }
 
-        let Some(seconds) = length_in_seconds(&format!("{} {}", msg[2], msg[3])) else {
-            return usage();
+        let Some(seconds) = timed_entries::length_in_seconds(&format!("{} {}", msg[2], msg[3]))
+        else {
+            return target::usage();
         };
-        let banned = store_entry(
+        let banned = timed_entries::store_entry(
             &database,
             &bans_key(steam_id),
             &player.get_steam_id().into_pyobject(py)?.into_any(),
@@ -435,7 +436,7 @@ impl Ban {
         match target.player().map(|player| player.kick(&kick_reason)) {
             Some(Ok(())) => Ok(None),
             Some(Err(err)) if !err.is_instance_of::<PyValueError>(py) => Err(err),
-            _ => reply(
+            _ => target::reply(
                 channel,
                 &format!(
                     "^6{name} ^7has been banned. Ban expires on ^6{}^7.",
@@ -452,10 +453,10 @@ impl Ban {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         if msg.len() < 2 {
-            return usage();
+            return target::usage();
         }
         let database = slf.as_super().get_db()?;
-        with_known_player(player, channel, database, &msg[1], unban)
+        name_search::with_known_player(player, channel, database, &msg[1], unban)
     }
 
     fn cmd_checkban(
@@ -465,10 +466,10 @@ impl Ban {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         if msg.len() < 2 {
-            return usage();
+            return target::usage();
         }
         let database = slf.as_super().get_db()?;
-        with_known_player(player, channel, database, &msg[1], check_ban)
+        name_search::with_known_player(player, channel, database, &msg[1], check_ban)
     }
 
     fn cmd_forgive(
@@ -478,26 +479,27 @@ impl Ban {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         if msg.len() < 2 {
-            return usage();
+            return target::usage();
         }
         let py = slf.py();
-        let target = match resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
-            Resolution::Target(target) => target,
-            Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
-            Resolution::Reported => return stop_all(),
-        };
-        let name = display_name(&target)?;
+        let target =
+            match target::resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
+                Resolution::Target(target) => target,
+                Resolution::UnknownClientId => return target::reply(channel, INVALID_CLIENT_ID),
+                Resolution::Reported => return target::stop_all(),
+            };
+        let name = target::display_name(&target)?;
         let steam_id = target.steam_id();
         let database = slf.as_super().get_db()?;
 
         if !database.contains(player_key(steam_id))? {
-            return reply(channel, &format!("I do not know ^6{name}^7."));
+            return target::reply(channel, &format!("I do not know ^6{name}^7."));
         }
 
         let leaves_key = counter_key(steam_id, "games_left");
         let leaves = stored_count(&database, &leaves_key)?.unwrap_or(0);
         if leaves <= 0 {
-            return reply(
+            return target::reply(
                 channel,
                 &format!("^6{name}^7's leaves are already at ^6{leaves}^7."),
             );
@@ -508,7 +510,7 @@ impl Ban {
             Some(count) => match count.parse::<i64>() {
                 Ok(count) => count,
                 Err(_) => {
-                    return reply(
+                    return target::reply(
                         channel,
                         "Unintelligible number of leaves to forgive. Please use numbers.",
                     );
@@ -519,13 +521,13 @@ impl Ban {
         let new_leaves = leaves - leaves_to_forgive;
         if new_leaves <= 0 {
             database.set_item(&leaves_key, 0)?;
-            return reply(
+            return target::reply(
                 channel,
                 &format!("^6{name}^7's leaves have been reduced to ^60^7."),
             );
         }
         database.set_item(&leaves_key, new_leaves)?;
-        reply(
+        target::reply(
             channel,
             &format!(
                 "^6{leaves_to_forgive}^7 games have been forgiven, \
@@ -540,14 +542,14 @@ fn unban(
     channel: &Bound<'_, AbstractChannel>,
     target: &Target<'_>,
 ) -> PyResult<Option<i32>> {
-    let name = display_name(target)?;
+    let name = target::display_name(target)?;
     let key = bans_key(target.steam_id());
-    let bans = active_entries(database, &key)?;
+    let bans = timed_entries::active_entries(database, &key)?;
     if bans.is_empty() {
-        return reply(channel, &format!("No active bans on ^6{name}^7 found."));
+        return target::reply(channel, &format!("No active bans on ^6{name}^7 found."));
     }
-    revoke_entries(database, &key, &bans)?;
-    reply(channel, &format!("^6{name}^7 has been unbanned."))
+    timed_entries::revoke_entries(database, &key, &bans)?;
+    target::reply(channel, &format!("^6{name}^7 has been unbanned."))
 }
 
 fn check_ban(
@@ -555,9 +557,9 @@ fn check_ban(
     channel: &Bound<'_, AbstractChannel>,
     target: &Target<'_>,
 ) -> PyResult<Option<i32>> {
-    let name = display_name(target)?;
+    let name = target::display_name(target)?;
     let steam_id = target.steam_id();
-    let message = match latest_entry(database, &bans_key(steam_id))? {
+    let message = match timed_entries::latest_entry(database, &bans_key(steam_id))? {
         Some(banned) if banned.reason.is_empty() => {
             format!("^6{name}^7 is banned until ^6{}^7.", banned.expires)
         }
@@ -574,7 +576,7 @@ fn check_ban(
         }
         None => format!("^6{name} ^7is not banned."),
     };
-    reply(channel, &message)
+    target::reply(channel, &message)
 }
 
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
@@ -668,19 +670,16 @@ mod ban_tests {
         python::{
             AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
             native_plugins::{
-                test_support::{
-                    FakeRedis, REDIS_2, REDIS_5, ServerCommands, database_module, know_player,
-                    real_player_with_id,
-                },
-                timed_entries::{Entry, now},
+                test_support,
+                test_support::{FakeRedis, REDIS_2, REDIS_5, ServerCommands},
+                timed_entries,
+                timed_entries::Entry,
             },
             plugin::PluginMethods,
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{
-                RestoredAttribute, engine_with_cvars, recorded_replies, recording_channel,
-                with_connected_teamed_players,
-            },
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -734,7 +733,7 @@ mod ban_tests {
 
     impl Fixtures<'_> {
         fn replies(&self) -> Vec<String> {
-            recorded_replies(&self.channel)
+            pyshinqlx_test_support::recorded_replies(&self.channel)
         }
 
         fn printed(&self) -> Vec<String> {
@@ -837,14 +836,14 @@ mod ban_tests {
                 .map(|(id, name)| (*id, *name, team_t::TEAM_SPECTATOR)),
         )
         .collect::<Vec<_>>();
-        with_connected_teamed_players(engine, &connected, || {
+        pyshinqlx_test_support::with_connected_teamed_players(engine, &connected, || {
             let commands = ServerCommands::capture();
             Python::attach(|py| {
                 let _fake_redis = FakeRedis::install(py, redis);
-                let module = database_module(py);
-                let caller = real_player_with_id(py, 1, CALLER_ID, "Caller^7", "");
-                let target = real_player_with_id(py, 3, TARGET_ID, "Eve^7", "");
-                let other = real_player_with_id(py, 4, OTHER_ID, "Mallory^7", "");
+                let module = test_support::database_module(py);
+                let caller = test_support::real_player_with_id(py, 1, CALLER_ID, "Caller^7", "");
+                let target = test_support::real_player_with_id(py, 3, TARGET_ID, "Eve^7", "");
+                let other = test_support::real_player_with_id(py, 4, OTHER_ID, "Mallory^7", "");
                 for (name, player) in [("caller", &caller), ("target", &target), ("other", &other)]
                 {
                     module
@@ -871,7 +870,7 @@ mod ban_tests {
                 test(Fixtures {
                     plugin,
                     database,
-                    channel: recording_channel(py),
+                    channel: pyshinqlx_test_support::recording_channel(py),
                     caller,
                     target,
                     other,
@@ -886,7 +885,7 @@ mod ban_tests {
         F: FnOnce(Fixtures<'_>),
     {
         with_ban_in(
-            engine_with_cvars(&[("qlx_leaverBan", c"0")]),
+            pyshinqlx_test_support::engine_with_cvars(&[("qlx_leaverBan", c"0")]),
             redis,
             players,
             SPECTATING,
@@ -905,7 +904,7 @@ mod ban_tests {
     where
         F: FnOnce(Fixtures<'_>),
     {
-        let engine = engine_with_cvars(&LEAVER_CVARS);
+        let engine = pyshinqlx_test_support::engine_with_cvars(&LEAVER_CVARS);
         let engine = match game_state {
             Some(state) => engine.with_get_configstring(
                 CS_SERVERINFO as u16,
@@ -1112,7 +1111,7 @@ mod ban_tests {
                 .database
                 .setattr("hset_supports_mapping", hset_supports_mapping)
                 .expect("could not configure the database");
-            let before = now();
+            let before = timed_entries::now();
 
             let result = Ban::cmd_ban(
                 &fixtures.plugin,
@@ -1124,7 +1123,7 @@ mod ban_tests {
             assert_eq!(result.ok(), Some(None));
             let key = bans_key(TARGET_ID);
             let score = fixtures.zsets()[&key]["0"];
-            assert!(score >= before + 172_800.0 && score <= now() + 172_800.0);
+            assert!(score >= before + 172_800.0 && score <= timed_entries::now() + 172_800.0);
             let details = &fixtures.hashes()[&format!("{key}:0")];
             assert_eq!(details["reason"], "being rude");
             assert_eq!(details["issued_by"], CALLER_ID.to_string());
@@ -1209,8 +1208,8 @@ mod ban_tests {
     #[serial]
     fn unban_finds_a_player_by_any_former_name(_pyshinqlx_setup: (), #[case] redis: &'static CStr) {
         with_ban(redis, &[], |fixtures| {
-            know_player(&fixtures.database, 76_561, &["Alice^7", "^2Mallrat^7"]);
-            know_player(&fixtures.database, 76_562, &["Bob^7"]);
+            test_support::know_player(&fixtures.database, 76_561, &["Alice^7", "^2Mallrat^7"]);
+            test_support::know_player(&fixtures.database, 76_562, &["Bob^7"]);
             fixtures.ban(76_561, 0, FAR_FUTURE, "2096-10-02 12:00:00", "");
 
             let result = unban(&fixtures, "mallr");
@@ -1230,8 +1229,8 @@ mod ban_tests {
     #[serial]
     fn unban_lists_the_known_players_if_several_have_the_name(_pyshinqlx_setup: ()) {
         with_ban(REDIS_5, &[], |fixtures| {
-            know_player(&fixtures.database, 76_561, &["Joey^7"]);
-            know_player(&fixtures.database, 76_563, &["Joe^7"]);
+            test_support::know_player(&fixtures.database, 76_561, &["Joey^7"]);
+            test_support::know_player(&fixtures.database, 76_563, &["Joe^7"]);
             fixtures.ban(76_563, 0, FAR_FUTURE, "2096-10-02 12:00:00", "");
 
             let result = unban(&fixtures, "joe");
@@ -1255,7 +1254,7 @@ mod ban_tests {
     fn a_long_list_of_matches_is_cut_short(_pyshinqlx_setup: ()) {
         with_ban(REDIS_5, &[], |fixtures| {
             (0..1203).for_each(|number| {
-                know_player(&fixtures.database, 76_000 + number, &["Joe^7"]);
+                test_support::know_player(&fixtures.database, 76_000 + number, &["Joe^7"]);
             });
 
             unban(&fixtures, "joe");
@@ -1289,7 +1288,7 @@ mod ban_tests {
     fn a_player_who_left_lately_is_banned_by_name(_pyshinqlx_setup: ()) {
         with_ban(REDIS_5, &[], |fixtures| {
             let py = fixtures.plugin.py();
-            let gone = real_player_with_id(py, 9, 76_561, "Trudy^7", "");
+            let gone = test_support::real_player_with_id(py, 9, 76_561, "Trudy^7", "");
             fixtures
                 .plugin
                 .get()
@@ -1324,7 +1323,7 @@ mod ban_tests {
         #[case] reply: &str,
     ) {
         with_ban(REDIS_5, &[], |fixtures| {
-            know_player(&fixtures.database, 76_561, &["l^7", "42^7"]);
+            test_support::know_player(&fixtures.database, 76_561, &["l^7", "42^7"]);
 
             let result = Ban::cmd_checkban(
                 &fixtures.plugin,
@@ -1363,7 +1362,7 @@ mod ban_tests {
     #[serial]
     fn a_name_of_color_codes_only_matches_nobody(_pyshinqlx_setup: ()) {
         with_ban(REDIS_5, &[], |fixtures| {
-            know_player(&fixtures.database, 76_561, &["Alice^7"]);
+            test_support::know_player(&fixtures.database, 76_561, &["Alice^7"]);
             let words = msg(&["unban", "^3"]);
 
             let result =
@@ -1707,7 +1706,13 @@ mod ban_tests {
                 .pending_warnings
                 .lock()
                 .insert(TARGET_ID, 0.7);
-            let gone = real_player_with_id(fixtures.plugin.py(), 3, TARGET_ID + 1000, "Eve^7", "");
+            let gone = test_support::real_player_with_id(
+                fixtures.plugin.py(),
+                3,
+                TARGET_ID + 1000,
+                "Eve^7",
+                "",
+            );
             fixtures
                 .plugin
                 .get()
@@ -1763,7 +1768,7 @@ mod ban_tests {
             &[("qlx_leaverBan", c"0")]
         };
         with_ban_in(
-            engine_with_cvars(cvars),
+            pyshinqlx_test_support::engine_with_cvars(cvars),
             REDIS_5,
             &[],
             SPECTATING,
@@ -2100,7 +2105,8 @@ mod ban_creation_tests {
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{RestoredAttribute, engine_with_cvars},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -2109,7 +2115,7 @@ mod ban_creation_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn creating_the_plugin_registers_the_hooks_the_commands_and_the_cvars(_pyshinqlx_setup: ()) {
-        let mut engine = engine_with_cvars(&[
+        let mut engine = pyshinqlx_test_support::engine_with_cvars(&[
             ("zmq_stats_enable", c"1"),
             ("qlx_leaverBan", c"0"),
             ("qlx_leaverBanThreshold", c"0.63"),

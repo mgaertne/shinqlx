@@ -1,4 +1,4 @@
-use core::{cmp::max, fmt, hint::cold_path};
+use core::{cmp, fmt, hint::cold_path};
 
 use itertools::Itertools;
 use pyo3::{
@@ -194,7 +194,7 @@ mod abstract_database_tests {
     use rstest::rstest;
 
     use super::{
-        super::pyshinqlx_test_support::{default_test_player, test_plugin},
+        super::{pyshinqlx_test_support, pyshinqlx_test_support::test_plugin},
         AbstractDatabase, AbstractDatabaseMethods,
     };
     use crate::{python::prelude::*, test_prelude::pyshinqlx_setup};
@@ -230,7 +230,7 @@ mod abstract_database_tests {
                     .expect("this should not happen");
 
             let result = abstract_database.set_permission(
-                Bound::new(py, default_test_player())
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen")
                     .as_any(),
                 42,
@@ -250,7 +250,7 @@ mod abstract_database_tests {
                     .expect("this should not happen");
 
             let result = abstract_database.get_permission(
-                Bound::new(py, default_test_player())
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen")
                     .as_any(),
             );
@@ -269,7 +269,7 @@ mod abstract_database_tests {
                     .expect("this should not happen");
 
             let result = abstract_database.has_permission(
-                Bound::new(py, default_test_player())
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen")
                     .as_any(),
                 42,
@@ -289,7 +289,7 @@ mod abstract_database_tests {
                     .expect("this should not happen");
 
             let result = abstract_database.set_flag(
-                Bound::new(py, default_test_player())
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen")
                     .as_any(),
                 "asdf",
@@ -310,7 +310,7 @@ mod abstract_database_tests {
                     .expect("this should not happen");
 
             let result = abstract_database.clear_flag(
-                Bound::new(py, default_test_player())
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen")
                     .as_any(),
                 "asdf",
@@ -330,7 +330,7 @@ mod abstract_database_tests {
                     .expect("this should not happen");
 
             let result = abstract_database.get_flag(
-                Bound::new(py, default_test_player())
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen")
                     .as_any(),
                 "asdf",
@@ -534,7 +534,7 @@ impl Redis {
             .getattr(intern!(slf_.py(), "_counter"))
             .and_then(|py_counter| py_counter.extract::<i32>())
             .unwrap_or(0);
-        redis_type.setattr(intern!(slf_.py(), "_counter"), max(0, counter - 1))?;
+        redis_type.setattr(intern!(slf_.py(), "_counter"), cmp::max(0, counter - 1))?;
 
         Ok(())
     }
@@ -1430,7 +1430,7 @@ mod redis_tests {
     use rstest::rstest;
 
     use super::{
-        super::pyshinqlx_test_support::{default_test_player, test_plugin},
+        super::{pyshinqlx_test_support, pyshinqlx_test_support::test_plugin},
         AbstractDatabaseMethods, Redis, RedisMethods,
     };
     use crate::{
@@ -2105,7 +2105,8 @@ assert pool.disconnects == 1
     fn set_permission_stores_the_level_per_steam_id(_pyshinqlx_setup: ()) {
         with_redis(owner_engine(c"76561198000000001"), |py, redis| {
             let connection = connected(&redis);
-            let player = Bound::new(py, default_test_player()).expect("this should not happen");
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
             redis
                 .set_permission(player.as_any(), 3)
@@ -2131,7 +2132,8 @@ assert pool.disconnects == 1
     fn get_permission_returns_zero_for_unknown_players(_pyshinqlx_setup: ()) {
         with_redis(owner_engine(c"76561198000000001"), |py, redis| {
             connected(&redis);
-            let player = Bound::new(py, default_test_player()).expect("this should not happen");
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
             assert!(
                 redis
@@ -2157,7 +2159,8 @@ assert pool.disconnects == 1
     fn get_permission_returns_stored_levels(_pyshinqlx_setup: ()) {
         with_redis(owner_engine(c"76561198000000001"), |py, redis| {
             let connection = connected(&redis);
-            let player = Bound::new(py, default_test_player()).expect("this should not happen");
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
             redis
                 .set_permission(player.as_any(), 4)
                 .expect("could not set permission");
@@ -2200,7 +2203,8 @@ assert pool.disconnects == 1
     fn get_permission_of_the_owner_is_five(_pyshinqlx_setup: ()) {
         with_redis(owner_engine(c"1234567890"), |py, redis| {
             connected(&redis);
-            let player = Bound::new(py, default_test_player()).expect("this should not happen");
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
             assert!(
                 redis
@@ -2258,7 +2262,8 @@ assert pool.disconnects == 1
     fn flags_are_stored_cleared_and_read(_pyshinqlx_setup: ()) {
         with_fake_redis(|py, redis| {
             let connection = connected(&redis);
-            let player = Bound::new(py, default_test_player()).expect("this should not happen");
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
             let steam_id = PyInt::new(py, 42);
 
             assert!(

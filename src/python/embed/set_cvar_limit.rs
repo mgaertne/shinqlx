@@ -1,7 +1,4 @@
-use crate::{
-    engine::SetCVarLimit,
-    python::{prelude::*, with_main_engine},
-};
+use crate::{engine::SetCVarLimit, python, python::prelude::*};
 
 /// Sets a cvar with minimum and maximum values.
 #[pyfunction]
@@ -16,7 +13,7 @@ pub(crate) fn pyshinqlx_set_cvar_limit(
     flags: Option<i32>,
 ) -> PyResult<()> {
     py.detach(|| {
-        with_main_engine(|main_engine| {
+        python::with_main_engine(|main_engine| {
             main_engine.set_cvar_limit(cvar, value, min, max, flags);
 
             Ok(())

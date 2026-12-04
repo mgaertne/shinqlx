@@ -3,7 +3,7 @@ use core::fmt;
 use derive_more::Display;
 use pyo3::class::basic::CompareOp;
 
-use super::game_enums::{compare_with_name_or_index, richcmp_result};
+use super::game_enums;
 use crate::python::prelude::*;
 
 /// The holdable items.
@@ -65,10 +65,10 @@ impl Holdable {
     ) -> PyResult<Py<PyAny>> {
         let this = slf.get();
         let equal = other.cast::<Self>().map_or_else(
-            |_| compare_with_name_or_index(*this as i32, &LowerCase(this), other),
+            |_| game_enums::compare_with_name_or_index(*this as i32, &LowerCase(this), other),
             |same| Some(same.get() == this),
         );
-        richcmp_result(slf.py(), equal, op)
+        game_enums::richcmp_result(slf.py(), equal, op)
     }
 }
 

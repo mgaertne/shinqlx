@@ -1,4 +1,4 @@
-use crate::python::{prelude::*, set_configstring};
+use crate::{python, python::prelude::*};
 
 /// Sets a configstring and sends it to all the players on the server.
 #[pyfunction]
@@ -8,7 +8,7 @@ pub(crate) fn pyshinqlx_set_configstring(
     config_id: u16,
     value: &str,
 ) -> PyResult<()> {
-    py.detach(|| set_configstring(config_id, value))
+    py.detach(|| python::set_configstring(config_id, value))
 }
 
 #[cfg(test)]
@@ -18,7 +18,7 @@ mod set_configstring_tests {
     use rstest::rstest;
 
     use crate::{
-        hooks::mock_hooks::shinqlx_set_configstring_context,
+        hooks::mock_hooks,
         python::{embed::pyshinqlx_set_configstring, prelude::*},
         test_prelude::*,
     };
@@ -37,7 +37,7 @@ mod set_configstring_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_configstring_with_proper_index(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .with(predicate::eq(666), predicate::eq("asdf"))

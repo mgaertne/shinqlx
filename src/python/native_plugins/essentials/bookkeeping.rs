@@ -1,7 +1,9 @@
 use pyo3::intern;
 
-use super::player_key;
-use crate::python::{Player, PlayerMethods, clean_text, prelude::*};
+use crate::{
+    python,
+    python::{Player, PlayerMethods, prelude::*},
+};
 
 pub(super) fn update_player(
     database: &Bound<'_, PyAny>,
@@ -9,7 +11,7 @@ pub(super) fn update_player(
 ) -> PyResult<()> {
     let py = database.py();
     let steam_id = player.get_steam_id();
-    let base_key = player_key(steam_id);
+    let base_key = python::player_key(steam_id);
     let pipeline = database.call_method0(intern!(py, "pipeline"))?;
 
     let ip = player.get_ip();
@@ -31,7 +33,7 @@ pub(super) fn update_player(
             .map(|known_name| known_name?.extract::<String>())
             .collect::<PyResult<Vec<_>>>()?
             .iter()
-            .any(|known_name| clean_text(known_name) == clean_name);
+            .any(|known_name| python::clean_text(known_name) == clean_name);
         if !is_known {
             pipeline.call_method1(intern!(py, "lpush"), (&base_key, &name))?;
             pipeline.call_method1(intern!(py, "ltrim"), (&base_key, 0, 19))?;

@@ -6,7 +6,7 @@
 
 use pyo3::class::basic::CompareOp;
 
-use super::game_enums::richcmp_with_index;
+use super::game_enums;
 use crate::{
     engine::types::{
         CS_AD_SCORES, CS_ADVERT_DELAY, CS_ALLREADY_TIME, CS_ARMORINFO, CS_ATMOSEFFECT, CS_AUTHOR,
@@ -132,7 +132,7 @@ impl ConfigString {
         op: CompareOp,
     ) -> PyResult<Py<PyAny>> {
         let same = other.cast::<Self>().ok().map(|same| *same.get() as i32);
-        richcmp_with_index(slf.py(), *slf.get() as i32, same, other, op)
+        game_enums::richcmp_with_index(slf.py(), *slf.get() as i32, same, other, op)
     }
 }
 

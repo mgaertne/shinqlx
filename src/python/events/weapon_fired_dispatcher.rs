@@ -67,7 +67,7 @@ mod weapon_fired_dispatcher_tests {
         },
         python::{
             commands::CommandPriorities, events::EventDispatcherMethods, prelude::*,
-            pyshinqlx_test_support::default_test_player,
+            pyshinqlx_test_support,
         },
         test_prelude::{pyshinqlx_setup, *},
     };
@@ -81,7 +81,8 @@ mod weapon_fired_dispatcher_tests {
                 Bound::new(py, WeaponFiredDispatcher::py_new(py)).expect("this should not happen");
 
             let result = dispatcher.dispatch(
-                &Bound::new(py, default_test_player()).expect("this should not happen"),
+                &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen"),
                 5,
             );
             assert!(result.is_ok_and(|value| {
@@ -134,7 +135,8 @@ def hook(player, weapon):
 
                     dispatcher
                         .dispatch(
-                            &Bound::new(py, default_test_player()).expect("this should not happen"),
+                            &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                                .expect("this should not happen"),
                             5,
                         )
                         .expect("this should not happen");

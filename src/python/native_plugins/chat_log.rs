@@ -1,5 +1,5 @@
 use core::hint::cold_path;
-use std::{fs::create_dir_all, path::Path};
+use std::{fs, path::Path};
 
 use chrono::Local;
 use log::{Level, Record};
@@ -8,11 +8,12 @@ use pyo3::exceptions::PyEnvironmentError;
 
 use super::{create_cvar, cvar_int, register_hook};
 use crate::{
-    logging::{RotationDefaults, open_log_file},
+    logging,
+    logging::RotationDefaults,
+    python,
     python::{
         AbstractChannel, AbstractChannelMethods, Command, Player, PlayerMethods, Plugin,
-        clean_text, commands::CommandPriorities, events_enum::EventName, get_cvar, prelude::*,
-        string_enums::ChatChannel,
+        commands::CommandPriorities, events_enum::EventName, prelude::*, string_enums::ChatChannel,
     },
 };
 
@@ -69,7 +70,7 @@ impl ChatLog {
         };
         let message = format!("{player}:{} {reason_text}", player.get_steam_id());
 
-        slf.get().write(&clean_text(&message))
+        slf.get().write(&python::clean_text(&message))
     }
 
     fn handle_chat(
@@ -85,7 +86,7 @@ impl ChatLog {
         };
         let message = format!("{channel_name}<{player}:{}> {msg}", player.get_steam_id());
 
-        slf.get().write(&clean_text(&message))
+        slf.get().write(&python::clean_text(&message))
     }
 
     fn handle_command(
@@ -96,26 +97,26 @@ impl ChatLog {
     ) -> PyResult<()> {
         let message = format!("[CMD] <{caller}:{}> {args}", caller.get_steam_id());
 
-        slf.get().write(&clean_text(&message))
+        slf.get().write(&python::clean_text(&message))
     }
 }
 
 const CHATLOG_PATTERN: &str = "[{d(%Y-%m-%d %H:%M:%S)}] {m}{n}";
 
 fn create_chatlog() -> PyResult<Box<dyn Append>> {
-    let home_path = get_cvar("fs_homepath")?.ok_or_else(|| {
+    let home_path = python::get_cvar("fs_homepath")?.ok_or_else(|| {
         cold_path();
         PyEnvironmentError::new_err("cvar fs_homepath is not set")
     })?;
     let directory = Path::new(&home_path).join("chatlogs");
-    create_dir_all(&directory)?;
+    fs::create_dir_all(&directory)?;
     let file_path = directory.join("chat.log");
 
     let defaults = RotationDefaults {
         max_size: u64::try_from(cvar_int(CHATLOG_SIZE_CVAR)?).unwrap_or(0),
         count: u32::try_from(cvar_int(CHATLOG_COUNT_CVAR)?).unwrap_or(0),
     };
-    let chatlog = open_log_file(&file_path, CHATLOG_PATTERN, defaults)
+    let chatlog = logging::open_log_file(&file_path, CHATLOG_PATTERN, defaults)
         .map_err(|error| PyEnvironmentError::new_err(format!("{error:#}")))?;
 
     let started = Local::now().format("%Y-%m-%d %H:%M:%S%.6f");
@@ -178,7 +179,7 @@ mod chat_log_tests {
                 ChatEventDispatcher, CommandDispatcher, EventDispatcherManager,
                 EventDispatcherManagerMethods, PlayerConnectDispatcher, PlayerDisconnectDispatcher,
             },
-            native_plugins::test_support::{named_channel, real_player},
+            native_plugins::test_support,
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
         },
@@ -225,7 +226,7 @@ mod chat_log_tests {
             }),
         )
         .expect("could not create the plugin");
-        let player = real_player(py, 1234, "^1Ada", "10.0.0.1");
+        let player = test_support::real_player(py, 1234, "^1Ada", "10.0.0.1");
 
         Fixtures {
             plugin,
@@ -298,7 +299,7 @@ mod chat_log_tests {
                 &fixtures.plugin,
                 &fixtures.player,
                 msg,
-                &named_channel(py, channel),
+                &test_support::named_channel(py, channel),
             )
             .expect("could not handle the chat message");
 

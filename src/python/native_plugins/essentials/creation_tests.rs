@@ -15,7 +15,7 @@ use crate::{
         },
         prelude::*,
         pyshinqlx_setup_fixture::pyshinqlx_setup,
-        pyshinqlx_test_support::engine_with_cvars,
+        pyshinqlx_test_support,
     },
     test_prelude::*,
 };
@@ -61,12 +61,13 @@ where
         .collect();
     let (unset, known): (Vec<_>, Vec<_>) = cvars.iter().partition(|(_, value)| *value == UNSET);
     let known: Vec<_> = known.into_iter().copied().collect();
-    let mut engine = unset
-        .into_iter()
-        .fold(engine_with_cvars(&known), |engine, (name, _)| {
+    let mut engine = unset.into_iter().fold(
+        pyshinqlx_test_support::engine_with_cvars(&known),
+        |engine, (name, _)| {
             let name = *name;
             engine.with_find_cvar(move |cmd| cmd == name, |_| None, 0..)
-        });
+        },
+    );
     engine.run(|| {
         Python::attach(|py| {
             let dispatchers = Bound::new(py, EventDispatcherManager::default())

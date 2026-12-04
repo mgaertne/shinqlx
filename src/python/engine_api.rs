@@ -19,7 +19,8 @@ use crate::{
         types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
     },
     prelude::QuakeLiveEngine,
-    python::{clean_text, prelude::*},
+    python,
+    python::prelude::*,
 };
 
 /// Runs the action with the main engine or raises an `EnvironmentError` if it is not set.
@@ -71,12 +72,12 @@ pub(crate) fn client_id(
                         .find(|&player| player.steam_id == steam_id)
                         .map(|player| player.id),
                     _ if py_string.is_some() => {
-                        let clean_name = clean_text(&text).to_lowercase();
+                        let clean_name = python::clean_text(&text).to_lowercase();
                         all_players
                             .iter()
                             .find(|&player| {
                                 let player_name = &*player.name.read();
-                                clean_text(player_name).to_lowercase() == clean_name
+                                python::clean_text(player_name).to_lowercase() == clean_name
                             })
                             .map(|player| player.id)
                     }
@@ -559,7 +560,7 @@ mod set_map_subtitles_tests {
     use super::{MapTitles, map_titles, set_map_subtitles};
     use crate::{
         engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE},
-        hooks::mock_hooks::shinqlx_set_configstring_context,
+        hooks::mock_hooks,
         python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
         test_prelude::*,
     };
@@ -586,7 +587,7 @@ mod set_map_subtitles_tests {
             env!("SHINQLX_VERSION")
         );
         let map_subtitle2 = "Second author would go here - Check ^6https://github.com/mgaertne/shinqlx^7 for more details.";
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .with(predicate::eq(CS_AUTHOR), predicate::eq(map_subtitle1))
@@ -647,7 +648,7 @@ mod set_map_subtitles_tests {
             env!("SHINQLX_VERSION")
         );
         let map_subtitle2 = "Check ^6https://github.com/mgaertne/shinqlx^7 for more details.";
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .with(predicate::eq(CS_AUTHOR), predicate::eq(map_subtitle1))

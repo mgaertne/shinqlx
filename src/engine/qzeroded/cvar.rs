@@ -8,10 +8,8 @@ use core::{
 
 use detour::TypedDetour;
 #[cfg(target_os = "linux")]
-use procfs::process::MemoryMap;
+use {crate::engine::symbols::try_find_static_function, procfs::process::MemoryMap};
 
-#[cfg(target_os = "linux")]
-use crate::engine::symbols::try_find_static_function;
 use crate::engine::{
     QuakeLiveEngine, QuakeLiveEngineError,
     patterns::QuakeLiveFunction,
@@ -85,15 +83,13 @@ mod find_cvar_quake_live_engine_tests {
     use core::{borrow::BorrowMut, ffi::CStr, ptr};
 
     use super::{
-        FindCVar, QuakeLiveEngine,
-        mock_quake_functions::Cvar_FindVar_context,
-        test_helpers::{default_quake_engine, default_static_functions},
+        FindCVar, QuakeLiveEngine, mock_quake_functions::Cvar_FindVar_context, test_helpers,
     };
     use crate::{engine::types::CVarBuilder, test_prelude::serial};
 
     #[test]
     fn find_cvar_with_no_original_func() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.find_cvar("sv_maxclients");
         assert!(result.is_none());
@@ -117,8 +113,8 @@ mod find_cvar_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.find_cvar("sv_maxclients");
@@ -139,8 +135,8 @@ mod find_cvar_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.find_cvar("sv_maxclients");
@@ -178,11 +174,7 @@ mod get_cvar_quake_live_engine_tests {
         ffi::{CStr, c_int},
     };
 
-    use super::{
-        GetCVar, QuakeLiveEngine,
-        mock_quake_functions::Cvar_Get_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
-    };
+    use super::{GetCVar, QuakeLiveEngine, mock_quake_functions::Cvar_Get_context, test_helpers};
     use crate::{
         engine::types::{CVarBuilder, cvar_flags::CVAR_CHEAT},
         test_prelude::serial,
@@ -190,7 +182,7 @@ mod get_cvar_quake_live_engine_tests {
 
     #[test]
     fn get_cvar_with_no_original_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.get_cvar("sv_maxclients", "16", None::<c_int>);
         assert!(result.is_none());
@@ -225,9 +217,9 @@ mod get_cvar_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.get_cvar("sv_maxclients", "16", Some(CVAR_CHEAT as c_int));
@@ -263,9 +255,9 @@ mod get_cvar_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.get_cvar("sv_maxclients", "16", None::<c_int>);
@@ -352,15 +344,13 @@ mod set_cvar_forced_quake_live_engine_tests {
     use core::{borrow::BorrowMut, ffi::CStr};
 
     use super::{
-        QuakeLiveEngine, SetCVarForced,
-        mock_quake_functions::Cvar_Set2_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        QuakeLiveEngine, SetCVarForced, mock_quake_functions::Cvar_Set2_context, test_helpers,
     };
     use crate::{engine::types::CVarBuilder, test_prelude::serial};
 
     #[test]
     fn set_cvar_forced_with_no_original_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.set_cvar_forced("sv_maxclients", "16", false);
         assert!(result.is_none());
@@ -395,9 +385,9 @@ mod set_cvar_forced_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.set_cvar_forced("sv_maxclients", "16", true);
@@ -451,9 +441,7 @@ mod set_cvar_limit_quake_live_engine_tests {
     };
 
     use super::{
-        QuakeLiveEngine, SetCVarLimit,
-        mock_quake_functions::Cvar_GetLimit_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        QuakeLiveEngine, SetCVarLimit, mock_quake_functions::Cvar_GetLimit_context, test_helpers,
     };
     use crate::{
         engine::types::{CVarBuilder, cvar_flags::CVAR_CHEAT},
@@ -462,7 +450,7 @@ mod set_cvar_limit_quake_live_engine_tests {
 
     #[test]
     fn set_cvar_limit_with_no_original_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.set_cvar_limit("sv_maxclients", "16", "2", "64", None::<c_int>);
         assert!(result.is_none());
@@ -503,9 +491,9 @@ mod set_cvar_limit_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.set_cvar_limit(
@@ -553,9 +541,9 @@ mod set_cvar_limit_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.set_cvar_limit("sv_maxclients", "16", "2", "64", None::<c_int>);
@@ -742,9 +730,7 @@ mod table_accessor_tests {
             QuakeLiveEngine,
             mock_quake_functions::{Cvar_FindVar, Cvar_Get, Cvar_GetLimit, Cvar_Set2},
             patterns::QuakeLiveFunction,
-            test_helpers::{
-                default_quake_engine, default_static_detours, default_static_functions,
-            },
+            test_helpers,
             types::{cvar_t, qboolean},
         },
         prelude::QuakeLiveEngineError,
@@ -752,7 +738,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cvar_findvar_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cvar_findvar_orig();
         assert!(result.is_err_and(|err| err
@@ -763,9 +749,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cvar_findvar_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cvar_findvar_orig();
@@ -777,7 +763,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cvar_get_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cvar_get_orig();
         assert!(
@@ -790,9 +776,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cvar_get_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cvar_get_orig();
@@ -804,7 +790,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cvar_getlimit_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cvar_getlimit_orig();
         assert!(result.is_err_and(|err| err
@@ -815,9 +801,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cvar_getlimit_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cvar_getlimit_orig();
@@ -836,7 +822,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cvar_set2_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cvar_set2_orig();
         assert!(result.is_err_and(|err| err
@@ -847,9 +833,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cvar_set2_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cvar_set2_orig();

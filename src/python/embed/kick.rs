@@ -48,7 +48,7 @@ mod kick_tests {
 
     use crate::{
         engine::types::clientState_t,
-        hooks::mock_hooks::shinqlx_drop_client_context,
+        hooks::mock_hooks,
         python::{embed::pyshinqlx_kick, prelude::*},
         test_prelude::*,
     };
@@ -132,7 +132,7 @@ mod kick_tests {
                 mock_client
             });
 
-        let drop_client_ctx = shinqlx_drop_client_context();
+        let drop_client_ctx = mock_hooks::shinqlx_drop_client_context();
         drop_client_ctx
             .expect()
             .withf(|_client, reason| reason == "was kicked.")
@@ -160,7 +160,7 @@ mod kick_tests {
                 mock_client
             });
 
-        let drop_client_ctx = shinqlx_drop_client_context();
+        let drop_client_ctx = mock_hooks::shinqlx_drop_client_context();
         drop_client_ctx
             .expect()
             .withf(|_client, reason| reason == "please go away!")
@@ -188,7 +188,7 @@ mod kick_tests {
                 mock_client
             });
 
-        let drop_client_ctx = shinqlx_drop_client_context();
+        let drop_client_ctx = mock_hooks::shinqlx_drop_client_context();
         drop_client_ctx
             .expect()
             .withf(|_client, reason| reason == "was kicked.")

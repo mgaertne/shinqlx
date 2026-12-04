@@ -9,14 +9,13 @@ use pyo3::{
 };
 
 use super::{
-    target::{
-        Candidate, INVALID_CLIENT_ID, Resolution, Target, absent_target,
-        matches_no_connected_player, reply, resolve_text, stop_all, tell_candidates,
-    },
+    target,
+    target::{Candidate, INVALID_CLIENT_ID, Resolution, Target},
     tell, without_trailing_color_reset,
 };
-use crate::python::{
-    AbstractChannel, Player, clean_text, defer_next_frame, player_key, prelude::*,
+use crate::{
+    python,
+    python::{AbstractChannel, Player, prelude::*},
 };
 
 const PLAYERS_PER_REQUEST: usize = 500;
@@ -55,17 +54,17 @@ where
 {
     let py = caller.py();
     let text = text.trim();
-    if !matches_no_connected_player(py, text)? {
-        return match resolve_text(py, caller, text)? {
+    if !target::matches_no_connected_player(py, text)? {
+        return match target::resolve_text(py, caller, text)? {
             Resolution::Target(target) => action(&database, channel, &target),
-            Resolution::UnknownClientId => reply(channel, INVALID_CLIENT_ID),
-            Resolution::Reported => stop_all(),
+            Resolution::UnknownClientId => target::reply(channel, INVALID_CLIENT_ID),
+            Resolution::Reported => target::stop_all(),
         };
     }
 
     let Some(searching) = Searching::claim() else {
         tell(caller, SEARCH_RUNNING)?;
-        return stop_all();
+        return target::stop_all();
     };
     let database = database.unbind();
     let channel = channel.clone().unbind();
@@ -85,7 +84,7 @@ where
                     }
                 };
                 if candidates.len() > 1 {
-                    return tell_candidates(caller, &text, &candidates);
+                    return target::tell_candidates(caller, &text, &candidates);
                 }
                 let Some(candidate) = candidates.pop() else {
                     return tell(
@@ -93,7 +92,7 @@ where
                         &format!("Sorry, but no players matched your tokens: {text}."),
                     );
                 };
-                let target = absent_target(py, candidate)?;
+                let target = target::absent_target(py, candidate)?;
                 action(database.bind(py), channel.bind(py), &target).map(|_| ())
             });
             if let Err(err) = delivered {
@@ -128,14 +127,14 @@ fn in_next_frame(
         let task = task.lock().take();
         task.map_or(Ok(()), |task| task(args.py()))
     })?;
-    defer_next_frame(function.as_any(), PyTuple::empty(py))
+    python::defer_next_frame(function.as_any(), PyTuple::empty(py))
 }
 
 /// Everyone who has had a name containing the text, ignoring case and colors. Those with exactly
 /// that name come first.
 fn search_known_players(database: &Bound<'_, PyAny>, text: &str) -> PyResult<Vec<Candidate>> {
     let py = database.py();
-    let wanted = clean_text(&text).to_lowercase();
+    let wanted = python::clean_text(&text).to_lowercase();
     if wanted.is_empty() {
         return Ok(vec![]);
     }
@@ -152,7 +151,7 @@ fn search_known_players(database: &Bound<'_, PyAny>, text: &str) -> PyResult<Vec
     for batch in steam_ids.chunks(PLAYERS_PER_REQUEST) {
         let pipeline = database.call_method0(intern!(py, "pipeline"))?;
         for &steam_id in batch {
-            pipeline.call_method1(intern!(py, "lrange"), (player_key(steam_id), 0, -1))?;
+            pipeline.call_method1(intern!(py, "lrange"), (python::player_key(steam_id), 0, -1))?;
         }
         let names = pipeline
             .call_method0(intern!(py, "execute"))?
@@ -189,7 +188,7 @@ impl Match<'_> {
 }
 
 fn best_match<'a>(names: &'a [String], wanted: &str) -> Option<Match<'a>> {
-    let cleaned = |name: &String| clean_text(name).to_lowercase();
+    let cleaned = |name: &String| python::clean_text(name).to_lowercase();
     names
         .iter()
         .find(|name| cleaned(name) == wanted)
@@ -211,42 +210,44 @@ mod name_search_tests {
     use crate::{
         python::{
             PythonReturnCodes,
-            native_plugins::test_support::{
-                ServerCommands, database_module, fixture_module, real_player_with_id,
-            },
+            native_plugins::{test_support, test_support::ServerCommands},
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{recording_channel, with_connected_players},
+            pyshinqlx_test_support,
         },
         test_prelude::*,
     };
 
     fn search(database_is_broken: bool) -> (Option<Option<i32>>, Vec<String>) {
         let mut outcome = None;
-        with_connected_players(MockEngineBuilder::default(), &[(1, "Caller^7")], || {
-            let commands = ServerCommands::capture();
-            Python::attach(|py| {
-                let module = if database_is_broken {
-                    fixture_module(py, c"del Database.smembers")
-                } else {
-                    database_module(py)
-                };
-                let database = module
-                    .getattr("Database")
-                    .and_then(|class| class.call1((py.None(),)))
-                    .expect("could not create the database");
-                let result = with_known_player(
-                    &real_player_with_id(py, 1, 1001, "Caller^7", ""),
-                    &recording_channel(py),
-                    database,
-                    "somebody",
-                    |_, _, _| Ok(None),
-                );
-                // A failed search raises after queuing its message, which stops the first run of the tasks.
-                commands.printed(py);
-                outcome = Some((result.ok(), commands.printed(py)));
-            });
-        });
+        pyshinqlx_test_support::with_connected_players(
+            MockEngineBuilder::default(),
+            &[(1, "Caller^7")],
+            || {
+                let commands = ServerCommands::capture();
+                Python::attach(|py| {
+                    let module = if database_is_broken {
+                        test_support::fixture_module(py, c"del Database.smembers")
+                    } else {
+                        test_support::database_module(py)
+                    };
+                    let database = module
+                        .getattr("Database")
+                        .and_then(|class| class.call1((py.None(),)))
+                        .expect("could not create the database");
+                    let result = with_known_player(
+                        &test_support::real_player_with_id(py, 1, 1001, "Caller^7", ""),
+                        &pyshinqlx_test_support::recording_channel(py),
+                        database,
+                        "somebody",
+                        |_, _, _| Ok(None),
+                    );
+                    // A failed search raises after queuing its message, which stops the first run of the tasks.
+                    commands.printed(py);
+                    outcome = Some((result.ok(), commands.printed(py)));
+                });
+            },
+        );
         outcome.expect("the search did not run")
     }
 

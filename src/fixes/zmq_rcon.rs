@@ -22,14 +22,12 @@ use std::sync::OnceLock;
 
 use log::{debug, error, info, warn};
 #[cfg(target_os = "linux")]
-use procfs::process::MemoryMap;
+use {
+    crate::engine::{QuakeLiveEngineError, patterns, patterns::QuakeLiveFunction},
+    procfs::process::MemoryMap,
+};
 
 use crate::engine::FindCVar;
-#[cfg(target_os = "linux")]
-use crate::engine::{
-    QuakeLiveEngineError,
-    patterns::{QuakeLiveFunction, pattern_search_module},
-};
 
 const DISCONNECT_NOTICE_PREFIX: &str = "zmq RCON client disconnected: ";
 
@@ -122,15 +120,15 @@ impl RconSocket {
     /// Finds the socket pointer and the option setter of the ZMQ library in the engine.
     #[cfg(target_os = "linux")]
     pub(crate) fn locate(maps: &[&MemoryMap]) -> Result<Self, QuakeLiveEngineError> {
-        let socket_init = pattern_search_module(maps, QuakeLiveFunction::Rcon_SocketInit).ok_or(
-            QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Rcon_SocketInit),
-        )?;
+        let socket_init = patterns::pattern_search_module(maps, QuakeLiveFunction::Rcon_SocketInit)
+            .ok_or(QuakeLiveEngineError::StaticFunctionNotFound(
+                QuakeLiveFunction::Rcon_SocketInit,
+            ))?;
         let set_mandatory =
-            pattern_search_module(maps, QuakeLiveFunction::Zsock_SetRouterMandatory).ok_or(
-                QuakeLiveEngineError::StaticFunctionNotFound(
+            patterns::pattern_search_module(maps, QuakeLiveFunction::Zsock_SetRouterMandatory)
+                .ok_or(QuakeLiveEngineError::StaticFunctionNotFound(
                     QuakeLiveFunction::Zsock_SetRouterMandatory,
-                ),
-            )?;
+                ))?;
 
         // SAFETY: both addresses start a pattern match in the readable code of the engine, and the
         // displacements lie inside the matched bytes.

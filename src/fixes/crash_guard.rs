@@ -22,9 +22,8 @@ use std::io;
 
 use signal_hook::{
     consts::{SIGALRM, SIGINT, SIGSEGV, SIGTERM},
-    low_level::emulate_default_handler,
+    low_level,
 };
-use signal_hook_registry::register_signal_unchecked;
 
 /// How long the handler of the engine may take after a crash before the process is ended.
 const CRASH_GRACE_SECONDS: libc::c_uint = 10;
@@ -63,7 +62,7 @@ impl EngineHandler {
         let address = self.address.load(Ordering::Acquire);
         let flags = self.flags.load(Ordering::Acquire);
         if address == libc::SIG_DFL || address == libc::SIG_IGN {
-            let _ = emulate_default_handler(signal);
+            let _ = low_level::emulate_default_handler(signal);
         } else if flags & libc::SA_SIGINFO as usize != 0 {
             // SAFETY: the engine registered this address as a handler with three arguments.
             unsafe { mem::transmute::<usize, SigInfoHandler>(address)(signal, info, context) };
@@ -144,11 +143,11 @@ pub(crate) fn install() -> io::Result<()> {
     if !ALARM_REGISTERED.swap(true, Ordering::AcqRel) {
         // SAFETY: the action only uses atomics and `emulate_default_handler`, which are async-signal-safe.
         unsafe {
-            register_signal_unchecked(SIGALRM, || {
+            signal_hook_registry::register_signal_unchecked(SIGALRM, || {
                 if CRASHING.load(Ordering::Acquire) {
-                    let _ = emulate_default_handler(SIGSEGV);
+                    let _ = low_level::emulate_default_handler(SIGSEGV);
                 } else if TERMINATING.load(Ordering::Acquire) {
-                    let _ = emulate_default_handler(SIGTERM);
+                    let _ = low_level::emulate_default_handler(SIGTERM);
                 }
             })?;
         }

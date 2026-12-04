@@ -146,8 +146,6 @@ use core::hint::cold_path;
 use std::{env, sync::LazyLock, time::Instant};
 
 use arc_swap::ArcSwapOption;
-#[cfg(not(test))]
-use ctor::ctor;
 
 use crate::prelude::*;
 
@@ -165,7 +163,7 @@ pub(crate) static MAIN_ENGINE: LazyLock<ArcSwapOption<QuakeLiveEngine>> =
 
 pub(crate) static _INIT_TIME: LazyLock<Instant> = LazyLock::new(Instant::now);
 
-#[cfg_attr(not(test), ctor(unsafe))]
+#[cfg_attr(not(test), ctor::ctor(unsafe))]
 #[cfg_attr(
     test,
     allow(

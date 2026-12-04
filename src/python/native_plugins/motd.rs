@@ -1,9 +1,12 @@
 use pyo3::{exceptions::PyKeyError, intern, types::PyTuple};
 
 use super::{create_cvar, register_command, register_hook};
-use crate::python::{
-    AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, commands::CommandPriorities,
-    defer_delay, events_enum::EventName, get_cvar, plugin::PluginMethods, prelude::*,
+use crate::{
+    python,
+    python::{
+        AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
+        commands::CommandPriorities, events_enum::EventName, plugin::PluginMethods, prelude::*,
+    },
 };
 
 const MOTD_SET_KEY: &str = "minqlx:motd";
@@ -55,7 +58,7 @@ fn stored_motd(database: &Bound<'_, PyAny>, key: &str) -> PyResult<Option<String
 }
 
 fn send_motd_lines(player: &Bound<'_, Player>, motd: &str) -> PyResult<()> {
-    let header = get_cvar("qlx_motdHeader")?.unwrap_or_default();
+    let header = python::get_cvar("qlx_motdHeader")?.unwrap_or_default();
     header
         .split(LINE_BREAK)
         .chain(motd.split(LINE_BREAK))
@@ -66,7 +69,7 @@ fn send_motd_lines(player: &Bound<'_, Player>, motd: &str) -> PyResult<()> {
 impl Motd {
     fn handle_player_loaded(slf: &Bound<'_, Self>, player: &Bound<'_, Player>) -> PyResult<()> {
         let py = slf.py();
-        defer_delay(&slf.getattr(intern!(py, "deliver_motd"))?, 2.0, (player,))
+        python::defer_delay(&slf.getattr(intern!(py, "deliver_motd"))?, 2.0, (player,))
     }
 
     fn deliver_motd(slf: &Bound<'_, Self>, player: &Bound<'_, Player>) -> PyResult<()> {
@@ -76,7 +79,7 @@ impl Motd {
             return Ok(());
         };
 
-        let welcome_sound = get_cvar("qlx_motdSound")?
+        let welcome_sound = python::get_cvar("qlx_motdSound")?
             .filter(|sound| sound != "0")
             .unwrap_or_default();
         if !welcome_sound.is_empty()
@@ -232,7 +235,7 @@ impl Motd {
 }
 
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
-    let home = get_cvar("fs_homepath")?.ok_or_else(|| {
+    let home = python::get_cvar("fs_homepath")?.ok_or_else(|| {
         pyo3::exceptions::PyEnvironmentError::new_err("cvar fs_homepath is not set")
     })?;
     let plugin = Bound::new(
@@ -306,13 +309,12 @@ mod motd_tests {
         },
         python::{
             AbstractChannel, Player, Plugin,
-            native_plugins::test_support::{ServerCommands, real_player},
+            native_plugins::{test_support, test_support::ServerCommands},
             plugin::PluginMethods,
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{
-                RestoredAttribute, recording_channel, with_connected_players,
-            },
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -392,7 +394,7 @@ mod motd_tests {
             ("qlx_motdHeader", c"HEAD1\\nHEAD2"),
             ("qlx_motdSound", sound),
         ]);
-        with_connected_players(engine, &[(2, "Ada^7")], || {
+        pyshinqlx_test_support::with_connected_players(engine, &[(2, "Ada^7")], || {
             let commands = ServerCommands::capture();
             Python::attach(|py| {
                 let module = PyModule::from_code(
@@ -471,8 +473,8 @@ class Database:
                     .expect("could not get the database");
                 test(Fixtures {
                     plugin,
-                    player: real_player(py, 1234, "Ada^7", ""),
-                    channel: recording_channel(py),
+                    player: test_support::real_player(py, 1234, "Ada^7", ""),
+                    channel: pyshinqlx_test_support::recording_channel(py),
                     database,
                     commands,
                 });

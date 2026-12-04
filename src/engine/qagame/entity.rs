@@ -40,7 +40,7 @@ mod game_add_event_quake_live_engine_tests {
     use super::{
         GameAddEvent, QuakeLiveEngine,
         mock_quake_functions::{G_AddEvent, G_AddEvent_context},
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::{
         engine::types::{GEntityBuilder, entity_event_t},
@@ -51,7 +51,7 @@ mod game_add_event_quake_live_engine_tests {
     fn game_add_event_with_no_original_function_set() {
         let mock_gentity = MockGameEntity::default();
 
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.game_add_event(mock_gentity, entity_event_t::EV_LIGHTNING_DISCHARGE, 1);
     }
@@ -76,9 +76,9 @@ mod game_add_event_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .vm_functions
@@ -224,7 +224,7 @@ mod register_damage_quake_live_engine_tests {
     use super::{
         QuakeLiveEngine, RegisterDamage,
         mock_quake_functions::{G_Damage, G_Damage_context, detoured_G_Damage},
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::{
         engine::types::{
@@ -235,7 +235,7 @@ mod register_damage_quake_live_engine_tests {
 
     #[test]
     fn register_damage_with_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.register_damage(
             ptr::null_mut(),
@@ -271,9 +271,9 @@ mod register_damage_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine.vm_functions.entity.g_damage_detour.store(Some(
             // SAFETY: the mock original and the replacement have the same signature.
@@ -329,7 +329,7 @@ mod free_entity_quake_live_engine_tests {
     use super::{
         FreeEntity, QuakeLiveEngine,
         mock_quake_functions::{G_FreeEntity, G_FreeEntity_context},
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::{
         engine::types::GEntityBuilder,
@@ -340,7 +340,7 @@ mod free_entity_quake_live_engine_tests {
     fn free_entity_with_no_original_function_set() {
         let mock_gentity = MockGameEntity::default();
 
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.free_entity(mock_gentity);
     }
@@ -363,9 +363,9 @@ mod free_entity_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .vm_functions
@@ -420,11 +420,11 @@ impl SpawnEntityFromVars for QuakeLiveEngine {
 
 #[cfg(test)]
 mod spawn_entity_quake_live_engine_tests {
-    use super::{SpawnEntityFromVars, test_helpers::default_quake_engine};
+    use super::{SpawnEntityFromVars, test_helpers};
 
     #[test]
     fn spawn_entity_from_vars_with_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         assert!(!quake_engine.spawn_entity_from_vars(&[("classname".into(), "info_null".into())]));
     }
@@ -475,7 +475,7 @@ mod link_entity_quake_live_engine_tests {
     use super::{
         LinkEntity, QuakeLiveEngine,
         mock_quake_functions::{G_FreeEntity, G_FreeEntity_context},
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::{
         engine::types::GEntityBuilder,
@@ -486,7 +486,7 @@ mod link_entity_quake_live_engine_tests {
     fn link_entity_with_no_original_function_set() {
         let mock_gentity = MockGameEntity::default();
 
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         assert!(!quake_engine.link_entity(mock_gentity));
     }
@@ -506,9 +506,9 @@ mod link_entity_quake_live_engine_tests {
         g_free_entity_ctx.expect().never();
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .vm_functions
@@ -546,7 +546,7 @@ mod start_kamikaze_quake_live_engine_tests {
         mock_quake_functions::{
             G_StartKamikaze, G_StartKamikaze_context, detoured_G_StartKamikaze,
         },
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::{
         engine::types::{GEntityBuilder, gentity_t},
@@ -556,7 +556,7 @@ mod start_kamikaze_quake_live_engine_tests {
     #[test]
     fn register_damage_with_no_detour_set() {
         let mock_gentity = MockGameEntity::default();
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.start_kamikaze(mock_gentity);
     }
@@ -579,9 +579,9 @@ mod start_kamikaze_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .vm_functions
@@ -990,14 +990,14 @@ mod vm_accessor_tests {
         engine::{
             mock_quake_functions::{G_AddEvent, G_FreeEntity},
             patterns::QuakeLiveFunction,
-            test_helpers::default_quake_engine,
+            test_helpers,
         },
         prelude::QuakeLiveEngineError,
     };
 
     #[test]
     fn g_addevent_orig_when_no_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.g_addevent_orig();
         assert!(
@@ -1009,7 +1009,7 @@ mod vm_accessor_tests {
     #[test]
     #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn g_addevent_orig_when_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine
             .vm_functions
             .entity
@@ -1027,7 +1027,7 @@ mod vm_accessor_tests {
 
     #[test]
     fn g_free_entity_orig_when_no_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.g_free_entity_orig();
         assert!(
@@ -1039,7 +1039,7 @@ mod vm_accessor_tests {
     #[test]
     #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn g_free_entity_orig_when_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine
             .vm_functions
             .entity

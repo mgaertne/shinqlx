@@ -50,7 +50,7 @@ mod try_launch_item_quake_live_engine_tests {
     use super::{
         QuakeLiveEngine, TryLaunchItem,
         mock_quake_functions::{LaunchItem, LaunchItem_context},
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::{
         engine::{
@@ -67,7 +67,7 @@ mod try_launch_item_quake_live_engine_tests {
         let mut origin = vec3_t::default();
         let mut velocity = vec3_t::default();
 
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result =
             quake_engine.try_launch_item(mock_item, origin.borrow_mut(), velocity.borrow_mut());
@@ -109,9 +109,9 @@ mod try_launch_item_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .vm_functions
@@ -156,9 +156,9 @@ mod try_launch_item_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .vm_functions
@@ -325,14 +325,14 @@ mod vm_accessor_tests {
         engine::{
             mock_quake_functions::{LaunchItem, Touch_Item},
             patterns::QuakeLiveFunction,
-            test_helpers::default_quake_engine,
+            test_helpers,
         },
         prelude::QuakeLiveEngineError,
     };
 
     #[test]
     fn launch_item_orig_when_no_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.launch_item_orig();
         assert!(
@@ -344,7 +344,7 @@ mod vm_accessor_tests {
     #[test]
     #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn launch_item_orig_when_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine
             .vm_functions
             .item
@@ -362,7 +362,7 @@ mod vm_accessor_tests {
 
     #[test]
     fn touch_item_orig_when_no_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.touch_item_orig();
         assert!(
@@ -374,7 +374,7 @@ mod vm_accessor_tests {
     #[test]
     #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn touch_item_orig_when_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine
             .vm_functions
             .item

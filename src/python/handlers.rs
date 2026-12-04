@@ -29,6 +29,7 @@ use crate::{
         GetConfigstring,
         types::{CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING, MAX_CLIENTS},
     },
+    python,
     python::{
         AbstractChannel, MAX_MSG_LENGTH, RconDummyPlayer,
         commands::CommandInvokerMethods,
@@ -48,7 +49,6 @@ use crate::{
             VoteEndedDispatcherMethods, VoteStartedDispatcherMethods, WeaponFiredDispatcherMethods,
         },
         events_enum::EventName,
-        get_cvar, parse_variables,
         prelude::*,
     },
 };
@@ -95,9 +95,8 @@ mod handle_rcon_tests {
             commands::CommandPriorities,
             events::{CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods},
             prelude::*,
-            pyshinqlx_test_support::{
-                capturing_hook, python_function_raising_exception, test_plugin,
-            },
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::capturing_hook,
         },
         test_prelude::*,
     };
@@ -120,7 +119,9 @@ mod handle_rcon_tests {
     #[serial]
     fn try_handle_rcon_with_command_invoker_in_place(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let plugin = test_plugin(py).call0().expect("this should not happen");
+            let plugin = pyshinqlx_test_support::test_plugin(py)
+                .call0()
+                .expect("this should not happen");
             let capturing_hook = capturing_hook(py);
             let cmd_handler = capturing_hook
                 .getattr(intern!(py, "hook"))
@@ -171,8 +172,10 @@ mod handle_rcon_tests {
         EVENT_DISPATCHERS.store(None);
 
         Python::attach(|py| {
-            let plugin = test_plugin(py).call0().expect("this should not happen");
-            let cmd_handler = python_function_raising_exception(py);
+            let plugin = pyshinqlx_test_support::test_plugin(py)
+                .call0()
+                .expect("this should not happen");
+            let cmd_handler = pyshinqlx_test_support::python_function_raising_exception(py);
 
             let command = Command::py_new(
                 &plugin,
@@ -550,8 +553,8 @@ fn handle_team_switch(py: Python<'_>, player: &Bound<'_, Player>, arg: &str) -> 
 }
 
 fn handle_userinfo(py: Python<'_>, player: &Bound<'_, Player>, vars: &str) -> PyResult<Outcome> {
-    let new_info = parse_variables(vars);
-    let old_info = parse_variables(&player.get().user_info);
+    let new_info = python::parse_variables(vars);
+    let old_info = python::parse_variables(&player.get().user_info);
 
     let changed = new_info
         .iter()
@@ -702,7 +705,8 @@ mod handle_client_command_tests {
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{ReplacedGlobal, capturing_hook, python_function_returning},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::{ReplacedGlobal, capturing_hook},
         },
         test_prelude::{MockClient, MockGameEntityBuilder, *},
     };
@@ -880,7 +884,7 @@ mod handle_client_command_tests {
                                         .expect("this should not happen")
                                         .add_hook(
                                             "asdf",
-                                            &python_function_returning(
+                                            &pyshinqlx_test_support::python_function_returning(
                                                 py,
                                                 &(RET_STOP_EVENT as i32),
                                             ),
@@ -957,7 +961,9 @@ mod handle_client_command_tests {
                                         .expect("this should not happen")
                                         .add_hook(
                                             "asdf",
-                                            &python_function_returning(py, &"quit"),
+                                            &pyshinqlx_test_support::python_function_returning(
+                                                py, &"quit",
+                                            ),
                                             CommandPriorities::PRI_NORMAL as i32,
                                         )
                                 })
@@ -1351,7 +1357,7 @@ mod handle_client_command_tests {
                                         .expect("this should not happen")
                                         .add_hook(
                                             "asdf",
-                                            &python_function_returning(
+                                            &pyshinqlx_test_support::python_function_returning(
                                                 py,
                                                 &(RET_STOP_EVENT as i32),
                                             ),
@@ -1685,7 +1691,7 @@ mod handle_client_command_tests {
                                         .expect("this should not happen")
                                         .add_hook(
                                             "asdf",
-                                            &python_function_returning(
+                                            &pyshinqlx_test_support::python_function_returning(
                                                 py,
                                                 &(RET_STOP_EVENT as i32),
                                             ),
@@ -2049,7 +2055,7 @@ mod handle_client_command_tests {
                                         .expect("this should not happen")
                                         .add_hook(
                                             "asdf",
-                                            &python_function_returning(
+                                            &pyshinqlx_test_support::python_function_returning(
                                                 py,
                                                 &(RET_STOP_EVENT as i32),
                                             ),
@@ -2455,7 +2461,7 @@ mod handle_client_command_tests {
                                         .expect("this should not happen")
                                         .add_hook(
                                             "asdf",
-                                            &python_function_returning(
+                                            &pyshinqlx_test_support::python_function_returning(
                                                 py,
                                                 &(RET_STOP_EVENT as i32),
                                             ),
@@ -2862,7 +2868,7 @@ mod handle_client_command_tests {
                                         .expect("this should not happen")
                                         .add_hook(
                                             "asdf",
-                                            &python_function_returning(
+                                            &pyshinqlx_test_support::python_function_returning(
                                                 py,
                                                 &(RET_STOP_EVENT as i32),
                                             ),
@@ -3168,7 +3174,7 @@ mod handle_client_command_tests {
                                         .expect("this should not happen")
                                         .add_hook(
                                             "asdf",
-                                            &python_function_returning(
+                                            &pyshinqlx_test_support::python_function_returning(
                                                 py,
                                                 &(RET_STOP_EVENT as i32),
                                             ),
@@ -3458,7 +3464,8 @@ mod handle_server_command_tests {
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{capturing_hook, python_function_returning},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::capturing_hook,
         },
         test_prelude::{MockClient, *},
     };
@@ -3669,7 +3676,10 @@ mod handle_server_command_tests {
                                 .expect("this should not happen")
                                 .add_hook(
                                     "asdf",
-                                    &python_function_returning(py, &(RET_STOP_EVENT as i32)),
+                                    &pyshinqlx_test_support::python_function_returning(
+                                        py,
+                                        &(RET_STOP_EVENT as i32),
+                                    ),
                                     CommandPriorities::PRI_NORMAL as i32,
                                 )
                         })
@@ -3717,7 +3727,7 @@ mod handle_server_command_tests {
                                 .expect("this should not happen")
                                 .add_hook(
                                     "asdf",
-                                    &python_function_returning(py, &"quit"),
+                                    &pyshinqlx_test_support::python_function_returning(py, &"quit"),
                                     CommandPriorities::PRI_NORMAL as i32,
                                 )
                         })
@@ -4481,8 +4491,8 @@ fn try_handle_new_game(py: Python<'_>, is_restart: bool) -> PyResult<()> {
     set_map_subtitles(&shinqlx_module)?;
 
     if !is_restart {
-        let map_name = get_cvar("mapname")?;
-        let factory_name = get_cvar("g_factory")?;
+        let map_name = python::get_cvar("mapname")?;
+        let factory_name = python::get_cvar("g_factory")?;
         event_dispatcher(
             py,
             intern!(py, EventName::Map.as_str()),
@@ -4535,7 +4545,7 @@ mod handle_new_game_tests {
             CVar,
             types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CVarBuilder, cvar_t},
         },
-        hooks::mock_hooks::shinqlx_set_configstring_context,
+        hooks::mock_hooks,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -4544,7 +4554,8 @@ mod handle_new_game_tests {
                 EventDispatcherMethods, MapDispatcher, NewGameDispatcher,
             },
             prelude::*,
-            pyshinqlx_test_support::{run_all_frame_tasks, *},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::*,
         },
         test_prelude::{pyshinqlx_setup, *},
     };
@@ -4553,7 +4564,7 @@ mod handle_new_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_new_game_when_game_restarted_stores_map_titles_and_authors(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .withf(|&configstring, value| {
@@ -4607,7 +4618,7 @@ mod handle_new_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_new_game_when_game_restarted_invokes_new_game_dispatcher(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
@@ -4652,7 +4663,8 @@ mod handle_new_game_tests {
                                 )
                         })
                         .expect("could not add hook to new_game dispatcher");
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
                     EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
                     let result = try_handle_new_game(py, true);
@@ -4673,7 +4685,7 @@ mod handle_new_game_tests {
     fn try_handle_new_game_when_game_restarted_with_missing_new_game_dispatcher(
         _pyshinqlx_setup: (),
     ) {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
@@ -4687,7 +4699,8 @@ mod handle_new_game_tests {
             .run(|| {
                 Python::attach(|py| {
                     let event_dispatcher = EventDispatcherManager::default();
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
                     EVENT_DISPATCHERS.store(Some(
                         Py::new(py, event_dispatcher)
                             .expect("could not create event dispatcher manager in python")
@@ -4704,7 +4717,7 @@ mod handle_new_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_new_game_when_new_map_loaded_invokes_map_dispatcher(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
@@ -4787,7 +4800,8 @@ mod handle_new_game_tests {
                                 )
                         })
                         .expect("could not add hook to map dispatcher");
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
                     EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
                     let result = try_handle_new_game(py, false);
@@ -4811,7 +4825,7 @@ mod handle_new_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_new_game_when_new_map_loaded_with_missing_map_dispatcher(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
@@ -4849,7 +4863,8 @@ mod handle_new_game_tests {
                     event_dispatcher
                         .add_dispatcher(&py.get_type::<NewGameDispatcher>())
                         .expect("could not add new_game dispatcher");
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
                     EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
                     let result = try_handle_new_game(py, false);
@@ -4869,7 +4884,7 @@ mod handle_new_game_tests {
     #[cfg_attr(any(miri, target_os = "macos"), ignore)]
     #[serial]
     fn try_handle_new_game_when_first_game_with_zmq_enabled(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
@@ -4980,7 +4995,7 @@ mod handle_new_game_tests {
     #[cfg_attr(any(miri, target_os = "macos"), ignore)]
     #[serial]
     fn try_handle_new_game_when_first_game(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
@@ -5105,7 +5120,7 @@ mod handle_new_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_new_game_when_dispatcher_returns_ok(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
@@ -5181,13 +5196,13 @@ fn handle_server_info(py: Python<'_>, configstring_value: &str) -> PyResult<Outc
     if old_configstring.is_empty() {
         return Ok(Outcome::Ignored);
     }
-    let old_cvars = parse_variables(&old_configstring);
+    let old_cvars = python::parse_variables(&old_configstring);
     let opt_old_state = old_cvars.get("g_gameState");
     let old_state = opt_old_state
         .as_deref()
         .ok_or_else(|| PyKeyError::new_err("'g_gameState'"))?;
 
-    let new_cvars = parse_variables(configstring_value);
+    let new_cvars = python::parse_variables(configstring_value);
     let opt_new_state = new_cvars.get("g_gameState");
     let new_state = opt_new_state
         .as_deref()
@@ -5222,7 +5237,7 @@ fn handle_server_info(py: Python<'_>, configstring_value: &str) -> PyResult<Outc
 }
 
 fn handle_round_status(py: Python<'_>, configstring_value: &str) -> PyResult<Outcome> {
-    let cvars = parse_variables(configstring_value);
+    let cvars = python::parse_variables(configstring_value);
     if cvars.is_empty() {
         return Ok(Outcome::Unchanged);
     }
@@ -5367,7 +5382,8 @@ mod handle_set_configstring_tests {
                 RoundStartDispatcher, SetConfigstringDispatcher, VoteStartedDispatcher,
             },
             prelude::*,
-            pyshinqlx_test_support::{capturing_hook, python_function_returning},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::capturing_hook,
         },
         test_prelude::{pyshinqlx_setup, *},
     };
@@ -5459,7 +5475,10 @@ mod handle_set_configstring_tests {
                                 .expect("this should not happen")
                                 .add_hook(
                                     "asdf",
-                                    &python_function_returning(py, &(RET_STOP_EVENT as i32)),
+                                    &pyshinqlx_test_support::python_function_returning(
+                                        py,
+                                        &(RET_STOP_EVENT as i32),
+                                    ),
                                     CommandPriorities::PRI_NORMAL as i32,
                                 )
                         })
@@ -5525,7 +5544,7 @@ mod handle_set_configstring_tests {
                                 .expect("this should not happen")
                                 .add_hook(
                                     "asdf",
-                                    &python_function_returning(py, &"quit"),
+                                    &pyshinqlx_test_support::python_function_returning(py, &"quit"),
                                     CommandPriorities::PRI_NORMAL as i32,
                                 )
                         })
@@ -6626,7 +6645,8 @@ mod handle_player_connect_tests {
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{capturing_hook, python_function_returning},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::capturing_hook,
         },
         test_prelude::{MockClient, MockGameEntityBuilder, *},
     };
@@ -6781,7 +6801,9 @@ mod handle_player_connect_tests {
                                         .expect("this should not happen")
                                         .add_hook(
                                             "asdf",
-                                            &python_function_returning(py, &"quit"),
+                                            &pyshinqlx_test_support::python_function_returning(
+                                                py, &"quit",
+                                            ),
                                             CommandPriorities::PRI_NORMAL as i32,
                                         )
                                 })
@@ -8931,7 +8953,7 @@ mod handle_console_print_tests {
             CVar,
             types::{CVarBuilder, cvar_t},
         },
-        hooks::mock_hooks::shinqlx_com_printf_context,
+        hooks::mock_hooks,
         python::{
             ConsoleChannel, EVENT_DISPATCHERS,
             PythonReturnCodes::RET_STOP_EVENT,
@@ -8942,7 +8964,8 @@ mod handle_console_print_tests {
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{capturing_hook, python_function_returning},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::capturing_hook,
         },
         test_prelude::*,
     };
@@ -9038,7 +9061,10 @@ mod handle_console_print_tests {
                                 .expect("this should not happen")
                                 .add_hook(
                                     "asdf",
-                                    &python_function_returning(py, &(RET_STOP_EVENT as i32)),
+                                    &pyshinqlx_test_support::python_function_returning(
+                                        py,
+                                        &(RET_STOP_EVENT as i32),
+                                    ),
                                     CommandPriorities::PRI_NORMAL as i32,
                                 )
                         })
@@ -9089,7 +9115,7 @@ mod handle_console_print_tests {
                                 .expect("this should not happen")
                                 .add_hook(
                                     "asdf",
-                                    &python_function_returning(py, &"quit"),
+                                    &pyshinqlx_test_support::python_function_returning(py, &"quit"),
                                     CommandPriorities::PRI_NORMAL as i32,
                                 )
                         })
@@ -9110,7 +9136,7 @@ mod handle_console_print_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_console_print_when_print_is_redirected(_pyshinqlx_setup: ()) {
-        let com_printf_ctx = shinqlx_com_printf_context();
+        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
         com_printf_ctx
             .expect()
             .with(predicate::eq("asdf\n"))
@@ -9323,10 +9349,7 @@ mod print_redirector_tests {
 
     use super::PrintRedirector;
     use crate::python::{
-        ChatChannel,
-        prelude::*,
-        pyshinqlx_setup_fixture::pyshinqlx_setup,
-        pyshinqlx_test_support::{recorded_replies, recording_channel},
+        ChatChannel, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
     };
 
     #[rstest]
@@ -9395,11 +9418,11 @@ def test_function(channel):
                 c"print_redirector_sample",
             )
             .expect("this should not happen");
-            let channel = recording_channel(py);
+            let channel = pyshinqlx_test_support::recording_channel(py);
             let result = sample_module.call_method1(intern!(py, "test_function"), (&channel,));
             assert!(result.as_ref().is_ok(), "{:?}", result.as_ref());
             assert_eq!(
-                recorded_replies(&channel),
+                pyshinqlx_test_support::recorded_replies(&channel),
                 ["this should be printed\nsecond line should be printed\n"]
             );
         });

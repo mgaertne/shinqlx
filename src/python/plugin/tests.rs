@@ -22,10 +22,7 @@ use crate::{
             cvar_flags, cvar_t, privileges_t, team_t, voteState_t,
         },
     },
-    hooks::mock_hooks::{
-        shinqlx_com_printf_context, shinqlx_drop_client_context,
-        shinqlx_send_server_command_context,
-    },
+    hooks::mock_hooks,
     python::{
         BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvoker,
         ConsoleChannel, EVENT_DISPATCHERS, PlayerInfo, Plugin, RED_TEAM_CHAT_CHANNEL, Redis,
@@ -36,10 +33,8 @@ use crate::{
             VoteStartedDispatcher,
         },
         prelude::*,
-        pyshinqlx_test_support::{
-            ReplacedGlobal, RestoredAttribute, default_test_player, default_test_player_info,
-            python_function_returning, run_all_frame_tasks, test_plugin,
-        },
+        pyshinqlx_test_support,
+        pyshinqlx_test_support::{ReplacedGlobal, RestoredAttribute, default_test_player_info},
     },
     test_prelude::*,
 };
@@ -49,7 +44,7 @@ use crate::{
 #[serial]
 fn plugin_can_be_subclassed_from_python(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let extended_plugin = test_plugin(py);
+        let extended_plugin = pyshinqlx_test_support::test_plugin(py);
 
         let result = extended_plugin.call0();
 
@@ -82,7 +77,7 @@ fn plugin_can_be_traversed_for_garbage_collector(_pyshinqlx_setup: ()) {
                     .expect("could not add vote_started dispatcher");
                 EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let plugin_instance = test_plugin(py)
+                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
                     .call0()
                     .expect("could not create plugin instance");
 
@@ -109,7 +104,9 @@ fn plugin_can_be_traversed_for_garbage_collector(_pyshinqlx_setup: ()) {
 #[serial]
 fn str_returns_plugin_typename(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let plugin_instance = test_plugin(py).call0().expect("this should not happen");
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
+            .call0()
+            .expect("this should not happen");
 
         let plugin_str = plugin_instance.str();
 
@@ -124,7 +121,7 @@ fn get_db_when_no_db_type_set(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let _restore_database =
             RestoredAttribute::capture(py.get_type::<Plugin>().as_any(), "database");
-        let extended_plugin = test_plugin(py);
+        let extended_plugin = pyshinqlx_test_support::test_plugin(py);
         py.get_type::<Plugin>()
             .delattr("database")
             .expect("this should not happen");
@@ -146,7 +143,7 @@ fn get_db_when_no_db_set(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let _restore_database =
             RestoredAttribute::capture(py.get_type::<Plugin>().as_any(), "database");
-        let extended_plugin = test_plugin(py);
+        let extended_plugin = pyshinqlx_test_support::test_plugin(py);
         py.get_type::<Plugin>()
             .setattr("database", py.None())
             .expect("this should not happen");
@@ -168,7 +165,7 @@ fn get_db_when_db_set_to_redis(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let _restore_database =
             RestoredAttribute::capture(py.get_type::<Plugin>().as_any(), "database");
-        let extended_plugin = test_plugin(py);
+        let extended_plugin = pyshinqlx_test_support::test_plugin(py);
         let redis_type = py.get_type::<Redis>();
         py.get_type::<Plugin>()
             .setattr("database", redis_type.as_any())
@@ -189,7 +186,9 @@ fn get_db_when_db_set_to_redis(_pyshinqlx_setup: ()) {
 #[serial]
 fn name_property_returns_plugin_typename(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let plugin_instance = test_plugin(py).call0().expect("this should not happen");
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
+            .call0()
+            .expect("this should not happen");
 
         let plugin_str = plugin_instance
             .cast::<Plugin>()
@@ -207,7 +206,7 @@ fn plugins_property_returns_loaded_plugins(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let _restore_loaded_plugins =
             RestoredAttribute::capture(py.get_type::<Plugin>().as_any(), "_loaded_plugins");
-        let extended_plugin = test_plugin(py);
+        let extended_plugin = pyshinqlx_test_support::test_plugin(py);
 
         let loaded_plugins = PyDict::new(py);
         loaded_plugins
@@ -338,7 +337,9 @@ fn get_logger(_pyshinqlx_setup: ()) {
             .getattr(intern!(py, "Logger"))
             .expect("could not get logging.Logger");
 
-        let plugin_instance = test_plugin(py).call0().expect("this should not happen");
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
+            .call0()
+            .expect("this should not happen");
 
         let result = plugin_instance
             .cast::<Plugin>()
@@ -364,7 +365,7 @@ fn add_hook_with_no_event_dispatchers(_pyshinqlx_setup: ()) {
     EVENT_DISPATCHERS.store(None);
 
     Python::attach(|py| {
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
 
@@ -405,7 +406,7 @@ fn add_hook_adds_hook_to_plugin_hooks(_pyshinqlx_setup: ()) {
                     .expect("could not add vote_started dispatcher");
                 EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let plugin_instance = test_plugin(py)
+                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
                     .call0()
                     .expect("could not create plugin instance");
 
@@ -456,7 +457,7 @@ fn add_hook_adds_hook_to_event_dispatchers(_pyshinqlx_setup: ()) {
                     .expect("could not add vote_started dispatcher");
                 EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let plugin_instance = test_plugin(py)
+                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
                     .call0()
                     .expect("could not create plugin instance");
 
@@ -546,7 +547,7 @@ class Recording(shinqlx.EventDispatcher):
             .as_any()
             .get_item("recording")
             .expect("could not get the recording dispatcher");
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
         let plugin = plugin_instance
@@ -581,7 +582,7 @@ class Recording(shinqlx.EventDispatcher):
 fn remove_hook_with_no_event_dispatchers(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         EVENT_DISPATCHERS.store(None);
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
 
@@ -623,7 +624,7 @@ fn remove_hook_removes_hook_from_event_dispatchers(_pyshinqlx_setup: ()) {
                     .expect("could not add vote_started dispatcher");
                 EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let plugin_instance = test_plugin(py)
+                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
                     .call0()
                     .expect("could not create plugin instance");
 
@@ -705,7 +706,7 @@ fn remove_hook_removes_hook_from_plugin_instance(_pyshinqlx_setup: ()) {
                     .expect("could not add vote_started dispatcher");
                 EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let plugin_instance = test_plugin(py)
+                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
                     .call0()
                     .expect("could not create plugin instance");
 
@@ -766,7 +767,7 @@ fn remove_hook_removes_hook_when_other_hook_with_different_priority_exists(_pysh
                     .expect("could not add vote_started dispatcher");
                 EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let plugin_instance = test_plugin(py)
+                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
                     .call0()
                     .expect("could not create plugin instance");
 
@@ -818,7 +819,7 @@ fn remove_hook_removes_hook_when_other_hook_with_different_priority_exists(_pysh
 #[serial]
 fn add_command_adds_a_new_command(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let command_handler = python_function_returning(py, &py.None());
+        let command_handler = pyshinqlx_test_support::python_function_returning(py, &py.None());
         let command_invoker = CommandInvoker::py_new();
         COMMANDS.store(Some(
             Py::new(py, command_invoker)
@@ -826,7 +827,7 @@ fn add_command_adds_a_new_command(_pyshinqlx_setup: ()) {
                 .into(),
         ));
 
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
 
@@ -873,7 +874,7 @@ fn add_command_adds_a_new_command(_pyshinqlx_setup: ()) {
 #[serial]
 fn add_command_stores_command_in_plugin(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let command_handler = python_function_returning(py, &py.None());
+        let command_handler = pyshinqlx_test_support::python_function_returning(py, &py.None());
         let command_invoker = CommandInvoker::py_new();
         COMMANDS.store(Some(
             Py::new(py, command_invoker)
@@ -881,7 +882,7 @@ fn add_command_stores_command_in_plugin(_pyshinqlx_setup: ()) {
                 .into(),
         ));
 
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
 
@@ -919,7 +920,7 @@ fn add_command_stores_command_in_plugin(_pyshinqlx_setup: ()) {
 #[serial]
 fn remove_command_removes_command(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let command_handler = python_function_returning(py, &py.None());
+        let command_handler = pyshinqlx_test_support::python_function_returning(py, &py.None());
         let command_invoker = CommandInvoker::py_new();
         COMMANDS.store(Some(
             Py::new(py, command_invoker)
@@ -927,7 +928,7 @@ fn remove_command_removes_command(_pyshinqlx_setup: ()) {
                 .into(),
         ));
 
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
 
@@ -973,7 +974,7 @@ fn remove_command_removes_command(_pyshinqlx_setup: ()) {
 #[serial]
 fn remove_command_removes_command_with_other_cmd_left_in_place(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let command_handler = python_function_returning(py, &py.None());
+        let command_handler = pyshinqlx_test_support::python_function_returning(py, &py.None());
         let command_invoker = CommandInvoker::py_new();
         COMMANDS.store(Some(
             Py::new(py, command_invoker)
@@ -981,7 +982,7 @@ fn remove_command_removes_command_with_other_cmd_left_in_place(_pyshinqlx_setup:
                 .into(),
         ));
 
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
 
@@ -1032,7 +1033,7 @@ fn remove_command_removes_command_with_other_cmd_left_in_place(_pyshinqlx_setup:
             );
 
         assert!(result.is_ok());
-        run_all_frame_tasks(py).expect("could not run all frame tasks");
+        pyshinqlx_test_support::run_all_frame_tasks(py).expect("could not run all frame tasks");
         assert_eq!(
             COMMANDS
                 .load()
@@ -1053,7 +1054,7 @@ fn remove_command_removes_command_with_other_cmd_left_in_place(_pyshinqlx_setup:
 #[serial]
 fn remove_command_for_list_of_command_names(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let command_handler = python_function_returning(py, &py.None());
+        let command_handler = pyshinqlx_test_support::python_function_returning(py, &py.None());
         let command_invoker = CommandInvoker::py_new();
         COMMANDS.store(Some(
             Py::new(py, command_invoker)
@@ -1061,7 +1062,7 @@ fn remove_command_for_list_of_command_names(_pyshinqlx_setup: ()) {
                 .into(),
         ));
 
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
 
@@ -1095,7 +1096,7 @@ fn remove_command_for_list_of_command_names(_pyshinqlx_setup: ()) {
             );
 
         assert!(result.is_ok());
-        run_all_frame_tasks(py).expect("could not run all frame tasks");
+        pyshinqlx_test_support::run_all_frame_tasks(py).expect("could not run all frame tasks");
         assert!(
             COMMANDS
                 .load()
@@ -1115,7 +1116,7 @@ fn remove_command_for_list_of_command_names(_pyshinqlx_setup: ()) {
 #[serial]
 fn remove_command_removes_command_in_plugin_instance(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let command_handler = python_function_returning(py, &py.None());
+        let command_handler = pyshinqlx_test_support::python_function_returning(py, &py.None());
         let command_invoker = CommandInvoker::py_new();
         COMMANDS.store(Some(
             Py::new(py, command_invoker)
@@ -1123,7 +1124,7 @@ fn remove_command_removes_command_in_plugin_instance(_pyshinqlx_setup: ()) {
                 .into(),
         ));
 
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
 
@@ -2213,7 +2214,7 @@ fn all_players_for_existing_clients(_pyshinqlx_setup: ()) {
                     user_info: "asdf".into(),
                     steam_id: 1234,
                     name: "Mocked Player".to_string().into(),
-                    ..default_test_player()
+                    ..pyshinqlx_test_support::default_test_player()
                 },
                 Player {
                     id: 2,
@@ -2230,7 +2231,7 @@ fn all_players_for_existing_clients(_pyshinqlx_setup: ()) {
                     user_info: "asdf".into(),
                     steam_id: 1234,
                     name: "Mocked Player".to_string().into(),
-                    ..default_test_player()
+                    ..pyshinqlx_test_support::default_test_player()
                 },
             ]
         );
@@ -2244,7 +2245,7 @@ fn player_for_provided_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
-            Bound::new(py, default_test_player())
+            Bound::new(py, pyshinqlx_test_support::default_test_player())
                 .expect("this should not happen")
                 .as_any(),
             None,
@@ -2252,7 +2253,9 @@ fn player_for_provided_player(_pyshinqlx_setup: ()) {
         assert!(
             result
                 .expect("result was not ok")
-                .is_some_and(|result_player| default_test_player() == result_player)
+                .is_some_and(
+                    |result_player| pyshinqlx_test_support::default_test_player() == result_player
+                )
         );
     });
 }
@@ -2305,7 +2308,7 @@ fn player_for_player_id(_pyshinqlx_setup: ()) {
                                 ..default_test_player_info()
                             }
                             .into(),
-                            ..default_test_player()
+                            ..pyshinqlx_test_support::default_test_player()
                         }
                 }));
             });
@@ -2324,7 +2327,7 @@ fn player_for_provided_steam_id_from_player_list(_pyshinqlx_setup: ()) {
                 ..default_test_player_info()
             }
             .into(),
-            ..default_test_player()
+            ..pyshinqlx_test_support::default_test_player()
         };
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
@@ -2347,7 +2350,7 @@ fn player_for_provided_steam_id_not_in_provided_player_list(_pyshinqlx_setup: ()
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
             PyInt::new(py, 4321i32).as_any(),
-            Some(vec![default_test_player()]),
+            Some(vec![pyshinqlx_test_support::default_test_player()]),
         );
         assert!(result.expect("result was not ok").is_none());
     });
@@ -2365,7 +2368,7 @@ fn player_for_provided_name_from_player_list(_pyshinqlx_setup: ()) {
                 ..default_test_player_info()
             }
             .into(),
-            ..default_test_player()
+            ..pyshinqlx_test_support::default_test_player()
         };
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
@@ -2388,7 +2391,7 @@ fn player_for_provided_name_not_in_provided_player_list(_pyshinqlx_setup: ()) {
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
             PyString::intern(py, "disconnected").as_any(),
-            Some(vec![default_test_player()]),
+            Some(vec![pyshinqlx_test_support::default_test_player()]),
         );
         assert!(result.expect("result was not ok").is_none());
     });
@@ -2413,7 +2416,7 @@ fn msg_for_invalid_channel(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn msg_for_default_channel(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_none() && cmd == "print \"asdf\n\"\n")
@@ -2436,7 +2439,8 @@ fn msg_for_default_channel(_pyshinqlx_setup: ()) {
 
         let result = Plugin::msg(&py.get_type::<Plugin>(), "asdf", None, None);
         assert!(result.is_ok());
-        run_all_frame_tasks(py).expect("running frame tasks returned an error");
+        pyshinqlx_test_support::run_all_frame_tasks(py)
+            .expect("running frame tasks returned an error");
     });
 }
 
@@ -2444,7 +2448,7 @@ fn msg_for_default_channel(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn msg_for_chat_channel_with_kwargs(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_none() && cmd == "print \"asdf qwertz\n\"\n")
@@ -2479,7 +2483,8 @@ fn msg_for_chat_channel_with_kwargs(_pyshinqlx_setup: ()) {
             ),
         );
         assert!(result.is_ok());
-        run_all_frame_tasks(py).expect("running frame tasks returned an error");
+        pyshinqlx_test_support::run_all_frame_tasks(py)
+            .expect("running frame tasks returned an error");
     });
 }
 
@@ -2526,7 +2531,7 @@ fn msg_for_red_team_chat_channel(_pyshinqlx_setup: ()) {
             mock_game_entity
         });
 
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_some() && cmd == "print \"asdf qwertz\n\"\n")
@@ -2555,7 +2560,8 @@ fn msg_for_red_team_chat_channel(_pyshinqlx_setup: ()) {
                 None,
             );
             assert!(result.is_ok());
-            run_all_frame_tasks(py).expect("running frame tasks returned an error");
+            pyshinqlx_test_support::run_all_frame_tasks(py)
+                .expect("running frame tasks returned an error");
         });
     });
 }
@@ -2603,7 +2609,7 @@ fn msg_for_blue_team_chat_channel(_pyshinqlx_setup: ()) {
             mock_game_entity
         });
 
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_some() && cmd == "print \"asdf qwertz\n\"\n")
@@ -2632,7 +2638,8 @@ fn msg_for_blue_team_chat_channel(_pyshinqlx_setup: ()) {
                 None,
             );
             assert!(result.is_ok());
-            run_all_frame_tasks(py).expect("running frame tasks returned an error");
+            pyshinqlx_test_support::run_all_frame_tasks(py)
+                .expect("running frame tasks returned an error");
         });
     });
 }
@@ -2641,7 +2648,7 @@ fn msg_for_blue_team_chat_channel(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn msg_for_console_channel(_pyshinqlx_setup: ()) {
-    let com_printf_ctx = shinqlx_com_printf_context();
+    let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
     com_printf_ctx
         .expect()
         .withf(|msg| msg == "asdf\n")
@@ -2659,7 +2666,8 @@ fn msg_for_console_channel(_pyshinqlx_setup: ()) {
             None,
         );
         assert!(result.is_ok());
-        run_all_frame_tasks(py).expect("running frame tasks returned an error");
+        pyshinqlx_test_support::run_all_frame_tasks(py)
+            .expect("running frame tasks returned an error");
     });
 }
 
@@ -2683,7 +2691,7 @@ fn msg_for_provided_channel(_pyshinqlx_setup: ()) {
             mock_client
         });
 
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_some() && cmd == "print \"asdf qwertz\n\"\n")
@@ -2693,7 +2701,12 @@ fn msg_for_provided_channel(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
             let channel = Bound::new(
                 py,
-                TellChannel::py_new(py, &default_test_player(), py.None().bind(py), None),
+                TellChannel::py_new(
+                    py,
+                    &pyshinqlx_test_support::default_test_player(),
+                    py.None().bind(py),
+                    None,
+                ),
             )
             .expect("could not create tell channel");
 
@@ -2704,7 +2717,8 @@ fn msg_for_provided_channel(_pyshinqlx_setup: ()) {
                 None,
             );
             assert!(result.is_ok());
-            run_all_frame_tasks(py).expect("running frame tasks returned an error");
+            pyshinqlx_test_support::run_all_frame_tasks(py)
+                .expect("running frame tasks returned an error");
         });
     });
 }
@@ -2713,7 +2727,7 @@ fn msg_for_provided_channel(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn console_prints_to_console(_pyshinqlx_setup: ()) {
-    let com_printf_ctx = shinqlx_com_printf_context();
+    let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
     com_printf_ctx
         .expect()
         .with(predicate::eq("asdf\n"))
@@ -2780,7 +2794,7 @@ fn colored_name_for_provided_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let player = Player {
             name: "Mocked Player".to_string().into(),
-            ..default_test_player()
+            ..pyshinqlx_test_support::default_test_player()
         };
         let result = Plugin::colored_name(
             &py.get_type::<Plugin>(),
@@ -2800,7 +2814,7 @@ fn colored_name_for_player_in_provided_playerlist(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let player = Player {
             name: "Mocked Player".to_string().into(),
-            ..default_test_player()
+            ..pyshinqlx_test_support::default_test_player()
         };
         let result = Plugin::colored_name(
             &py.get_type::<Plugin>(),
@@ -2822,7 +2836,7 @@ fn colored_name_for_player_with_colored_name_in_provided_playerlist(_pyshinqlx_s
         }
         .into(),
         name: "^1Mocked ^4Player".to_string().into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
 
     Python::attach(|py| {
@@ -2846,7 +2860,7 @@ fn colored_name_for_unavailable_player(_pyshinqlx_setup: ()) {
         }
         .into(),
         name: "^1Mocked ^4Player".to_string().into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
 
     Python::attach(|py| {
@@ -2884,7 +2898,7 @@ fn client_id_for_player(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
 
     Python::attach(|py| {
@@ -2912,7 +2926,7 @@ fn client_id_for_steam_id(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
 
     Python::attach(|py| {
@@ -2936,7 +2950,7 @@ fn client_id_for_steam_id_not_in_player_list(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
 
     Python::attach(|py| {
@@ -2962,7 +2976,7 @@ fn client_id_for_player_name(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
 
     Python::attach(|py| {
@@ -2986,7 +3000,7 @@ fn client_id_for_player_name_not_in_player_list(_pyshinqlx_setup: ()) {
         }
         .into(),
         name: "Mocked Player".to_string().into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
 
     Python::attach(|py| {
@@ -3007,7 +3021,7 @@ fn client_id_for_unsupported_search_criteria(_pyshinqlx_setup: ()) {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
             PyFloat::new(py, 3.42f64).as_any(),
-            Some(vec![default_test_player()]),
+            Some(vec![pyshinqlx_test_support::default_test_player()]),
         );
         assert!(result.is_none());
     });
@@ -3026,7 +3040,7 @@ fn find_player_with_empty_str_returns_player_list(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     let player2 = Player {
         id: 0,
@@ -3037,7 +3051,7 @@ fn find_player_with_empty_str_returns_player_list(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     Python::attach(|py| {
         let result = Plugin::find_player(
@@ -3064,7 +3078,7 @@ fn find_players_by_matching_provided_names(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     let player2 = Player {
         id: 0,
@@ -3077,7 +3091,7 @@ fn find_players_by_matching_provided_names(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     let player3 = Player {
         id: 5,
@@ -3090,7 +3104,7 @@ fn find_players_by_matching_provided_names(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     Python::attach(|py| {
         let result = Plugin::find_player(
@@ -3121,7 +3135,7 @@ fn find_players_when_no_player_matches(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     let player2 = Player {
         id: 0,
@@ -3134,7 +3148,7 @@ fn find_players_when_no_player_matches(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     let player3 = Player {
         id: 5,
@@ -3147,7 +3161,7 @@ fn find_players_when_no_player_matches(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     Python::attach(|py| {
         let result = Plugin::find_player(
@@ -3198,7 +3212,7 @@ fn teams_when_every_team_has_one_player(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     let player2 = Player {
         id: 1,
@@ -3210,7 +3224,7 @@ fn teams_when_every_team_has_one_player(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     let player3 = Player {
         id: 2,
@@ -3222,7 +3236,7 @@ fn teams_when_every_team_has_one_player(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     let player4 = Player {
         id: 3,
@@ -3234,7 +3248,7 @@ fn teams_when_every_team_has_one_player(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     Python::attach(|py| {
         let result = Plugin::teams(
@@ -3287,7 +3301,7 @@ fn teams_when_every_team_has_one_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn center_print_to_all_players_sends_center_print_server_command(_pyshinqlx_setup: ()) {
-    let send_server_cmd_ctx = shinqlx_send_server_command_context();
+    let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_cmd_ctx
         .expect()
         .withf(|recipients, cmd| recipients.is_none() && cmd == "cp \"asdf\"")
@@ -3314,13 +3328,13 @@ fn center_print_to_paetticular_player_sends_center_print_server_command(_pyshinq
         mock_client
     });
 
-    let send_server_cmd_ctx = shinqlx_send_server_command_context();
+    let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_cmd_ctx
         .expect()
         .withf(|recipients, cmd| recipients.is_some() && cmd == "cp \"asdf\"")
         .times(1);
 
-    let player = default_test_player();
+    let player = pyshinqlx_test_support::default_test_player();
 
     MockEngineBuilder::default().with_max_clients(16).run(|| {
         let result = Python::attach(|py| {
@@ -3354,7 +3368,7 @@ fn tell_sends_msg_to_player(_pyshinqlx_setup: ()) {
             mock_client
         });
 
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_some() && cmd == "print \"asdf\n\"\n");
@@ -3369,13 +3383,14 @@ fn tell_sends_msg_to_player(_pyshinqlx_setup: ()) {
                     let result = Plugin::tell(
                         &py.get_type::<Plugin>(),
                         "asdf",
-                        Bound::new(py, default_test_player())
+                        Bound::new(py, pyshinqlx_test_support::default_test_player())
                             .expect("this should not happen")
                             .as_any(),
                         None,
                     );
                     assert!(result.is_ok());
-                    run_all_frame_tasks(py).expect("running frame tasks returned an error");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("running frame tasks returned an error");
                 });
             });
         });
@@ -3739,7 +3754,7 @@ fn kick_for_existing_player_without_reason(_pyshinqlx_setup: ()) {
             mock_client
         });
 
-    let drop_client_ctx = shinqlx_drop_client_context();
+    let drop_client_ctx = mock_hooks::shinqlx_drop_client_context();
     drop_client_ctx
         .expect()
         .withf(|_client, reason| reason == "was kicked.")
@@ -3749,7 +3764,7 @@ fn kick_for_existing_player_without_reason(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
             let result = Plugin::kick(
                 &py.get_type::<Plugin>(),
-                Bound::new(py, default_test_player())
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen")
                     .as_any(),
                 "",
@@ -3775,7 +3790,7 @@ fn kick_for_existing_player_with_reason(_pyshinqlx_setup: ()) {
             mock_client
         });
 
-    let drop_client_ctx = shinqlx_drop_client_context();
+    let drop_client_ctx = mock_hooks::shinqlx_drop_client_context();
     drop_client_ctx
         .expect()
         .withf(|_client, reason| reason == "All your base are belong to us!")
@@ -3785,7 +3800,7 @@ fn kick_for_existing_player_with_reason(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
             let result = Plugin::kick(
                 &py.get_type::<Plugin>(),
-                Bound::new(py, default_test_player())
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen")
                     .as_any(),
                 "All your base are belong to us!",
@@ -3854,7 +3869,7 @@ fn switch_with_invalid_player1(_pyshinqlx_setup: ()) {
         let result = Plugin::switch(
             &py.get_type::<Plugin>(),
             PyFloat::new(py, 1.23f64).as_any(),
-            Bound::new(py, default_test_player())
+            Bound::new(py, pyshinqlx_test_support::default_test_player())
                 .expect("this should not happen")
                 .as_any(),
         );
@@ -3869,7 +3884,7 @@ fn switch_with_invalid_player2(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::switch(
             &py.get_type::<Plugin>(),
-            Bound::new(py, default_test_player())
+            Bound::new(py, pyshinqlx_test_support::default_test_player())
                 .expect("this should not happen")
                 .as_any(),
             PyFloat::new(py, 1.23f64).as_any(),
@@ -3890,7 +3905,7 @@ fn switch_with_players_on_same_team(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     let player2 = Player {
         id: 1,
@@ -3900,7 +3915,7 @@ fn switch_with_players_on_same_team(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
 
     Python::attach(|py| {
@@ -3929,7 +3944,7 @@ fn switch_with_players_on_different_team(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
     let player2 = Player {
         id: 1,
@@ -3939,7 +3954,7 @@ fn switch_with_players_on_different_team(_pyshinqlx_setup: ()) {
             ..default_test_player_info()
         }
         .into(),
-        ..default_test_player()
+        ..pyshinqlx_test_support::default_test_player()
     };
 
     MockEngineBuilder::default()
@@ -3965,7 +3980,7 @@ fn switch_with_players_on_different_team(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn play_sound_to_all_players(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_none() && cmd == "playSound sound/vo/midair.ogg")
@@ -3981,7 +3996,7 @@ fn play_sound_to_all_players(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn play_sound_to_a_specific_player(_pyshinqlx_setup: ()) {
-    let player = default_test_player();
+    let player = pyshinqlx_test_support::default_test_player();
 
     let client_try_from_ctx = MockClient::from_context();
     client_try_from_ctx
@@ -3995,7 +4010,7 @@ fn play_sound_to_a_specific_player(_pyshinqlx_setup: ()) {
             mock_client
         });
 
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_some() && cmd == "playSound sound/vo/midair.ogg")
@@ -4037,7 +4052,7 @@ fn play_sound_for_sound_containing_music(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn play_music_to_all_players(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_none() && cmd == "playMusic music/sonic1.ogg")
@@ -4053,7 +4068,7 @@ fn play_music_to_all_players(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn play_music_to_a_specific_player(_pyshinqlx_setup: ()) {
-    let player = default_test_player();
+    let player = pyshinqlx_test_support::default_test_player();
 
     let client_try_from_ctx = MockClient::from_context();
     client_try_from_ctx
@@ -4067,7 +4082,7 @@ fn play_music_to_a_specific_player(_pyshinqlx_setup: ()) {
             mock_client
         });
 
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_some() && cmd == "playMusic music/sonic1.ogg")
@@ -4106,7 +4121,7 @@ fn play_music_for_music_containing_sound(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn stop_sound_for_all_players(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_none() && cmd == "clearSounds")
@@ -4122,7 +4137,7 @@ fn stop_sound_for_all_players(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn stop_sound_for_a_specific_player(_pyshinqlx_setup: ()) {
-    let player = default_test_player();
+    let player = pyshinqlx_test_support::default_test_player();
 
     let client_try_from_ctx = MockClient::from_context();
     client_try_from_ctx
@@ -4136,7 +4151,7 @@ fn stop_sound_for_a_specific_player(_pyshinqlx_setup: ()) {
             mock_client
         });
 
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_some() && cmd == "clearSounds")
@@ -4154,7 +4169,7 @@ fn stop_sound_for_a_specific_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn stop_music_for_all_players(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_none() && cmd == "stopMusic")
@@ -4170,7 +4185,7 @@ fn stop_music_for_all_players(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn stop_music_for_a_specific_player(_pyshinqlx_setup: ()) {
-    let player = default_test_player();
+    let player = pyshinqlx_test_support::default_test_player();
 
     let client_try_from_ctx = MockClient::from_context();
     client_try_from_ctx
@@ -4184,7 +4199,7 @@ fn stop_music_for_a_specific_player(_pyshinqlx_setup: ()) {
             mock_client
         });
 
-    let send_server_command_ctx = shinqlx_send_server_command_context();
+    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
     send_server_command_ctx
         .expect()
         .withf(|client, cmd| client.is_some() && cmd == "stopMusic")
@@ -4758,7 +4773,7 @@ fn setmatchtime_sets_match_time(_pyshinqlx_setup: ()) {
 #[serial]
 fn logger_and_plugins_can_be_read_from_python(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
 
@@ -4782,7 +4797,7 @@ fn logger_and_plugins_can_be_read_from_python(_pyshinqlx_setup: ()) {
 fn remove_hook_can_be_called_from_python(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         EVENT_DISPATCHERS.store(None);
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
 
@@ -4797,13 +4812,13 @@ fn remove_hook_can_be_called_from_python(_pyshinqlx_setup: ()) {
 #[serial]
 fn remove_command_can_be_called_from_python(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let command_handler = python_function_returning(py, &py.None());
+        let command_handler = pyshinqlx_test_support::python_function_returning(py, &py.None());
         COMMANDS.store(Some(
             Py::new(py, CommandInvoker::py_new())
                 .expect("could not create command invoker in python")
                 .into(),
         ));
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
         plugin_instance
@@ -4845,13 +4860,13 @@ fn remove_command_can_be_called_from_python(_pyshinqlx_setup: ()) {
 #[serial]
 fn remove_command_without_command_invoker_fails(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let command_handler = python_function_returning(py, &py.None());
+        let command_handler = pyshinqlx_test_support::python_function_returning(py, &py.None());
         COMMANDS.store(Some(
             Py::new(py, CommandInvoker::py_new())
                 .expect("could not create command invoker in python")
                 .into(),
         ));
-        let plugin_instance = test_plugin(py)
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
             .call0()
             .expect("could not create plugin instance");
         plugin_instance

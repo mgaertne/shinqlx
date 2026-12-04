@@ -2,7 +2,7 @@ use pyo3::{exceptions::PyValueError, types::PyTuple};
 
 use crate::{
     gametypes::GameTypes,
-    maps::{loader, name::map_key, store},
+    maps::{loader, name, store},
     python::{FactoryInfo, MapInfo, prelude::*},
 };
 
@@ -51,7 +51,7 @@ pub(crate) fn pyshinqlx_maps<'py>(
 pub(crate) fn pyshinqlx_map_info(name: &str) -> Option<MapInfo> {
     store::current()?
         .maps
-        .get(&map_key(name))
+        .get(&name::map_key(name))
         .cloned()
         .map(MapInfo)
 }
@@ -104,7 +104,7 @@ mod maps_tests {
     use super::*;
     use crate::{
         maps::{
-            block::parse_blocks,
+            block,
             factory::Factory,
             model::{ArenaInfo as CoreArena, FactoryInfo as CoreFactory, MapInfo as CoreMap},
             scan::Snapshot,
@@ -117,7 +117,8 @@ mod maps_tests {
             .into_iter()
             .filter_map(|tokens| {
                 CoreArena::from_block(
-                    &parse_blocks(&format!(r#"{{ map "{name}" type "{tokens}" }}"#)).blocks[0],
+                    &block::parse_blocks(&format!(r#"{{ map "{name}" type "{tokens}" }}"#)).blocks
+                        [0],
                     None,
                 )
             })

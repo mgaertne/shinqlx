@@ -28,22 +28,10 @@ use crate::{
         types::{CS_PLAYERS, clientState_t, entity_event_t, privileges_t, weapon_t},
     },
     prelude::*,
+    python,
     python::{
         Flight, Holdable, PlayerInfo, PlayerState, PlayerStats, Powerups, TellChannel, Vector3,
-        Weapons,
-        channels::AbstractChannelMethods,
-        clean_text, console_command,
-        embed::{
-            pyshinqlx_client_command, pyshinqlx_drop_holdable, pyshinqlx_kick, pyshinqlx_noclip,
-            pyshinqlx_player_spawn, pyshinqlx_player_state, pyshinqlx_player_stats,
-            pyshinqlx_players_info, pyshinqlx_send_server_command, pyshinqlx_set_ammo,
-            pyshinqlx_set_armor, pyshinqlx_set_flight, pyshinqlx_set_health,
-            pyshinqlx_set_holdable, pyshinqlx_set_position, pyshinqlx_set_powerups,
-            pyshinqlx_set_privileges, pyshinqlx_set_score, pyshinqlx_set_velocity,
-            pyshinqlx_set_weapon, pyshinqlx_set_weapons, pyshinqlx_slay_with_mod,
-        },
-        name_of, parse_variables,
-        prelude::*,
+        Weapons, channels::AbstractChannelMethods, embed, prelude::*,
     },
 };
 
@@ -153,7 +141,7 @@ impl From<PlayerInfo> for Player {
         // When a player connects, the name field in the client struct has yet to be initialized,
         // so we fall back to the userinfo and try parse it ourselves to get the name if needed.
         let name = if player_info.name.is_empty() {
-            parse_variables(&player_info.userinfo)
+            python::parse_variables(&player_info.userinfo)
                 .get("name")
                 .unwrap_or_default()
         } else {
@@ -330,7 +318,7 @@ impl Player {
 
     #[setter(team)]
     fn set_team(slf: &Bound<'_, Self>, new_team: &Bound<'_, PyAny>) -> PyResult<()> {
-        slf.set_team(&name_of(new_team)?)
+        slf.set_team(&python::name_of(new_team)?)
     }
 
     /// The values of `color1` and `color2` in the player's cvars.
@@ -430,7 +418,7 @@ impl Player {
 
     #[setter(privileges)]
     fn set_privileges(slf: &Bound<'_, Self>, value: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let value = value.map(name_of).transpose()?;
+        let value = value.map(python::name_of).transpose()?;
         slf.set_privileges(value.as_deref())
     }
 
@@ -535,7 +523,7 @@ impl Player {
 
     #[setter(holdable)]
     fn set_holdable(slf: &Bound<'_, Self>, holdable: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-        let holdable = holdable.map(name_of).transpose()?;
+        let holdable = holdable.map(python::name_of).transpose()?;
         slf.set_holdable(holdable.as_deref())
     }
 
@@ -751,7 +739,7 @@ impl Player {
 
     /// Put a player on a specific team.
     pub(crate) fn put(slf: &Bound<'_, Self>, team: &Bound<'_, PyAny>) -> PyResult<()> {
-        slf.put(&name_of(team)?)
+        slf.put(&python::name_of(team)?)
     }
 
     /// Add the given score to the player.
@@ -783,7 +771,7 @@ impl Player {
     #[classmethod]
     /// Retrieve all players.
     pub(crate) fn all_players(cls: &Bound<'_, PyType>) -> PyResult<Vec<Player>> {
-        let players_info = pyshinqlx_players_info(cls.py())?;
+        let players_info = embed::pyshinqlx_players_info(cls.py())?;
         cls.py().detach(|| {
             Ok(players_info
                 .into_iter()
@@ -846,12 +834,12 @@ fn set_userinfo_int(
         return Err(PyValueError::new_err(error_msg));
     }
 
-    let mut new_cvars = parse_variables(&player.get().player_info.read().userinfo);
+    let mut new_cvars = python::parse_variables(&player.get().player_info.read().userinfo);
     new_cvars.set(key, &new_value);
     let new_cvars_string: String = new_cvars.into();
 
     let client_command = format!("userinfo \"{new_cvars_string}\"");
-    pyshinqlx_client_command(player.py(), player.get().id, &client_command).map(|_| ())
+    embed::pyshinqlx_client_command(player.py(), player.get().id, &client_command).map(|_| ())
 }
 
 fn kwarg_or(kwargs: &Bound<'_, PyDict>, key: &str, current: i32) -> PyResult<i32> {
@@ -1029,7 +1017,9 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
             ));
         }
 
-        Ok(parse_variables(&self.get().user_info).get(item).is_some())
+        Ok(python::parse_variables(&self.get().user_info)
+            .get(item)
+            .is_some())
     }
 
     fn __getitem__(&self, item: &str) -> PyResult<String> {
@@ -1040,7 +1030,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
             ));
         }
 
-        parse_variables(&self.get().user_info)
+        python::parse_variables(&self.get().user_info)
             .get(item)
             .ok_or_else(|| PyKeyError::new_err(format!("'{item}'")))
     }
@@ -1057,7 +1047,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
         }
 
         let name = if self.get().player_info.read().name.is_empty() {
-            parse_variables(&self.get().player_info.read().userinfo)
+            python::parse_variables(&self.get().player_info.read().userinfo)
                 .get("name")
                 .unwrap_or_default()
         } else {
@@ -1081,7 +1071,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
             ));
         }
 
-        parse_variables(&self.get().user_info).into_py_dict(self.py())
+        python::parse_variables(&self.get().user_info).into_py_dict(self.py())
     }
 
     fn set_cvars(&self, new_cvars: &Bound<'_, PyDict>) -> PyResult<()> {
@@ -1090,7 +1080,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
             .map(|(key, value)| format!(r"\{key}\{value}"))
             .join("");
         let client_command = format!(r#"userinfo "{new}""#);
-        pyshinqlx_client_command(self.py(), self.get().id, &client_command).map(|_| ())
+        embed::pyshinqlx_client_command(self.py(), self.get().id, &client_command).map(|_| ())
     }
 
     fn get_steam_id(&self) -> i64 {
@@ -1102,7 +1092,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn get_ip(&self) -> String {
-        parse_variables(&self.get().user_info)
+        python::parse_variables(&self.get().user_info)
             .get("ip")
             .map(|value| value.split(':').next().unwrap_or("").to_string())
             .unwrap_or_default()
@@ -1115,7 +1105,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
             .and_then(|main_engine| {
                 let configstring =
                     main_engine.get_configstring(CS_PLAYERS as u16 + self.get().id as u16);
-                parse_variables(&configstring).get("cn")
+                python::parse_variables(&configstring).get("cn")
             })
             .unwrap_or_default()
     }
@@ -1125,7 +1115,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
 
         MAIN_ENGINE.load().as_ref().tap_some(|main_engine| {
             let configstring = main_engine.get_configstring(config_index);
-            let mut parsed_variables = parse_variables(&configstring);
+            let mut parsed_variables = python::parse_variables(&configstring);
             parsed_variables.set("xcn", tag);
             parsed_variables.set("cn", tag);
 
@@ -1139,20 +1129,20 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn set_name(&self, value: &str) -> PyResult<()> {
-        let mut new_cvars = parse_variables(&self.get().user_info);
+        let mut new_cvars = python::parse_variables(&self.get().user_info);
         new_cvars.set("name", value);
         let new: String = new_cvars.into();
 
         let client_command = format!("userinfo \"{new}\"");
-        pyshinqlx_client_command(self.py(), self.get().id, &client_command).map(|_| ())
+        embed::pyshinqlx_client_command(self.py(), self.get().id, &client_command).map(|_| ())
     }
 
     fn get_clean_name(&self) -> String {
-        clean_text(&(&*self.get().name.read()))
+        python::clean_text(&(&*self.get().name.read()))
     }
 
     fn get_qport(&self) -> i32 {
-        parse_variables(&self.get().user_info)
+        python::parse_variables(&self.get().user_info)
             .get("qport")
             .map(|value| value.parse::<i32>().unwrap_or(-1))
             .unwrap_or(-1)
@@ -1171,13 +1161,13 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
             }
             team => {
                 let team_change_cmd = format!("put {} {team}", self.get().id);
-                console_command(&team_change_cmd)
+                python::console_command(&team_change_cmd)
             }
         }
     }
 
     fn get_colors(&self) -> (f32, f32) {
-        let cvars = parse_variables(&self.get().user_info);
+        let cvars = python::parse_variables(&self.get().user_info);
         let color1 = cvars
             .get("color1")
             .and_then(|value| value.parse::<f32>().ok())
@@ -1190,49 +1180,49 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn set_colors(&self, new: (i32, i32)) -> PyResult<()> {
-        let mut new_cvars = parse_variables(&self.get().player_info.read().userinfo);
+        let mut new_cvars = python::parse_variables(&self.get().player_info.read().userinfo);
         new_cvars.set("color1", &format!("{}", new.0));
         new_cvars.set("color2", &format!("{}", new.1));
         let new_cvars_string: String = new_cvars.into();
 
         let client_command = format!("userinfo \"{new_cvars_string}\"");
-        pyshinqlx_client_command(self.py(), self.get().id, &client_command)?;
+        embed::pyshinqlx_client_command(self.py(), self.get().id, &client_command)?;
         Ok(())
     }
 
     fn get_model(&self) -> PyResult<String> {
-        parse_variables(&self.get().user_info)
+        python::parse_variables(&self.get().user_info)
             .get("model")
             .ok_or_else(|| PyKeyError::new_err("'model'"))
     }
 
     fn set_model(&self, value: &str) -> PyResult<()> {
-        let mut new_cvars = parse_variables(&self.get().player_info.read().userinfo);
+        let mut new_cvars = python::parse_variables(&self.get().player_info.read().userinfo);
         new_cvars.set("model", value);
         let new_cvars_string: String = new_cvars.into();
 
         let client_command = format!("userinfo \"{new_cvars_string}\"");
-        pyshinqlx_client_command(self.py(), self.get().id, &client_command)?;
+        embed::pyshinqlx_client_command(self.py(), self.get().id, &client_command)?;
         Ok(())
     }
 
     fn get_headmodel(&self) -> PyResult<String> {
-        parse_variables(&self.get().user_info)
+        python::parse_variables(&self.get().user_info)
             .get("headmodel")
             .ok_or_else(|| PyKeyError::new_err("'headmodel'"))
     }
 
     fn set_headmodel(&self, value: &str) -> PyResult<()> {
-        let mut new_cvars = parse_variables(&self.get().player_info.read().userinfo);
+        let mut new_cvars = python::parse_variables(&self.get().player_info.read().userinfo);
         new_cvars.set("headmodel", value);
         let new_cvars_string: String = new_cvars.into();
 
         let client_command = format!("userinfo \"{new_cvars_string}\"");
-        pyshinqlx_client_command(self.py(), self.get().id, &client_command).map(|_| ())
+        embed::pyshinqlx_client_command(self.py(), self.get().id, &client_command).map(|_| ())
     }
 
     fn get_handicap(&self) -> PyResult<String> {
-        parse_variables(&self.get().user_info)
+        python::parse_variables(&self.get().user_info)
             .get("handicap")
             .ok_or_else(|| PyKeyError::new_err("'handicap'"))
     }
@@ -1242,7 +1232,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn get_autohop(&self) -> PyResult<i32> {
-        parse_variables(&self.get().user_info)
+        python::parse_variables(&self.get().user_info)
             .get("autohop")
             .map_or_else(
                 || {
@@ -1264,7 +1254,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn get_autoaction(&self) -> PyResult<i32> {
-        parse_variables(&self.get().user_info)
+        python::parse_variables(&self.get().user_info)
             .get("autoaction")
             .map_or_else(
                 || {
@@ -1286,7 +1276,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn get_predictitems(&self) -> PyResult<i32> {
-        parse_variables(&self.get().user_info)
+        python::parse_variables(&self.get().user_info)
             .get("cg_predictitems")
             .map_or_else(
                 || {
@@ -1320,7 +1310,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn get_state(&self) -> PyResult<Option<PlayerState>> {
-        pyshinqlx_player_state(self.py(), self.get().id)
+        embed::pyshinqlx_player_state(self.py(), self.get().id)
     }
 
     fn get_privileges(&self) -> Option<String> {
@@ -1344,24 +1334,26 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
                 Err(PyValueError::new_err("Invalid privilege level."))
             },
             |new_privilege| {
-                pyshinqlx_set_privileges(self.py(), self.get().id, new_privilege.0).map(|_| ())
+                embed::pyshinqlx_set_privileges(self.py(), self.get().id, new_privilege.0)
+                    .map(|_| ())
             },
         )
     }
 
     fn get_country(&self) -> PyResult<String> {
-        parse_variables(&self.get().user_info)
+        python::parse_variables(&self.get().user_info)
             .get("country")
             .ok_or_else(|| PyKeyError::new_err("'country'"))
     }
 
     fn set_country(&self, value: &str) -> PyResult<()> {
-        let mut new_cvars = parse_variables(&self.get().player_info.read().userinfo.to_owned());
+        let mut new_cvars =
+            python::parse_variables(&self.get().player_info.read().userinfo.to_owned());
         new_cvars.set("country", value);
         let new_cvars_string: String = new_cvars.into();
 
         let client_command = format!("userinfo \"{new_cvars_string}\"");
-        pyshinqlx_client_command(self.py(), self.get().id, &client_command).map(|_| ())
+        embed::pyshinqlx_client_command(self.py(), self.get().id, &client_command).map(|_| ())
     }
 
     fn get_valid(&self) -> bool {
@@ -1369,11 +1361,11 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn get_stats(&self) -> PyResult<Option<PlayerStats>> {
-        pyshinqlx_player_stats(self.py(), self.get().id)
+        embed::pyshinqlx_player_stats(self.py(), self.get().id)
     }
 
     fn get_ping(&self) -> PyResult<i32> {
-        pyshinqlx_player_stats(self.py(), self.get().id)
+        embed::pyshinqlx_player_stats(self.py(), self.get().id)
             .map(|opt_stats| opt_stats.map(|stats| stats.ping).unwrap_or(999))
     }
 
@@ -1463,13 +1455,17 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
                             Err(PyValueError::new_err("invalid new_weapon"))
                         },
                         |converted_weapon| {
-                            pyshinqlx_set_weapon(self.py(), self.get().id, converted_weapon as i32)
-                                .map(StateReading::Written)
+                            embed::pyshinqlx_set_weapon(
+                                self.py(),
+                                self.get().id,
+                                converted_weapon as i32,
+                            )
+                            .map(StateReading::Written)
                         },
                     )
             })
             .unwrap_or_else(|| {
-                let weapon = pyshinqlx_player_state(self.py(), self.get().id)?
+                let weapon = embed::pyshinqlx_player_state(self.py(), self.get().id)?
                     .map_or(weapon_t::WP_HANDS as i32, |state| state.weapon);
 
                 Ok(StateReading::Current(weapon))
@@ -1516,7 +1512,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn get_holdable(&self) -> PyResult<Option<String>> {
-        pyshinqlx_player_state(self.py(), self.get().id).map(|opt_state| {
+        embed::pyshinqlx_player_state(self.py(), self.get().id).map(|opt_state| {
             opt_state
                 .filter(|state| state.holdable != Holdable::None)
                 .map(|state| state.holdable.to_string())
@@ -1530,16 +1526,18 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
                 Err(PyValueError::new_err("Invalid holdable item."))
             }
             Holdable::Flight => {
-                pyshinqlx_set_holdable(self.py(), self.get().id, Holdable::Flight.into())?;
+                embed::pyshinqlx_set_holdable(self.py(), self.get().id, Holdable::Flight.into())?;
                 let flight = Flight(16000, 16000, 1200, 0);
-                pyshinqlx_set_flight(self.py(), self.get().id, &flight).map(|_| ())
+                embed::pyshinqlx_set_flight(self.py(), self.get().id, &flight).map(|_| ())
             }
-            value => pyshinqlx_set_holdable(self.py(), self.get().id, value.into()).map(|_| ()),
+            value => {
+                embed::pyshinqlx_set_holdable(self.py(), self.get().id, value.into()).map(|_| ())
+            }
         }
     }
 
     fn drop_holdable(&self) -> PyResult<()> {
-        pyshinqlx_drop_holdable(self.py(), self.get().id).map(|_| ())
+        embed::pyshinqlx_drop_holdable(self.py(), self.get().id).map(|_| ())
     }
 
     fn flight(
@@ -1547,7 +1545,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
         reset: bool,
         kwargs: Option<&Bound<'py, PyDict>>,
     ) -> PyResult<StateReading<Flight>> {
-        let opt_state = pyshinqlx_player_state(self.py(), self.get().id)?;
+        let opt_state = embed::pyshinqlx_player_state(self.py(), self.get().id)?;
         let init_flight = if !opt_state
             .as_ref()
             .is_some_and(|state| state.holdable == Holdable::Flight)
@@ -1574,29 +1572,30 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
             kwarg_or(py_kwargs, "refuel", flight.3)?,
         );
 
-        pyshinqlx_set_flight(self.py(), self.get().id, &new_flight).map(StateReading::Written)
+        embed::pyshinqlx_set_flight(self.py(), self.get().id, &new_flight)
+            .map(StateReading::Written)
     }
 
     fn get_location(&self) -> PyResult<Vector3> {
-        pyshinqlx_player_state(self.py(), self.get().id)
+        embed::pyshinqlx_player_state(self.py(), self.get().id)
             .map(|opt_state| opt_state.map_or(Vector3(0, 0, 0), |state| state.position))
     }
 
     fn set_location(&self, value: &Vector3) -> PyResult<bool> {
-        pyshinqlx_set_position(self.py(), self.get().id, value)
+        embed::pyshinqlx_set_position(self.py(), self.get().id, value)
     }
 
     fn get_speed(&self) -> PyResult<Vector3> {
-        pyshinqlx_player_state(self.py(), self.get().id)
+        embed::pyshinqlx_player_state(self.py(), self.get().id)
             .map(|opt_state| opt_state.map_or(Vector3(0, 0, 0), |state| state.velocity))
     }
 
     fn set_speed(&self, value: &Vector3) -> PyResult<bool> {
-        pyshinqlx_set_velocity(self.py(), self.get().id, value)
+        embed::pyshinqlx_set_velocity(self.py(), self.get().id, value)
     }
 
     fn get_weapon_loadout(&self) -> PyResult<Weapons> {
-        pyshinqlx_player_state(self.py(), self.get().id).map(|opt_state| {
+        embed::pyshinqlx_player_state(self.py(), self.get().id).map(|opt_state| {
             opt_state.map_or(
                 Weapons(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
                 |state| state.weapons,
@@ -1605,11 +1604,11 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn set_weapon_loadout(&self, value: &Weapons) -> PyResult<bool> {
-        pyshinqlx_set_weapons(self.py(), self.get().id, value)
+        embed::pyshinqlx_set_weapons(self.py(), self.get().id, value)
     }
 
     fn get_ammo_counts(&self) -> PyResult<Weapons> {
-        pyshinqlx_player_state(self.py(), self.get().id).map(|opt_state| {
+        embed::pyshinqlx_player_state(self.py(), self.get().id).map(|opt_state| {
             opt_state.map_or(
                 Weapons(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
                 |state| state.ammo,
@@ -1618,34 +1617,34 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn set_ammo_counts(&self, value: &Weapons) -> PyResult<bool> {
-        pyshinqlx_set_ammo(self.py(), self.get().id, value)
+        embed::pyshinqlx_set_ammo(self.py(), self.get().id, value)
     }
 
     fn get_powerup_times(&self) -> PyResult<Powerups> {
-        pyshinqlx_player_state(self.py(), self.get().id)
+        embed::pyshinqlx_player_state(self.py(), self.get().id)
             .map(|opt_state| opt_state.map_or(Powerups(0, 0, 0, 0, 0, 0), |state| state.powerups))
     }
 
     fn set_powerup_times(&self, value: &Powerups) -> PyResult<bool> {
-        pyshinqlx_set_powerups(self.py(), self.get().id, value)
+        embed::pyshinqlx_set_powerups(self.py(), self.get().id, value)
     }
 
     fn get_flight_state(&self) -> PyResult<Flight> {
-        pyshinqlx_player_state(self.py(), self.get().id)
+        embed::pyshinqlx_player_state(self.py(), self.get().id)
             .map(|opt_state| opt_state.map_or(Flight(0, 0, 0, 0), |state| state.flight))
     }
 
     fn set_flight_state(&self, value: &Flight) -> PyResult<bool> {
-        let has_flight_holdable = pyshinqlx_player_state(self.py(), self.get().id)?
+        let has_flight_holdable = embed::pyshinqlx_player_state(self.py(), self.get().id)?
             .is_some_and(|state| state.holdable == Holdable::Flight);
         if !has_flight_holdable {
             self.set_holdable(Some("flight"))?;
         }
-        pyshinqlx_set_flight(self.py(), self.get().id, value)
+        embed::pyshinqlx_set_flight(self.py(), self.get().id, value)
     }
 
     fn get_noclip(&self) -> PyResult<bool> {
-        pyshinqlx_player_state(self.py(), self.get().id)
+        embed::pyshinqlx_player_state(self.py(), self.get().id)
             .map(|opt_state| opt_state.map(|state| state.noclip).unwrap_or(false))
     }
 
@@ -1661,29 +1660,29 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
                         .unwrap_or(!value.is_none())
                 })
         });
-        pyshinqlx_noclip(self.py(), self.get().id, noclip_value).map(|_| ())
+        embed::pyshinqlx_noclip(self.py(), self.get().id, noclip_value).map(|_| ())
     }
 
     fn get_health(&self) -> PyResult<i32> {
-        pyshinqlx_player_state(self.py(), self.get().id)
+        embed::pyshinqlx_player_state(self.py(), self.get().id)
             .map(|opt_state| opt_state.map(|state| state.health).unwrap_or(0))
     }
 
     fn set_health(&self, value: i32) -> PyResult<()> {
-        pyshinqlx_set_health(self.py(), self.get().id, value).map(|_| ())
+        embed::pyshinqlx_set_health(self.py(), self.get().id, value).map(|_| ())
     }
 
     fn get_armor(&self) -> PyResult<i32> {
-        pyshinqlx_player_state(self.py(), self.get().id)
+        embed::pyshinqlx_player_state(self.py(), self.get().id)
             .map(|opt_state| opt_state.map(|state| state.armor).unwrap_or(0))
     }
 
     fn set_armor(&self, value: i32) -> PyResult<()> {
-        pyshinqlx_set_armor(self.py(), self.get().id, value).map(|_| ())
+        embed::pyshinqlx_set_armor(self.py(), self.get().id, value).map(|_| ())
     }
 
     fn get_is_alive(&self) -> PyResult<bool> {
-        pyshinqlx_player_state(self.py(), self.get().id)
+        embed::pyshinqlx_player_state(self.py(), self.get().id)
             .map(|opt_state| opt_state.map(|state| state.is_alive).unwrap_or(false))
     }
 
@@ -1691,7 +1690,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
         let current = self.get_is_alive()?;
 
         match (current, value) {
-            (false, true) => pyshinqlx_player_spawn(self.py(), self.get().id).map(|_| ()),
+            (false, true) => embed::pyshinqlx_player_spawn(self.py(), self.get().id).map(|_| ()),
             (true, false) => {
                 self.set_health(0)?;
                 #[allow(
@@ -1715,22 +1714,22 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn get_is_frozen(&self) -> PyResult<bool> {
-        pyshinqlx_player_state(self.py(), self.get().id)
+        embed::pyshinqlx_player_state(self.py(), self.get().id)
             .map(|opt_state| opt_state.map(|state| state.is_frozen).unwrap_or(false))
     }
 
     fn get_is_chatting(&self) -> PyResult<bool> {
-        pyshinqlx_player_state(self.py(), self.get().id)
+        embed::pyshinqlx_player_state(self.py(), self.get().id)
             .map(|opt_state| opt_state.map(|state| state.is_chatting).unwrap_or(false))
     }
 
     fn get_score(&self) -> PyResult<i32> {
-        pyshinqlx_player_stats(self.py(), self.get().id)
+        embed::pyshinqlx_player_stats(self.py(), self.get().id)
             .map(|opt_stats| opt_stats.map(|stats| stats.score).unwrap_or(0))
     }
 
     fn set_score(&self, value: i32) -> PyResult<()> {
-        pyshinqlx_set_score(self.py(), self.get().id, value).map(|_| ())
+        embed::pyshinqlx_set_score(self.py(), self.get().id, value).map(|_| ())
     }
 
     fn get_channel(&self) -> Option<Bound<'py, TellChannel>> {
@@ -1748,7 +1747,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
 
     fn center_print(&self, msg: &str) -> PyResult<()> {
         let cmd = format!(r#"cp "{}""#, quoted_text(msg));
-        pyshinqlx_send_server_command(self.py(), Some(self.get().id), &cmd).map(|_| ())
+        embed::pyshinqlx_send_server_command(self.py(), Some(self.get().id), &cmd).map(|_| ())
     }
 
     fn tell(&self, msg: &str, kwargs: Option<&Bound<'py, PyDict>>) -> PyResult<()> {
@@ -1790,7 +1789,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn kick(&self, reason: &str) -> PyResult<()> {
-        pyshinqlx_kick(self.py(), self.get().id, Some(reason))
+        embed::pyshinqlx_kick(self.py(), self.get().id, Some(reason))
     }
 
     fn ban(&self) -> PyResult<()> {
@@ -1844,16 +1843,16 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
 
     fn slap(&self, damage: i32) -> PyResult<()> {
         let slap_cmd = format!("slap {} {}", self.get().id, damage);
-        console_command(&slap_cmd)
+        python::console_command(&slap_cmd)
     }
 
     fn slay(&self) -> PyResult<()> {
         let slay_cmd = format!("slay {}", self.get().id);
-        console_command(&slay_cmd)
+        python::console_command(&slay_cmd)
     }
 
     fn slay_with_mod(&self, means_of_death: i32) -> PyResult<()> {
-        pyshinqlx_slay_with_mod(self.py(), self.get().id, means_of_death).map(|_| ())
+        embed::pyshinqlx_slay_with_mod(self.py(), self.get().id, means_of_death).map(|_| ())
     }
 }
 

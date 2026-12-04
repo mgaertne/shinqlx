@@ -771,7 +771,7 @@ mod game_entity_tests {
             gclient_t, gentity_t, gitem_t, itemType_t, meansOfDeath_t, privileges_t, qboolean,
             team_t, trType_t, trace_t,
         },
-        hooks::mock_hooks::shinqlx_set_configstring_context,
+        hooks::mock_hooks,
         prelude::*,
         test_prelude::*,
     };
@@ -2399,7 +2399,7 @@ mod game_entity_tests {
             );
             game_item
         });
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .with(predicate::eq(CS_ITEMS), predicate::eq("001"))
@@ -2467,7 +2467,7 @@ mod game_entity_tests {
             );
             game_item
         });
-        let set_configstring_ctx = shinqlx_set_configstring_context();
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
             .with(predicate::eq(CS_ITEMS), predicate::eq("00"))

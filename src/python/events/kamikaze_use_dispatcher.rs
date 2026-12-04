@@ -59,13 +59,8 @@ mod kamikaze_use_dispatcher_tests {
             types::{CVarBuilder, cvar_t},
         },
         python::{
-            PythonReturnCodes,
-            commands::CommandPriorities,
-            events::EventDispatcherMethods,
-            prelude::*,
-            pyshinqlx_test_support::{
-                default_test_player, python_function_raising_exception, python_function_returning,
-            },
+            PythonReturnCodes, commands::CommandPriorities, events::EventDispatcherMethods,
+            prelude::*, pyshinqlx_test_support,
         },
         test_prelude::{pyshinqlx_setup, *},
     };
@@ -78,8 +73,10 @@ mod kamikaze_use_dispatcher_tests {
             let dispatcher =
                 Bound::new(py, KamikazeUseDispatcher::py_new(py)).expect("this should not happen");
 
-            let result = dispatcher
-                .dispatch(&Bound::new(py, default_test_player()).expect("this should not happen"));
+            let result = dispatcher.dispatch(
+                &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen"),
+            );
             assert!(result.is_ok_and(|value| {
                 value
                     .cast::<PyBool>()
@@ -108,7 +105,8 @@ mod kamikaze_use_dispatcher_tests {
                     let dispatcher = Bound::new(py, KamikazeUseDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let throws_exception_hook = python_function_raising_exception(py);
+                    let throws_exception_hook =
+                        pyshinqlx_test_support::python_function_raising_exception(py);
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -119,7 +117,8 @@ mod kamikaze_use_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                     );
                     assert!(result.is_ok_and(|value| {
                         value
@@ -150,8 +149,10 @@ mod kamikaze_use_dispatcher_tests {
                     let dispatcher = Bound::new(py, KamikazeUseDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_none_hook =
-                        python_function_returning(py, &py.None().into_bound(py));
+                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &py.None().into_bound(py),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -162,7 +163,8 @@ mod kamikaze_use_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                     );
                     assert!(result.is_ok_and(|value| {
                         value
@@ -193,8 +195,10 @@ mod kamikaze_use_dispatcher_tests {
                     let dispatcher = Bound::new(py, KamikazeUseDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_none_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_NONE as i32));
+                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_NONE as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -205,7 +209,8 @@ mod kamikaze_use_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                     );
                     assert!(result.is_ok_and(|value| {
                         value
@@ -236,8 +241,10 @@ mod kamikaze_use_dispatcher_tests {
                     let dispatcher = Bound::new(py, KamikazeUseDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_stop_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP as i32));
+                    let returns_stop_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -248,7 +255,8 @@ mod kamikaze_use_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                     );
                     assert!(result.is_ok_and(|value| {
                         value
@@ -279,8 +287,10 @@ mod kamikaze_use_dispatcher_tests {
                     let dispatcher = Bound::new(py, KamikazeUseDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_stop_event_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP_EVENT as i32));
+                    let returns_stop_event_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP_EVENT as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -291,7 +301,8 @@ mod kamikaze_use_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                     );
                     assert!(result.is_ok_and(|value| {
                         value
@@ -322,8 +333,10 @@ mod kamikaze_use_dispatcher_tests {
                     let dispatcher = Bound::new(py, KamikazeUseDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_stop_event_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP_EVENT as i32));
+                    let returns_stop_event_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP_EVENT as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -334,7 +347,8 @@ mod kamikaze_use_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                     );
                     assert!(result.is_ok_and(|value| {
                         value
@@ -365,7 +379,8 @@ mod kamikaze_use_dispatcher_tests {
                     let dispatcher = Bound::new(py, KamikazeUseDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_string_hook = python_function_returning(py, &"return string");
+                    let returns_string_hook =
+                        pyshinqlx_test_support::python_function_returning(py, &"return string");
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -376,7 +391,8 @@ mod kamikaze_use_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                     );
                     assert!(result.is_ok_and(|value| {
                         value

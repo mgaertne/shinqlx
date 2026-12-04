@@ -5,16 +5,12 @@ use parking_lot::Mutex;
 use pyo3::types::{PyDict, PySet};
 
 use crate::{
-    hooks::mock_hooks::{
-        shinqlx_drop_client_context, shinqlx_execute_client_command_context,
-        shinqlx_send_server_command_context,
-    },
+    hooks::mock_hooks,
     python::{
         AbstractChannel, Player,
         prelude::*,
-        pyshinqlx_test_support::{
-            default_test_player, drop_pending_frame_tasks, run_all_frame_tasks,
-        },
+        pyshinqlx_test_support,
+        pyshinqlx_test_support::{default_test_player, drop_pending_frame_tasks},
     },
 };
 
@@ -277,13 +273,13 @@ impl ServerCommands {
     pub(super) fn capture() -> Self {
         let sent = Arc::new(Mutex::new(Vec::new()));
         let recorded = sent.clone();
-        let context = shinqlx_send_server_command_context();
+        let context = mock_hooks::shinqlx_send_server_command_context();
         context.expect().returning(move |_client, command| {
             recorded.lock().push(command.to_owned());
         });
         let executed = Arc::new(Mutex::new(Vec::new()));
         let recorded = executed.clone();
-        let execute_context = shinqlx_execute_client_command_context();
+        let execute_context = mock_hooks::shinqlx_execute_client_command_context();
         execute_context
             .expect()
             .returning(move |_client, command, _client_ok| {
@@ -291,7 +287,7 @@ impl ServerCommands {
             });
         let dropped = Arc::new(Mutex::new(Vec::new()));
         let recorded = dropped.clone();
-        let drop_context = shinqlx_drop_client_context();
+        let drop_context = mock_hooks::shinqlx_drop_client_context();
         drop_context.expect().returning(move |_client, reason| {
             recorded.lock().push(reason.to_owned());
         });
@@ -327,7 +323,7 @@ impl ServerCommands {
 
     /// The texts of the `print` commands, which is what `tell` and the chat send.
     pub(super) fn printed(&self, py: Python<'_>) -> Vec<String> {
-        let _ = run_all_frame_tasks(py);
+        let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
         self.sent
             .lock()
             .iter()

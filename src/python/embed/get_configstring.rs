@@ -1,10 +1,10 @@
-use crate::python::{get_configstring, prelude::*};
+use crate::{python, python::prelude::*};
 
 /// Gets a configstring.
 #[pyfunction]
 #[pyo3(name = "get_configstring")]
 pub(crate) fn pyshinqlx_get_configstring(_py: Python<'_>, config_id: u16) -> PyResult<String> {
-    get_configstring(config_id)
+    python::get_configstring(config_id)
 }
 
 #[cfg(test)]

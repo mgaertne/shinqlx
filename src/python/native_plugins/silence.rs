@@ -5,20 +5,18 @@ use pyo3::{intern, types::PyDict};
 
 use super::{
     departures::RecentDepartures,
-    register_command, register_hook,
-    target::{
-        INVALID_CLIENT_ID, Resolution, display_name, reply, resolve_with_departures, stop_all,
-        usage,
-    },
-    timed_entries::{
-        Entry, active_entries, expiry_datetime, latest_entry, length_in_seconds, now,
-        revoke_entries, store_entry,
-    },
+    register_command, register_hook, target,
+    target::{INVALID_CLIENT_ID, Resolution},
+    timed_entries,
+    timed_entries::Entry,
 };
-use crate::python::{
-    AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, commands::CommandPriorities,
-    defer_next_frame, embed::pyshinqlx_client_command, events_enum::EventName, player_key,
-    plugin::PluginMethods, prelude::*,
+use crate::{
+    python,
+    python::{
+        AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
+        commands::CommandPriorities, embed::pyshinqlx_client_command, events_enum::EventName,
+        plugin::PluginMethods, prelude::*,
+    },
 };
 
 const STOP_ALL: i32 = PythonReturnCodes::RET_STOP_ALL as i32;
@@ -47,7 +45,7 @@ impl Silenced {
 }
 
 fn silences_key(steam_id: i64) -> String {
-    format!("{}:silences", player_key(steam_id))
+    format!("{}:silences", python::player_key(steam_id))
 }
 
 #[pymethods]
@@ -57,10 +55,10 @@ impl Silence {
         slf: &Bound<'py, Self>,
         steam_id: i64,
     ) -> PyResult<Option<(Bound<'py, PyAny>, f64, String)>> {
-        latest_entry(&slf.as_super().get_db()?, &silences_key(steam_id))?
+        timed_entries::latest_entry(&slf.as_super().get_db()?, &silences_key(steam_id))?
             .map(|silenced| {
                 Ok((
-                    expiry_datetime(slf.py(), &silenced.expires)?,
+                    timed_entries::expiry_datetime(slf.py(), &silenced.expires)?,
                     silenced.score,
                     silenced.reason,
                 ))
@@ -70,7 +68,8 @@ impl Silence {
 
     fn handle_player_loaded(slf: &Bound<'_, Self>, player: &Bound<'_, Player>) -> PyResult<()> {
         let steam_id = player.get_steam_id();
-        let Some(silenced) = latest_entry(&slf.as_super().get_db()?, &silences_key(steam_id))?
+        let Some(silenced) =
+            timed_entries::latest_entry(&slf.as_super().get_db()?, &silences_key(steam_id))?
         else {
             return Ok(());
         };
@@ -110,13 +109,13 @@ impl Silence {
             return Ok(None);
         }
 
-        if now() < silenced.score {
+        if timed_entries::now() < silenced.score {
             player.tell(&silenced.notice(), None)?;
         } else {
             slf.get().silenced.lock().remove(&steam_id);
             player.unmute()?;
             let client_command = wrap_pyfunction!(pyshinqlx_client_command, py)?;
-            defer_next_frame(&client_command, (player.get_id(), cmd))?;
+            python::defer_next_frame(&client_command, (player.get_id(), cmd))?;
         }
         Ok(Some(STOP_ALL))
     }
@@ -151,15 +150,16 @@ impl Silence {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         if msg.len() < 4 {
-            return usage();
+            return target::usage();
         }
         let py = slf.py();
-        let target = match resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
-            Resolution::Target(target) => target,
-            Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
-            Resolution::Reported => return stop_all(),
-        };
-        let name = display_name(&target)?;
+        let target =
+            match target::resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
+                Resolution::Target(target) => target,
+                Resolution::UnknownClientId => return target::reply(channel, INVALID_CLIENT_ID),
+                Resolution::Reported => return target::stop_all(),
+            };
+        let name = target::display_name(&target)?;
         let steam_id = target.steam_id();
         let database = slf.as_super().get_db()?;
 
@@ -170,7 +170,7 @@ impl Silence {
             )?
             .is_truthy()?
         {
-            return reply(
+            return target::reply(
                 channel,
                 &format!(
                     "^6{name}^7 has permission level {MINIMUM_PERMISSION_TO_BE_PROTECTED} or more \
@@ -179,11 +179,12 @@ impl Silence {
             );
         }
 
-        let Some(seconds) = length_in_seconds(&format!("{} {}", msg[2], msg[3])) else {
-            return usage();
+        let Some(seconds) = timed_entries::length_in_seconds(&format!("{} {}", msg[2], msg[3]))
+        else {
+            return target::usage();
         };
 
-        let silenced = store_entry(
+        let silenced = timed_entries::store_entry(
             &database,
             &silences_key(steam_id),
             &player.get_steam_id().into_pyobject(py)?.into_any(),
@@ -196,7 +197,7 @@ impl Silence {
             slf.get().silenced.lock().insert(steam_id, silenced);
             target_player.cast::<Player>()?.mute()?;
         }
-        reply(
+        target::reply(
             channel,
             &format!("^6{name} ^7has been silenced. Silence expires on ^6{expires}^7."),
         )
@@ -209,30 +210,31 @@ impl Silence {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         if msg.len() < 2 {
-            return usage();
+            return target::usage();
         }
         let py = slf.py();
-        let target = match resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
-            Resolution::Target(target) => target,
-            Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
-            Resolution::Reported => return stop_all(),
-        };
-        let name = display_name(&target)?;
+        let target =
+            match target::resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
+                Resolution::Target(target) => target,
+                Resolution::UnknownClientId => return target::reply(channel, INVALID_CLIENT_ID),
+                Resolution::Reported => return target::stop_all(),
+            };
+        let name = target::display_name(&target)?;
         let steam_id = target.steam_id();
 
         let database = slf.as_super().get_db()?;
         let key = silences_key(steam_id);
-        let silences = active_entries(&database, &key)?;
+        let silences = timed_entries::active_entries(&database, &key)?;
         if silences.is_empty() {
-            return reply(channel, &format!("No active silences on ^6{name}^7 found."));
+            return target::reply(channel, &format!("No active silences on ^6{name}^7 found."));
         }
-        revoke_entries(&database, &key, &silences)?;
+        timed_entries::revoke_entries(&database, &key, &silences)?;
 
         slf.get().silenced.lock().remove(&steam_id);
         if let Some(target_player) = target.player() {
             target_player.cast::<Player>()?.unmute()?;
         }
-        reply(channel, &format!("^6{name}^7 has been unsilenced."))
+        target::reply(channel, &format!("^6{name}^7 has been unsilenced."))
     }
 
     fn cmd_checksilence(
@@ -242,18 +244,19 @@ impl Silence {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         if msg.len() < 2 {
-            return usage();
+            return target::usage();
         }
         let py = slf.py();
-        let target = match resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
-            Resolution::Target(target) => target,
-            Resolution::UnknownClientId => return reply(channel, INVALID_CLIENT_ID),
-            Resolution::Reported => return stop_all(),
-        };
-        let name = display_name(&target)?;
+        let target =
+            match target::resolve_with_departures(py, player, &msg[1], &slf.get().departures)? {
+                Resolution::Target(target) => target,
+                Resolution::UnknownClientId => return target::reply(channel, INVALID_CLIENT_ID),
+                Resolution::Reported => return target::stop_all(),
+            };
+        let name = target::display_name(&target)?;
 
         let key = silences_key(target.steam_id());
-        let message = match latest_entry(&slf.as_super().get_db()?, &key)? {
+        let message = match timed_entries::latest_entry(&slf.as_super().get_db()?, &key)? {
             Some(silenced) if silenced.reason.is_empty() => {
                 format!("^6{name}^7 is silenced until ^6{}^7.", silenced.expires)
             }
@@ -263,7 +266,7 @@ impl Silence {
             ),
             None => format!("^6{name} ^7is not silenced."),
         };
-        reply(channel, &message)
+        target::reply(channel, &message)
     }
 }
 
@@ -329,18 +332,15 @@ mod silence_tests {
         python::{
             AbstractChannel, Player, Plugin, PythonReturnCodes,
             native_plugins::{
-                test_support::{
-                    FakeRedis, REDIS_2, REDIS_5, ServerCommands, database_module,
-                    real_player_with_id,
-                },
-                timed_entries::now,
+                test_support,
+                test_support::{FakeRedis, REDIS_2, REDIS_5, ServerCommands},
+                timed_entries,
             },
             plugin::PluginMethods,
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{
-                RestoredAttribute, recorded_replies, recording_channel, with_connected_players,
-            },
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -361,7 +361,7 @@ mod silence_tests {
 
     impl Fixtures<'_> {
         fn replies(&self) -> Vec<String> {
-            recorded_replies(&self.channel)
+            pyshinqlx_test_support::recorded_replies(&self.channel)
         }
 
         fn printed(&self) -> Vec<String> {
@@ -445,13 +445,13 @@ mod silence_tests {
             .into_iter()
             .chain(players.iter().copied())
             .collect::<Vec<_>>();
-        with_connected_players(engine, &connected, || {
+        pyshinqlx_test_support::with_connected_players(engine, &connected, || {
             let commands = ServerCommands::capture();
             Python::attach(|py| {
                 let _fake_redis = FakeRedis::install(py, redis);
-                let module = database_module(py);
-                let caller = real_player_with_id(py, 1, CALLER_ID, "Caller^7", "");
-                let target = real_player_with_id(py, 3, TARGET_ID, "Eve^7", "");
+                let module = test_support::database_module(py);
+                let caller = test_support::real_player_with_id(py, 1, CALLER_ID, "Caller^7", "");
+                let target = test_support::real_player_with_id(py, 3, TARGET_ID, "Eve^7", "");
                 for (name, player) in [("caller", &caller), ("target", &target)] {
                     module
                         .setattr(name, player)
@@ -476,7 +476,7 @@ mod silence_tests {
                 test(Fixtures {
                     plugin,
                     database,
-                    channel: recording_channel(py),
+                    channel: pyshinqlx_test_support::recording_channel(py),
                     caller,
                     target,
                     commands,
@@ -503,7 +503,7 @@ mod silence_tests {
     }
 
     fn leave(fixtures: &Fixtures<'_>, steam_id: i64, name: &str) {
-        let player = real_player_with_id(fixtures.plugin.py(), 9, steam_id, name, "");
+        let player = test_support::real_player_with_id(fixtures.plugin.py(), 9, steam_id, name, "");
         let reason = PyString::new(fixtures.plugin.py(), "quit");
         fixtures
             .plugin
@@ -764,7 +764,7 @@ mod silence_tests {
                     .database
                     .setattr("hset_supports_mapping", hset_supports_mapping)
                     .expect("could not configure the database");
-                let before = now();
+                let before = timed_entries::now();
 
                 let result = Silence::cmd_silence(
                     &fixtures.plugin,
@@ -776,7 +776,7 @@ mod silence_tests {
                 assert_eq!(result.ok(), Some(None));
                 let key = silences_key(TARGET_ID);
                 let score = fixtures.zsets()[&key]["0"];
-                assert!((before + 86_400.0..=now() + 86_400.0).contains(&score));
+                assert!((before + 86_400.0..=timed_entries::now() + 86_400.0).contains(&score));
                 let details = &fixtures.hashes()[&format!("{key}:0")];
                 assert_eq!(details["reason"], "very rude");
                 assert_eq!(details["issued_by"], CALLER_ID.to_string());
@@ -1238,7 +1238,8 @@ mod silence_creation_tests {
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{RestoredAttribute, engine_with_cvars},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -1247,7 +1248,7 @@ mod silence_creation_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn creating_the_plugin_registers_the_hooks_and_the_commands(_pyshinqlx_setup: ()) {
-        let mut engine = engine_with_cvars(&[("zmq_stats_enable", c"0")]);
+        let mut engine = pyshinqlx_test_support::engine_with_cvars(&[("zmq_stats_enable", c"0")]);
         engine.run(|| {
             Python::attach(|py| {
                 let module = PyModule::from_code(

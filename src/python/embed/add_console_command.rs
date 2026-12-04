@@ -1,15 +1,11 @@
-use crate::{
-    commands::cmd_py_command,
-    engine::AddCommand,
-    python::{prelude::*, with_main_engine},
-};
+use crate::{commands::cmd_py_command, engine::AddCommand, python, python::prelude::*};
 
 /// Adds a console command that will be handled by Python code.
 #[pyfunction]
 #[pyo3(name = "add_console_command")]
 pub(crate) fn pyshinqlx_add_console_command(py: Python<'_>, command: &str) -> PyResult<()> {
     py.detach(|| {
-        with_main_engine(|main_engine| {
+        python::with_main_engine(|main_engine| {
             main_engine.add_command(command, cmd_py_command);
 
             Ok(())

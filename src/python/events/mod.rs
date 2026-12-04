@@ -1,4 +1,7 @@
-use crate::python::{PythonReturnCodes, events_enum::EventName, log_exception};
+use crate::{
+    python,
+    python::{PythonReturnCodes, events_enum::EventName},
+};
 mod chat_event_dispatcher;
 mod client_command_dispatcher;
 mod command_dispatcher;
@@ -128,7 +131,7 @@ pub(crate) use vote_started_dispatcher::{VoteStartedDispatcher, VoteStartedDispa
 pub(crate) use weapon_fired_dispatcher::{WeaponFiredDispatcher, WeaponFiredDispatcherMethods};
 
 use super::{commands::CommandPriorities, defer_next_frame, log_debug};
-use crate::python::{get_cvar, prelude::*};
+use crate::python::prelude::*;
 
 pub(crate) fn dispatcher_debug_log(debug_str: &str) {
     if debug_str.len() > 100 {
@@ -169,7 +172,7 @@ pub(crate) fn log_unexpected_return_value(
     handler: &Bound<'_, PyAny>,
 ) {
     if let Err(e) = try_log_unexpected_return_value(py, event_name, result, handler) {
-        log_exception(py, &e);
+        python::log_exception(py, &e);
     }
 }
 
@@ -458,7 +461,7 @@ impl<'py> EventDispatcherMethods<'py> for Bound<'py, EventDispatcher> {
             match handler.call1(self.py(), args) {
                 Err(e) => {
                     cold_path();
-                    log_exception(self.py(), &e);
+                    python::log_exception(self.py(), &e);
                 }
                 Ok(res) => match res.extract::<PythonReturnCodes>(self.py()) {
                     Ok(PythonReturnCodes::RET_NONE) => (),
@@ -478,7 +481,7 @@ impl<'py> EventDispatcherMethods<'py> for Bound<'py, EventDispatcher> {
                         ) {
                             Err(e) => {
                                 cold_path();
-                                log_exception(self.py(), &e);
+                                python::log_exception(self.py(), &e);
                             }
                             Ok(return_handler) if !return_handler.is_none() => {
                                 return return_handler;
@@ -532,7 +535,7 @@ impl<'py> EventDispatcherMethods<'py> for Bound<'py, EventDispatcher> {
                 PyAttributeError::new_err("Cannot add a hook from an event dispatcher with no need_zmq_stats_enabled flag.")
             })?;
 
-        let zmq_enabled_cvar = get_cvar("zmq_stats_enable")?;
+        let zmq_enabled_cvar = python::get_cvar("zmq_stats_enable")?;
         let zmq_enabled = zmq_enabled_cvar.is_some_and(|value| value != "0");
         if need_zmq_stats_enabled && !zmq_enabled {
             cold_path();
@@ -650,7 +653,7 @@ mod event_gate_tests {
         },
         python::{
             commands::CommandPriorities, events::set_event_listened_to, events_enum::EventName,
-            prelude::*, pyshinqlx_test_support::python_function_returning,
+            prelude::*, pyshinqlx_test_support,
         },
         test_prelude::{pyshinqlx_setup, *},
     };
@@ -713,7 +716,10 @@ mod event_gate_tests {
                     Python::attach(|py| {
                         let dispatcher = Bound::new(py, WeaponFiredDispatcher::py_new(py))
                             .expect("this should not happen");
-                        let hook = python_function_returning(py, &py.None().into_bound(py));
+                        let hook = pyshinqlx_test_support::python_function_returning(
+                            py,
+                            &py.None().into_bound(py),
+                        );
 
                         dispatcher
                             .as_super()
@@ -799,13 +805,8 @@ mod event_dispatcher_tests {
             types::{CVarBuilder, cvar_t},
         },
         python::{
-            PythonReturnCodes,
-            commands::CommandPriorities,
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{
-                python_function_raising_exception, python_function_returning,
-            },
+            PythonReturnCodes, commands::CommandPriorities, prelude::*,
+            pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
         },
         test_prelude::*,
     };
@@ -873,7 +874,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                             intern!(py, "add_hook"),
                             (
                                 "plugin",
-                                python_function_returning(py, &py.None().into_bound(py)),
+                                pyshinqlx_test_support::python_function_returning(
+                                    py,
+                                    &py.None().into_bound(py),
+                                ),
                                 CommandPriorities::PRI_LOWEST as i32,
                             ),
                         )
@@ -927,7 +931,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                             intern!(py, "add_hook"),
                             (
                                 "prio5_plugin",
-                                python_function_returning(py, &py.None().into_bound(py)),
+                                pyshinqlx_test_support::python_function_returning(
+                                    py,
+                                    &py.None().into_bound(py),
+                                ),
                                 CommandPriorities::PRI_LOWEST as i32,
                             ),
                         )
@@ -937,7 +944,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                             intern!(py, "add_hook"),
                             (
                                 "prio4_plugin",
-                                python_function_returning(py, &py.None().into_bound(py)),
+                                pyshinqlx_test_support::python_function_returning(
+                                    py,
+                                    &py.None().into_bound(py),
+                                ),
                                 CommandPriorities::PRI_LOW as i32,
                             ),
                         )
@@ -948,7 +958,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                             intern!(py, "add_hook"),
                             (
                                 "prio3_plugin",
-                                python_function_returning(py, &py.None().into_bound(py)),
+                                pyshinqlx_test_support::python_function_returning(
+                                    py,
+                                    &py.None().into_bound(py),
+                                ),
                                 CommandPriorities::PRI_NORMAL as i32,
                             ),
                         )
@@ -959,7 +972,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                             intern!(py, "add_hook"),
                             (
                                 "prio2_plugin",
-                                python_function_returning(py, &py.None().into_bound(py)),
+                                pyshinqlx_test_support::python_function_returning(
+                                    py,
+                                    &py.None().into_bound(py),
+                                ),
                                 CommandPriorities::PRI_HIGH as i32,
                             ),
                         )
@@ -970,7 +986,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                             intern!(py, "add_hook"),
                             (
                                 "prio1_plugin",
-                                python_function_returning(py, &py.None().into_bound(py)),
+                                pyshinqlx_test_support::python_function_returning(
+                                    py,
+                                    &py.None().into_bound(py),
+                                ),
                                 CommandPriorities::PRI_HIGHEST as i32,
                             ),
                         )
@@ -1020,7 +1039,8 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                 Python::attach(|py| {
                     let dispatcher = custom_dispatcher(py);
 
-                    let throws_exception_hook = python_function_raising_exception(py);
+                    let throws_exception_hook =
+                        pyshinqlx_test_support::python_function_raising_exception(py);
                     dispatcher
                         .call_method1(
                             intern!(py, "add_hook"),
@@ -1063,8 +1083,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                 Python::attach(|py| {
                     let dispatcher = custom_dispatcher(py);
 
-                    let returns_none_hook =
-                        python_function_returning(py, &py.None().into_bound(py));
+                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &py.None().into_bound(py),
+                    );
                     dispatcher
                         .call_method1(
                             intern!(py, "add_hook"),
@@ -1107,8 +1129,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                 Python::attach(|py| {
                     let dispatcher = custom_dispatcher(py);
 
-                    let returns_none_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_NONE as i32));
+                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_NONE as i32),
+                    );
                     dispatcher
                         .call_method1(
                             intern!(py, "add_hook"),
@@ -1151,8 +1175,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                 Python::attach(|py| {
                     let dispatcher = custom_dispatcher(py);
 
-                    let returns_stop_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP as i32));
+                    let returns_stop_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP as i32),
+                    );
                     dispatcher
                         .call_method1(
                             intern!(py, "add_hook"),
@@ -1195,8 +1221,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                 Python::attach(|py| {
                     let dispatcher = custom_dispatcher(py);
 
-                    let returns_stop_event_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP_EVENT as i32));
+                    let returns_stop_event_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP_EVENT as i32),
+                    );
                     dispatcher
                         .call_method1(
                             intern!(py, "add_hook"),
@@ -1239,8 +1267,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                 Python::attach(|py| {
                     let dispatcher = custom_dispatcher(py);
 
-                    let returns_stop_all_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP_ALL as i32));
+                    let returns_stop_all_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP_ALL as i32),
+                    );
                     dispatcher
                         .call_method1(
                             intern!(py, "add_hook"),
@@ -1283,7 +1313,8 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                 Python::attach(|py| {
                     let dispatcher = custom_dispatcher(py);
 
-                    let returns_string_hook = python_function_returning(py, &"return string");
+                    let returns_string_hook =
+                        pyshinqlx_test_support::python_function_returning(py, &"return string");
                     dispatcher
                         .call_method1(
                             intern!(py, "add_hook"),
@@ -1327,12 +1358,14 @@ class CustomDispatcher(shinqlx.EventDispatcher):
             .run(|| {
                 Python::attach(|py| {
                     let dispatcher = custom_dispatcher(py);
-                    let return_handler = python_function_raising_exception(py);
+                    let return_handler =
+                        pyshinqlx_test_support::python_function_raising_exception(py);
                     dispatcher
                         .setattr(intern!(py, "handle_return"), return_handler)
                         .expect("this should not happen");
 
-                    let returns_string_hook = python_function_returning(py, &"return string");
+                    let returns_string_hook =
+                        pyshinqlx_test_support::python_function_returning(py, &"return string");
                     dispatcher
                         .call_method1(
                             intern!(py, "add_hook"),
@@ -1376,13 +1409,16 @@ class CustomDispatcher(shinqlx.EventDispatcher):
             .run(|| {
                 Python::attach(|py| {
                     let dispatcher = custom_dispatcher(py);
-                    let return_handler =
-                        python_function_returning(py, &"return_handler string return");
+                    let return_handler = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &"return_handler string return",
+                    );
                     dispatcher
                         .setattr(intern!(py, "handle_return"), return_handler)
                         .expect("this should not happen");
 
-                    let returns_string_hook = python_function_returning(py, &"return string");
+                    let returns_string_hook =
+                        pyshinqlx_test_support::python_function_returning(py, &"return string");
                     dispatcher
                         .call_method1(
                             intern!(py, "add_hook"),
@@ -1414,7 +1450,8 @@ class CustomDispatcher(shinqlx.EventDispatcher):
         Python::attach(|py| {
             let dispatcher = custom_dispatcher(py);
 
-            let default_hook = python_function_returning(py, &py.None().into_bound(py));
+            let default_hook =
+                pyshinqlx_test_support::python_function_returning(py, &py.None().into_bound(py));
             let result = dispatcher.call_method1(
                 intern!(py, "add_hook"),
                 ("test_plugin", default_hook.unbind(), priority),
@@ -1449,7 +1486,8 @@ class NamelessDispatcher(shinqlx.EventDispatcher):
             .call0()
             .expect("this should not happen");
 
-            let default_hook = python_function_returning(py, &py.None().into_bound(py));
+            let default_hook =
+                pyshinqlx_test_support::python_function_returning(py, &py.None().into_bound(py));
             let result = nameless_dispatcher.call_method1(
                 intern!(py, "add_hook"),
                 (
@@ -1488,7 +1526,8 @@ class ZmqLessDispatcher(shinqlx.EventDispatcher):
             .call0()
             .expect("this should not happen");
 
-            let default_hook = python_function_returning(py, &py.None().into_bound(py));
+            let default_hook =
+                pyshinqlx_test_support::python_function_returning(py, &py.None().into_bound(py));
             let result = zmq_less_dispatcher.call_method1(
                 intern!(py, "add_hook"),
                 (
@@ -1541,7 +1580,10 @@ class ZmqEnabledDispatcher(shinqlx.EventDispatcher):
                     .call0()
                     .expect("this should not happen");
 
-                    let default_hook = python_function_returning(py, &py.None().into_bound(py));
+                    let default_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &py.None().into_bound(py),
+                    );
                     let result = zmq_dispatcher.call_method1(
                         intern!(py, "add_hook"),
                         (
@@ -1576,7 +1618,10 @@ class ZmqEnabledDispatcher(shinqlx.EventDispatcher):
                 Python::attach(|py| {
                     let dispatcher = custom_dispatcher(py);
 
-                    let default_hook = python_function_returning(py, &py.None().into_bound(py));
+                    let default_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &py.None().into_bound(py),
+                    );
                     dispatcher
                         .call_method1(
                             intern!(py, "add_hook"),
@@ -1627,7 +1672,8 @@ class NamelessDispatcher(shinqlx.EventDispatcher):
             .call0()
             .expect("this should not happen");
 
-            let default_hook = python_function_returning(py, &py.None().into_bound(py));
+            let default_hook =
+                pyshinqlx_test_support::python_function_returning(py, &py.None().into_bound(py));
             let result = nameless_dispatcher.call_method1(
                 intern!(py, "remove_hook"),
                 (
@@ -1648,7 +1694,8 @@ class NamelessDispatcher(shinqlx.EventDispatcher):
         Python::attach(|py| {
             let dispatcher = custom_dispatcher(py);
 
-            let default_hook = python_function_returning(py, &py.None().into_bound(py));
+            let default_hook =
+                pyshinqlx_test_support::python_function_returning(py, &py.None().into_bound(py));
             let result = dispatcher.call_method1(
                 intern!(py, "remove_hook"),
                 (
@@ -1682,7 +1729,10 @@ class NamelessDispatcher(shinqlx.EventDispatcher):
                 Python::attach(|py| {
                     let dispatcher = custom_dispatcher(py);
 
-                    let default_hook = python_function_returning(py, &py.None().into_bound(py));
+                    let default_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &py.None().into_bound(py),
+                    );
                     dispatcher
                         .call_method1(
                             intern!(py, "add_hook"),
@@ -2152,12 +2202,8 @@ mod event_dispatchers_python_interface_tests {
             types::{CVarBuilder, cvar_t},
         },
         python::{
-            commands::CommandPriorities,
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{
-                RestoredAttribute, python_function_returning, run_all_frame_tasks,
-            },
+            commands::CommandPriorities, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup,
+            pyshinqlx_test_support, pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -2233,7 +2279,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                 let dispatcher = custom_dispatcher_type(py)
                     .call0()
                     .expect("could not create the dispatcher");
-                let hook = python_function_returning(py, &py.None().into_bound(py));
+                let hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &py.None().into_bound(py),
+                );
                 dispatcher
                     .call_method1(
                         intern!(py, "add_hook"),
@@ -2279,7 +2328,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                 shinqlx
                     .setattr(intern!(py, "EVENT_DISPATCHERS"), registry)
                     .expect("could not set the registry");
-                let hook = python_function_returning(py, &py.None().into_bound(py));
+                let hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &py.None().into_bound(py),
+                );
 
                 let result = {
                     let _in_use = dispatcher
@@ -2296,7 +2348,8 @@ class CustomDispatcher(shinqlx.EventDispatcher):
 
                 assert!(result.is_ok());
                 assert_eq!(registered_hooks(&dispatcher), 0);
-                run_all_frame_tasks(py).expect("could not run the frame tasks");
+                pyshinqlx_test_support::run_all_frame_tasks(py)
+                    .expect("could not run the frame tasks");
                 assert_eq!(registered_hooks(&dispatcher), 1);
             })
         });
@@ -2324,7 +2377,10 @@ class CustomDispatcher(shinqlx.EventDispatcher):
                 shinqlx
                     .setattr(intern!(py, "EVENT_DISPATCHERS"), registry)
                     .expect("could not set the registry");
-                let hook = python_function_returning(py, &py.None().into_bound(py));
+                let hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &py.None().into_bound(py),
+                );
                 dispatcher
                     .call_method1(
                         intern!(py, "add_hook"),
@@ -2347,7 +2403,8 @@ class CustomDispatcher(shinqlx.EventDispatcher):
 
                 assert!(result.is_ok());
                 assert_eq!(registered_hooks(&dispatcher), 1);
-                run_all_frame_tasks(py).expect("could not run the frame tasks");
+                pyshinqlx_test_support::run_all_frame_tasks(py)
+                    .expect("could not run the frame tasks");
                 assert_eq!(registered_hooks(&dispatcher), 0);
             })
         });
@@ -2445,7 +2502,7 @@ class CustomDispatcher(shinqlx.EventDispatcher):
 
             assert!(result.is_ok());
             assert!(manager.contains("custom_event").unwrap_or(false));
-            run_all_frame_tasks(py).expect("could not run the frame tasks");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("could not run the frame tasks");
             assert!(!manager.contains("custom_event").unwrap_or(true));
         });
     }

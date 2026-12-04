@@ -6,7 +6,10 @@ use pyo3::{
 };
 
 use super::super::{COMMANDS, CommandInvokerMethods, Player};
-use crate::python::{events_enum::EventName, log_exception, prelude::*};
+use crate::{
+    python,
+    python::{events_enum::EventName, prelude::*},
+};
 
 /// Event that triggers with the "say" command.
 #[pyclass(module = "_events", name = "ChatEventDispatcher", extends = EventDispatcher, frozen)]
@@ -61,7 +64,7 @@ impl<'py> ChatEventDispatcherMethods<'py> for Bound<'py, ChatEventDispatcher> {
         match try_handle_input(self.py(), player, msg, channel) {
             Err(e) => {
                 cold_path();
-                log_exception(self.py(), &e);
+                python::log_exception(self.py(), &e);
             }
             Ok(false) => {
                 return Ok(PyBool::new(self.py(), false).to_owned().into_any());
@@ -125,10 +128,7 @@ mod chat_event_dispatcher_tests {
                 EventDispatcherMethods,
             },
             prelude::*,
-            pyshinqlx_test_support::{
-                default_test_player, python_function_raising_exception, python_function_returning,
-                test_plugin,
-            },
+            pyshinqlx_test_support,
         },
         test_prelude::{pyshinqlx_setup, *},
     };
@@ -160,7 +160,8 @@ mod chat_event_dispatcher_tests {
                 Bound::new(py, ChatEventDispatcher::py_new(py)).expect("this should not happen");
 
             let result = dispatcher.dispatch(
-                &Bound::new(py, default_test_player()).expect("this should not happen"),
+                &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen"),
                 "asdf",
                 &default_channel(py),
             );
@@ -194,7 +195,8 @@ mod chat_event_dispatcher_tests {
                     let dispatcher = Bound::new(py, ChatEventDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let throws_exception_hook = python_function_raising_exception(py);
+                    let throws_exception_hook =
+                        pyshinqlx_test_support::python_function_raising_exception(py);
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -205,7 +207,8 @@ mod chat_event_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                         "asdf",
                         &default_channel(py),
                     );
@@ -240,8 +243,10 @@ mod chat_event_dispatcher_tests {
                     let dispatcher = Bound::new(py, ChatEventDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_none_hook =
-                        python_function_returning(py, &py.None().into_bound(py));
+                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &py.None().into_bound(py),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -252,7 +257,8 @@ mod chat_event_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                         "asdf",
                         &default_channel(py),
                     );
@@ -287,8 +293,10 @@ mod chat_event_dispatcher_tests {
                     let dispatcher = Bound::new(py, ChatEventDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_none_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_NONE as i32));
+                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_NONE as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -299,7 +307,8 @@ mod chat_event_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                         "asdf",
                         &default_channel(py),
                     );
@@ -334,8 +343,10 @@ mod chat_event_dispatcher_tests {
                     let dispatcher = Bound::new(py, ChatEventDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_stop_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP as i32));
+                    let returns_stop_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -346,7 +357,8 @@ mod chat_event_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                         "asdf",
                         &default_channel(py),
                     );
@@ -381,8 +393,10 @@ mod chat_event_dispatcher_tests {
                     let dispatcher = Bound::new(py, ChatEventDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_stop_event_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP_EVENT as i32));
+                    let returns_stop_event_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP_EVENT as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -393,7 +407,8 @@ mod chat_event_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                         "asdf",
                         &default_channel(py),
                     );
@@ -428,8 +443,10 @@ mod chat_event_dispatcher_tests {
                     let dispatcher = Bound::new(py, ChatEventDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_stop_all_hook =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP_ALL as i32));
+                    let returns_stop_all_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP_ALL as i32),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -440,7 +457,8 @@ mod chat_event_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                         "asdf",
                         &default_channel(py),
                     );
@@ -475,7 +493,8 @@ mod chat_event_dispatcher_tests {
                     let dispatcher = Bound::new(py, ChatEventDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_string_hook = python_function_returning(py, &"return string");
+                    let returns_string_hook =
+                        pyshinqlx_test_support::python_function_returning(py, &"return string");
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -486,7 +505,8 @@ mod chat_event_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                         "asdf",
                         &default_channel(py),
                     );
@@ -518,9 +538,13 @@ mod chat_event_dispatcher_tests {
             .with_find_cvar(|cmd| cmd != "zmq_stats_enable", |_| None, 0..)
             .run(|| {
                 Python::attach(|py| {
-                    let plugin = test_plugin(py).call0().expect("this should not happen");
-                    let cmd_handler =
-                        python_function_returning(py, &(PythonReturnCodes::RET_STOP as i32));
+                    let plugin = pyshinqlx_test_support::test_plugin(py)
+                        .call0()
+                        .expect("this should not happen");
+                    let cmd_handler = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_STOP as i32),
+                    );
                     let command = Command::py_new(
                         &plugin,
                         PyString::intern(py, "asdf").as_any(),
@@ -553,8 +577,10 @@ mod chat_event_dispatcher_tests {
                     let dispatcher = Bound::new(py, ChatEventDispatcher::py_new(py))
                         .expect("this should not happen");
 
-                    let returns_none_hook =
-                        python_function_returning(py, &py.None().into_bound(py));
+                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &py.None().into_bound(py),
+                    );
                     dispatcher
                         .as_super()
                         .add_hook(
@@ -565,7 +591,8 @@ mod chat_event_dispatcher_tests {
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                         "asdf",
                         &default_channel(py),
                     );

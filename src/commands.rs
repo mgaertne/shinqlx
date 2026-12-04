@@ -14,10 +14,8 @@ use crate::{
         scoreboard_trim::TRIM_COUNTERS,
     },
     prelude::*,
-    python::{
-        CUSTOM_COMMAND_HANDLER, PluginCommandEntry, is_false, new_game_dispatcher,
-        plugin_command_entries, prelude::*, rcon_dispatcher,
-    },
+    python,
+    python::{CUSTOM_COMMAND_HANDLER, PluginCommandEntry, prelude::*},
 };
 
 #[unsafe(no_mangle)]
@@ -255,7 +253,7 @@ pub extern "C" fn cmd_py_rcon() {
             return;
         };
 
-        rcon_dispatcher(commands);
+        python::rcon_dispatcher(commands);
     });
 }
 
@@ -274,7 +272,8 @@ pub extern "C" fn cmd_py_command() {
                         Some(args) => custom_command_handler.call1(py, (args,)),
                     };
 
-                    if result.is_err() || result.is_ok_and(|value| is_false(value.bind(py))) {
+                    if result.is_err() || result.is_ok_and(|value| python::is_false(value.bind(py)))
+                    {
                         main_engine.com_printf(
                             "The command failed to be executed. pyshinqlx found no handler.\n",
                         );
@@ -293,12 +292,12 @@ pub extern "C" fn cmd_restart_python() {
             true if pyshinqlx_reload().is_ok() => {
                 // shinqlx initializes after the first new game starts, but since the game already
                 // start, we manually trigger the event to make it initialize properly.
-                new_game_dispatcher(false);
+                python::new_game_dispatcher(false);
             }
             false if pyshinqlx_initialize().is_ok() => {
                 // shinqlx initializes after the first new game starts, but since the game already
                 // start, we manually trigger the event to make it initialize properly.
-                new_game_dispatcher(false);
+                python::new_game_dispatcher(false);
             }
             _ => (),
         }
@@ -385,7 +384,8 @@ pub extern "C" fn cmd_plugin_commands() {
         let command_prefix = main_engine
             .find_cvar("qlx_commandPrefix")
             .map_or_else(|| "!".to_string(), |cvar| cvar.get_string().to_string());
-        let listing = plugin_commands_listing(&plugin_command_entries(), &command_prefix, plugin);
+        let listing =
+            plugin_commands_listing(&python::plugin_command_entries(), &command_prefix, plugin);
         for line in listing.split_inclusive('\n') {
             main_engine.com_printf(line);
         }
@@ -463,11 +463,8 @@ mod commands_tests {
     use crate::{
         engine::{PythonInitializationError, types::entity_event_t},
         python::{
-            COMMANDS, CUSTOM_COMMAND_HANDLER,
-            prelude::*,
-            pyshinqlx_test_support::{
-                ReplacedGlobal, python_function_raising_exception, python_function_returning,
-            },
+            COMMANDS, CUSTOM_COMMAND_HANDLER, prelude::*, pyshinqlx_test_support,
+            pyshinqlx_test_support::ReplacedGlobal,
         },
         test_prelude::*,
     };
@@ -1188,8 +1185,10 @@ def handler(params):
             .with_args(None, 1)
             .run(|| {
                 Python::attach(|py| {
-                    let custom_command_handler =
-                        python_function_returning(py, &PyBool::new(py, true));
+                    let custom_command_handler = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &PyBool::new(py, true),
+                    );
                     CUSTOM_COMMAND_HANDLER.store(Some(custom_command_handler.unbind().into()));
 
                     cmd_py_command();
@@ -1209,7 +1208,8 @@ def handler(params):
             .with_args(None, 1)
             .run(|| {
                 Python::attach(|py| {
-                    let custom_command_handler = python_function_raising_exception(py);
+                    let custom_command_handler =
+                        pyshinqlx_test_support::python_function_raising_exception(py);
                     CUSTOM_COMMAND_HANDLER.store(Some(custom_command_handler.unbind().into()));
 
                     cmd_py_command();
@@ -1229,8 +1229,10 @@ def handler(params):
             .with_args(None, 1)
             .run(|| {
                 Python::attach(|py| {
-                    let custom_command_handler =
-                        python_function_returning(py, &PyBool::new(py, false));
+                    let custom_command_handler = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &PyBool::new(py, false),
+                    );
                     CUSTOM_COMMAND_HANDLER.store(Some(custom_command_handler.unbind().into()));
 
                     cmd_py_command();

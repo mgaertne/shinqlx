@@ -7,10 +7,7 @@ use std::path::PathBuf;
 
 use pyo3::types::PyTuple;
 
-use super::{
-    map_info::{enum_member, repr_option, tuple_of},
-    string_enums::DemoStates,
-};
+use super::{map_info, string_enums::DemoStates};
 use crate::python::prelude::*;
 
 /// A player of a recording.
@@ -52,7 +49,7 @@ impl DemoRequest {
     fn __repr__(&self) -> String {
         format!(
             "DemoRequest(requested_by={}, reason={:?}, time={})",
-            repr_option(self.requested_by.as_ref()),
+            map_info::repr_option(self.requested_by.as_ref()),
             self.reason,
             self.time
         )
@@ -186,13 +183,13 @@ impl Recording {
     /// Everyone who was in the game, spectators included.
     #[getter]
     fn players<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        tuple_of(py, self.players.iter().cloned())
+        map_info::tuple_of(py, self.players.iter().cloned())
     }
 
     /// The requests to keep the recording.
     #[getter]
     fn requests<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        tuple_of(py, self.requests.iter().cloned())
+        map_info::tuple_of(py, self.requests.iter().cloned())
     }
 
     /// The identifier the stats of the game give the match, `None` without a match.
@@ -210,7 +207,7 @@ impl Recording {
     /// What the game reported about the players at the end of the match, or when they left it.
     #[getter]
     fn scores<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        tuple_of(py, self.scores.iter().cloned())
+        map_info::tuple_of(py, self.scores.iter().cloned())
     }
 
     fn __repr__(&self) -> String {
@@ -219,7 +216,7 @@ impl Recording {
             self.name,
             self.map,
             self.started,
-            repr_option(self.ended.as_ref()),
+            map_info::repr_option(self.ended.as_ref()),
             self.size
         )
     }
@@ -238,7 +235,7 @@ impl DemoStatus {
     /// What the recorder is doing.
     #[getter]
     fn state<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        enum_member(py, "DemoStates", self.state)
+        map_info::enum_member(py, "DemoStates", self.state)
     }
 
     /// The running recording, if there is one.
@@ -251,7 +248,7 @@ impl DemoStatus {
         format!(
             "DemoStatus(state={:?}, current={})",
             self.state,
-            repr_option(self.current.as_ref().map(|current| &current.name))
+            map_info::repr_option(self.current.as_ref().map(|current| &current.name))
         )
     }
 }
@@ -293,7 +290,7 @@ pub(super) fn all_recordings(py: Python<'_>) -> PyResult<Vec<Recording>> {
 #[pyfunction]
 #[pyo3(name = "recordings")]
 pub(crate) fn pyshinqlx_recordings(py: Python<'_>) -> PyResult<Bound<'_, PyTuple>> {
-    tuple_of(py, all_recordings(py)?)
+    map_info::tuple_of(py, all_recordings(py)?)
 }
 
 /// The recording of a name.
@@ -341,7 +338,7 @@ pub(crate) fn pyshinqlx_export_demo<'py>(
                 .collect::<PyResult<Vec<_>>>()
         })
         .transpose()?;
-    tuple_of(
+    map_info::tuple_of(
         py,
         library::export(py, name, &directory, steam_ids, include_private)?,
     )
@@ -418,30 +415,27 @@ mod library {
             catalog,
             catalog::{ExportFailure, RecorderState, RecordingInfo, catalog},
         },
+        python,
         python::{
-            DemoResult, DemoScore, event_dispatcher,
-            events::{DemoFinishedDispatcherMethods, event_wanted},
-            events_enum::EventName,
-            log_exception,
-            prelude::*,
-            pyshinqlx_is_initialized,
+            DemoResult, DemoScore, events, events::DemoFinishedDispatcherMethods,
+            events_enum::EventName, prelude::*,
         },
     };
 
     /// Tells the plugins that the file of a recording is written.
     pub(crate) fn demo_finished_dispatcher(recording: &RecordingInfo) {
-        if !event_wanted(EventName::DemoFinished) || !pyshinqlx_is_initialized() {
+        if !events::event_wanted(EventName::DemoFinished) || !pyshinqlx_is_initialized() {
             return;
         }
         Python::attach(|py| {
             if let Err(error) = dispatch_finished(py, Recording::from(recording)) {
-                log_exception(py, &error);
+                python::log_exception(py, &error);
             }
         });
     }
 
     fn dispatch_finished(py: Python<'_>, recording: Recording) -> PyResult<()> {
-        let dispatcher = event_dispatcher(
+        let dispatcher = python::event_dispatcher(
             py,
             intern!(py, EventName::DemoFinished.as_str()),
             "could not get access to demo finished dispatcher",
@@ -669,7 +663,7 @@ else:
     )]
     #[serial]
     fn hooked_plugins_hear_of_finished_recordings(_pyshinqlx_setup: ()) {
-        use core::{borrow::BorrowMut, sync::atomic::Ordering};
+        use core::borrow::BorrowMut;
 
         use ql_sqx::sidecar::Sidecar;
 
@@ -680,7 +674,7 @@ else:
                 types::{CVarBuilder, cvar_t},
             },
             python::{
-                EVENT_DISPATCHERS, PYSHINQLX_INITIALIZED,
+                EVENT_DISPATCHERS,
                 commands::CommandPriorities,
                 events::{
                     DemoFinishedDispatcher, EventDispatcher, EventDispatcherManager,
@@ -727,14 +721,14 @@ else:
                         )
                         .expect("hooked");
 
-                    let initialized = PYSHINQLX_INITIALIZED.swap(true, Ordering::AcqRel);
+                    let is_initialized_ctx = pyshinqlx_is_initialized_context();
+                    is_initialized_ctx.expect().return_const(true);
                     library::demo_finished_dispatcher(&RecordingInfo {
                         name: "finished".into(),
                         path: "/nowhere/finished.dm_sqx".into(),
                         size: 1,
                         sidecar: Sidecar::default(),
                     });
-                    PYSHINQLX_INITIALIZED.store(initialized, Ordering::Release);
 
                     py.run(c"assert received == [\"finished\"]", Some(&globals), None)
                         .expect("received");

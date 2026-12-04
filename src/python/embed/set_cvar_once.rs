@@ -1,6 +1,7 @@
 use crate::{
     engine::{FindCVar, GetCVar},
-    python::{prelude::*, with_main_engine},
+    python,
+    python::prelude::*,
 };
 
 /// Sets a cvar if no cvar is already set.
@@ -19,7 +20,7 @@ pub(crate) fn pyshinqlx_set_cvar_once(
 /// Creates the cvar with the value unless it exists already.
 pub(crate) fn set_cvar_once(py: Python<'_>, name: &str, value: &str, flags: i32) -> PyResult<bool> {
     py.detach(|| {
-        with_main_engine(|main_engine| {
+        python::with_main_engine(|main_engine| {
             if main_engine.find_cvar(name).is_some() {
                 return Ok(false);
             }

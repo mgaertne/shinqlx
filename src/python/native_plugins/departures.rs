@@ -3,7 +3,10 @@ use alloc::collections::VecDeque;
 use parking_lot::Mutex;
 
 use super::{target::Candidate, without_trailing_color_reset};
-use crate::python::{Player, PlayerMethods, clean_text, prelude::*};
+use crate::{
+    python,
+    python::{Player, PlayerMethods, prelude::*},
+};
 
 const REMEMBERED_DEPARTURES: usize = 20;
 
@@ -23,14 +26,14 @@ impl RecentDepartures {
 
     /// Those whose name contains the text, ignoring case and colors, the latest first.
     pub(super) fn matching(&self, text: &str) -> Vec<Candidate> {
-        let wanted = clean_text(&text).to_lowercase();
+        let wanted = python::clean_text(&text).to_lowercase();
         if wanted.is_empty() {
             return vec![];
         }
         self.0
             .lock()
             .iter()
-            .filter(|(_, name)| clean_text(name).to_lowercase().contains(&wanted))
+            .filter(|(_, name)| python::clean_text(name).to_lowercase().contains(&wanted))
             .map(|(steam_id, name)| Candidate {
                 steam_id: *steam_id,
                 name: name.clone(),
@@ -46,9 +49,7 @@ mod departures_tests {
 
     use super::{REMEMBERED_DEPARTURES, RecentDepartures};
     use crate::{
-        python::{
-            native_plugins::test_support::real_player, pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
+        python::{native_plugins::test_support, pyshinqlx_setup_fixture::pyshinqlx_setup},
         test_prelude::*,
     };
 
@@ -66,9 +67,9 @@ mod departures_tests {
     fn names_are_matched_without_case_and_colors_latest_first(_pyshinqlx_setup: ()) {
         pyo3::Python::attach(|py| {
             let departures = RecentDepartures::default();
-            departures.remember(&real_player(py, 76_561, "^1Ma^2llory", ""));
-            departures.remember(&real_player(py, 76_562, "Mallet", ""));
-            departures.remember(&real_player(py, 76_563, "Eve", ""));
+            departures.remember(&test_support::real_player(py, 76_561, "^1Ma^2llory", ""));
+            departures.remember(&test_support::real_player(py, 76_562, "Mallet", ""));
+            departures.remember(&test_support::real_player(py, 76_563, "Eve", ""));
 
             assert_eq!(
                 found(&departures, "MALL"),
@@ -87,13 +88,13 @@ mod departures_tests {
     fn only_the_last_name_of_the_latest_departures_is_kept(_pyshinqlx_setup: ()) {
         pyo3::Python::attach(|py| {
             let departures = RecentDepartures::default();
-            departures.remember(&real_player(py, 1000, "first", ""));
-            departures.remember(&real_player(py, 1000, "renamed", ""));
+            departures.remember(&test_support::real_player(py, 1000, "first", ""));
+            departures.remember(&test_support::real_player(py, 1000, "renamed", ""));
 
             assert_eq!(found(&departures, "first"), []);
 
             (0..REMEMBERED_DEPARTURES as i64).for_each(|other| {
-                departures.remember(&real_player(py, 2000 + other, "other", ""));
+                departures.remember(&test_support::real_player(py, 2000 + other, "other", ""));
             });
 
             assert_eq!(found(&departures, "renamed"), []);

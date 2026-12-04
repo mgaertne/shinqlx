@@ -1,10 +1,10 @@
-use crate::python::{console_command, prelude::*};
+use crate::{python, python::prelude::*};
 
 /// Executes a command as if it was executed from the server console.
 #[pyfunction]
 #[pyo3(name = "console_command")]
 pub(crate) fn pyshinqlx_console_command(py: Python<'_>, cmd: &str) -> PyResult<()> {
-    py.detach(|| console_command(cmd))
+    py.detach(|| python::console_command(cmd))
 }
 
 #[cfg(test)]

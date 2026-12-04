@@ -1,14 +1,10 @@
 use rstest::rstest;
 
-use super::{
-    Plugin,
-    lookup::{TargetLookup, lookup_target},
-};
+use super::{Plugin, lookup, lookup::TargetLookup};
 use crate::{
     python::{
-        prelude::*,
-        pyshinqlx_setup_fixture::pyshinqlx_setup,
-        pyshinqlx_test_support::{default_test_player, with_connected_players},
+        prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
+        pyshinqlx_test_support::default_test_player,
     },
     test_prelude::*,
 };
@@ -47,12 +43,12 @@ fn found_id(lookup: TargetLookup) -> Option<i32> {
 #[case("ada2", Some(2))]
 #[case("cy", Some(10))]
 fn a_unique_player_is_found(#[case] target: &str, #[case] expected: Option<i32>) {
-    assert_eq!(found_id(lookup_target(lobby(), target)), expected);
+    assert_eq!(found_id(lookup::lookup_target(lobby(), target)), expected);
 }
 
 #[rstest]
 fn a_valid_id_wins_over_a_name_that_contains_it() {
-    assert_eq!(found_id(lookup_target(lobby(), "3")), Some(3));
+    assert_eq!(found_id(lookup::lookup_target(lobby(), "3")), Some(3));
 }
 
 #[rstest]
@@ -63,7 +59,7 @@ fn a_valid_id_wins_over_a_name_that_contains_it() {
 #[case("id:100")]
 fn an_unknown_target_is_not_found(#[case] target: &str) {
     assert!(matches!(
-        lookup_target(lobby(), target),
+        lookup::lookup_target(lobby(), target),
         TargetLookup::NotFound
     ));
 }
@@ -74,17 +70,17 @@ fn an_unknown_target_is_not_found(#[case] target: &str) {
 #[case("", 4)]
 fn several_matching_names_are_ambiguous(#[case] target: &str, #[case] count: usize) {
     assert!(matches!(
-        lookup_target(lobby(), target),
+        lookup::lookup_target(lobby(), target),
         TargetLookup::Ambiguous(matches) if matches.len() == count
     ));
 }
 
 #[rstest]
 fn a_number_that_is_no_connected_client_is_matched_against_names() {
-    assert_eq!(found_id(lookup_target(lobby(), "3")), Some(3));
+    assert_eq!(found_id(lookup::lookup_target(lobby(), "3")), Some(3));
     let players = vec![player_named(4, "Player 007"), player_named(5, "Eve")];
 
-    assert_eq!(found_id(lookup_target(players, "007")), Some(4));
+    assert_eq!(found_id(lookup::lookup_target(players, "007")), Some(4));
 }
 
 fn recording_caller(py: Python<'_>) -> Bound<'_, PyAny> {
@@ -181,7 +177,7 @@ fn the_class_method_searches_the_connected_players_of_the_engine(
     #[case] target: &str,
     #[case] expected: Option<i32>,
 ) {
-    with_connected_players(
+    pyshinqlx_test_support::with_connected_players(
         MockEngineBuilder::default(),
         &[(0, "Ada"), (2, "Bob")],
         || {
@@ -203,7 +199,7 @@ fn the_class_method_searches_the_connected_players_of_the_engine(
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn the_class_method_lists_the_connected_candidates_of_the_engine(_pyshinqlx_setup: ()) {
-    with_connected_players(
+    pyshinqlx_test_support::with_connected_players(
         MockEngineBuilder::default(),
         &[(0, "Bob"), (1, "Bobby"), (3, "Ann")],
         || {

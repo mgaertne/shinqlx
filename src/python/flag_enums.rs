@@ -9,7 +9,7 @@ use pyo3::{
     types::{PyIterator, PyList},
 };
 
-use super::game_enums::richcmp_with_index;
+use super::game_enums;
 use crate::{
     engine::types::{
         DAMAGE_NO_ARMOR, DAMAGE_NO_KNOCKBACK, DAMAGE_NO_PROTECTION, DAMAGE_NO_TEAM_PROTECTION,
@@ -79,7 +79,7 @@ macro_rules! py_flags {
                 op: CompareOp,
             ) -> PyResult<Py<PyAny>> {
                 let same = other.cast::<Self>().ok().map(|same| same.get().0.bits());
-                richcmp_with_index(slf.py(), slf.get().0.bits(), same, other, op)
+                game_enums::richcmp_with_index(slf.py(), slf.get().0.bits(), same, other, op)
             }
 
             fn __or__(&self, other: i32) -> Self {

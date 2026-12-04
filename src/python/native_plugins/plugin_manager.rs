@@ -1,14 +1,14 @@
 use pyo3::intern;
 
-use super::{
-    register_command,
-    target::{reply, usage},
-};
-use crate::python::{
-    AbstractChannel, Player, Plugin, defer_next_frame,
-    plugin::PluginMethods,
-    plugin_loader::{load_plugin, load_preset_plugins, reload_plugin, unload_plugin},
-    prelude::*,
+use super::{register_command, target};
+use crate::{
+    python,
+    python::{
+        AbstractChannel, Player, Plugin,
+        plugin::PluginMethods,
+        plugin_loader::{load_plugin, load_preset_plugins, reload_plugin, unload_plugin},
+        prelude::*,
+    },
 };
 
 const MANAGER_PERMISSION: i32 = 5;
@@ -55,7 +55,7 @@ fn report(
 ) -> PyResult<Option<i32>> {
     let py = slf.py();
     match action(py, plugin) {
-        Ok(_) => reply(
+        Ok(_) => target::reply(
             channel,
             &format!("Plugin ^6{plugin} ^7has been successfully {success}."),
         ),
@@ -64,7 +64,7 @@ fn report(
                 "Plugin ^6{plugin} ^7has failed to {failure}: {}",
                 describe(py, &err)
             );
-            reply(channel, &message)
+            target::reply(channel, &message)
         }
     }
 }
@@ -90,7 +90,7 @@ impl PluginManager {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(plugin) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
         report(
             slf,
@@ -108,7 +108,7 @@ impl PluginManager {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(plugin) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
         report(
             slf,
@@ -126,10 +126,10 @@ impl PluginManager {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let Some(plugin) = msg.get(1) else {
-            return usage();
+            return target::usage();
         };
         let py = slf.py();
-        defer_next_frame(
+        python::defer_next_frame(
             &slf.getattr(intern!(py, "reload_in_next_frame"))?,
             (plugin, channel),
         )?;
@@ -158,7 +158,7 @@ impl PluginManager {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let py = slf.py();
-        defer_next_frame(
+        python::defer_next_frame(
             &slf.getattr(intern!(py, "load_all_in_next_frame"))?,
             (channel,),
         )?;
@@ -171,13 +171,13 @@ impl PluginManager {
     ) -> PyResult<()> {
         let py = slf.py();
         match (slf.get().actions.load_preset)(py) {
-            Ok(_) => reply(
+            Ok(_) => target::reply(
                 channel,
                 "Successfully loaded all plugins in ^6qlx_plugins^7.",
             ),
             Err(err) => {
                 let message = format!("Plugins failed to load: {}", describe(py, &err));
-                reply(channel, &message)
+                target::reply(channel, &message)
             }
         }
         .map(|_| ())
@@ -196,11 +196,11 @@ impl PluginManager {
                     "Plugin ^6{plugin} ^7has failed to unload: {}",
                     describe(py, &err)
                 );
-                reply(channel, &message)?;
+                target::reply(channel, &message)?;
             }
         }
 
-        reply(
+        target::reply(
             channel,
             &format!(
                 "Successfully unloaded all plugins except {}.",
@@ -216,7 +216,7 @@ impl PluginManager {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         let py = slf.py();
-        defer_next_frame(
+        python::defer_next_frame(
             &slf.getattr(intern!(py, "reload_all_in_next_frame"))?,
             (channel,),
         )?;
@@ -234,11 +234,11 @@ impl PluginManager {
                     "Plugin ^6{plugin} ^7has failed to reload: {}",
                     describe(py, &err)
                 );
-                reply(channel, &message)?;
+                target::reply(channel, &message)?;
             }
         }
 
-        reply(
+        target::reply(
             channel,
             &format!(
                 "Successfully reloaded all plugins except {}.",
@@ -292,13 +292,12 @@ mod plugin_manager_tests {
             AbstractChannel, COMMANDS, EVENT_DISPATCHERS, Plugin, PythonReturnCodes,
             commands::CommandInvoker,
             events::EventDispatcherManager,
-            native_plugins::test_support::{fixture_module, real_player},
+            native_plugins::test_support,
             plugin_loader::{load_plugin, reload_plugin},
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::{
-                RestoredAttribute, recorded_replies, recording_channel, run_all_frame_tasks,
-            },
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -382,7 +381,7 @@ def uninstall():
         }
 
         fn replies(&self) -> Vec<String> {
-            recorded_replies(&self.channel)
+            pyshinqlx_test_support::recorded_replies(&self.channel)
         }
 
         fn logged(&self) -> Vec<String> {
@@ -422,7 +421,7 @@ def uninstall():
                 .lock()
                 .expect("the failing names are not poisoned")
                 .clear();
-            let module = fixture_module(py, FIXTURES);
+            let module = test_support::fixture_module(py, FIXTURES);
             let mut restored = vec![];
             module
                 .call_method0("install")
@@ -451,7 +450,7 @@ def uninstall():
             test(Fixtures {
                 mark: capture::mark(),
                 plugin,
-                channel: recording_channel(py),
+                channel: pyshinqlx_test_support::recording_channel(py),
                 module: module.clone(),
             });
             module
@@ -470,7 +469,7 @@ def uninstall():
     fn commands_with_a_plugin_ask_for_usage_without_one(_pyshinqlx_setup: ()) {
         with_manager(&[], |fixtures| {
             let py = fixtures.plugin.py();
-            let caller = real_player(py, 1234, "Ada^7", "");
+            let caller = test_support::real_player(py, 1234, "Ada^7", "");
 
             for result in [
                 PluginManager::cmd_load(
@@ -510,7 +509,7 @@ def uninstall():
     ) {
         with_manager(&[], |fixtures| {
             let py = fixtures.plugin.py();
-            let caller = real_player(py, 1234, "Ada^7", "");
+            let caller = test_support::real_player(py, 1234, "Ada^7", "");
             let words = msg(&[command, "essentials"]);
             let result = if command == "load" {
                 PluginManager::cmd_load(&fixtures.plugin, &caller, words, &fixtures.channel)
@@ -538,7 +537,7 @@ def uninstall():
     fn load_and_unload_report_their_failure(_pyshinqlx_setup: (), #[case] command: &str) {
         with_manager(&[], |fixtures| {
             let py = fixtures.plugin.py();
-            let caller = real_player(py, 1234, "Ada^7", "");
+            let caller = test_support::real_player(py, 1234, "Ada^7", "");
             fixtures.fail(&format!("{command}_plugin"));
             let words = msg(&[command, "essentials"]);
             let result = if command == "load" {
@@ -563,7 +562,7 @@ def uninstall():
     fn refused_load_is_replied_and_not_logged(_pyshinqlx_setup: ()) {
         with_actions(&["ban"], PluginActions::ENGINE, |fixtures| {
             let py = fixtures.plugin.py();
-            let caller = real_player(py, 1234, "Ada^7", "");
+            let caller = test_support::real_player(py, 1234, "Ada^7", "");
 
             let result = PluginManager::cmd_load(
                 &fixtures.plugin,
@@ -637,7 +636,7 @@ def uninstall():
     ) {
         with_manager(&[], |fixtures| {
             let py = fixtures.plugin.py();
-            let caller = real_player(py, 1234, "Ada^7", "");
+            let caller = test_support::real_player(py, 1234, "Ada^7", "");
             if failing {
                 fixtures.fail("reload_plugin");
             }
@@ -651,7 +650,7 @@ def uninstall():
 
             assert_eq!(result.ok(), Some(None));
             assert!(fixtures.calls().is_empty());
-            assert!(run_all_frame_tasks(py).is_ok());
+            assert!(pyshinqlx_test_support::run_all_frame_tasks(py).is_ok());
             assert_eq!(
                 fixtures.calls(),
                 [("reload_plugin".to_owned(), "silence".to_owned())]
@@ -672,7 +671,7 @@ def uninstall():
     ) {
         with_manager(&[], |fixtures| {
             let py = fixtures.plugin.py();
-            let caller = real_player(py, 1234, "Ada^7", "");
+            let caller = test_support::real_player(py, 1234, "Ada^7", "");
             if failing {
                 fixtures.fail("load_preset_plugins");
             }
@@ -686,7 +685,7 @@ def uninstall():
 
             assert_eq!(result.ok(), Some(None));
             assert!(fixtures.replies().is_empty());
-            assert!(run_all_frame_tasks(py).is_ok());
+            assert!(pyshinqlx_test_support::run_all_frame_tasks(py).is_ok());
             assert_eq!(fixtures.replies(), [expected]);
         });
     }
@@ -697,7 +696,7 @@ def uninstall():
     fn unloadall_unloads_every_other_plugin(_pyshinqlx_setup: ()) {
         with_manager(&["plugin_manager", "silence", "ban"], |fixtures| {
             let py = fixtures.plugin.py();
-            let caller = real_player(py, 1234, "Ada^7", "");
+            let caller = test_support::real_player(py, 1234, "Ada^7", "");
 
             let result = PluginManager::cmd_unloadall(
                 &fixtures.plugin,
@@ -727,7 +726,7 @@ def uninstall():
     fn unloadall_reports_plugins_that_fail_to_unload(_pyshinqlx_setup: ()) {
         with_manager(&["silence"], |fixtures| {
             let py = fixtures.plugin.py();
-            let caller = real_player(py, 1234, "Ada^7", "");
+            let caller = test_support::real_player(py, 1234, "Ada^7", "");
             fixtures.fail("unload_plugin");
 
             let result = PluginManager::cmd_unloadall(
@@ -759,7 +758,7 @@ def uninstall():
     ) {
         with_manager(&["plugin_manager", "silence"], |fixtures| {
             let py = fixtures.plugin.py();
-            let caller = real_player(py, 1234, "Ada^7", "");
+            let caller = test_support::real_player(py, 1234, "Ada^7", "");
             if failing {
                 fixtures.fail("reload_plugin");
             }
@@ -773,7 +772,7 @@ def uninstall():
 
             assert_eq!(result.ok(), Some(None));
             assert!(fixtures.calls().is_empty());
-            assert!(run_all_frame_tasks(py).is_ok());
+            assert!(pyshinqlx_test_support::run_all_frame_tasks(py).is_ok());
             assert_eq!(
                 fixtures.calls(),
                 [("reload_plugin".to_owned(), "silence".to_owned())]

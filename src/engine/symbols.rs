@@ -2,10 +2,8 @@ use core::{hint::cold_path, mem, ptr};
 
 use log::{debug, error};
 #[cfg(target_os = "linux")]
-use procfs::process::MemoryMap;
+use {crate::engine::patterns, procfs::process::MemoryMap};
 
-#[cfg(target_os = "linux")]
-use crate::engine::patterns::pattern_search_module;
 use crate::engine::{QuakeLiveEngineError, patterns::QuakeLiveFunction};
 
 #[cfg(target_os = "linux")]
@@ -22,7 +20,7 @@ pub(super) fn try_find_static_function<FuncType: Copy>(
     maps: &[&MemoryMap],
     func: QuakeLiveFunction,
 ) -> Result<FuncType, QuakeLiveEngineError> {
-    pattern_search_module(maps, func).map_or_else(
+    patterns::pattern_search_module(maps, func).map_or_else(
         || {
             cold_path();
             error!(target: "shinqlx", func = "try_find_static_function"; "Function {} not found", func);

@@ -1,5 +1,6 @@
 use super::super::{
-    target::{Resolution, Target, reply, resolve_text, stop_all, usage},
+    target,
+    target::{Resolution, Target},
     tell,
 };
 use crate::python::{AbstractChannel, Player, prelude::*};
@@ -16,15 +17,15 @@ pub(super) fn lookup_player<'py>(
     invalid: &str,
     tell_caller: bool,
 ) -> PyResult<Lookup<'py>> {
-    match resolve_text(caller.py(), caller, text)? {
+    match target::resolve_text(caller.py(), caller, text)? {
         Resolution::Target(Target::Player(_, player)) => Ok(Lookup::Found(player)),
-        Resolution::Reported => stop_all().map(Lookup::Finished),
+        Resolution::Reported => target::stop_all().map(Lookup::Finished),
         Resolution::Target(_) | Resolution::UnknownClientId if tell_caller => {
             tell(caller, invalid)?;
-            stop_all().map(Lookup::Finished)
+            target::stop_all().map(Lookup::Finished)
         }
         Resolution::Target(_) | Resolution::UnknownClientId => {
-            reply(channel, invalid).map(Lookup::Finished)
+            target::reply(channel, invalid).map(Lookup::Finished)
         }
     }
 }
@@ -36,7 +37,7 @@ pub(super) fn act_on_player<'py>(
     action: impl FnOnce(&Bound<'py, Player>) -> PyResult<()>,
 ) -> PyResult<Option<i32>> {
     let Some(ident) = msg.get(1) else {
-        return usage();
+        return target::usage();
     };
     match lookup_player(caller, channel, ident, "Invalid ID.", false)? {
         Lookup::Found(player) => action(&player).map(|()| None),

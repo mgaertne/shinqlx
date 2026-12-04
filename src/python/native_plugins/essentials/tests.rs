@@ -4,27 +4,23 @@ use mockall::predicate;
 use pyo3::types::PyDict;
 use rstest::rstest;
 
-use super::{
-    Essentials,
-    mappool::{mappool_listing, parse_mappool},
-    player_key,
-    sounds::SOUNDS_FLAG,
-};
+use super::{Essentials, mappool, sounds::SOUNDS_FLAG};
 use crate::{
     engine::types::{CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, team_t},
+    python,
     python::{
         AbstractChannel, CHAT_CHANNEL, Player, PlayerInfo, Plugin, PythonReturnCodes,
         TeamChatChannel,
-        native_plugins::test_support::{
-            FakeRedis, REDIS_5, ServerCommands, database_module, know_player, real_player,
-            real_player_with_id,
+        native_plugins::{
+            test_support,
+            test_support::{FakeRedis, REDIS_5, ServerCommands},
         },
         plugin::PluginMethods,
         prelude::*,
         pyshinqlx_setup_fixture::pyshinqlx_setup,
+        pyshinqlx_test_support,
         pyshinqlx_test_support::{
             RECORDED_VOTE_STATES, ReplacedGlobal, RestoredAttribute, default_test_player_info,
-            engine_with_cvars, recorded_replies, recording_channel, with_connected_teamed_players,
         },
     },
     test_prelude::{MockCurrentLevel, *},
@@ -46,7 +42,7 @@ struct Fixtures<'py> {
 
 impl Fixtures<'_> {
     fn replies(&self) -> Vec<String> {
-        recorded_replies(&self.channel)
+        pyshinqlx_test_support::recorded_replies(&self.channel)
     }
 
     fn told(&self, _player: &Bound<'_, Player>) -> Vec<String> {
@@ -76,7 +72,7 @@ impl Fixtures<'_> {
         self.database
             .getattr("lists")
             .and_then(|lists| {
-                lists.call_method1("get", (player_key(steam_id), Vec::<String>::new()))
+                lists.call_method1("get", (python::player_key(steam_id), Vec::<String>::new()))
             })
             .and_then(|names| names.extract())
             .expect("could not read the names")
@@ -101,7 +97,11 @@ fn with_essentials<F>(cvars: &[(&'static str, &'static CStr)], mappool: Option<&
 where
     F: FnOnce(Fixtures<'_>),
 {
-    with_essentials_engine(engine_with_cvars(cvars), mappool, test);
+    with_essentials_engine(
+        pyshinqlx_test_support::engine_with_cvars(cvars),
+        mappool,
+        test,
+    );
 }
 
 fn with_vote(
@@ -154,7 +154,7 @@ fn with_essentials_players<F>(
         .with_get_configstring(CS_VOTE_YES as u16, "", 0..)
         .with_get_configstring(CS_VOTE_NO as u16, "", 0..)
         .with_get_configstring(CS_SERVERINFO as u16, "", 0..);
-    with_connected_teamed_players(engine, players, || {
+    pyshinqlx_test_support::with_connected_teamed_players(engine, players, || {
         let vote_time = MockCurrentLevel::try_get_context();
         vote_time.expect().returning(|| {
             let mut level = MockCurrentLevel::new();
@@ -165,7 +165,7 @@ fn with_essentials_players<F>(
         let commands = ServerCommands::capture();
         Python::attach(|py| {
             let _fake_redis = FakeRedis::install(py, REDIS_5);
-            let module = database_module(py);
+            let module = test_support::database_module(py);
             let plugin_class = py.get_type::<Plugin>();
             let _restore_database = RestoredAttribute::capture(plugin_class.as_any(), "database");
             plugin_class
@@ -179,13 +179,13 @@ fn with_essentials_players<F>(
                     last_vote: Default::default(),
                     recent_commands: Default::default(),
                     recent_disconnects: Default::default(),
-                    mappool: mappool.map(parse_mappool),
+                    mappool: mappool.map(mappool::parse_mappool),
                 }),
             )
             .expect("could not create the plugin");
             let database = plugin.as_super().get_db().expect("no database");
-            let caller = real_player_with_id(py, 1, CALLER_ID, "Caller^7", "1.1.1.1");
-            let target = real_player_with_id(py, 3, TARGET_ID, "Eve^7", "");
+            let caller = test_support::real_player_with_id(py, 1, CALLER_ID, "Caller^7", "1.1.1.1");
+            let target = test_support::real_player_with_id(py, 3, TARGET_ID, "Eve^7", "");
             for (player, team) in [(&caller, team_t::TEAM_RED), (&target, team_t::TEAM_BLUE)] {
                 *player.get().player_info.write() = PlayerInfo {
                     team: team.0,
@@ -195,7 +195,7 @@ fn with_essentials_players<F>(
             test(Fixtures {
                 plugin,
                 database,
-                channel: recording_channel(py),
+                channel: pyshinqlx_test_support::recording_channel(py),
                 caller,
                 target,
                 commands,
@@ -232,13 +232,13 @@ const MAPPOOL: &str = "# comment\ncampgrounds|ca\nCampgrounds|ffa\n  overkill | 
 
 #[test]
 fn the_mappool_file_is_parsed_into_maps_and_factories() {
-    let mappool = parse_mappool(MAPPOOL);
+    let mappool = mappool::parse_mappool(MAPPOOL);
 
     assert_eq!(mappool.len(), 2);
     assert_eq!(mappool["campgrounds"], ["ca", "ffa"]);
     assert_eq!(mappool["overkill"], ["ca"]);
     assert_eq!(
-        mappool_listing(&mappool, 2),
+        mappool::mappool_listing(&mappool, 2),
         "  campgrounds               Factories: ca, ffa\n  overkill                  Factories: ca"
     );
 }
@@ -248,7 +248,8 @@ fn the_mappool_file_is_parsed_into_maps_and_factories() {
 #[serial]
 fn connecting_players_are_added_to_the_player_ip_and_name_lists(_pyshinqlx_setup: ()) {
     with_essentials(&NO_VOTEPASS, None, |fixtures| {
-        let caller = real_player(fixtures.plugin.py(), CALLER_ID, "Caller^7", "1.1.1.1");
+        let caller =
+            test_support::real_player(fixtures.plugin.py(), CALLER_ID, "Caller^7", "1.1.1.1");
         let result = Essentials::handle_player_connect(&fixtures.plugin, &caller);
 
         assert!(result.is_ok());
@@ -263,7 +264,7 @@ fn connecting_players_are_added_to_the_player_ip_and_name_lists(_pyshinqlx_setup
             [CALLER_ID.to_string()]
         );
         assert_eq!(
-            fixtures.set_members(&format!("{}:ips", player_key(CALLER_ID))),
+            fixtures.set_members(&format!("{}:ips", python::player_key(CALLER_ID))),
             ["1.1.1.1"]
         );
     });
@@ -274,7 +275,7 @@ fn connecting_players_are_added_to_the_player_ip_and_name_lists(_pyshinqlx_setup
 #[serial]
 fn players_without_an_ip_are_only_added_to_the_player_list(_pyshinqlx_setup: ()) {
     with_essentials(&NO_VOTEPASS, None, |fixtures| {
-        let target = real_player(fixtures.plugin.py(), TARGET_ID, "Eve^7", "");
+        let target = test_support::real_player(fixtures.plugin.py(), TARGET_ID, "Eve^7", "");
         let result = Essentials::handle_player_connect(&fixtures.plugin, &target);
 
         assert!(result.is_ok());
@@ -288,7 +289,7 @@ fn players_without_an_ip_are_only_added_to_the_player_list(_pyshinqlx_setup: ())
 #[serial]
 fn known_players_only_get_new_names_remembered(_pyshinqlx_setup: ()) {
     with_essentials(&NO_VOTEPASS, None, |fixtures| {
-        let target = real_player(fixtures.plugin.py(), TARGET_ID, "Eve^7", "");
+        let target = test_support::real_player(fixtures.plugin.py(), TARGET_ID, "Eve^7", "");
         Essentials::handle_player_connect(&fixtures.plugin, &target).expect("first connect failed");
         Essentials::handle_player_connect(&fixtures.plugin, &target)
             .expect("second connect failed");
@@ -308,7 +309,7 @@ fn known_players_only_get_new_names_remembered(_pyshinqlx_setup: ()) {
 fn disconnecting_players_are_remembered_and_stamped(_pyshinqlx_setup: ()) {
     with_essentials(&NO_VOTEPASS, None, |fixtures| {
         let py = fixtures.plugin.py();
-        let target = real_player(py, TARGET_ID, "Eve^7", "");
+        let target = test_support::real_player(py, TARGET_ID, "Eve^7", "");
 
         let result =
             Essentials::handle_player_disconnect(&fixtures.plugin, &target, py.None().bind(py));
@@ -316,7 +317,7 @@ fn disconnecting_players_are_remembered_and_stamped(_pyshinqlx_setup: ()) {
         assert!(result.is_ok());
         assert_eq!(fixtures.plugin.get().recent_disconnects.lock().len(), 1);
         let stamp = fixtures
-            .stored(&format!("{}:last_seen", player_key(TARGET_ID)))
+            .stored(&format!("{}:last_seen", python::player_key(TARGET_ID)))
             .expect("no last seen");
         assert_eq!(stamp.len(), "2026-10-27 12:00:00".len());
     });
@@ -328,7 +329,7 @@ fn disconnecting_players_are_remembered_and_stamped(_pyshinqlx_setup: ()) {
 fn only_the_ten_latest_disconnects_are_kept(_pyshinqlx_setup: ()) {
     with_essentials(&NO_VOTEPASS, None, |fixtures| {
         let py = fixtures.plugin.py();
-        let target = real_player(py, TARGET_ID, "Eve^7", "");
+        let target = test_support::real_player(py, TARGET_ID, "Eve^7", "");
         for _ in 0..12 {
             Essentials::handle_player_disconnect(&fixtures.plugin, &target, py.None().bind(py))
                 .expect("disconnect failed");
@@ -409,7 +410,11 @@ fn map_votes_inside_of_the_mappool_pass_on(_pyshinqlx_setup: (), #[case] args: &
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn votes_are_passed_automatically_after_the_delay(_pyshinqlx_setup: ()) {
-    let engine = with_vote(engine_with_cvars(&VOTE_CVARS), true, Some((2, 0)));
+    let engine = with_vote(
+        pyshinqlx_test_support::engine_with_cvars(&VOTE_CVARS),
+        true,
+        Some((2, 0)),
+    );
     with_essentials_engine(engine, None, |fixtures| {
         let py = fixtures.plugin.py();
         let scheduler = py
@@ -467,7 +472,11 @@ fn a_vote_is_only_forced_when_it_is_leading_and_enough_players_took_part(
     #[case] require: f64,
     #[case] forced: bool,
 ) {
-    let engine = with_vote(engine_with_cvars(&NO_VOTEPASS), active, counts);
+    let engine = with_vote(
+        pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS),
+        active,
+        counts,
+    );
     with_essentials_engine(engine, None, |fixtures| {
         let result = Essentials::force(&fixtures.plugin, require, 0);
 
@@ -480,7 +489,11 @@ fn a_vote_is_only_forced_when_it_is_leading_and_enough_players_took_part(
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn an_outdated_vote_is_not_forced(_pyshinqlx_setup: ()) {
-    let engine = with_vote(engine_with_cvars(&NO_VOTEPASS), true, Some((2, 0)));
+    let engine = with_vote(
+        pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS),
+        true,
+        Some((2, 0)),
+    );
     with_essentials_engine(engine, None, |fixtures| {
         fixtures.plugin.get().last_vote.store(5, Ordering::SeqCst);
 
@@ -499,7 +512,11 @@ fn nobody_in_the_teams_means_no_forced_vote(_pyshinqlx_setup: ()) {
         (1, "Caller^7", team_t::TEAM_SPECTATOR),
         (3, "Eve^7", team_t::TEAM_SPECTATOR),
     ];
-    let engine = with_vote(engine_with_cvars(&NO_VOTEPASS), true, Some((2, 0)));
+    let engine = with_vote(
+        pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS),
+        true,
+        Some((2, 0)),
+    );
     with_essentials_players(engine, &spectators, None, |fixtures| {
         let result = Essentials::force(&fixtures.plugin, 0.5, 0);
 
@@ -601,7 +618,7 @@ fn no_disconnects_are_reported(_pyshinqlx_setup: ()) {
 fn recent_disconnects_are_listed(_pyshinqlx_setup: ()) {
     with_essentials(&NO_VOTEPASS, None, |fixtures| {
         let py = fixtures.plugin.py();
-        let target = real_player(py, TARGET_ID, "Eve^7", "");
+        let target = test_support::real_player(py, TARGET_ID, "Eve^7", "");
         Essentials::handle_player_disconnect(&fixtures.plugin, &target, py.None().bind(py))
             .expect("disconnect failed");
 
@@ -799,7 +816,7 @@ fn seen_reports_where_a_steam_id_was_last_seen(
 #[serial]
 fn seen_finds_a_player_who_is_away_by_name(_pyshinqlx_setup: ()) {
     with_essentials(&NO_VOTEPASS, None, |fixtures| {
-        know_player(&fixtures.database, 76_561_198_000_000_042, &["Mallory^7"]);
+        test_support::know_player(&fixtures.database, 76_561_198_000_000_042, &["Mallory^7"]);
 
         let result = Essentials::cmd_seen(
             &fixtures.plugin,
@@ -861,7 +878,7 @@ fn seen_tells_how_long_ago_a_player_was_seen(
             stamp.to_owned()
         };
         fixtures.store(
-            &format!("{}:last_seen", player_key(76_561_198_000_000_042)),
+            &format!("{}:last_seen", python::player_key(76_561_198_000_000_042)),
             &stamp,
         );
 
@@ -1044,7 +1061,8 @@ fn rcon_runs_the_command_with_the_output_redirected(
     #[case] words: &[&str],
     #[case] expected: &'static str,
 ) {
-    let engine = engine_with_cvars(&NO_VOTEPASS).with_execute_console_command(expected, 1);
+    let engine = pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS)
+        .with_execute_console_command(expected, 1);
     with_essentials_engine(engine, None, |fixtures| {
         let result = Essentials::cmd_rcon(
             &fixtures.plugin,
@@ -1177,8 +1195,11 @@ fn player_commands_act_on_the_resolved_player(
     #[case] dropped_for: Option<&str>,
 ) {
     let engine = console_command.map_or_else(
-        || engine_with_cvars(&NO_VOTEPASS),
-        |expected| engine_with_cvars(&NO_VOTEPASS).with_execute_console_command(expected, 1),
+        || pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS),
+        |expected| {
+            pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS)
+                .with_execute_console_command(expected, 1)
+        },
     );
     with_essentials_engine(engine, None, |fixtures| {
         let result = fixtures.run(command, &fixtures.caller, words);
@@ -1280,7 +1301,8 @@ fn slap_and_slay_stop_all_processing(
     #[case] words: &[&str],
     #[case] expected: &'static str,
 ) {
-    let engine = engine_with_cvars(&NO_VOTEPASS).with_execute_console_command(expected, 1);
+    let engine = pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS)
+        .with_execute_console_command(expected, 1);
     with_essentials_engine(engine, None, |fixtures| {
         let result = fixtures.run(words[0], &fixtures.caller, words);
 
@@ -1318,7 +1340,8 @@ fn game_control_commands_send_the_console_command(
     #[case] command: &str,
     #[case] expected: &'static str,
 ) {
-    let engine = engine_with_cvars(&NO_VOTEPASS).with_execute_console_command(expected, 1);
+    let engine = pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS)
+        .with_execute_console_command(expected, 1);
     with_essentials_engine(engine, None, |fixtures| {
         let handler = match command {
             "cmd_shuffle" => Essentials::cmd_shuffle,
@@ -1516,7 +1539,11 @@ fn yes_and_no_decide_the_active_vote(
     #[case] yes: bool,
     #[case] expected_replies: &[&str],
 ) {
-    let engine = with_vote(engine_with_cvars(&NO_VOTEPASS), active, None);
+    let engine = with_vote(
+        pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS),
+        active,
+        None,
+    );
     with_essentials_engine(engine, None, |fixtures| {
         let handler = if yes {
             Essentials::cmd_yes
@@ -1584,11 +1611,10 @@ fn switch_swaps_the_teams_of_two_players(
     #[case] expected_replies: &[&str],
     #[case] expected_commands: &[&'static str],
 ) {
-    let engine = expected_commands
-        .iter()
-        .fold(engine_with_cvars(&NO_VOTEPASS), |engine, command| {
-            engine.with_execute_console_command(*command, 1)
-        });
+    let engine = expected_commands.iter().fold(
+        pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS),
+        |engine, command| engine.with_execute_console_command(*command, 1),
+    );
     with_essentials_engine(engine, None, |fixtures| {
         let result = fixtures.run("switch", &fixtures.caller, words);
 
@@ -1611,7 +1637,8 @@ fn teams_are_locked_and_unlocked_by_their_initial(
     #[case] words: &[&str],
     #[case] expected: &'static str,
 ) {
-    let engine = engine_with_cvars(&NO_VOTEPASS).with_execute_console_command(expected, 1);
+    let engine = pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS)
+        .with_execute_console_command(expected, 1);
     with_essentials_engine(engine, None, |fixtures| {
         let handler = if command == "cmd_lock" {
             Essentials::cmd_lock
@@ -1662,7 +1689,8 @@ fn allready_only_works_during_warmup(
     #[case] expected_replies: &[&str],
 ) {
     let engine = with_game(
-        engine_with_cvars(&NO_VOTEPASS).with_execute_console_command("allready", commands),
+        pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS)
+            .with_execute_console_command("allready", commands),
         state,
     );
     with_essentials_engine(engine, None, |fixtures| {
@@ -1691,7 +1719,8 @@ fn abort_only_works_during_a_game(
     #[case] expected_replies: &[&str],
 ) {
     let engine = with_game(
-        engine_with_cvars(&NO_VOTEPASS).with_execute_console_command("map_restart", commands),
+        pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS)
+            .with_execute_console_command("map_restart", commands),
         state,
     );
     with_essentials_engine(engine, None, |fixtures| {
@@ -1717,7 +1746,8 @@ fn map_changes_the_map_with_an_optional_factory(
     #[case] words: &[&str],
     #[case] expected: &'static str,
 ) {
-    let engine = engine_with_cvars(&NO_VOTEPASS).with_execute_console_command(expected, 1);
+    let engine = pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS)
+        .with_execute_console_command(expected, 1);
     with_essentials_engine(engine, None, |fixtures| {
         let result = fixtures.run("map", &fixtures.caller, words);
 
@@ -1730,7 +1760,10 @@ fn map_changes_the_map_with_an_optional_factory(
 #[serial]
 fn teamsize_sets_the_size_and_announces_it(_pyshinqlx_setup: ()) {
     let engine = with_game(
-        engine_with_cvars(&[("qlx_commandPrefix", c"!"), ("teamsize", c"4")]),
+        pyshinqlx_test_support::engine_with_cvars(&[
+            ("qlx_commandPrefix", c"!"),
+            ("teamsize", c"4"),
+        ]),
         Some("PRE_GAME"),
     )
     .configure(|engine| {
@@ -1781,7 +1814,10 @@ fn teamsize_reports_problems(
     #[case] expected: &str,
     #[case] size: &str,
 ) {
-    let engine = with_game(engine_with_cvars(&NO_VOTEPASS), state);
+    let engine = with_game(
+        pyshinqlx_test_support::engine_with_cvars(&NO_VOTEPASS),
+        state,
+    );
     with_essentials_engine(engine, None, |fixtures| {
         let result = fixtures.run("teamsize", &fixtures.caller, &["ts", size]);
 

@@ -3,13 +3,7 @@
 
 use proptest::{arbitrary::any, prop_assert, prop_assert_eq, proptest};
 
-use super::{
-    block::{parse_blocks, parse_first_block},
-    bsp::{mini_bsp, parse_worldspawn},
-    factory::parse_factories,
-    gametype::parse_type,
-    name::{is_valid_map_name, map_key, map_name_from_bsp_path},
-};
+use super::{block, bsp, factory, gametype, name};
 
 fn has_control_character(text: &str) -> bool {
     text.chars().any(|character| (character as u32) < 0x20)
@@ -18,7 +12,7 @@ fn has_control_character(text: &str) -> bool {
 proptest! {
     #[test]
     fn blocks_of_any_text_have_no_control_characters(text in any::<String>()) {
-        let parsed = parse_blocks(&text);
+        let parsed = block::parse_blocks(&text);
 
         for block in &parsed.blocks {
             for (key, value) in &block.entries {
@@ -48,7 +42,7 @@ proptest! {
             .collect::<Vec<_>>()
             .join("\n");
 
-        let parsed = parse_blocks(&text);
+        let parsed = block::parse_blocks(&text);
 
         prop_assert_eq!(parsed.error, None);
         prop_assert_eq!(parsed.blocks.len(), blocks.len());
@@ -59,21 +53,21 @@ proptest! {
 
     #[test]
     fn the_first_block_is_the_first_of_all_blocks(text in any::<String>()) {
-        let first = parse_first_block(&text);
-        let all = parse_blocks(&text);
+        let first = block::parse_first_block(&text);
+        let all = block::parse_blocks(&text);
 
         prop_assert_eq!(first.as_ref(), all.blocks.first());
     }
 
     #[test]
     fn a_bsp_of_any_bytes_does_not_panic(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
-        let _ = parse_worldspawn(&bytes);
+        let _ = bsp::parse_worldspawn(&bytes);
     }
 
     #[test]
     fn a_cut_bsp_does_not_panic(text in any::<String>(), cut in 0_usize..400) {
-        let bsp = mini_bsp(&text);
-        let _ = parse_worldspawn(&bsp[..cut.min(bsp.len())]);
+        let bsp = bsp::mini_bsp(&text);
+        let _ = bsp::parse_worldspawn(&bsp[..cut.min(bsp.len())]);
     }
 
     #[test]
@@ -81,11 +75,11 @@ proptest! {
         message in "[A-Za-z0-9 ^._-]{1,20}",
         author in "[A-Za-z0-9 ._-]{1,20}",
     ) {
-        let bsp = mini_bsp(&format!(
+        let bsp = bsp::mini_bsp(&format!(
             "{{ \"classname\" \"worldspawn\" \"message\" \"{message}\" \"author\" \"{author}\" }}"
         ));
 
-        let worldspawn = parse_worldspawn(&bsp).expect("a worldspawn");
+        let worldspawn = bsp::parse_worldspawn(&bsp).expect("a worldspawn");
 
         prop_assert_eq!(worldspawn.message, Some(message));
         prop_assert_eq!(worldspawn.author, Some(author));
@@ -94,7 +88,7 @@ proptest! {
 
     #[test]
     fn factories_of_any_text_do_not_panic_and_have_an_id(text in any::<String>()) {
-        if let Ok(parsed) = parse_factories(&text) {
+        if let Ok(parsed) = factory::parse_factories(&text) {
             prop_assert!(parsed.factories.iter().all(|factory| !factory.id.is_empty()));
         }
     }
@@ -112,7 +106,7 @@ proptest! {
             .collect::<Vec<_>>()
             .join(",");
 
-        let parsed = parse_factories(&format!("[{entries}]")).expect("an array");
+        let parsed = factory::parse_factories(&format!("[{entries}]")).expect("an array");
 
         prop_assert_eq!(parsed.factories.len() + parsed.skipped, ids.len());
         prop_assert_eq!(parsed.skipped, ids.iter().filter(|id| id.is_none()).count());
@@ -120,8 +114,8 @@ proptest! {
 
     #[test]
     fn a_map_name_from_a_path_is_valid_and_part_of_the_path(path in any::<String>()) {
-        if let Some(name) = map_name_from_bsp_path(&path) {
-            prop_assert!(is_valid_map_name(name));
+        if let Some(name) = name::map_name_from_bsp_path(&path) {
+            prop_assert!(name::is_valid_map_name(name));
             let expected = format!("maps/{}.bsp", name.to_ascii_lowercase());
             prop_assert_eq!(path.to_ascii_lowercase(), expected);
         }
@@ -134,7 +128,7 @@ proptest! {
     ) {
         let path = format!("maps/{name}{extension}");
 
-        prop_assert_eq!(map_name_from_bsp_path(&path), Some(name.as_str()));
+        prop_assert_eq!(name::map_name_from_bsp_path(&path), Some(name.as_str()));
     }
 
     #[test]
@@ -144,19 +138,19 @@ proptest! {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '+' | '-'));
 
-        prop_assert_eq!(is_valid_map_name(&name), allowed);
+        prop_assert_eq!(name::is_valid_map_name(&name), allowed);
     }
 
     #[test]
     fn the_key_of_a_name_ignores_case(name in "[A-Za-z0-9_.+-]{1,24}") {
-        prop_assert_eq!(map_key(&name), map_key(&name.to_ascii_uppercase()));
+        prop_assert_eq!(name::map_key(&name), name::map_key(&name.to_ascii_uppercase()));
     }
 
     #[test]
     fn game_types_of_a_type_value_are_known_and_without_repeats(value in "[a-zA-Z0-9 ]{0,40}") {
-        let block = parse_first_block(&format!("{{ map a type \"{value}\" }}")).expect("a block");
+        let block = block::parse_first_block(&format!("{{ map a type \"{value}\" }}")).expect("a block");
 
-        let (gametypes, tokens) = parse_type(&block);
+        let (gametypes, tokens) = gametype::parse_type(&block);
 
         prop_assert_eq!(tokens.len(), value.split_whitespace().count());
         for (index, gametype) in gametypes.iter().enumerate() {

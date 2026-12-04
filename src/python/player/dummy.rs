@@ -438,7 +438,7 @@ mod pyshinqlx_rcon_dummy_player_tests {
             CVar,
             types::{CVarBuilder, cvar_t},
         },
-        hooks::mock_hooks::shinqlx_com_printf_context,
+        hooks::mock_hooks,
         python::{CONSOLE_CHANNEL, ConsoleChannel, PlayerMethods, prelude::*},
         test_prelude::*,
     };
@@ -593,7 +593,7 @@ assert(rcon_player.name == "RconDummyPlayer^7")
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn tell_with_console_channel_properly_initialized(_pyshinqlx_setup: ()) {
-        let com_printf_ctx = shinqlx_com_printf_context();
+        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
         com_printf_ctx
             .expect()
             .with(predicate::eq("asdf\n"))
@@ -618,7 +618,7 @@ assert(rcon_player.name == "RconDummyPlayer^7")
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn tell_on_the_console_player_seen_as_a_player_reaches_the_console(_pyshinqlx_setup: ()) {
-        let com_printf_ctx = shinqlx_com_printf_context();
+        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
         com_printf_ctx
             .expect()
             .with(predicate::eq("asdf\n"))
@@ -650,7 +650,7 @@ assert(rcon_player.name == "RconDummyPlayer^7")
             .build()
             .expect("this should not happen");
 
-        let com_printf_ctx = shinqlx_com_printf_context();
+        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
         com_printf_ctx
             .expect()
             .with(predicate::eq("asdf\n"))

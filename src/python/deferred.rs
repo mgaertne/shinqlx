@@ -235,10 +235,7 @@ mod deferred_call_tests {
     use rstest::rstest;
 
     use crate::{
-        python::{
-            prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::run_all_frame_tasks,
-        },
+        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support},
         test_prelude::*,
     };
 
@@ -289,7 +286,7 @@ plugin = SamplePlugin()
             assert!(remember(&module, 3).is_ok_and(|result| result.is_none()));
             assert!(calls(&module).is_empty());
 
-            assert!(run_all_frame_tasks(py).is_ok());
+            assert!(pyshinqlx_test_support::run_all_frame_tasks(py).is_ok());
             assert_eq!(calls(&module), vec![3]);
         });
     }
@@ -465,7 +462,7 @@ plugin = SamplePlugin()
                 .and_then(|class| class.call_method1(intern!(py, "remember"), (&plugin, 7)));
             assert!(result.is_ok());
 
-            assert!(run_all_frame_tasks(py).is_ok());
+            assert!(pyshinqlx_test_support::run_all_frame_tasks(py).is_ok());
             assert_eq!(calls(&module), vec![7]);
         });
     }
@@ -486,7 +483,7 @@ plugin = SamplePlugin()
             });
             assert!(result.is_ok());
 
-            assert!(run_all_frame_tasks(py).is_ok());
+            assert!(pyshinqlx_test_support::run_all_frame_tasks(py).is_ok());
             assert_eq!(calls(&module), vec![10]);
         });
     }

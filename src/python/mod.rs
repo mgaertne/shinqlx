@@ -46,13 +46,7 @@ mod weapons;
 #[cfg(all(feature = "demo-recording", not(test)))]
 pub(crate) use demos::demo_finished_dispatcher;
 
-use crate::{
-    engine::types::clientState_t,
-    python::{
-        embed::set_cvar_once,
-        events::{NO_DEBUG_EVENTS_CVAR, default_no_debug_events},
-    },
-};
+use crate::{engine::types::clientState_t, python::events::NO_DEBUG_EVENTS_CVAR};
 
 /// The Python types and traits that most of the crate works with; the pyo3 part follows its prelude.
 pub(crate) mod prelude {
@@ -93,10 +87,6 @@ pub(crate) use channels::{
     AbstractChannel, AbstractChannelMethods, ChatChannel, ClientCommandChannel, ConsoleChannel,
     MAX_MSG_LENGTH, TeamChatChannel, TellChannel,
 };
-#[cfg(test)]
-pub(crate) use channels::{ChatChannelMethods, ClientCommandChannelMethods, TellChannelMethods};
-#[cfg(test)]
-pub(crate) use commands::CommandMethods;
 pub(crate) use commands::{
     Command, CommandInvoker, CommandInvokerMethods, PluginCommandEntry, plugin_command_entries,
 };
@@ -110,16 +100,6 @@ pub(crate) use demos::{
     pyshinqlx_request_demo,
 };
 use derive_more::Display;
-#[cfg(not(test))]
-pub(crate) use dispatchers::{
-    client_command_dispatcher, client_connect_dispatcher, client_disconnect_dispatcher,
-    client_loaded_dispatcher, client_spawn_dispatcher, console_print_dispatcher,
-    cvar_changed_dispatcher, damage_dispatcher, flag_status_dispatcher, frame_dispatcher,
-    item_pickup_dispatcher, item_touch_dispatcher, kamikaze_explode_dispatcher,
-    kamikaze_use_dispatcher, medal_dispatcher, new_game_dispatcher, objective_dispatcher,
-    rcon_dispatcher, server_command_dispatcher, set_configstring_dispatcher, stats_feed_dispatcher,
-    weapon_fired_dispatcher,
-};
 pub(crate) use engine_api::{
     abort, addadmin, addmod, addscore, addteamscore, allready, ban, change_map, client_id,
     console_command, console_word, demote, get_configstring, get_cvar, is_vote_active, lock, mute,
@@ -136,34 +116,6 @@ pub(crate) use game_enums::{
     ConnectionState, GameState, Priority, Privileges, ReturnCode, RoundState, Team, VoteState,
     Weapon, name_of,
 };
-#[cfg(test)]
-pub(crate) use handlers::Outcome;
-#[cfg(test)]
-pub(crate) use handlers::mock_handlers::{
-    handle_client_command_outcome, handle_client_command_outcome_context,
-    handle_console_print_outcome, handle_console_print_outcome_context, handle_cvar_changed,
-    handle_cvar_changed_context, handle_damage, handle_damage_context, handle_flag_status,
-    handle_flag_status_context, handle_frame, handle_frame_context, handle_item_pickup,
-    handle_item_pickup_context, handle_item_touch, handle_item_touch_context,
-    handle_kamikaze_explode, handle_kamikaze_explode_context, handle_kamikaze_use,
-    handle_kamikaze_use_context, handle_medal, handle_medal_context, handle_new_game,
-    handle_new_game_context, handle_objective, handle_objective_context, handle_player_connect,
-    handle_player_connect_context, handle_player_disconnect, handle_player_disconnect_context,
-    handle_player_loaded, handle_player_loaded_context, handle_player_spawn,
-    handle_player_spawn_context, handle_rcon, handle_rcon_context, handle_server_command_outcome,
-    handle_server_command_outcome_context, handle_set_configstring_outcome,
-    handle_set_configstring_outcome_context, handle_weapon_fired, handle_weapon_fired_context,
-    register_handlers,
-};
-#[cfg(not(test))]
-pub(crate) use handlers::{
-    handle_client_command_outcome, handle_console_print_outcome, handle_cvar_changed,
-    handle_damage, handle_flag_status, handle_frame, handle_item_pickup, handle_item_touch,
-    handle_kamikaze_explode, handle_kamikaze_use, handle_medal, handle_new_game, handle_objective,
-    handle_player_connect, handle_player_disconnect, handle_player_loaded, handle_player_spawn,
-    handle_rcon, handle_server_command_outcome, handle_set_configstring_outcome,
-    handle_weapon_fired, register_handlers,
-};
 pub(crate) use holdable::Holdable;
 use log::{debug, error};
 pub(crate) use logging::{log_debug, log_exception, pyshinqlx_get_logger};
@@ -173,25 +125,6 @@ use logging::{
 };
 pub(crate) use map_info::{ArenaInfo, FactoryInfo, MapInfo, MapSource};
 pub(crate) use means_of_death::MeansOfDeath;
-#[cfg(test)]
-pub(crate) use mock_python_tests::{
-    client_command_dispatcher, client_command_dispatcher_context, client_connect_dispatcher,
-    client_connect_dispatcher_context, client_disconnect_dispatcher,
-    client_disconnect_dispatcher_context, client_loaded_dispatcher,
-    client_loaded_dispatcher_context, client_spawn_dispatcher, client_spawn_dispatcher_context,
-    console_print_dispatcher, console_print_dispatcher_context, cvar_changed_dispatcher,
-    cvar_changed_dispatcher_context, damage_dispatcher, damage_dispatcher_context,
-    flag_status_dispatcher, flag_status_dispatcher_context, frame_dispatcher,
-    frame_dispatcher_context, item_pickup_dispatcher, item_pickup_dispatcher_context,
-    item_touch_dispatcher, item_touch_dispatcher_context, kamikaze_explode_dispatcher,
-    kamikaze_explode_dispatcher_context, kamikaze_use_dispatcher, kamikaze_use_dispatcher_context,
-    medal_dispatcher, medal_dispatcher_context, new_game_dispatcher, new_game_dispatcher_context,
-    objective_dispatcher, objective_dispatcher_context, pyshinqlx_initialize_context,
-    pyshinqlx_is_initialized_context, pyshinqlx_reload_context, rcon_dispatcher,
-    rcon_dispatcher_context, server_command_dispatcher, server_command_dispatcher_context,
-    set_configstring_dispatcher, set_configstring_dispatcher_context, stats_feed_dispatcher,
-    stats_feed_dispatcher_context, weapon_fired_dispatcher, weapon_fired_dispatcher_context,
-};
 use module_registration::{late_init, pyshinqlx_module};
 pub(crate) use permissions::Permission;
 pub(crate) use player::{
@@ -221,6 +154,69 @@ pub(crate) use text::{
 };
 pub(crate) use vector3::Vector3;
 pub(crate) use weapons::Weapons;
+#[cfg(test)]
+pub(crate) use {
+    channels::{ChatChannelMethods, ClientCommandChannelMethods, TellChannelMethods},
+    commands::CommandMethods,
+    handlers::{
+        Outcome,
+        mock_handlers::{
+            handle_client_command_outcome, handle_client_command_outcome_context,
+            handle_console_print_outcome, handle_console_print_outcome_context,
+            handle_cvar_changed, handle_cvar_changed_context, handle_damage, handle_damage_context,
+            handle_flag_status, handle_flag_status_context, handle_frame, handle_frame_context,
+            handle_item_pickup, handle_item_pickup_context, handle_item_touch,
+            handle_item_touch_context, handle_kamikaze_explode, handle_kamikaze_explode_context,
+            handle_kamikaze_use, handle_kamikaze_use_context, handle_medal, handle_medal_context,
+            handle_new_game, handle_new_game_context, handle_objective, handle_objective_context,
+            handle_player_connect, handle_player_connect_context, handle_player_disconnect,
+            handle_player_disconnect_context, handle_player_loaded, handle_player_loaded_context,
+            handle_player_spawn, handle_player_spawn_context, handle_rcon, handle_rcon_context,
+            handle_server_command_outcome, handle_server_command_outcome_context,
+            handle_set_configstring_outcome, handle_set_configstring_outcome_context,
+            handle_weapon_fired, handle_weapon_fired_context, register_handlers,
+        },
+    },
+    mock_python_tests::{
+        client_command_dispatcher, client_command_dispatcher_context, client_connect_dispatcher,
+        client_connect_dispatcher_context, client_disconnect_dispatcher,
+        client_disconnect_dispatcher_context, client_loaded_dispatcher,
+        client_loaded_dispatcher_context, client_spawn_dispatcher, client_spawn_dispatcher_context,
+        console_print_dispatcher, console_print_dispatcher_context, cvar_changed_dispatcher,
+        cvar_changed_dispatcher_context, damage_dispatcher, damage_dispatcher_context,
+        flag_status_dispatcher, flag_status_dispatcher_context, frame_dispatcher,
+        frame_dispatcher_context, item_pickup_dispatcher, item_pickup_dispatcher_context,
+        item_touch_dispatcher, item_touch_dispatcher_context, kamikaze_explode_dispatcher,
+        kamikaze_explode_dispatcher_context, kamikaze_use_dispatcher,
+        kamikaze_use_dispatcher_context, medal_dispatcher, medal_dispatcher_context,
+        new_game_dispatcher, new_game_dispatcher_context, objective_dispatcher,
+        objective_dispatcher_context, pyshinqlx_initialize_context,
+        pyshinqlx_is_initialized_context, pyshinqlx_reload_context, rcon_dispatcher,
+        rcon_dispatcher_context, server_command_dispatcher, server_command_dispatcher_context,
+        set_configstring_dispatcher, set_configstring_dispatcher_context, stats_feed_dispatcher,
+        stats_feed_dispatcher_context, weapon_fired_dispatcher, weapon_fired_dispatcher_context,
+    },
+};
+#[cfg(not(test))]
+pub(crate) use {
+    dispatchers::{
+        client_command_dispatcher, client_connect_dispatcher, client_disconnect_dispatcher,
+        client_loaded_dispatcher, client_spawn_dispatcher, console_print_dispatcher,
+        cvar_changed_dispatcher, damage_dispatcher, flag_status_dispatcher, frame_dispatcher,
+        item_pickup_dispatcher, item_touch_dispatcher, kamikaze_explode_dispatcher,
+        kamikaze_use_dispatcher, medal_dispatcher, new_game_dispatcher, objective_dispatcher,
+        rcon_dispatcher, server_command_dispatcher, set_configstring_dispatcher,
+        stats_feed_dispatcher, weapon_fired_dispatcher,
+    },
+    handlers::{
+        handle_client_command_outcome, handle_console_print_outcome, handle_cvar_changed,
+        handle_damage, handle_flag_status, handle_frame, handle_item_pickup, handle_item_touch,
+        handle_kamikaze_explode, handle_kamikaze_use, handle_medal, handle_new_game,
+        handle_objective, handle_player_connect, handle_player_disconnect, handle_player_loaded,
+        handle_player_spawn, handle_rcon, handle_server_command_outcome,
+        handle_set_configstring_outcome, handle_weapon_fired, register_handlers,
+    },
+};
 
 use crate::{
     _INIT_TIME, MAIN_ENGINE,
@@ -1460,7 +1456,7 @@ def differences(stub_directory):
 /// Initializes some default cvars, called internally after the server has been loaded.
 #[pyfunction(name = "initialize_cvars")]
 fn initialize_cvars(py: Python<'_>) -> PyResult<()> {
-    let create = |name: &str, value: &str| set_cvar_once(py, name, value, 0).map(|_| ());
+    let create = |name: &str, value: &str| embed::set_cvar_once(py, name, value, 0).map(|_| ());
 
     create("qlx_owner", "-1")?;
     create("qlx_plugins", &DEFAULT_PLUGINS.join(", "))?;
@@ -1469,7 +1465,7 @@ fn initialize_cvars(py: Python<'_>) -> PyResult<()> {
     create("qlx_commandPrefix", "!")?;
     create("qlx_logs", "2")?;
     create("qlx_logsSize", "3000000")?;
-    create(NO_DEBUG_EVENTS_CVAR, &default_no_debug_events())?;
+    create(NO_DEBUG_EVENTS_CVAR, &events::default_no_debug_events())?;
 
     #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
     {

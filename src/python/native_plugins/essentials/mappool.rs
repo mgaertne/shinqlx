@@ -4,10 +4,13 @@ use std::path::Path;
 use log::warn;
 
 use super::{
-    super::{target::stop_all, tell},
+    super::{target, tell},
     command_prefix,
 };
-use crate::python::{Player, get_cvar, prelude::*};
+use crate::{
+    python,
+    python::{Player, prelude::*},
+};
 
 pub(super) type Mappool = BTreeMap<String, Vec<String>>;
 
@@ -37,11 +40,11 @@ fn read_mappool(path: &Path) -> Option<Mappool> {
 }
 
 pub(super) fn load_mappool() -> PyResult<Option<Mappool>> {
-    let Some(mappool_file) = get_cvar("sv_mappoolfile")? else {
+    let Some(mappool_file) = python::get_cvar("sv_mappoolfile")? else {
         return Ok(None);
     };
     for cvar in ["fs_homepath", "fs_basepath"] {
-        let Some(base) = get_cvar(cvar)? else {
+        let Some(base) = python::get_cvar(cvar)? else {
             continue;
         };
         let path = Path::new(&base).join("baseq3").join(&mappool_file);
@@ -74,5 +77,5 @@ pub(super) fn mappool_error(caller: &Bound<'_, Player>, message: &str) -> PyResu
             command_prefix()?
         ),
     )?;
-    stop_all()
+    target::stop_all()
 }

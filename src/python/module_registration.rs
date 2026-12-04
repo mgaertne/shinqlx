@@ -12,10 +12,8 @@ use super::{
     BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, ConnectionStates,
     DEFAULT_PLUGINS, EVENT_DISPATCHERS, FREE_CHAT_CHANNEL, GameTypes, MODULES, PluginLoadError,
     PluginUnloadError, RED_TEAM_CHAT_CHANNEL, SHINQLX_THREADNAME, SPECTATOR_CHAT_CHANNEL, Teams,
-    decorators, delay,
-    events::{NO_DEBUG_EVENTS_CVAR, configure_no_debug_events},
-    events_enum::register_events_enum,
-    handlers, initialize, initialize_cvars, later, load_plugin, load_preset_plugins, next_frame,
+    decorators, delay, events, events::NO_DEBUG_EVENTS_CVAR, events_enum, handlers, initialize,
+    initialize_cvars, later, load_plugin, load_preset_plugins, next_frame,
     pyshinqlx_configure_logger, pyshinqlx_get_logger, pyshinqlx_handle_exception,
     pyshinqlx_handle_threading_exception, pyshinqlx_log_exception, pyshinqlx_owner,
     pyshinqlx_parse_variables, reload_plugin, set_map_subtitles, set_plugins_version, thread,
@@ -164,7 +162,7 @@ pub(super) fn late_init(module: &Bound<'_, PyModule>) -> PyResult<()> {
 
             main_engine
                 .find_cvar(NO_DEBUG_EVENTS_CVAR)
-                .tap_some(|cvar| configure_no_debug_events(&cvar.get_string()));
+                .tap_some(|cvar| events::configure_no_debug_events(&cvar.get_string()));
 
             pyshinqlx_configure_logger(module.py())?;
 
@@ -358,7 +356,7 @@ fn register_shinqlx_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<VoteState>()?;
     m.add_class::<Weapon>()?;
     m.add_class::<Permission>()?;
-    register_events_enum(m)?;
+    events_enum::register_events_enum(m)?;
     m.add_class::<GameState>()?;
     m.add_class::<RoundState>()?;
     m.add_class::<Holdable>()?;

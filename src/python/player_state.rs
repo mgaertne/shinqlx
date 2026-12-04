@@ -97,7 +97,7 @@ mod player_state_tests {
     use crate::{
         engine::types::weapon_t,
         prelude::*,
-        python::{Holdable, PlayerState, pyshinqlx_test_support::default_player_state},
+        python::{Holdable, PlayerState, pyshinqlx_test_support},
         test_prelude::*,
     };
 
@@ -147,7 +147,7 @@ mod player_state_tests {
 
         assert_eq!(
             PlayerState::try_from(mock_game_entity).ok(),
-            Some(default_player_state())
+            Some(pyshinqlx_test_support::default_player_state())
         );
     }
 
@@ -165,7 +165,7 @@ mod player_state_tests {
     #[test]
     fn player_state_to_str() {
         assert_eq!(
-            format!("{}", default_player_state()),
+            format!("{}", pyshinqlx_test_support::default_player_state()),
             "PlayerState(\
             is_alive=true, \
             position=Vector3(x=1, y=2, z=3), \
@@ -188,7 +188,7 @@ mod player_state_tests {
     fn player_state_to_str_with_no_holdble() {
         let player_state = PlayerState {
             holdable: Holdable::None,
-            ..default_player_state()
+            ..pyshinqlx_test_support::default_player_state()
         };
 
         assert_eq!(
@@ -214,7 +214,7 @@ mod player_state_tests {
     #[test]
     fn player_state_repr() {
         assert_eq!(
-            default_player_state().__repr__(),
+            pyshinqlx_test_support::default_player_state().__repr__(),
             "PlayerState(\
             is_alive=true, \
             position=Vector3(x=1, y=2, z=3), \
@@ -237,7 +237,7 @@ mod player_state_tests {
     fn player_state_repr_with_no_holdable() {
         let player_state = PlayerState {
             holdable: Holdable::None,
-            ..default_player_state()
+            ..pyshinqlx_test_support::default_player_state()
         };
 
         assert_eq!(

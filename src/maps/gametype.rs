@@ -59,10 +59,10 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::maps::block::parse_blocks;
+    use crate::maps::block;
 
     fn block(text: &str) -> Block {
-        parse_blocks(text).blocks.remove(0)
+        block::parse_blocks(text).blocks.remove(0)
     }
 
     #[rstest]

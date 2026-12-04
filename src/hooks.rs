@@ -34,20 +34,13 @@ use crate::{
         scoreboard_trim::Scoreboard,
     },
     prelude::*,
-    python::{
-        client_command_dispatcher, client_connect_dispatcher, client_disconnect_dispatcher,
-        client_loaded_dispatcher, client_spawn_dispatcher, console_print_dispatcher,
-        cvar_changed_dispatcher, damage_dispatcher, events::event_listened_to,
-        flag_status_dispatcher, frame_dispatcher, item_pickup_dispatcher, item_touch_dispatcher,
-        kamikaze_explode_dispatcher, kamikaze_use_dispatcher, medal_dispatcher,
-        new_game_dispatcher, objective_dispatcher, prelude::*, server_command_dispatcher,
-        set_configstring_dispatcher, stats_feed_dispatcher, weapon_fired_dispatcher,
-    },
+    python,
+    python::{events, prelude::*},
 };
 #[cfg(any(all(target_os = "linux", feature = "fps-patch"), test))]
 use crate::{engine::GetCvarUndetected, fixes::sv_fps_patch};
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
-use crate::{engine::HandleSteamPacket, fixes::query_rate_limiter::rejects_steam_packet};
+use crate::{engine::HandleSteamPacket, fixes::query_rate_limiter};
 
 fn message_from_buffer(buffer: &[u8]) -> Cow<'_, str> {
     CStr::from_bytes_until_nul(buffer)
@@ -151,7 +144,7 @@ pub(crate) extern "C" fn shinqlx_g_initgame(level_time: c_int, random_seed: c_in
             #[cfg(all(feature = "demo-recording", not(test)))]
             crate::demo_capture::map_restarted();
 
-            new_game_dispatcher(true);
+            python::new_game_dispatcher(true);
         }
     });
 }
@@ -197,7 +190,9 @@ where
         .map(|safe_client| safe_client.get_client_id());
     let passed_on_cmd_str: Cow<'_, str> = match dispatching_client_id {
         Some(client_id) => {
-            let Some(dispatcher_result) = client_command_dispatcher(client_id, cmd.as_ref()) else {
+            let Some(dispatcher_result) =
+                python::client_command_dispatcher(client_id, cmd.as_ref())
+            else {
                 return;
             };
             dispatcher_result
@@ -268,7 +263,7 @@ where
     match client.as_ref() {
         Some(safe_client) if safe_client.has_gentity() => {
             let client_id = safe_client.get_client_id();
-            let Some(res) = server_command_dispatcher(Some(client_id), cmd.as_ref()) else {
+            let Some(res) = python::server_command_dispatcher(Some(client_id), cmd.as_ref()) else {
                 return;
             };
             passed_on_cmd_str = res;
@@ -288,7 +283,7 @@ where
             }
         }
         None => {
-            let Some(res) = server_command_dispatcher(None, cmd.as_ref()) else {
+            let Some(res) = python::server_command_dispatcher(None, cmd.as_ref()) else {
                 return;
             };
             passed_on_cmd_str = res;
@@ -328,7 +323,7 @@ pub(crate) extern "C" fn shinqlx_sv_cliententerworld(client: *mut client_t, cmd:
                 // state is CS_PRIMED only if it's the first time they connect to the server,
                 // otherwise the dispatcher would also go off when a game starts and such.
                 if safe_client.has_gentity() && state == clientState_t::CS_PRIMED {
-                    client_loaded_dispatcher(safe_client.get_client_id());
+                    python::client_loaded_dispatcher(safe_client.get_client_id());
                 }
             });
     });
@@ -367,7 +362,7 @@ where
                 crate::demo_capture::configstring(c_index, value);
             }
             Ok(c_index) => {
-                set_configstring_dispatcher(index.conv::<u32>(), value).tap_some(|res| {
+                python::set_configstring_dispatcher(index.conv::<u32>(), value).tap_some(|res| {
                     main_engine.set_configstring(c_index, res);
 
                     #[cfg(all(feature = "demo-recording", not(test)))]
@@ -392,7 +387,7 @@ pub(crate) extern "C" fn shinqlx_sv_handlesteampacket(
 ) -> c_int {
     MAIN_ENGINE.load().as_ref().map_or(0, |main_engine| {
         // SAFETY: a non-null pointer from the engine points to a valid structure, null yields None.
-        if rejects_steam_packet(&**main_engine, unsafe { from.as_ref() }, msg) {
+        if query_rate_limiter::rejects_steam_packet(&**main_engine, unsafe { from.as_ref() }, msg) {
             1
         } else {
             c_int::from(main_engine.handle_steam_packet(from, msg))
@@ -414,7 +409,7 @@ pub(crate) fn shinqlx_drop_client<T>(client: &mut Client, reason: T)
 where
     T: AsRef<str>,
 {
-    client_disconnect_dispatcher(client.get_client_id(), reason.as_ref());
+    python::client_disconnect_dispatcher(client.get_client_id(), reason.as_ref());
 
     #[cfg(all(feature = "demo-recording", not(test)))]
     crate::demo_capture::client_dropped(client.get_client_id());
@@ -459,7 +454,7 @@ where
     }
 
     MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        let Some(_) = console_print_dispatcher(msg.as_ref()) else {
+        let Some(_) = python::console_print_dispatcher(msg.as_ref()) else {
             return;
         };
 
@@ -485,7 +480,7 @@ pub(crate) extern "C" fn shinqlx_sv_spawnserver(server: *mut c_char, kill_bots: 
         #[cfg(feature = "zmq-rcon-fix")]
         zmq_rcon::apply_send_timeout(&**main_engine);
 
-        new_game_dispatcher(false);
+        python::new_game_dispatcher(false);
     });
 }
 
@@ -505,9 +500,9 @@ pub(crate) extern "C" fn shinqlx_g_runframe(time: c_int) {
         report_objectives(main_engine);
         refresh_guard_settings(main_engine);
         reliable_guard::release_held_commands(main_engine);
-        stats_feed_dispatcher();
+        python::stats_feed_dispatcher();
 
-        frame_dispatcher();
+        python::frame_dispatcher();
 
         main_engine.run_frame(time);
 
@@ -573,7 +568,7 @@ fn reset_objective_tracking() {
     )
 )]
 fn report_objectives(main_engine: &QuakeLiveEngine) {
-    if !event_listened_to(EventName::Objective) {
+    if !events::event_listened_to(EventName::Objective) {
         OBJECTIVES_TRACKED.store(false, Ordering::Release);
         return;
     }
@@ -597,7 +592,7 @@ fn report_objectives(main_engine: &QuakeLiveEngine) {
 
         if was_tracked {
             grown_objectives(before, now)
-                .for_each(|(kind, count)| objective_dispatcher(client_id, kind, count));
+                .for_each(|(kind, count)| python::objective_dispatcher(client_id, kind, count));
         }
     });
 }
@@ -627,7 +622,7 @@ pub(crate) extern "C" fn shinqlx_client_connect(
     is_bot: qboolean,
 ) -> *const c_char {
     if first_time.conv::<bool>()
-        && let Some(res) = client_connect_dispatcher(client_num, is_bot.conv::<bool>())
+        && let Some(res) = python::client_connect_dispatcher(client_num, is_bot.conv::<bool>())
         && !is_bot.conv::<bool>()
     {
         return to_return_string(client_num, res);
@@ -654,7 +649,7 @@ pub(crate) fn shinqlx_client_spawn(game_entity: &mut GameEntity) {
         // Since we won't ever stop the real function from being called,
         // we trigger the event after calling the real one. This will allow
         // us to set weapons and such without it getting overriden later.
-        client_spawn_dispatcher(game_entity.get_entity_id());
+        python::client_spawn_dispatcher(game_entity.get_entity_id());
     });
 }
 
@@ -709,7 +704,7 @@ pub(crate) extern "C" fn shinqlx_g_startkamikaze(ent: *mut gentity_t) {
 
     let _ = game_entity.get_game_client().tap_ok_mut(|game_client| {
         game_client.remove_kamikaze_flag();
-        kamikaze_use_dispatcher(client_id);
+        python::kamikaze_use_dispatcher(client_id);
     });
     game_entity.start_kamikaze();
 
@@ -717,7 +712,7 @@ pub(crate) extern "C" fn shinqlx_g_startkamikaze(ent: *mut gentity_t) {
         return;
     }
 
-    kamikaze_explode_dispatcher(client_id, game_entity.get_game_client().is_ok())
+    python::kamikaze_explode_dispatcher(client_id, game_entity.get_game_client().is_ok())
 }
 
 pub(crate) extern "C" fn shinqlx_g_damage(
@@ -752,7 +747,7 @@ pub(crate) extern "C" fn shinqlx_g_damage(
 
         let _ = GameEntity::try_from(target).tap_ok(|target_entity| match attacker.is_null() {
             true => {
-                damage_dispatcher(
+                python::damage_dispatcher(
                     target_entity.get_entity_id(),
                     None,
                     damage,
@@ -762,7 +757,7 @@ pub(crate) extern "C" fn shinqlx_g_damage(
             }
             false => match GameEntity::try_from(attacker) {
                 Err(_) => {
-                    damage_dispatcher(
+                    python::damage_dispatcher(
                         target_entity.get_entity_id(),
                         None,
                         damage,
@@ -771,7 +766,7 @@ pub(crate) extern "C" fn shinqlx_g_damage(
                     );
                 }
                 Ok(attacker_entity) => {
-                    damage_dispatcher(
+                    python::damage_dispatcher(
                         target_entity.get_entity_id(),
                         Some(attacker_entity.get_entity_id()),
                         damage,
@@ -790,7 +785,7 @@ pub(crate) extern "C" fn shinqlx_fire_weapon(ent: *mut gentity_t) {
         let _ = GameEntity::try_from(ent)
             .and_then(|game_entity| game_entity.get_game_client())
             .tap_ok(|game_client| {
-                weapon_fired_dispatcher(
+                python::weapon_fired_dispatcher(
                     game_client.get_client_num(),
                     game_client.get_weapon() as i32,
                 );
@@ -855,7 +850,7 @@ pub(crate) extern "C" fn shinqlx_stats_medal(
                 .tap_ok(|game_client| {
                     // SAFETY: the game module passes a valid, NUL-terminated C string.
                     let medal_name = unsafe { CStr::from_ptr(medal) }.to_string_lossy();
-                    medal_dispatcher(game_client.get_client_num(), &medal_name, total);
+                    python::medal_dispatcher(game_client.get_client_num(), &medal_name, total);
                 });
         }
 
@@ -874,7 +869,7 @@ pub(crate) extern "C" fn shinqlx_stats_flag_status(
             .and_then(|game_entity| game_entity.get_game_client())
             .map(|game_client| game_client.get_client_num())
             .ok();
-        flag_status_dispatcher(team, status, carrier_id);
+        python::flag_status_dispatcher(team, status, carrier_id);
 
         main_engine.stats_flag_status(team, status, carrier);
     });
@@ -921,7 +916,7 @@ pub(crate) extern "C" fn shinqlx_cvar_set2(
                 .filter(|((_, old_value), cvar)| *old_value != cvar.get_string())
                 .filter(|_| !REPORTING_CVAR_CHANGE.replace(true))
                 .tap_some(|((cvar_name, old_value), cvar)| {
-                    cvar_changed_dispatcher(cvar_name, old_value, &cvar.get_string());
+                    python::cvar_changed_dispatcher(cvar_name, old_value, &cvar.get_string());
                     REPORTING_CVAR_CHANGE.set(false);
                 });
 
@@ -1005,7 +1000,7 @@ pub(crate) extern "C" fn shinqlx_touch_item(
         let touch_allowed = player_and_item
             .as_ref()
             .is_none_or(|(toucher_entity, item_entity)| {
-                item_touch_dispatcher(
+                python::item_touch_dispatcher(
                     toucher_entity.get_entity_id(),
                     item_entity.get_entity_id(),
                     &item_entity.get_classname(),
@@ -1025,7 +1020,7 @@ pub(crate) extern "C" fn shinqlx_touch_item(
             player_and_item
                 .filter(|(_, item_entity)| !item_entity.is_available_item())
                 .tap_some(|(toucher_entity, item_entity)| {
-                    item_pickup_dispatcher(
+                    python::item_pickup_dispatcher(
                         toucher_entity.get_entity_id(),
                         item_entity.get_entity_id(),
                         &item_entity.get_classname(),
@@ -1704,10 +1699,10 @@ mod hooks_tests {
                 qboolean, usercmd_t, vec3_t,
             },
         },
-        fixes::query_rate_limiter::reset_query_gates,
+        fixes::query_rate_limiter,
         prelude::*,
         python::{
-            events::{configure_no_debug_events, default_no_debug_events, set_event_listened_to},
+            events,
             mock_python_tests::{
                 __client_command_dispatcher, __client_connect_dispatcher,
                 __client_loaded_dispatcher, __damage_dispatcher, __new_game_dispatcher,
@@ -2714,8 +2709,8 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn g_runframe_does_not_look_at_objectives_when_nobody_listens() {
-        set_event_listened_to(EventName::Objective, false);
-        configure_no_debug_events("objective");
+        events::set_event_listened_to(EventName::Objective, false);
+        events::configure_no_debug_events("objective");
         reset_objective_tracking();
         let stats_feed_dispatcher_ctx = stats_feed_dispatcher_context();
         stats_feed_dispatcher_ctx.expect();
@@ -2730,7 +2725,7 @@ mod hooks_tests {
                 mock_engine.expect_get_max_clients().times(0);
             })
             .run(|| shinqlx_g_runframe(1));
-        configure_no_debug_events(&default_no_debug_events());
+        events::configure_no_debug_events(&events::default_no_debug_events());
     }
 
     #[test]
@@ -2771,13 +2766,13 @@ mod hooks_tests {
                 mock_engine.expect_run_frame().times(3);
             })
             .run(|| {
-                set_event_listened_to(EventName::Objective, true);
+                events::set_event_listened_to(EventName::Objective, true);
                 shinqlx_g_runframe(1);
                 shinqlx_g_runframe(2);
                 CAPTURES.store(3, Ordering::Relaxed);
                 shinqlx_g_runframe(3);
             });
-        set_event_listened_to(EventName::Objective, false);
+        events::set_event_listened_to(EventName::Objective, false);
     }
 
     #[test]
@@ -3568,7 +3563,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_forwards_packets_within_the_burst() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
 
         MockEngineBuilder::default()
@@ -3587,7 +3582,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_drops_packets_above_the_burst_without_calling_steam() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
 
         MockEngineBuilder::default()
@@ -3610,7 +3605,7 @@ mod hooks_tests {
     #[case::player(b"\xff\xff\xff\xffU\xff\xff\xff\xff".as_slice())]
     #[serial]
     fn sv_handlesteampacket_limits_every_query_opcode(#[case] payload: &[u8]) {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
 
         MockEngineBuilder::default()
@@ -3636,7 +3631,7 @@ mod hooks_tests {
     #[case::too_short(b"\xff".as_slice())]
     #[serial]
     fn sv_handlesteampacket_forwards_packets_that_are_no_queries_unlimited(#[case] payload: &[u8]) {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
 
         MockEngineBuilder::default()
@@ -3655,7 +3650,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_forwards_packets_without_message_unlimited() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
 
         MockEngineBuilder::default()
@@ -3678,7 +3673,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_does_not_trust_messages_larger_than_their_buffer() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
         let buffer = packet_buffer(A2S_INFO, 4);
 
@@ -3700,7 +3695,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_does_not_count_other_packets_against_the_query_limit() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
 
         MockEngineBuilder::default()
@@ -3721,7 +3716,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_does_not_limit_other_address_types() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_LOOPBACK);
 
         MockEngineBuilder::default()
@@ -3740,7 +3735,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_forwards_packets_without_source_address() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
 
         MockEngineBuilder::default()
             .with_find_cvar(|_| true, |_| None, 0..)
@@ -3758,7 +3753,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_applies_the_limits_from_the_cvars() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
         let mut burst_cvar = CVarBuilder::default()
             .string(c"2".as_ptr().cast_mut())
@@ -3806,7 +3801,7 @@ mod hooks_tests {
         #[case] expected: Vec<c_int>,
         #[case] forwarded: usize,
     ) {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
         let mut drop_rules = drop_rules_cvar(cvar_value);
 
@@ -3834,7 +3829,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_forwards_info_queries_while_rules_queries_are_dropped() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
         let mut drop_rules = drop_rules_cvar(1);
 
@@ -3862,7 +3857,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_lets_one_complete_rules_query_pass_and_limits_more() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
 
         MockEngineBuilder::default()
@@ -3881,7 +3876,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_does_not_charge_dropped_rules_queries_to_the_query_limit() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
 
         MockEngineBuilder::default()
@@ -3904,7 +3899,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_applies_the_general_limit_when_the_rules_limits_are_off() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
         let mut zero_cvar = CVarBuilder::default()
             .string(c"0".as_ptr().cast_mut())
@@ -3939,7 +3934,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_handlesteampacket_does_not_trust_messages_with_negative_size() {
-        reset_query_gates();
+        query_rate_limiter::reset_query_gates();
         let address = query_address(netadrtype_t::NA_IP);
         let buffer = msg_t {
             cursize: -1,

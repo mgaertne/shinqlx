@@ -1,10 +1,10 @@
-use crate::python::{get_cvar, prelude::*};
+use crate::{python, python::prelude::*};
 
 /// Gets a cvar.
 #[pyfunction]
 #[pyo3(name = "get_cvar")]
 pub(crate) fn pyshinqlx_get_cvar(_py: Python<'_>, cvar: &str) -> PyResult<Option<String>> {
-    get_cvar(cvar)
+    python::get_cvar(cvar)
 }
 
 #[cfg(test)]

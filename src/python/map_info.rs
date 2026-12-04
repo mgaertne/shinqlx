@@ -411,7 +411,7 @@ mod map_info_tests {
     use super::*;
     use crate::{
         maps::{
-            block::parse_blocks,
+            block,
             factory::Factory,
             model::{ArenaInfo as CoreArena, MapInfo as CoreMap, WorldSpawn},
         },
@@ -431,8 +431,10 @@ mod map_info_tests {
 
     fn map_info() -> MapInfo {
         let arena = CoreArena::from_block(
-            &parse_blocks(r#"{ map x longname "X Arena" type "ca ffa" fraglimit 30 bots "a b" }"#)
-                .blocks[0],
+            &block::parse_blocks(
+                r#"{ map x longname "X Arena" type "ca ffa" fraglimit 30 bots "a b" }"#,
+            )
+            .blocks[0],
             Some(source()),
         )
         .expect("a block with a map");

@@ -7,12 +7,13 @@ use core::{
 
 use detour::{RawDetour, TypedDetour};
 use log::debug;
-#[cfg(target_os = "linux")]
-use procfs::process::MemoryMap;
 use tap::TapFallible;
-
 #[cfg(target_os = "linux")]
-use crate::engine::symbols::{function_at, try_find_static_function};
+use {
+    crate::engine::symbols::{function_at, try_find_static_function},
+    procfs::process::MemoryMap,
+};
+
 use crate::engine::{
     QuakeLiveEngine, QuakeLiveEngineError, patterns::QuakeLiveFunction, types::cbufExec_t,
 };
@@ -36,17 +37,14 @@ mod add_command_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        AddCommand, QuakeLiveEngine,
-        mock_quake_functions::Cmd_AddCommand_context,
-        test_helpers::{
-            default_quake_engine, default_static_detours, default_static_functions, test_func,
-        },
+        AddCommand, QuakeLiveEngine, mock_quake_functions::Cmd_AddCommand_context, test_helpers,
+        test_helpers::test_func,
     };
     use crate::test_prelude::serial;
 
     #[test]
     fn add_command_with_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.add_command("spank", test_func);
     }
@@ -65,9 +63,9 @@ mod add_command_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.add_command("spank", test_func);
@@ -99,15 +97,13 @@ mod com_printf_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        ComPrintf, QuakeLiveEngine,
-        mock_quake_functions::Com_Printf_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        ComPrintf, QuakeLiveEngine, mock_quake_functions::Com_Printf_context, test_helpers,
     };
     use crate::test_prelude::serial;
 
     #[test]
     fn com_printf_with_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.com_printf("asdf");
     }
@@ -124,9 +120,9 @@ mod com_printf_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.com_printf("asdf");
@@ -152,16 +148,12 @@ impl CmdArgs for QuakeLiveEngine {
 mod cmd_args_quake_live_engine_tests {
     use core::ptr;
 
-    use super::{
-        CmdArgs, QuakeLiveEngine,
-        mock_quake_functions::Cmd_Args_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
-    };
+    use super::{CmdArgs, QuakeLiveEngine, mock_quake_functions::Cmd_Args_context, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
     fn cmd_args_with_no_original_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_args();
         assert!(result.is_none());
@@ -180,9 +172,9 @@ mod cmd_args_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_args();
@@ -197,9 +189,9 @@ mod cmd_args_quake_live_engine_tests {
         cmd_args_ctx.expect().returning(ptr::null).times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_args();
@@ -222,16 +214,12 @@ impl CmdArgc for QuakeLiveEngine {
 mod cmd_argc_quake_live_engine_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{
-        CmdArgc, QuakeLiveEngine,
-        mock_quake_functions::Cmd_Argc_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
-    };
+    use super::{CmdArgc, QuakeLiveEngine, mock_quake_functions::Cmd_Argc_context, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
     fn cmd_argc_with_no_original_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_argc();
         assert_eq!(result, 0);
@@ -245,9 +233,9 @@ mod cmd_argc_quake_live_engine_tests {
         cmd_argc_ctx.expect().returning(|| 42).times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_argc();
@@ -280,16 +268,12 @@ mod cmd_argv_quake_live_engine_tests {
 
     use mockall::predicate;
 
-    use super::{
-        CmdArgv, QuakeLiveEngine,
-        mock_quake_functions::Cmd_Argv_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
-    };
+    use super::{CmdArgv, QuakeLiveEngine, mock_quake_functions::Cmd_Argv_context, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
     fn cmd_argv_with_no_original_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_argv(1);
         assert!(result.is_none());
@@ -309,9 +293,9 @@ mod cmd_argv_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_argv(2);
@@ -330,9 +314,9 @@ mod cmd_argv_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_argv(1);
@@ -347,9 +331,9 @@ mod cmd_argv_quake_live_engine_tests {
         cmd_argv_ctx.expect().times(0);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_argv(-1);
@@ -376,15 +360,14 @@ mod console_command_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        ConsoleCommand, QuakeLiveEngine,
-        mock_quake_functions::Cmd_ExecuteString_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        ConsoleCommand, QuakeLiveEngine, mock_quake_functions::Cmd_ExecuteString_context,
+        test_helpers,
     };
     use crate::test_prelude::serial;
 
     #[test]
     fn execute_console_command_with_no_original_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.execute_console_command("!slap 0 100");
     }
@@ -401,9 +384,9 @@ mod console_command_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.execute_console_command("!slap 0 100");
@@ -712,9 +695,7 @@ mod table_accessor_tests {
                 Cmd_Tokenizestring, Com_Printf,
             },
             patterns::QuakeLiveFunction,
-            test_helpers::{
-                default_quake_engine, default_static_detours, default_static_functions,
-            },
+            test_helpers,
             types::cbufExec_t,
         },
         prelude::QuakeLiveEngineError,
@@ -722,7 +703,7 @@ mod table_accessor_tests {
 
     #[test]
     fn com_printf_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.com_printf_orig();
         assert!(result.is_err_and(|err| err
@@ -733,9 +714,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn com_printf_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.com_printf_orig();
@@ -746,7 +727,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cmd_addcommand_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_addcommand_orig();
         assert!(result.is_err_and(|err| err
@@ -757,9 +738,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cmd_addcommand_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_addcommand_orig();
@@ -771,7 +752,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cmd_args_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_args_orig();
         assert!(
@@ -784,9 +765,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cmd_args_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_args_orig();
@@ -800,7 +781,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cmd_argv_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_argv_orig();
         assert!(
@@ -813,9 +794,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cmd_argv_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_argv_orig();
@@ -827,7 +808,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cmd_tokenizestring_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_tokenizestring_orig();
         assert!(result.is_err_and(|err| err
@@ -840,9 +821,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cmd_tokenizestring_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_tokenizestring_orig();
@@ -854,7 +835,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cbuf_exectutetext_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cbuf_executetext_orig();
         assert!(result.is_err_and(|err| err
@@ -865,9 +846,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cbuf_executetext_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cbuf_executetext_orig();
@@ -879,7 +860,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cmd_executestring_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_executestring_orig();
         assert!(
@@ -894,9 +875,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cmd_executestring_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_executestring_orig();
@@ -908,7 +889,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cmd_argc_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_argc_orig();
         assert!(
@@ -921,9 +902,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cmd_argc_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_argc_orig();
@@ -934,7 +915,7 @@ mod table_accessor_tests {
 
     #[test]
     fn cmd_addcommand_detour_when_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_addcommand_detour();
         assert!(result.is_err_and(|err| err
@@ -945,9 +926,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn cmd_addcommand_detour_when_detour_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.cmd_addcommand_detour();
@@ -956,7 +937,7 @@ mod table_accessor_tests {
 
     #[test]
     fn com_printf_detour_when_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.com_printf_detour();
         assert!(
@@ -969,9 +950,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn com_printf_detour_when_detour_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.com_printf_detour();

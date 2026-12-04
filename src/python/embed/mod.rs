@@ -104,10 +104,10 @@ pub(crate) use set_weapons::pyshinqlx_set_weapons;
 pub(crate) use slay_with_mod::pyshinqlx_slay_with_mod;
 pub(crate) use spawn_item::pyshinqlx_spawn_item;
 
-use crate::python::with_main_engine;
+use crate::python;
 
 fn validate_client_id(client_id: i32) -> PyResult<()> {
-    let maxclients = with_main_engine(|main_engine| Ok(main_engine.get_max_clients()))?;
+    let maxclients = python::with_main_engine(|main_engine| Ok(main_engine.get_max_clients()))?;
     if !(0..maxclients).contains(&client_id) {
         cold_path();
         return Err(PyValueError::new_err(format!(

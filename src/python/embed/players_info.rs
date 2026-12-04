@@ -3,14 +3,15 @@ use tap::TryConv;
 use crate::{
     engine::types::clientState_t,
     prelude::*,
-    python::{PlayerInfo, prelude::*, with_main_engine},
+    python,
+    python::{PlayerInfo, prelude::*},
 };
 
 /// Returns a list with the `PlayerInfo` of all the players on the server.
 #[pyfunction(name = "players_info")]
 pub(crate) fn pyshinqlx_players_info(_py: Python<'_>) -> PyResult<Vec<Option<PlayerInfo>>> {
     {
-        let maxclients = with_main_engine(|main_engine| Ok(main_engine.get_max_clients()))?;
+        let maxclients = python::with_main_engine(|main_engine| Ok(main_engine.get_max_clients()))?;
 
         Ok((0..maxclients)
             .filter_map(|client_id| {

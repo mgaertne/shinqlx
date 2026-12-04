@@ -2,9 +2,8 @@ use pyo3::intern;
 
 use super::{departures::RecentDepartures, tell, without_trailing_color_reset};
 use crate::python::{
-    AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
-    plugin::{TargetLookup, lookup_target},
-    prelude::*,
+    AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, plugin,
+    plugin::TargetLookup, prelude::*,
 };
 
 pub(super) const INVALID_CLIENT_ID: &str =
@@ -162,7 +161,7 @@ pub(super) fn matches_no_connected_player(py: Python<'_>, text: &str) -> PyResul
     }
     let players = Plugin::players(&py.get_type::<Plugin>())?;
     Ok(matches!(
-        lookup_target(players, text),
+        plugin::lookup_target(players, text),
         TargetLookup::NotFound
     ))
 }

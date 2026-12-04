@@ -3,14 +3,10 @@ use core::{hint::cold_path, sync::atomic::Ordering};
 
 use pyo3::types::{PyBool, PyString};
 
-use super::{events::event_wanted, events_enum::EventName, stats_listener::handle_zmq_msg};
-use crate::python::{
-    ALLOW_FREE_CLIENT, handle_client_command_outcome, handle_console_print_outcome,
-    handle_cvar_changed, handle_damage, handle_flag_status, handle_frame, handle_item_pickup,
-    handle_item_touch, handle_kamikaze_explode, handle_kamikaze_use, handle_medal, handle_new_game,
-    handle_objective, handle_player_connect, handle_player_disconnect, handle_player_loaded,
-    handle_player_spawn, handle_rcon, handle_server_command_outcome,
-    handle_set_configstring_outcome, handle_weapon_fired, prelude::*,
+use super::{events, events_enum::EventName, stats_listener};
+use crate::{
+    python,
+    python::{ALLOW_FREE_CLIENT, handle_frame, prelude::*},
 };
 
 pub(crate) fn client_command_dispatcher(client_id: i32, cmd: &str) -> Option<Cow<'_, str>> {
@@ -19,7 +15,7 @@ pub(crate) fn client_command_dispatcher(client_id: i32, cmd: &str) -> Option<Cow
         return Some(Cow::Borrowed(cmd));
     }
 
-    Python::attach(|py| handle_client_command_outcome(py, client_id, cmd).into_text(cmd))
+    Python::attach(|py| python::handle_client_command_outcome(py, client_id, cmd).into_text(cmd))
 }
 
 pub(crate) fn server_command_dispatcher(client_id: Option<i32>, cmd: &str) -> Option<Cow<'_, str>> {
@@ -29,7 +25,7 @@ pub(crate) fn server_command_dispatcher(client_id: Option<i32>, cmd: &str) -> Op
     }
 
     Python::attach(|py| {
-        handle_server_command_outcome(py, client_id.unwrap_or(-1), cmd).into_text(cmd)
+        python::handle_server_command_outcome(py, client_id.unwrap_or(-1), cmd).into_text(cmd)
     })
 }
 
@@ -54,7 +50,7 @@ pub(crate) fn client_connect_dispatcher(client_id: i32, is_bot: bool) -> Option<
     }
 
     let returned: Option<String> = Python::attach(|py| {
-        let result = handle_player_connect(py, client_id, is_bot).into_bound(py);
+        let result = python::handle_player_connect(py, client_id, is_bot).into_bound(py);
 
         match result.cast::<PyBool>() {
             Ok(py_bool) if !py_bool.is_true() => {
@@ -92,7 +88,9 @@ where
         ALLOW_FREE_CLIENT.store(allowed_clients | (1 << client_id as u64), Ordering::Release);
     }
 
-    Python::attach(|py| handle_player_disconnect(py, client_id, Some(reason.as_ref().to_string())));
+    Python::attach(|py| {
+        python::handle_player_disconnect(py, client_id, Some(reason.as_ref().to_string()))
+    });
 
     {
         let allowed_clients = ALLOW_FREE_CLIENT.load(Ordering::Acquire);
@@ -109,7 +107,7 @@ pub(crate) fn client_loaded_dispatcher(client_id: i32) {
         return;
     }
 
-    Python::attach(|py| handle_player_loaded(py, client_id));
+    Python::attach(|py| python::handle_player_loaded(py, client_id));
 }
 
 pub(crate) fn new_game_dispatcher(restart: bool) {
@@ -118,7 +116,7 @@ pub(crate) fn new_game_dispatcher(restart: bool) {
         return;
     }
 
-    let _ = Python::attach(|py| handle_new_game(py, restart));
+    let _ = Python::attach(|py| python::handle_new_game(py, restart));
 }
 
 pub(crate) fn set_configstring_dispatcher<T>(index: T, value: &str) -> Option<Cow<'_, str>>
@@ -130,7 +128,9 @@ where
         return Some(Cow::Borrowed(value));
     }
 
-    Python::attach(|py| handle_set_configstring_outcome(py, index.into(), value).into_text(value))
+    Python::attach(|py| {
+        python::handle_set_configstring_outcome(py, index.into(), value).into_text(value)
+    })
 }
 
 pub(crate) fn rcon_dispatcher<T>(cmd: T)
@@ -142,7 +142,7 @@ where
         return;
     }
 
-    Python::attach(|py| handle_rcon(py, cmd.as_ref()));
+    Python::attach(|py| python::handle_rcon(py, cmd.as_ref()));
 }
 
 pub(crate) fn console_print_dispatcher(text: &str) -> Option<Cow<'_, str>> {
@@ -151,7 +151,7 @@ pub(crate) fn console_print_dispatcher(text: &str) -> Option<Cow<'_, str>> {
         return Some(Cow::Borrowed(text));
     }
 
-    Python::attach(|py| handle_console_print_outcome(py, text).into_text(text))
+    Python::attach(|py| python::handle_console_print_outcome(py, text).into_text(text))
 }
 
 pub(crate) fn client_spawn_dispatcher(client_id: i32) {
@@ -160,11 +160,11 @@ pub(crate) fn client_spawn_dispatcher(client_id: i32) {
         return;
     }
 
-    Python::attach(|py| handle_player_spawn(py, client_id));
+    Python::attach(|py| python::handle_player_spawn(py, client_id));
 }
 
 pub(crate) fn kamikaze_use_dispatcher(client_id: i32) {
-    if !event_wanted(EventName::KamikazeUse) {
+    if !events::event_wanted(EventName::KamikazeUse) {
         return;
     }
 
@@ -173,7 +173,7 @@ pub(crate) fn kamikaze_use_dispatcher(client_id: i32) {
         return;
     }
 
-    Python::attach(|py| handle_kamikaze_use(py, client_id));
+    Python::attach(|py| python::handle_kamikaze_use(py, client_id));
 }
 
 /// Hands the stats messages that the game module produced since the last frame to the plugins.
@@ -190,13 +190,13 @@ pub(crate) fn stats_feed_dispatcher() {
 
     Python::attach(|py| {
         for message in &messages {
-            handle_zmq_msg(py, message);
+            stats_listener::handle_zmq_msg(py, message);
         }
     });
 }
 
 pub(crate) fn weapon_fired_dispatcher(client_id: i32, weapon: i32) {
-    if !event_wanted(EventName::WeaponFired) {
+    if !events::event_wanted(EventName::WeaponFired) {
         return;
     }
 
@@ -206,12 +206,12 @@ pub(crate) fn weapon_fired_dispatcher(client_id: i32, weapon: i32) {
     }
 
     Python::attach(|py| {
-        let _ = handle_weapon_fired(py, client_id, weapon);
+        let _ = python::handle_weapon_fired(py, client_id, weapon);
     });
 }
 
 pub(crate) fn medal_dispatcher(client_id: i32, medal: &str, total: i32) {
-    if !event_wanted(EventName::Medal) {
+    if !events::event_wanted(EventName::Medal) {
         return;
     }
 
@@ -221,12 +221,12 @@ pub(crate) fn medal_dispatcher(client_id: i32, medal: &str, total: i32) {
     }
 
     Python::attach(|py| {
-        let _ = handle_medal(py, client_id, medal, total);
+        let _ = python::handle_medal(py, client_id, medal, total);
     });
 }
 
 pub(crate) fn flag_status_dispatcher(team: i32, status: i32, carrier_id: Option<i32>) {
-    if !event_wanted(EventName::FlagStatus) {
+    if !events::event_wanted(EventName::FlagStatus) {
         return;
     }
 
@@ -236,12 +236,12 @@ pub(crate) fn flag_status_dispatcher(team: i32, status: i32, carrier_id: Option<
     }
 
     Python::attach(|py| {
-        let _ = handle_flag_status(py, team, status, carrier_id);
+        let _ = python::handle_flag_status(py, team, status, carrier_id);
     });
 }
 
 pub(crate) fn objective_dispatcher(client_id: i32, kind: &str, count: i32) {
-    if !event_wanted(EventName::Objective) {
+    if !events::event_wanted(EventName::Objective) {
         return;
     }
 
@@ -251,12 +251,12 @@ pub(crate) fn objective_dispatcher(client_id: i32, kind: &str, count: i32) {
     }
 
     Python::attach(|py| {
-        let _ = handle_objective(py, client_id, kind, count);
+        let _ = python::handle_objective(py, client_id, kind, count);
     });
 }
 
 pub(crate) fn cvar_changed_dispatcher(cvar_name: &str, old_value: &str, new_value: &str) {
-    if !event_wanted(EventName::CvarChanged) {
+    if !events::event_wanted(EventName::CvarChanged) {
         return;
     }
 
@@ -266,12 +266,12 @@ pub(crate) fn cvar_changed_dispatcher(cvar_name: &str, old_value: &str, new_valu
     }
 
     Python::attach(|py| {
-        let _ = handle_cvar_changed(py, cvar_name, old_value, new_value);
+        let _ = python::handle_cvar_changed(py, cvar_name, old_value, new_value);
     });
 }
 
 pub(crate) fn item_pickup_dispatcher(client_id: i32, entity_id: i32, classname: &str) {
-    if !event_wanted(EventName::ItemPickup) {
+    if !events::event_wanted(EventName::ItemPickup) {
         return;
     }
 
@@ -281,13 +281,13 @@ pub(crate) fn item_pickup_dispatcher(client_id: i32, entity_id: i32, classname: 
     }
 
     Python::attach(|py| {
-        let _ = handle_item_pickup(py, client_id, entity_id, classname);
+        let _ = python::handle_item_pickup(py, client_id, entity_id, classname);
     });
 }
 
 /// Whether the player may go on touching the item, `false` if a handler stopped the event.
 pub(crate) fn item_touch_dispatcher(client_id: i32, entity_id: i32, classname: &str) -> bool {
-    if !event_wanted(EventName::ItemTouch) {
+    if !events::event_wanted(EventName::ItemTouch) {
         return true;
     }
 
@@ -297,7 +297,7 @@ pub(crate) fn item_touch_dispatcher(client_id: i32, entity_id: i32, classname: &
     }
 
     Python::attach(|py| {
-        let result = handle_item_touch(py, client_id, entity_id, classname).into_bound(py);
+        let result = python::handle_item_touch(py, client_id, entity_id, classname).into_bound(py);
         !result
             .cast::<PyBool>()
             .is_ok_and(|py_bool| !py_bool.is_true())
@@ -305,7 +305,7 @@ pub(crate) fn item_touch_dispatcher(client_id: i32, entity_id: i32, classname: &
 }
 
 pub(crate) fn kamikaze_explode_dispatcher(client_id: i32, is_used_on_demand: bool) {
-    if !event_wanted(EventName::KamikazeExplode) {
+    if !events::event_wanted(EventName::KamikazeExplode) {
         return;
     }
 
@@ -314,7 +314,7 @@ pub(crate) fn kamikaze_explode_dispatcher(client_id: i32, is_used_on_demand: boo
         return;
     }
 
-    Python::attach(|py| handle_kamikaze_explode(py, client_id, is_used_on_demand));
+    Python::attach(|py| python::handle_kamikaze_explode(py, client_id, is_used_on_demand));
 }
 
 pub(crate) fn damage_dispatcher(
@@ -324,7 +324,7 @@ pub(crate) fn damage_dispatcher(
     dflags: i32,
     means_of_death: i32,
 ) {
-    if !event_wanted(EventName::Damage) {
+    if !events::event_wanted(EventName::Damage) {
         return;
     }
 
@@ -334,7 +334,7 @@ pub(crate) fn damage_dispatcher(
     }
 
     Python::attach(|py| {
-        handle_damage(
+        python::handle_damage(
             py,
             target_client_id,
             attacker_client_id,

@@ -36,7 +36,7 @@ mod player_spawn_tests {
     use rstest::rstest;
 
     use crate::{
-        hooks::mock_hooks::shinqlx_client_spawn_context,
+        hooks::mock_hooks,
         prelude::*,
         python::{embed::pyshinqlx_player_spawn, prelude::*},
         test_prelude::*,
@@ -80,7 +80,7 @@ mod player_spawn_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn player_spawn_for_existing_game_client(_pyshinqlx_setup: ()) {
-        let client_spawn_ctx = shinqlx_client_spawn_context();
+        let client_spawn_ctx = mock_hooks::shinqlx_client_spawn_context();
         client_spawn_ctx.expect().returning_st(|_| ()).times(1);
 
         MockGameEntityBuilder::default()
@@ -101,7 +101,7 @@ mod player_spawn_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn player_spawn_for_entity_with_no_game_client(_pyshinqlx_setup: ()) {
-        let client_spawn_ctx = shinqlx_client_spawn_context();
+        let client_spawn_ctx = mock_hooks::shinqlx_client_spawn_context();
         client_spawn_ctx.expect().returning_st(|_| ()).times(0);
 
         MockGameEntityBuilder::default()

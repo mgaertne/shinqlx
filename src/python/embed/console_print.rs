@@ -20,7 +20,7 @@ mod console_print_tests {
     use rstest::rstest;
 
     use crate::{
-        hooks::mock_hooks::shinqlx_com_printf_context,
+        hooks::mock_hooks,
         python::{embed::pyshinqlx_console_print, prelude::*},
         test_prelude::*,
     };
@@ -29,7 +29,7 @@ mod console_print_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn console_print_forwards_to_ql_engine(_pyshinqlx_setup: ()) {
-        let com_printf_ctx = shinqlx_com_printf_context();
+        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
         com_printf_ctx.expect().with(predicate::eq("asdf\n"));
 
         Python::attach(|py| {

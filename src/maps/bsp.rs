@@ -2,7 +2,7 @@
 
 use derive_more::Display;
 
-use super::{block::parse_first_block, model::WorldSpawn};
+use super::{block, model::WorldSpawn};
 
 const MAGIC: &[u8; 4] = b"IBSP";
 const LUMP_TABLE_START: usize = 8;
@@ -58,7 +58,7 @@ fn entity_lump(bsp: &[u8]) -> Result<&[u8], BspError> {
 pub(crate) fn parse_worldspawn(bsp: &[u8]) -> Result<WorldSpawn, BspError> {
     let lump = entity_lump(bsp)?;
     let text = String::from_utf8_lossy(lump);
-    let block = parse_first_block(text.trim_end_matches('\0'))
+    let block = block::parse_first_block(text.trim_end_matches('\0'))
         .filter(|block| {
             block
                 .get("classname")

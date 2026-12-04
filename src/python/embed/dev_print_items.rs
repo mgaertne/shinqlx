@@ -5,7 +5,8 @@ use crate::{
         ComPrintf, SendServerCommand, qagame::game_entity::entity_id_limit, types::entityType_t,
     },
     prelude::*,
-    python::{prelude::*, with_main_engine},
+    python,
+    python::prelude::*,
 };
 
 /// Prints all items and entity numbers to the server console.
@@ -36,7 +37,7 @@ pub(crate) fn pyshinqlx_dev_print_items(py: Python<'_>) -> PyResult<()> {
             .map(String::as_str)
             .collect::<Vec<_>>();
 
-        with_main_engine(|main_engine| {
+        python::with_main_engine(|main_engine| {
             if printed_items.is_empty() {
                 main_engine
                     .send_server_command(None::<Client>, "print \"No items found in the map\n\"");

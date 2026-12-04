@@ -66,13 +66,13 @@ mod init_game_quake_live_engine_tests {
     use super::{
         InitGame, QuakeLiveEngine,
         mock_quake_functions::{G_InitGame, G_InitGame_context},
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::test_prelude::serial;
 
     #[test]
     fn init_game_with_no_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.init_game(42, 21, 0);
     }
@@ -88,9 +88,9 @@ mod init_game_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .vm_functions
@@ -124,13 +124,13 @@ mod shutdown_game_quake_live_engine_tests {
     use super::{
         QuakeLiveEngine, ShutdownGame,
         mock_quake_functions::{G_ShutdownGame, G_ShutdownGame_context},
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::test_prelude::serial;
 
     #[test]
     fn shutdown_game_with_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.shutdown_game(0);
     }
@@ -143,9 +143,9 @@ mod shutdown_game_quake_live_engine_tests {
         g_shutdown_game_ctx.expect().with(predicate::eq(1)).times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .vm_functions
@@ -188,7 +188,7 @@ mod client_think_quake_live_engine_tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::{ClientThinkOriginal, test_helpers::default_quake_engine};
+    use super::{ClientThinkOriginal, test_helpers};
 
     static THOUGHT: AtomicI32 = AtomicI32::new(-1);
 
@@ -199,7 +199,7 @@ mod client_think_quake_live_engine_tests {
     #[test]
     #[cfg_attr(miri, ignore)]
     fn the_original_function_runs_once_its_address_is_known() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine.client_think(1);
         assert_eq!(THOUGHT.load(Ordering::Acquire), -1);
 
@@ -234,13 +234,13 @@ mod run_frame_quake_live_engine_tests {
     use super::{
         QuakeLiveEngine, RunFrame,
         mock_quake_functions::{G_RunFrame, G_RunFrame_context},
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::test_prelude::serial;
 
     #[test]
     fn run_frame_with_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.run_frame(21);
     }
@@ -253,9 +253,9 @@ mod run_frame_quake_live_engine_tests {
         g_run_frame_ctx.expect().withf(|&time| time == 42).times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .vm_functions
@@ -297,13 +297,13 @@ mod client_connect_quake_live_engine_tests {
     use super::{
         ClientConnect, QuakeLiveEngine,
         mock_quake_functions::{ClientConnect, ClientConnect_context, detoured_ClientConnect},
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::{engine::types::qboolean, test_prelude::serial};
 
     #[test]
     fn client_connect_with_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.client_connect(21, false, true);
         assert!(result.is_null());
@@ -325,9 +325,9 @@ mod client_connect_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .vm_functions
@@ -379,7 +379,7 @@ mod client_spawn_quake_live_engine_tests {
     use super::{
         ClientSpawn, QuakeLiveEngine,
         mock_quake_functions::{ClientSpawn, ClientSpawn_context, detoured_ClientSpawn},
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        test_helpers,
     };
     use crate::{
         engine::types::{GEntityBuilder, gentity_t},
@@ -390,7 +390,7 @@ mod client_spawn_quake_live_engine_tests {
     fn client_spawn_with_no_detour_set() {
         let mock_gentity = MockGameEntity::default();
 
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.client_spawn(mock_gentity);
     }
@@ -413,9 +413,9 @@ mod client_spawn_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
         quake_engine
             .vm_functions
@@ -737,14 +737,14 @@ mod vm_accessor_tests {
         engine::{
             mock_quake_functions::{G_InitGame, G_RunFrame, G_ShutdownGame},
             patterns::QuakeLiveFunction,
-            test_helpers::default_quake_engine,
+            test_helpers,
         },
         prelude::QuakeLiveEngineError,
     };
 
     #[test]
     fn g_init_game_orig_when_no_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.g_init_game_orig();
         assert!(
@@ -756,7 +756,7 @@ mod vm_accessor_tests {
     #[test]
     #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn g_init_game_orig_when_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine
             .vm_functions
             .game
@@ -774,7 +774,7 @@ mod vm_accessor_tests {
 
     #[test]
     fn g_shutdown_game_orig_when_no_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.g_shutdown_game_orig();
         assert!(result.is_err_and(|err| err
@@ -784,7 +784,7 @@ mod vm_accessor_tests {
     #[test]
     #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn g_shutdown_game_orig_when_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine
             .vm_functions
             .game
@@ -802,7 +802,7 @@ mod vm_accessor_tests {
 
     #[test]
     fn g_run_frame_orig_when_no_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.g_run_frame_orig();
         assert!(
@@ -814,7 +814,7 @@ mod vm_accessor_tests {
     #[test]
     #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn g_run_frame_orig_when_function_pointer_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
         quake_engine
             .vm_functions
             .game

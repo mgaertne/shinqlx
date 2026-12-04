@@ -10,17 +10,14 @@ use parking_lot::Mutex;
 use ql_sqx::{Damage, Event, Input};
 
 use super::{
-    catalog::{catalog, mark_game_thread},
-    convert::{Vitals, with_losses},
+    catalog, convert,
+    convert::Vitals,
     disk, engine_state,
     lifecycle::{GameState, Lifecycle, Step},
     session::{Closing, Session},
     settings::Settings,
 };
-use crate::{
-    QuakeLiveEngine, engine::types::gentity_t, prelude::GameEntity,
-    python::demo_finished_dispatcher,
-};
+use crate::{QuakeLiveEngine, engine::types::gentity_t, prelude::GameEntity, python};
 
 const SETTINGS_INTERVAL: Duration = Duration::from_secs(1);
 const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
@@ -56,7 +53,7 @@ impl Recorder {
             disk::start_sweep(&settings);
             self.swept = Some(started);
         }
-        catalog().configure(
+        catalog::catalog().configure(
             &settings.directory,
             settings.rules.enabled.into(),
             disk::space(),
@@ -66,7 +63,7 @@ impl Recorder {
         }
 
         let observation = engine_state::observe(main_engine, disk::space());
-        catalog().set_countdown(observation.game_state == Some(GameState::Countdown));
+        catalog::catalog().set_countdown(observation.game_state == Some(GameState::Countdown));
         match self.lifecycle.observe(&settings.rules, &observation) {
             Some(Step::Start) => self.start(main_engine, &settings),
             Some(Step::Finish(reason)) => self.end(&reason.to_string(), Closing::InBackground),
@@ -168,18 +165,18 @@ fn send(event: impl FnOnce() -> Event) {
 
 /// To be called at the end of every game frame.
 pub(crate) fn frame(main_engine: &QuakeLiveEngine, server_time: i32) {
-    mark_game_thread();
+    catalog::mark_game_thread();
     if MAP_LOADED.load(Ordering::Acquire) {
         RECORDER.lock().frame(main_engine, server_time);
     }
-    let finished = catalog().take_finished();
+    let finished = catalog::catalog().take_finished();
     for recording in &finished {
-        demo_finished_dispatcher(recording);
+        python::demo_finished_dispatcher(recording);
     }
 }
 
 pub(crate) fn map_loaded() {
-    mark_game_thread();
+    catalog::mark_game_thread();
     MAP_LOADED.store(true, Ordering::Release);
     disk::request_sweep();
 }
@@ -296,7 +293,7 @@ pub(crate) fn damage_done(
         means_number: means_of_death.cast_unsigned(),
         ..Damage::default()
     };
-    send(|| Event::Damage(with_losses(damage, pending.before, after)));
+    send(|| Event::Damage(convert::with_losses(damage, pending.before, after)));
 }
 
 pub(crate) fn is_recording() -> bool {

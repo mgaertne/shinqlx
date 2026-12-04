@@ -1,4 +1,4 @@
-use crate::python::{prelude::*, set_cvar};
+use crate::{python, python::prelude::*};
 
 /// Sets a cvar.
 #[pyfunction]
@@ -10,7 +10,7 @@ pub(crate) fn pyshinqlx_set_cvar(
     value: &str,
     flags: Option<i32>,
 ) -> PyResult<bool> {
-    py.detach(|| set_cvar(cvar, value, flags))
+    py.detach(|| python::set_cvar(cvar, value, flags))
 }
 
 #[cfg(test)]

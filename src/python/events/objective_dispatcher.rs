@@ -85,7 +85,7 @@ mod objective_dispatcher_tests {
         },
         python::{
             commands::CommandPriorities, events::EventDispatcherMethods, prelude::*,
-            pyshinqlx_test_support::default_test_player,
+            pyshinqlx_test_support,
         },
         test_prelude::{pyshinqlx_setup, *},
     };
@@ -99,7 +99,8 @@ mod objective_dispatcher_tests {
                 Bound::new(py, ObjectiveDispatcher::py_new(py)).expect("this should not happen");
 
             let result = dispatcher.dispatch(
-                &Bound::new(py, default_test_player()).expect("this should not happen"),
+                &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen"),
                 "capture",
                 1,
             );
@@ -151,7 +152,8 @@ def handler(player, kind, count):
                         .expect("this should not happen");
 
                     let result = dispatcher.dispatch(
-                        &Bound::new(py, default_test_player()).expect("this should not happen"),
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
                         "base_defense",
                         3,
                     );

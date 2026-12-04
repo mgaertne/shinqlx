@@ -13,9 +13,8 @@ use super::{COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, is_false, owner};
 use crate::{
     MAIN_ENGINE,
     engine::FindCVar,
-    python::{
-        Plugin, events::CommandDispatcherMethods, get_cvar, plugin::PluginMethods, prelude::*,
-    },
+    python,
+    python::{Plugin, events::CommandDispatcherMethods, plugin::PluginMethods, prelude::*},
 };
 
 /// A class representing an input-triggered command.
@@ -318,7 +317,7 @@ impl<'py> CommandMethods<'py> for Bound<'py, Command> {
                 "qlx_ccmd_perm_{}",
                 self.get().name.first().unwrap_or(&"invalid".to_string())
             );
-            get_cvar(&client_cmd_permission_cvar)
+            python::get_cvar(&client_cmd_permission_cvar)
                 .unwrap_or_default()
                 .and_then(|value| value.parse::<i32>().ok())
                 .unwrap_or(self.get().client_cmd_perm)
@@ -327,7 +326,7 @@ impl<'py> CommandMethods<'py> for Bound<'py, Command> {
                 "qlx_perm_{}",
                 self.get().name.first().unwrap_or(&"invalid".to_string())
             );
-            let configured_cmd_permission = get_cvar(&cmd_permission_cvar);
+            let configured_cmd_permission = python::get_cvar(&cmd_permission_cvar);
             configured_cmd_permission
                 .unwrap_or_default()
                 .and_then(|value| value.parse::<i32>().ok())
@@ -417,7 +416,8 @@ mod command_tests {
         python::{
             ChatChannel, Command, CommandMethods, ConsoleChannel, TeamChatChannel,
             prelude::*,
-            pyshinqlx_test_support::{capturing_hook, default_test_player, test_plugin},
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::{capturing_hook, test_plugin},
         },
         test_prelude::*,
     };
@@ -792,14 +792,19 @@ class mocked_db:
             let result = Bound::new(py, command)
                 .expect("this should not happen")
                 .execute(
-                    &Bound::new(py, default_test_player()).expect("this should not happen"),
+                    &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen"),
                     "cmd",
                     py.None().bind(py),
                 );
             assert!(result.is_ok());
             let called = capturing_hook.call_method1(
                 intern!(py, "assert_called_with"),
-                (default_test_player(), ["cmd"], py.None()),
+                (
+                    pyshinqlx_test_support::default_test_player(),
+                    ["cmd"],
+                    py.None(),
+                ),
             );
             assert!(called.is_ok(), "{called:?}");
         });
@@ -833,7 +838,8 @@ class mocked_db:
             let result = Bound::new(py, command)
                 .expect("this should not happen")
                 .execute(
-                    &Bound::new(py, default_test_player()).expect("this should not happen"),
+                    &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen"),
                     "cmd  first\tsecond \n third ",
                     py.None().bind(py),
                 );
@@ -843,7 +849,7 @@ class mocked_db:
                     .call_method1(
                         intern!(py, "assert_called_with"),
                         (
-                            default_test_player(),
+                            pyshinqlx_test_support::default_test_player(),
                             ["cmd", "first", "second", "third"],
                             py.None(),
                         )
@@ -881,7 +887,8 @@ class mocked_db:
             let result = Bound::new(py, command)
                 .expect("this should not happen")
                 .execute(
-                    &Bound::new(py, default_test_player()).expect("this should not happen"),
+                    &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen"),
                     "cmd",
                     py.None().bind(py),
                 );
@@ -1197,8 +1204,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(command.is_eligible_player(&player, false));
                 });
@@ -1244,8 +1251,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(command.is_eligible_player(&player, true));
                 });
@@ -1305,8 +1312,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(command.is_eligible_player(&player, false));
                 });
@@ -1356,8 +1363,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(command.is_eligible_player(&player, false));
                 });
@@ -1416,8 +1423,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(command.is_eligible_player(&player, true));
                 });
@@ -1467,8 +1474,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(command.is_eligible_player(&player, true));
                 });
@@ -1522,8 +1529,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(!command.is_eligible_player(&player, false));
                 });
@@ -1577,8 +1584,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(!command.is_eligible_player(&player, true));
                 });
@@ -1632,8 +1639,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(command.is_eligible_player(&player, false));
                 });
@@ -1687,8 +1694,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(!command.is_eligible_player(&player, false));
                 });
@@ -1742,8 +1749,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(command.is_eligible_player(&player, true));
                 });
@@ -1794,8 +1801,8 @@ class mocked_db:
                     )
                     .expect("this should not happen");
 
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
 
                     assert!(!command.is_eligible_player(&player, true));
                 });
@@ -2183,16 +2190,14 @@ mod command_invoker_tests {
             CVar,
             types::{CVarBuilder, cvar_t},
         },
-        hooks::mock_hooks::shinqlx_send_server_command_context,
+        hooks::mock_hooks,
         python::{
             ChatChannel, ClientCommandChannel, Command, CommandInvoker, CommandInvokerMethods,
             EVENT_DISPATCHERS, PythonReturnCodes, TeamChatChannel,
             events::{CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods},
             prelude::*,
-            pyshinqlx_test_support::{
-                capturing_hook, default_command, default_test_player, python_function_returning,
-                run_all_frame_tasks,
-            },
+            pyshinqlx_test_support,
+            pyshinqlx_test_support::capturing_hook,
         },
         test_prelude::*,
     };
@@ -2216,7 +2221,8 @@ mod command_invoker_tests {
             let command_invoker =
                 Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
 
-            let py_command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
             assert!(!command_invoker.is_registered(&py_command));
         });
     }
@@ -2228,14 +2234,15 @@ mod command_invoker_tests {
         Python::attach(|py| {
             let command_invoker =
                 Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-            let py_command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
             command_invoker
                 .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
                 .expect("this should not happen");
 
             let unregistered_command1 = Command {
                 handler: py.None(),
-                ..default_command(py)
+                ..pyshinqlx_test_support::default_command(py)
             };
             let py_unregistered_command1 =
                 Bound::new(py, unregistered_command1).expect("this should not happen");
@@ -2243,7 +2250,7 @@ mod command_invoker_tests {
 
             let unregistered_command2 = Command {
                 name: vec!["cmd_name".into(), "cmd_alias1".into(), "cmd_alias2".into()],
-                ..default_command(py)
+                ..pyshinqlx_test_support::default_command(py)
             };
             let py_unregistered_command2 =
                 Bound::new(py, unregistered_command2).expect("this should not happen");
@@ -2251,7 +2258,7 @@ mod command_invoker_tests {
 
             let unregistered_command3 = Command {
                 name: vec!["mismatched_cmd_name".into()],
-                ..default_command(py)
+                ..pyshinqlx_test_support::default_command(py)
             };
             let py_unregistered_command3 =
                 Bound::new(py, unregistered_command3).expect("this should not happen");
@@ -2266,7 +2273,8 @@ mod command_invoker_tests {
         Python::attach(|py| {
             let command_invoker =
                 Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-            let py_command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
             command_invoker
                 .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
                 .expect("this should not happen");
@@ -2282,7 +2290,8 @@ mod command_invoker_tests {
         Python::attach(|py| {
             let command_invoker =
                 Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-            let py_command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
 
             let result =
                 command_invoker.add_command(&py_command, CommandPriorities::PRI_NORMAL as usize);
@@ -2303,7 +2312,8 @@ mod command_invoker_tests {
         Python::attach(|py| {
             let command_invoker =
                 Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-            let py_command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
 
             command_invoker
                 .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
@@ -2322,7 +2332,8 @@ mod command_invoker_tests {
         Python::attach(|py| {
             let command_invoker =
                 Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-            let py_command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
 
             let result = command_invoker.remove_command(&py_command);
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
@@ -2336,7 +2347,8 @@ mod command_invoker_tests {
         Python::attach(|py| {
             let command_invoker =
                 Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-            let py_command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
 
             command_invoker
                 .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
@@ -2353,7 +2365,8 @@ mod command_invoker_tests {
     #[serial]
     fn handle_input_for_empty_input(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let player = Bound::new(py, default_test_player()).expect("this should not happen");
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
             let chat_channel = Bound::new(
                 py,
                 ChatChannel::py_new(py, "chat", "print \"{}\n\"\n", py.None().bind(py), None),
@@ -2373,7 +2386,8 @@ mod command_invoker_tests {
     #[serial]
     fn handle_input_with_no_event_dispatcher(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let player = Bound::new(py, default_test_player()).expect("this should not happen");
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
             let chat_channel = Bound::new(
                 py,
                 ChatChannel::py_new(py, "chat", "print \"{}\n\"\n", py.None().bind(py), None),
@@ -2395,7 +2409,8 @@ mod command_invoker_tests {
     #[serial]
     fn handle_input_with_non_eligible_cmd_name(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let player = Bound::new(py, default_test_player()).expect("this should not happen");
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
             let chat_channel = Bound::new(
                 py,
                 ChatChannel::py_new(py, "chat", "print \"{}\n\"\n", py.None().bind(py), None),
@@ -2409,7 +2424,8 @@ mod command_invoker_tests {
                 .expect("could not add command dispatcher");
             EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-            let py_command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
 
             let command_invoker =
                 Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
@@ -2427,7 +2443,8 @@ mod command_invoker_tests {
     #[serial]
     fn handle_input_with_non_eligible_channel(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let player = Bound::new(py, default_test_player()).expect("this should not happen");
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
             let chat_channel = Bound::new(
                 py,
                 ChatChannel::py_new(py, "chat", "print \"{}\n\"\n", py.None().bind(py), None),
@@ -2441,7 +2458,8 @@ mod command_invoker_tests {
                 .expect("could not add command dispatcher");
             EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-            let py_command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
 
             let command_invoker =
                 Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
@@ -2472,8 +2490,8 @@ mod command_invoker_tests {
             )
             .run(|| {
                 Python::attach(|py| {
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
                     let chat_channel = Bound::new(
                         py,
                         ChatChannel::py_new(
@@ -2493,8 +2511,8 @@ mod command_invoker_tests {
                         .expect("could not add command dispatcher");
                     EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let py_command =
-                        Bound::new(py, default_command(py)).expect("this should not happen");
+                    let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                        .expect("this should not happen");
 
                     let command_invoker =
                         Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
@@ -2532,8 +2550,8 @@ mod command_invoker_tests {
             .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
             .run(|| {
                 Python::attach(|py| {
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
                     let client_command_channel = Bound::new(
                         py,
                         ClientCommandChannel::py_new(py, player.get(), py.None().bind(py), None),
@@ -2557,7 +2575,7 @@ mod command_invoker_tests {
                                 .unbind(),
                             client_cmd_pass: pass_through,
                             prefix: false,
-                            ..default_command(py)
+                            ..pyshinqlx_test_support::default_command(py)
                         },
                     )
                     .expect("this should not happen");
@@ -2596,8 +2614,8 @@ mod command_invoker_tests {
             .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
             .run(|| {
                 Python::attach(|py| {
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
                     let client_command_channel = Bound::new(
                         py,
                         ClientCommandChannel::py_new(py, player.get(), py.None().bind(py), None),
@@ -2616,7 +2634,7 @@ mod command_invoker_tests {
                                 intern!(py, "add_hook"),
                                 (
                                     "asdf",
-                                    python_function_returning(
+                                    pyshinqlx_test_support::python_function_returning(
                                         py,
                                         &(PythonReturnCodes::RET_STOP_EVENT as i32),
                                     ),
@@ -2627,8 +2645,8 @@ mod command_invoker_tests {
                         .expect("could not add hook to vote dispatcher");
                     EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let py_command =
-                        Bound::new(py, default_command(py)).expect("this should not happen");
+                    let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                        .expect("this should not happen");
 
                     let command_invoker =
                         Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
@@ -2672,8 +2690,8 @@ mod command_invoker_tests {
             .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
             .run(|| {
                 Python::attach(|py| {
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
                     let client_command_channel = Bound::new(
                         py,
                         ClientCommandChannel::py_new(py, player.get(), py.None().bind(py), None),
@@ -2687,11 +2705,14 @@ mod command_invoker_tests {
                         .expect("could not add command dispatcher");
                     EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let handler = python_function_returning(py, &(return_code as i32));
+                    let handler = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(return_code as i32),
+                    );
                     let command = Command {
                         handler: handler.unbind(),
                         prefix: false,
-                        ..default_command(py)
+                        ..pyshinqlx_test_support::default_command(py)
                     };
                     let py_command = Bound::new(py, command).expect("this should not happen");
 
@@ -2715,7 +2736,7 @@ mod command_invoker_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_input_for_non_usage_cmd_when_cmd_returns_usage_return(_pyshinqlx_setup: ()) {
-        let send_server_command_ctx = shinqlx_send_server_command_context();
+        let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
         send_server_command_ctx.expect().times(0);
 
         let owner = c"9876543210";
@@ -2733,8 +2754,8 @@ mod command_invoker_tests {
             .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
             .run(|| {
                 Python::attach(|py| {
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
                     let chat_channel = Bound::new(
                         py,
                         TeamChatChannel::py_new(
@@ -2755,12 +2776,14 @@ mod command_invoker_tests {
                         .expect("could not add command dispatcher");
                     EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let handler =
-                        python_function_returning(py, &(PythonReturnCodes::RET_USAGE as i32));
+                    let handler = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_USAGE as i32),
+                    );
                     let command = Command {
                         handler: handler.unbind(),
                         prefix: false,
-                        ..default_command(py)
+                        ..pyshinqlx_test_support::default_command(py)
                     };
                     let py_command = Bound::new(py, command).expect("this should not happen");
 
@@ -2774,7 +2797,8 @@ mod command_invoker_tests {
                         command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any());
                     assert!(result.is_ok_and(|pass_through| pass_through));
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
                 });
             });
     }
@@ -2783,7 +2807,7 @@ mod command_invoker_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_input_for_cmd_with_usage_when_cmd_returns_usage_return(_pyshinqlx_setup: ()) {
-        let send_server_command_ctx = shinqlx_send_server_command_context();
+        let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
         send_server_command_ctx
             .expect()
             .with(
@@ -2807,8 +2831,8 @@ mod command_invoker_tests {
             .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
             .run(|| {
                 Python::attach(|py| {
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
                     let chat_channel = Bound::new(
                         py,
                         TeamChatChannel::py_new(
@@ -2829,13 +2853,15 @@ mod command_invoker_tests {
                         .expect("could not add command dispatcher");
                     EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let handler =
-                        python_function_returning(py, &(PythonReturnCodes::RET_USAGE as i32));
+                    let handler = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &(PythonReturnCodes::RET_USAGE as i32),
+                    );
                     let command = Command {
                         handler: handler.unbind(),
                         prefix: false,
                         usage: "how to use me".to_string(),
-                        ..default_command(py)
+                        ..pyshinqlx_test_support::default_command(py)
                     };
                     let py_command = Bound::new(py, command).expect("this should not happen");
 
@@ -2849,7 +2875,8 @@ mod command_invoker_tests {
                         command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any());
                     assert!(result.is_ok_and(|pass_through| pass_through));
 
-                    run_all_frame_tasks(py).expect("this should not happen");
+                    pyshinqlx_test_support::run_all_frame_tasks(py)
+                        .expect("this should not happen");
                 });
             });
     }
@@ -2873,8 +2900,8 @@ mod command_invoker_tests {
             .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
             .run(|| {
                 Python::attach(|py| {
-                    let player =
-                        Bound::new(py, default_test_player()).expect("this should not happen");
+                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen");
                     let chat_channel = Bound::new(
                         py,
                         TeamChatChannel::py_new(
@@ -2895,11 +2922,12 @@ mod command_invoker_tests {
                         .expect("could not add command dispatcher");
                     EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let handler = python_function_returning(py, &PyDict::new(py));
+                    let handler =
+                        pyshinqlx_test_support::python_function_returning(py, &PyDict::new(py));
                     let command = Command {
                         handler: handler.unbind(),
                         prefix: false,
-                        ..default_command(py)
+                        ..pyshinqlx_test_support::default_command(py)
                     };
                     let py_command = Bound::new(py, command).expect("this should not happen");
 
@@ -2925,11 +2953,8 @@ mod command_python_interface_tests {
     use super::{Command, CommandInvoker, CommandPriorities};
     use crate::{
         python::{
-            CommandInvokerMethods,
-            prelude::*,
-            pyshinqlx_test_support::{
-                RestoredAttribute, default_command, default_test_player, run_all_frame_tasks,
-            },
+            CommandInvokerMethods, prelude::*, pyshinqlx_test_support,
+            pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
@@ -2939,7 +2964,7 @@ mod command_python_interface_tests {
             py,
             Command {
                 prefix: false,
-                ..default_command(py)
+                ..pyshinqlx_test_support::default_command(py)
             },
         )
         .expect("this should not happen")
@@ -2959,7 +2984,7 @@ mod command_python_interface_tests {
                         PyString::new(py, "blue_team_chat").into_any().unbind(),
                     ]
                     .into(),
-                    ..default_command(py)
+                    ..pyshinqlx_test_support::default_command(py)
                 },
             )
             .expect("this should not happen");
@@ -2989,7 +3014,7 @@ mod command_python_interface_tests {
                 Command {
                     channels: vec![PyString::new(py, "chat").into_any().unbind()].into(),
                     exclude_channels: vec![PyString::new(py, "console").into_any().unbind()].into(),
-                    ..default_command(py)
+                    ..pyshinqlx_test_support::default_command(py)
                 },
             )
             .expect("this should not happen");
@@ -3042,7 +3067,8 @@ mod command_python_interface_tests {
     fn command_executes_through_python(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
             let command = silent_command(py);
-            let player = Bound::new(py, default_test_player()).expect("this should not happen");
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
             let result = command.call_method1("execute", (player, "cmd_name", py.None()));
 
@@ -3056,7 +3082,8 @@ mod command_python_interface_tests {
     fn command_invoker_is_managed_through_python(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
             let invoker = Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-            let command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
 
             assert!(
                 invoker
@@ -3105,7 +3132,8 @@ mod command_python_interface_tests {
     fn command_invoker_clear_drops_all_commands(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
             let invoker = Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-            let command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
             invoker
                 .call_method1(
                     "add_command",
@@ -3137,7 +3165,8 @@ mod command_python_interface_tests {
             shinqlx
                 .setattr(intern!(py, "COMMANDS"), &invoker)
                 .expect("could not set COMMANDS");
-            let command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
 
             let in_use = invoker.get().commands.read();
             let result = invoker.add_command(&command, CommandPriorities::PRI_NORMAL as usize);
@@ -3145,7 +3174,7 @@ mod command_python_interface_tests {
 
             assert!(result.is_ok());
             assert!(!invoker.is_registered(&command));
-            run_all_frame_tasks(py).expect("could not run the frame tasks");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("could not run the frame tasks");
             assert!(invoker.is_registered(&command));
         });
     }
@@ -3165,7 +3194,8 @@ mod command_python_interface_tests {
             shinqlx
                 .setattr(intern!(py, "COMMANDS"), &invoker)
                 .expect("could not set COMMANDS");
-            let command = Bound::new(py, default_command(py)).expect("this should not happen");
+            let command = Bound::new(py, pyshinqlx_test_support::default_command(py))
+                .expect("this should not happen");
             invoker
                 .add_command(&command, CommandPriorities::PRI_NORMAL as usize)
                 .expect("could not add command");
@@ -3176,7 +3206,7 @@ mod command_python_interface_tests {
 
             assert!(result.is_ok());
             assert!(invoker.is_registered(&command));
-            run_all_frame_tasks(py).expect("could not run the frame tasks");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("could not run the frame tasks");
             assert!(!invoker.is_registered(&command));
         });
     }

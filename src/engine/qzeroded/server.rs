@@ -7,12 +7,10 @@ use core::{
 
 use detour::{RawDetour, TypedDetour};
 use log::error;
-#[cfg(target_os = "linux")]
-use procfs::process::MemoryMap;
 use tap::TapFallible;
-
 #[cfg(target_os = "linux")]
-use crate::engine::symbols::try_find_static_function;
+use {crate::engine::symbols::try_find_static_function, procfs::process::MemoryMap};
+
 use crate::engine::{
     QuakeLiveEngine, QuakeLiveEngineError,
     patterns::QuakeLiveFunction,
@@ -44,8 +42,7 @@ mod execute_client_command_quake_live_engine_tests {
 
     use super::{
         ExecuteClientCommand, QuakeLiveEngine,
-        mock_quake_functions::SV_ExecuteClientCommand_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        mock_quake_functions::SV_ExecuteClientCommand_context, test_helpers,
     };
     use crate::{
         engine::types::ClientBuilder,
@@ -55,7 +52,7 @@ mod execute_client_command_quake_live_engine_tests {
 
     #[test]
     fn execute_client_command_with_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.execute_client_command(None::<Client>, "asdf", false);
     }
@@ -77,9 +74,9 @@ mod execute_client_command_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.execute_client_command(None::<Client>, "asdf", true);
@@ -109,9 +106,9 @@ mod execute_client_command_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.execute_client_command(Some(mock_client), "asdf", true);
@@ -146,9 +143,8 @@ mod send_server_command_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        QuakeLiveEngine, SendServerCommand,
-        mock_quake_functions::SV_SendServerCommand_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        QuakeLiveEngine, SendServerCommand, mock_quake_functions::SV_SendServerCommand_context,
+        test_helpers,
     };
     use crate::{
         engine::types::ClientBuilder,
@@ -158,7 +154,7 @@ mod send_server_command_quake_live_engine_tests {
 
     #[test]
     fn send_server_command_with_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.send_server_command(None::<Client>, "asdf");
     }
@@ -177,9 +173,9 @@ mod send_server_command_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.send_server_command(None::<Client>, "asdf");
@@ -206,9 +202,9 @@ mod send_server_command_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.send_server_command(Some(mock_client), "asdf");
@@ -232,9 +228,8 @@ mod client_enter_world_quake_live_engine_tests {
     use core::borrow::BorrowMut;
 
     use super::{
-        ClientEnterWorld, QuakeLiveEngine,
-        mock_quake_functions::SV_ClientEnterWorld_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        ClientEnterWorld, QuakeLiveEngine, mock_quake_functions::SV_ClientEnterWorld_context,
+        test_helpers,
     };
     use crate::{
         engine::types::{ClientBuilder, UserCmdBuilder, usercmd_t},
@@ -249,7 +244,7 @@ mod client_enter_world_quake_live_engine_tests {
         let mut usercmd = UserCmdBuilder::default()
             .build()
             .expect("this should not happen");
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.client_enter_world(mock_client, usercmd.borrow_mut() as *mut usercmd_t);
     }
@@ -276,9 +271,9 @@ mod client_enter_world_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.client_enter_world(mock_client, usercmd.borrow_mut() as *mut usercmd_t);
@@ -303,16 +298,15 @@ mod handle_steam_packet_quake_live_engine_tests {
     use core::ptr;
 
     use super::{
-        HandleSteamPacket, QuakeLiveEngine,
-        mock_quake_functions::SV_HandleSteamPacket_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        HandleSteamPacket, QuakeLiveEngine, mock_quake_functions::SV_HandleSteamPacket_context,
+        test_helpers,
     };
     use crate::test_prelude::serial;
 
     #[test]
     #[serial]
     fn handle_steam_packet_with_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         assert!(!quake_engine.handle_steam_packet(ptr::null(), ptr::null()));
     }
@@ -325,9 +319,9 @@ mod handle_steam_packet_quake_live_engine_tests {
         sv_handle_steam_packet_ctx.expect().times(1).return_const(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         assert!(quake_engine.handle_steam_packet(ptr::null(), ptr::null()));
@@ -341,9 +335,9 @@ mod handle_steam_packet_quake_live_engine_tests {
         sv_handle_steam_packet_ctx.expect().times(1).return_const(0);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         assert!(!quake_engine.handle_steam_packet(ptr::null(), ptr::null()));
@@ -369,15 +363,14 @@ mod set_confgistring_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        QuakeLiveEngine, SetConfigstring,
-        mock_quake_functions::SV_SetConfigstring_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        QuakeLiveEngine, SetConfigstring, mock_quake_functions::SV_SetConfigstring_context,
+        test_helpers,
     };
     use crate::test_prelude::serial;
 
     #[test]
     fn set_configstring_with_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.set_configstring(42, "asdf");
     }
@@ -396,9 +389,9 @@ mod set_confgistring_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.set_configstring(42, "asdf");
@@ -424,15 +417,13 @@ mod spawn_server_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        QuakeLiveEngine, SpawnServer,
-        mock_quake_functions::SV_SpawnServer_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        QuakeLiveEngine, SpawnServer, mock_quake_functions::SV_SpawnServer_context, test_helpers,
     };
     use crate::test_prelude::serial;
 
     #[test]
     fn spawn_server_with_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         quake_engine.spawn_server("asdf", false);
     }
@@ -453,9 +444,9 @@ mod spawn_server_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         quake_engine.spawn_server("asdf", true);
@@ -514,15 +505,14 @@ mod get_configstring_quake_live_engine_tests {
     use pretty_assertions::assert_eq;
 
     use super::{
-        GetConfigstring, QuakeLiveEngine,
-        mock_quake_functions::SV_GetConfigstring_context,
-        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
+        GetConfigstring, QuakeLiveEngine, mock_quake_functions::SV_GetConfigstring_context,
+        test_helpers,
     };
     use crate::test_prelude::serial;
 
     #[test]
     fn get_configstring_with_no_original_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.get_configstring(42);
         assert_eq!(result, "");
@@ -544,9 +534,9 @@ mod get_configstring_quake_live_engine_tests {
             .times(1);
 
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.get_configstring(42);
@@ -1022,9 +1012,7 @@ mod table_accessor_tests {
                 SV_Map_f, SV_SendServerCommand, SV_SetConfigstring, SV_Shutdown, SV_SpawnServer,
             },
             patterns::QuakeLiveFunction,
-            test_helpers::{
-                default_quake_engine, default_static_detours, default_static_functions,
-            },
+            test_helpers,
             types::{client_t, qboolean, usercmd_t},
         },
         prelude::QuakeLiveEngineError,
@@ -1032,7 +1020,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_sendservercommand_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_sendservercommand_orig();
         assert!(result.is_err_and(|err| err
@@ -1045,9 +1033,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_sendservercommand_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_sendservercommand_orig();
@@ -1059,7 +1047,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_executeclientcommand_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_executeclientcommand_orig();
         assert!(result.is_err_and(|err| err
@@ -1072,9 +1060,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_executeclientcommand_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_executeclientcommand_orig();
@@ -1086,7 +1074,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_shutdown_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_shutdown_orig();
         assert!(result.is_err_and(|err| err
@@ -1097,9 +1085,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_shutdown_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_shutdown_orig();
@@ -1113,7 +1101,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_map_f_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_map_f_orig();
         assert!(
@@ -1126,9 +1114,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_map_f_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_map_f_orig();
@@ -1137,7 +1125,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_cliententerworld_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_cliententerworld_orig();
         assert!(result.is_err_and(|err| err
@@ -1150,9 +1138,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_cliententerworld_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_cliententerworld_orig();
@@ -1164,7 +1152,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_setconfigstring_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_setconfigstring_orig();
         assert!(result.is_err_and(|err| err
@@ -1177,9 +1165,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_setconfigstring_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_setconfigstring_orig();
@@ -1191,7 +1179,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_getconfigstring_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_getconfigstring_orig();
         assert!(result.is_err_and(|err| err
@@ -1204,9 +1192,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_getconfigstring_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_getconfigstring_orig();
@@ -1218,7 +1206,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_dropclient_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_dropclient_orig();
         assert!(result.is_err_and(|err| err
@@ -1229,9 +1217,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_dropclient_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_dropclient_orig();
@@ -1243,7 +1231,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_spawnserver_orig_when_no_function_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_spawnserver_orig();
         assert!(result.is_err_and(|err| err
@@ -1254,9 +1242,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_spawnserver_orig_when_orig_function_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_spawnserver_orig();
@@ -1268,7 +1256,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_executeclientcommand_detour_when_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_executeclientcommand_detour();
         assert!(result.is_err_and(|err| err
@@ -1281,9 +1269,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_executeclientcommand_detour_when_detour_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_executeclientcommand_detour();
@@ -1292,7 +1280,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_cliententerworld_detour_when_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_cliententerworld_detour();
         assert!(
@@ -1307,9 +1295,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_cliententerworld_detour_when_detour_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_cliententerworld_detour();
@@ -1318,7 +1306,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_setconfigstring_detour_when_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_setconfgistring_detour();
         assert!(result.is_err_and(|err| err
@@ -1329,9 +1317,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_setconfigstring_detour_when_detour_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_setconfgistring_detour();
@@ -1340,7 +1328,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_dropclient_detour_when_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_dropclient_detour();
         assert!(result.is_err_and(|err| err
@@ -1351,9 +1339,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_dropclient_detour_when_detour_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_dropclient_detour();
@@ -1362,7 +1350,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_spawnserver_detour_when_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_spawnserver_detour();
         assert!(result.is_err_and(|err| err
@@ -1373,9 +1361,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_spawnserver_detour_when_detour_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_spawnserver_detour();
@@ -1384,7 +1372,7 @@ mod table_accessor_tests {
 
     #[test]
     fn sv_sendservercommand_detour_when_no_detour_set() {
-        let quake_engine = default_quake_engine();
+        let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_sendservercommand_detour();
         assert!(result.is_err_and(|err| err
@@ -1397,9 +1385,9 @@ mod table_accessor_tests {
     #[cfg_attr(miri, ignore)]
     fn sv_sendservercommand_detour_when_detour_set() {
         let quake_engine = QuakeLiveEngine {
-            static_functions: default_static_functions().into(),
-            static_detours: default_static_detours().into(),
-            ..default_quake_engine()
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
         };
 
         let result = quake_engine.sv_sendservercommand_detour();
