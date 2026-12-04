@@ -1443,6 +1443,8 @@ impl<'py> PluginMethods<'py> for Bound<'py, Plugin> {
 }
 
 #[cfg(test)]
+mod command_names_tests;
+#[cfg(test)]
 mod lookup_tests;
 #[cfg(test)]
 mod player_ref_tests;
