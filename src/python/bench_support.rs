@@ -1,4 +1,9 @@
 //! Entry points for the criterion benchmarks. Not part of the stable API of this crate.
+//!
+//! # Panics
+//!
+//! The functions panic when the interpreter or a dispatcher cannot be set up, which ends the
+//! benchmark run.
 
 use core::sync::atomic::Ordering;
 
