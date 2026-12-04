@@ -126,6 +126,22 @@ fn remove_command_counts_repeated_names(
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
+fn a_refused_duplicate_is_not_kept_by_the_plugin(_pyshinqlx_setup: ()) {
+    run_with_plugin(
+        c"plugin.add_command(['foo', 'bar'], handler)
+try:
+    plugin.add_command(('Bar', 'foo'), handler)
+except ValueError:
+    pass
+else:
+    raise AssertionError('accepted')
+assert [command.name for command in plugin.commands] == [['foo', 'bar']]",
+    );
+}
+
+#[rstest]
+#[cfg_attr(miri, ignore)]
+#[serial]
 fn a_command_with_other_repeated_names_is_no_duplicate(_pyshinqlx_setup: ()) {
     run_with_plugin(
         c"plugin.add_command(['foo', 'foo'], handler)

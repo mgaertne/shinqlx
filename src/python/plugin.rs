@@ -1347,16 +1347,13 @@ impl<'py> PluginMethods<'py> for Bound<'py, Plugin> {
         )?;
         let py_command = Bound::new(self.py(), new_command)?;
 
-        self.get()
-            .commands
-            .write()
-            .push(py_command.to_owned().unbind());
-
         COMMANDS.load().as_ref().map_or(Ok(()), |commands| {
             commands
                 .bind(self.py())
                 .add_command(&py_command, priority as usize)
-        })
+        })?;
+        self.get().commands.write().push(py_command.unbind());
+        Ok(())
     }
 
     fn remove_command(&self, name: CommandNames, handler: &Bound<'py, PyAny>) -> PyResult<()> {
