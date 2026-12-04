@@ -151,6 +151,15 @@ impl Command {
                 "'exclude_channels' must be a finite iterable or None.",
             ));
         }
+        if name.0.is_empty() {
+            warn!(
+                target: "shinqlx",
+                func = "Command";
+                "A command of {} with the handler {} has no name and can never be called.",
+                plugin.get_type().name()?,
+                handler.repr()?
+            );
+        }
 
         let channels_vec = if channels.is_none() {
             vec![]
