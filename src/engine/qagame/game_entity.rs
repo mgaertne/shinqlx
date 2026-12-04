@@ -459,7 +459,7 @@ impl GameEntity {
                 self.entity_mut().item = gitem.as_ref();
 
                 // this forces client to load new item
-                let mut items = main_engine.get_configstring(CS_ITEMS as u16).to_string();
+                let mut items = main_engine.get_configstring(CS_ITEMS as u16);
                 let item_index = item_id as usize;
                 if item_index < items.len() {
                     items.replace_range(item_index..=item_index, "1");

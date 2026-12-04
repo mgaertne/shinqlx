@@ -170,11 +170,11 @@ pub(super) fn late_init(module: &Bound<'_, PyModule>) -> PyResult<()> {
             {
                 let homepath = main_engine
                     .find_cvar("fs_homepath")
-                    .map(|cvar| cvar.get_string().to_string())
+                    .map(|cvar| cvar.get_string())
                     .unwrap_or_default();
                 let scan_setting = main_engine
                     .find_cvar(crate::maps::store::SCAN_CVAR)
-                    .map_or_else(|| "1".to_owned(), |cvar| cvar.get_string().to_string());
+                    .map_or_else(|| "1".to_owned(), |cvar| cvar.get_string());
                 // SAFETY: late_init runs on the main thread after the engine has started its file system.
                 unsafe { crate::engine::qzeroded::fs::start_map_scan(&homepath, &scan_setting) };
             }

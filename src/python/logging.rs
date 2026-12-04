@@ -145,7 +145,7 @@ pub(super) fn pyshinqlx_configure_logger(py: Python<'_>) -> PyResult<()> {
         |main_engine| {
             let homepath = main_engine
                 .find_cvar("fs_homepath")
-                .map(|homepath_cvar| homepath_cvar.get_string().to_string())
+                .map(|homepath_cvar| homepath_cvar.get_string())
                 .unwrap_or_else(|| ".".into());
             let num_max_logs = main_engine
                 .find_cvar("qlx_logs")

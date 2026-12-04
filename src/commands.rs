@@ -383,7 +383,7 @@ pub extern "C" fn cmd_plugin_commands() {
             .filter(|name| !name.is_empty());
         let command_prefix = main_engine
             .find_cvar("qlx_commandPrefix")
-            .map_or_else(|| "!".to_string(), |cvar| cvar.get_string().to_string());
+            .map_or_else(|| "!".to_string(), |cvar| cvar.get_string());
         let listing =
             plugin_commands_listing(&python::plugin_command_entries(), &command_prefix, plugin);
         for line in listing.split_inclusive('\n') {
