@@ -88,6 +88,25 @@ mod file_tests {
     }
 
     #[test]
+    fn an_empty_demo_has_no_block() {
+        let mut rest: &[u8] = &[];
+
+        assert_eq!(read_block(&mut rest), Ok(None));
+    }
+
+    #[test]
+    fn a_block_longer_than_a_message_is_an_error() {
+        let mut demo = Vec::new();
+        demo.extend_from_slice(&4_i32.to_le_bytes());
+        demo.extend_from_slice(&i32::MAX.to_le_bytes());
+
+        assert_eq!(
+            read_block(&mut demo.as_slice()),
+            Err(DemoError::BlockLength(i32::MAX))
+        );
+    }
+
+    #[test]
     fn a_truncated_block_is_an_error() {
         let mut demo = Vec::new();
         write_block(&mut demo, 4, b"abc").expect("writable");

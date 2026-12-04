@@ -225,4 +225,12 @@ mod fields_tests {
             assert_eq!(find(field.name), position, "{}", field.name);
         }
     }
+
+    #[rstest]
+    #[case::entity(entity_field)]
+    #[case::player(player_field)]
+    #[should_panic(expected = "no field has this name")]
+    fn a_name_without_a_field_panics(#[case] find: fn(&str) -> usize) {
+        find("origin[3]");
+    }
 }
