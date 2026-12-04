@@ -1,3 +1,4 @@
+use alloc::collections::BTreeMap;
 use core::time::Duration;
 use std::{
     fs::{self, File},
@@ -7,7 +8,10 @@ use std::{
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
-use ql_sqx::{ArchiveReader, PrivateMessages, Stay, Summary};
+use ql_sqx::{
+    ArchiveReader, PrivateMessages, Stay, Summary,
+    findings::{self, Finding, FindingKind, Scope, Thresholds},
+};
 
 /// Inspects recordings (`.dm_sqx`) of shinqlx and converts them to demos.
 #[derive(Debug, Parser)]
@@ -38,6 +42,53 @@ enum Command {
         #[arg(long)]
         no_private: bool,
     },
+    /// List moments worth a review, with what was measured. They are hints, never a verdict.
+    Findings {
+        /// The recordings.
+        #[arg(required = true)]
+        recordings: Vec<PathBuf>,
+        #[command(flatten)]
+        thresholds: ThresholdArgs,
+        /// Look at the warmup too, not only at the match.
+        #[arg(long)]
+        warmup: bool,
+    },
+}
+
+/// From when on something is reported.
+#[derive(Debug, clap::Args)]
+struct ThresholdArgs {
+    /// Seconds without any input while alive in a running round.
+    #[arg(long, value_name = "SECONDS", default_value_t = Thresholds::default().afk.as_secs())]
+    afk: u64,
+    /// Health and armor team mates lose through one player.
+    #[arg(long, value_name = "POINTS", default_value_t = Thresholds::default().team_damage)]
+    team_damage: u32,
+    /// Milliseconds between two commands that count as a gap.
+    #[arg(long, value_name = "MILLISECONDS", default_value_t = Thresholds::default().gap.as_millis().try_into().unwrap_or(u64::MAX))]
+    gap: u64,
+    /// Gaps of one player.
+    #[arg(long, value_name = "COUNT", default_value_t = Thresholds::default().gaps)]
+    gaps: u32,
+    /// Railgun hits fired in the first command on the target.
+    #[arg(long, value_name = "COUNT", default_value_t = Thresholds::default().rail_first_command_hits)]
+    rail_first_hits: u32,
+    /// The share of these hits among all railgun hits of the player.
+    #[arg(long, value_name = "PERCENT", default_value_t = Thresholds::default().rail_first_command_percent)]
+    rail_first_percent: u32,
+}
+
+impl From<&ThresholdArgs> for Thresholds {
+    fn from(arguments: &ThresholdArgs) -> Self {
+        Self {
+            afk: Duration::from_secs(arguments.afk),
+            team_damage: arguments.team_damage,
+            gap: Duration::from_millis(arguments.gap),
+            gaps: arguments.gaps,
+            rail_first_command_hits: arguments.rail_first_hits,
+            rail_first_command_percent: arguments.rail_first_percent,
+        }
+    }
 }
 
 /// Whose demos to write; everyone without a choice.
@@ -96,8 +147,105 @@ impl Args {
                 };
                 export_each(report, &recordings, &conversion)
             }
+            Command::Findings {
+                recordings,
+                thresholds,
+                warmup,
+            } => {
+                let scope = if warmup {
+                    Scope::MatchAndWarmup
+                } else {
+                    Scope::Match
+                };
+                find_in_each(report, &recordings, &Thresholds::from(&thresholds), scope)
+            }
         }
     }
+}
+
+/// What a finding says, without the player.
+fn describe(kind: &FindingKind) -> String {
+    match kind {
+        FindingKind::Afk { longest } => format!("no input, longest {} s", longest.as_secs()),
+        FindingKind::TeamDamage { damage } => format!("hurt team mates by {damage}"),
+        FindingKind::Connection { gaps, longest } => {
+            format!(
+                "{gaps} gaps in the commands, longest {} ms",
+                longest.as_millis()
+            )
+        }
+        FindingKind::RailFirstCommand { first, hits } => {
+            format!("{first} of {hits} railgun hits in the first command on the target")
+        }
+        other => other.name().to_owned(),
+    }
+}
+
+fn write_finding(report: &mut impl Write, recording: &Path, finding: &Finding) -> io::Result<()> {
+    let moments: Vec<String> = finding.moments.iter().map(|&at| clock(at)).collect();
+    writeln!(
+        report,
+        "{}: {} (client {}): {}{}: at {}",
+        recording.display(),
+        finding.stay.name.as_deref().unwrap_or_default(),
+        finding.stay.client,
+        if finding.kind.is_suspicion() {
+            "suspicious, "
+        } else {
+            ""
+        },
+        describe(&finding.kind),
+        moments.join(", ")
+    )
+}
+
+/// Looks through all recordings, even if some of them fail, and sums up how many findings of
+/// each kind there were.
+fn find_in_each(
+    report: &mut impl Write,
+    recordings: &[PathBuf],
+    thresholds: &Thresholds,
+    scope: Scope,
+) -> anyhow::Result<()> {
+    let mut failures = 0;
+    let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
+    for recording in recordings {
+        let found = open(recording).and_then(|reader| {
+            findings::find(reader, thresholds, scope)
+                .with_context(|| format!("cannot read {}", recording.display()))
+        });
+        match found {
+            Ok(found) => {
+                for finding in &found {
+                    write_finding(report, recording, finding)?;
+                    *counts.entry(finding.kind.name()).or_default() += 1;
+                }
+            }
+            Err(error) => {
+                eprintln!("ql_demo: {error:#}");
+                failures += 1;
+            }
+        }
+    }
+    let counted: Vec<String> = counts
+        .iter()
+        .map(|(name, count)| format!("{name} {count}"))
+        .collect();
+    writeln!(
+        report,
+        "{} recordings, {} findings{}{}",
+        recordings.len() - failures,
+        counts.values().sum::<usize>(),
+        if counted.is_empty() { "" } else { ": " },
+        counted.join(", ")
+    )?;
+    if failures > 0 {
+        bail!(
+            "{failures} of {} recordings could not be read",
+            recordings.len()
+        );
+    }
+    Ok(())
 }
 
 fn open(path: &Path) -> anyhow::Result<ArchiveReader<BufReader<File>>> {
@@ -409,5 +557,90 @@ mod cli_tests {
                 "{parsed:?}"
             );
         }
+    }
+
+    #[test]
+    fn findings_sums_up_and_reads_the_others_if_one_fails() {
+        let (directory, path) = recording(None);
+        let missing = directory.path().join("missing.dm_sqx");
+
+        let (result, report) = run(&["findings", text(&missing), text(&path)]);
+
+        assert_eq!(
+            result.expect_err("one failed").to_string(),
+            "1 of 2 recordings could not be read"
+        );
+        assert_eq!(report, "1 recordings, 0 findings\n");
+    }
+
+    #[test]
+    fn the_thresholds_of_findings_can_be_changed() {
+        let parsed = Args::try_parse_from(
+            "ql_demo findings a --afk 20 --team-damage 50 --gap 150 --gaps 3 \
+             --rail-first-hits 4 --rail-first-percent 10 --warmup"
+                .split_whitespace(),
+        );
+
+        let Ok(Args {
+            command:
+                Command::Findings {
+                    thresholds,
+                    warmup: true,
+                    ..
+                },
+        }) = parsed
+        else {
+            panic!("{parsed:?}");
+        };
+        assert_eq!(
+            Thresholds::from(&thresholds),
+            Thresholds {
+                afk: Duration::from_secs(20),
+                team_damage: 50,
+                gap: Duration::from_millis(150),
+                gaps: 3,
+                rail_first_command_hits: 4,
+                rail_first_command_percent: 10,
+            }
+        );
+    }
+
+    #[test]
+    fn the_thresholds_of_findings_default_to_those_of_the_library() {
+        let parsed = Args::try_parse_from(["ql_demo", "findings", "a"]);
+
+        let Ok(Args {
+            command: Command::Findings { thresholds, .. },
+        }) = parsed
+        else {
+            panic!("{parsed:?}");
+        };
+        assert_eq!(Thresholds::from(&thresholds), Thresholds::default());
+    }
+
+    #[rstest]
+    #[case::event(
+        FindingKind::Afk { longest: Duration::from_secs(16) },
+        "a.dm_sqx: Someone (client 3): no input, longest 16 s: at 1:05, 2:10\n"
+    )]
+    #[case::suspicion(
+        FindingKind::RailFirstCommand { first: 7, hits: 9 },
+        "a.dm_sqx: Someone (client 3): suspicious, 7 of 9 railgun hits in the first command on \
+         the target: at 1:05, 2:10\n"
+    )]
+    fn a_finding_names_the_player_what_was_measured_and_when(
+        #[case] kind: FindingKind,
+        #[case] expected: &str,
+    ) {
+        let finding = Finding {
+            stay: stay(3, 1, "Someone"),
+            kind,
+            moments: vec![Duration::from_secs(65), Duration::from_secs(130)],
+        };
+        let mut report = Vec::new();
+
+        write_finding(&mut report, Path::new("a.dm_sqx"), &finding).expect("written");
+
+        assert_eq!(String::from_utf8(report).expect("text"), expected);
     }
 }

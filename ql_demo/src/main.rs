@@ -1,5 +1,7 @@
 //! Inspects recordings of shinqlx and exports demos from them.
 
+extern crate alloc;
+
 mod cli;
 
 use std::{io, process::ExitCode};

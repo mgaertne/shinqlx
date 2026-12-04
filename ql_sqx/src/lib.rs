@@ -17,6 +17,7 @@ mod events;
 mod export;
 mod fields;
 mod file;
+pub mod findings;
 mod frame_coding;
 mod huffman;
 mod message;

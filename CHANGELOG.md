@@ -49,6 +49,14 @@ Changes since 0.9.1.
 
 * **Fixed:** `ql_stats` ends quietly when the reader of its output, like `head`, closes the pipe.
 
+### ql_demo
+
+* New command `findings`: lists moments of recordings worth a review by an admin, with what was measured. It finds
+  players without any input while alive in a running round, damage to team mates (telefrags aside), repeated gaps in
+  the commands of a player, and railgun hits fired in the very first command that aimed at the target. Every threshold
+  can be changed by an option; `--warmup` looks at the warmup too. The findings are hints, never a verdict. The last
+  line counts the findings of every kind, to see how a threshold works on the recordings of a server.
+
 ### ql_deck
 
 * **New tool QL Deck:** the window `ql_deck` lists the recordings of a local folder or of a server reached over SSH,

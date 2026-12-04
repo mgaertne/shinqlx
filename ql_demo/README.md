@@ -10,6 +10,7 @@ involved.
 ```console
 ql_demo info <recording>
 ql_demo export [-c CLIENT]... [-p NAME]... [-d FOLDER] [--no-private] <recording>...
+ql_demo findings [--warmup] [THRESHOLD OPTIONS] <recording>...
 ```
 
 `info` shows the map, the length, why the recording ended and who played when:
@@ -50,6 +51,34 @@ outside the view of its player, and the health, armor and location of the oppone
 wall hacks, for which a demo of the client may lack the players who could not be seen.
 
 Play a demo by copying it into the `demos` folder of the client and entering `demo <name>` in the console.
+
+## Findings
+
+`findings` lists moments worth a look for an admin who reviews a recording, with what was measured and when:
+
+```console
+$ ql_demo findings 20260101_200000_campgrounds.dm_sqx
+20260101_200000_campgrounds.dm_sqx: Bob (client 1): no input, longest 21 s: at 12:03
+20260101_200000_campgrounds.dm_sqx: Carol (client 1): 7 gaps in the commands, longest 240 ms: at 14:10, 14:12, …
+1 recordings, 2 findings: afk 1, connection 1
+```
+
+The findings are hints for a human, never a verdict. Whether a rule was broken and what follows is up to the admins.
+
+| Finding | What it means | Threshold option (default) |
+|---|---|---|
+| `afk` | no input at all while alive in a running round | `--afk` seconds (15) |
+| `team_damage` | health and armor team mates lost through the player, telefrags aside | `--team-damage` points (100) |
+| `connection` | the commands of the player paused again and again | `--gap` milliseconds (100), `--gaps` count (5) |
+| `rail_first_command` | railgun hits fired in the very first command that aimed at the target | `--rail-first-hits` count (6) and `--rail-first-percent` share of all railgun hits (25) |
+
+Only `rail_first_command` is marked as *suspicious*; the others tell what happened. Only the match is looked at,
+`--warmup` adds the warmup. `connection` and `rail_first_command` need recordings with the inputs of the players
+(`qlx_demoUsercmds 1`).
+
+The defaults were found on 81 matches of human players, in which no finding is suspicious and the others are rare.
+Better players than these may reach a threshold without breaking a rule: run `findings` over the recordings of your own
+server and raise a threshold if the last line counts more findings of a kind than you want to look at.
 
 ## QL Deck
 
