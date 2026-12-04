@@ -203,6 +203,9 @@ change. The event ``demo_finished`` (:class:`DemoFinishedDispatcher`) reports ea
 .. autoapiclass:: shinqlx.Recording
    :members:
 
+.. autoapiclass:: shinqlx.DemoFinding
+   :members:
+
 .. autoapiclass:: shinqlx.DemoPlayer
    :members:
 

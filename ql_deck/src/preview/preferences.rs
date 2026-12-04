@@ -127,6 +127,7 @@ fn exchange(viewer: &mut Viewer, with: &mut Exchange<'_>) {
     with.flag("moments-rounds", &mut viewer.choice.rounds);
     with.flag("moments-kills", &mut viewer.choice.kills);
     with.flag("moments-requests", &mut viewer.choice.requests);
+    with.flag("moments-findings", &mut viewer.choice.findings);
     with.flag("chat", &mut viewer.talk.chat);
     with.flag("team-chat", &mut viewer.talk.team_chat);
     with.flag("tells", &mut viewer.talk.tells);

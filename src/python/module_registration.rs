@@ -27,9 +27,9 @@ use crate::{
     python::{
         AbstractChannel, AbstractDatabase, AbstractDummyPlayer, ArenaInfo, ChatChannel,
         ClientCommandChannel, Command, CommandInvoker, ConfigString, ConnectionState,
-        ConsoleChannel, CvarFlags, DamageFlags, DemoPlayer, DemoRequest, DemoResult, DemoScore,
-        DemoStatus, EntityInfo, ExportedDemo, FactoryInfo, Flight, Game, GameState, Holdable,
-        MAX_MSG_LENGTH, MapInfo, MapSource, MeansOfDeath, NonexistentGameError,
+        ConsoleChannel, CvarFlags, DamageFlags, DemoFinding, DemoPlayer, DemoRequest, DemoResult,
+        DemoScore, DemoStatus, EntityInfo, ExportedDemo, FactoryInfo, Flight, Game, GameState,
+        Holdable, MAX_MSG_LENGTH, MapInfo, MapSource, MeansOfDeath, NonexistentGameError,
         NonexistentPlayerError, Permission, PlayerInfo, PlayerState, PlayerStats, Plugin, Powerups,
         Priority, Privileges, RconDummyPlayer, Recording, Redis, ReturnCode, RoundState, Team,
         TeamChatChannel, TellChannel, Vector3, VoteState, Weapon, Weapons,
@@ -372,6 +372,7 @@ fn register_shinqlx_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<DemoRequest>()?;
     m.add_class::<DemoResult>()?;
     m.add_class::<DemoScore>()?;
+    m.add_class::<DemoFinding>()?;
     m.add_class::<Recording>()?;
     m.add_class::<DemoStatus>()?;
     m.add_class::<ExportedDemo>()?;

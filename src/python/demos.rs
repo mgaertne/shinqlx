@@ -42,16 +42,91 @@ pub(crate) struct DemoRequest {
     pub(super) reason: String,
     /// The time of the request, in seconds since the Unix epoch.
     pub(super) time: u64,
+    /// `auto` if the review of the server asked, `manual` for players and plugins.
+    pub(super) source: &'static str,
+}
+
+impl DemoRequest {
+    /// Whether the review of the server asked, not a player or plugin.
+    pub(super) fn is_auto(&self) -> bool {
+        self.source == "auto"
+    }
 }
 
 #[pymethods]
 impl DemoRequest {
     fn __repr__(&self) -> String {
         format!(
-            "DemoRequest(requested_by={}, reason={:?}, time={})",
+            "DemoRequest(requested_by={}, reason={:?}, time={}, source={:?})",
             map_info::repr_option(self.requested_by.as_ref()),
             self.reason,
-            self.time
+            self.time,
+            self.source
+        )
+    }
+}
+
+/// A moment the review of a finished recording noted for the admins.
+#[pyclass(module = "_shinqlx", name = "DemoFinding", frozen, eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DemoFinding {
+    kind: String,
+    suspicious: bool,
+    steam_id: Option<u64>,
+    name: String,
+    client_id: u8,
+    text: String,
+    moments: Vec<u64>,
+}
+
+#[pymethods]
+impl DemoFinding {
+    /// The kind: `afk`, `team_damage`, `connection` or `rail_first_command`.
+    #[getter]
+    fn kind(&self) -> &str {
+        &self.kind
+    }
+
+    /// Whether it hints at a broken rule; such a finding asks to keep the recording.
+    #[getter]
+    fn suspicious(&self) -> bool {
+        self.suspicious
+    }
+
+    /// The SteamID of the player, `None` if the game told none.
+    #[getter]
+    fn steam_id(&self) -> Option<u64> {
+        self.steam_id
+    }
+
+    /// The name of the player without color codes.
+    #[getter]
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The client ID of the player.
+    #[getter]
+    fn client_id(&self) -> u8 {
+        self.client_id
+    }
+
+    /// What was measured, like `no input, longest 16 s`.
+    #[getter]
+    fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The moments to look at, in milliseconds since the begin of the recording.
+    #[getter]
+    fn moments<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        PyTuple::new(py, &self.moments)
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "DemoFinding(kind={:?}, name={:?}, client_id={}, text={:?})",
+            self.kind, self.name, self.client_id, self.text
         )
     }
 }
@@ -122,6 +197,8 @@ pub(crate) struct Recording {
     pub(super) match_guid: Option<String>,
     pub(super) result: Option<DemoResult>,
     pub(super) scores: Vec<DemoScore>,
+    pub(super) reviewed: bool,
+    pub(super) findings: Vec<DemoFinding>,
 }
 
 #[pymethods]
@@ -208,6 +285,18 @@ impl Recording {
     #[getter]
     fn scores<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         map_info::tuple_of(py, self.scores.iter().cloned())
+    }
+
+    /// Whether the server looked through the finished recording for moments worth a review.
+    #[getter]
+    fn reviewed(&self) -> bool {
+        self.reviewed
+    }
+
+    /// What the review noted, empty without a review.
+    #[getter]
+    fn findings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        map_info::tuple_of(py, self.findings.iter().cloned())
     }
 
     fn __repr__(&self) -> String {
@@ -406,10 +495,12 @@ mod library {
     };
     use ql_sqx::{
         PrivateMessages,
-        sidecar::{MatchResult, PlayerEntry, PlayerScore, Request, RequestSource},
+        sidecar::{FindingEntry, MatchResult, PlayerEntry, PlayerScore, Request, RequestSource},
     };
 
-    use super::{DemoPlayer, DemoRequest, DemoStates, DemoStatus, ExportedDemo, Recording};
+    use super::{
+        DemoFinding, DemoPlayer, DemoRequest, DemoStates, DemoStatus, ExportedDemo, Recording,
+    };
     use crate::{
         demo_capture::{
             catalog,
@@ -555,6 +646,24 @@ mod library {
                 requested_by: request.requested_by,
                 reason: request.reason.clone(),
                 time: request.time,
+                source: match request.source {
+                    RequestSource::Auto => "auto",
+                    RequestSource::Manual => "manual",
+                },
+            }
+        }
+    }
+
+    impl From<&FindingEntry> for DemoFinding {
+        fn from(finding: &FindingEntry) -> Self {
+            Self {
+                kind: finding.kind.clone(),
+                suspicious: finding.suspicious,
+                steam_id: finding.steam_id,
+                name: finding.name.clone(),
+                client_id: finding.client_id,
+                text: finding.text.clone(),
+                moments: finding.moments.clone(),
             }
         }
     }
@@ -598,6 +707,8 @@ mod library {
                 match_guid: sidecar.match_guid.clone(),
                 result: sidecar.result.map(DemoResult::from),
                 scores: sidecar.scores.iter().map(DemoScore::from).collect(),
+                reviewed: sidecar.review.is_some(),
+                findings: sidecar.findings.iter().map(DemoFinding::from).collect(),
             }
         }
     }
@@ -740,7 +851,10 @@ else:
     )]
     #[serial]
     fn the_running_recording_and_its_people_are_described(_pyshinqlx_setup: ()) {
-        use ql_sqx::sidecar::{PlayerEntry, Request, RequestSource, Sidecar};
+        use ql_sqx::{
+            findings::{Scope, Thresholds},
+            sidecar::{FindingEntry, PlayerEntry, Request, RequestSource, Review, Sidecar},
+        };
 
         use crate::demo_capture::catalog::{Recording, Space, catalog};
 
@@ -763,6 +877,16 @@ else:
                 time: 7,
                 source: RequestSource::Manual,
             }],
+            review: Some(Review::new(&Thresholds::default(), Scope::Match)),
+            findings: vec![FindingEntry {
+                kind: "afk".into(),
+                suspicious: false,
+                steam_id: Some(5),
+                name: "Someone".into(),
+                client_id: 2,
+                text: "no input, longest 16 s".into(),
+                moments: vec![61_000, 90_500],
+            }],
             ..Sidecar::default()
         };
         catalog().configure(directory.path(), Recording::Enabled, Space::Available);
@@ -780,7 +904,11 @@ assert (recording.factory, recording.started, recording.size) == ("duel", 100, 3
 assert recording.match_played and recording.path.endswith("aerowalk.dm_sqx")
 ((player,), (request,)) = (recording.players, recording.requests)
 assert repr(player) == 'DemoPlayer(steam_id=5, name="Someone", client_id=2)'
-assert repr(request) == 'DemoRequest(requested_by=None, reason="check", time=7)'
+assert repr(request) == 'DemoRequest(requested_by=None, reason="check", time=7, source="manual")'
+assert recording.reviewed
+(finding,) = recording.findings
+assert (finding.kind, finding.suspicious, finding.steam_id, finding.moments) == ("afk", False, 5, (61000, 90500))
+assert repr(finding) == 'DemoFinding(kind="afk", name="Someone", client_id=2, text="no input, longest 16 s")'
 assert repr(recording) == 'Recording(name="20260101_100000_aerowalk", map="aerowalk", started=100, ended=None, size=3)'
 assert repr(status) == 'DemoStatus(state="recording", current="20260101_100000_aerowalk")', repr(status)
 "#
@@ -875,6 +1003,7 @@ assert shinqlx.demo_status().state == shinqlx.DemoStates.WAITING
 assert recording == shinqlx.recording(name)
 assert (recording.name, recording.map, recording.ended) == (name, "aerowalk", None)
 assert recording.players == () and recording.requests == ()
+assert not recording.reviewed and recording.findings == ()
 assert shinqlx.recording("unknown") is None
 try:
     shinqlx.export_demo(name, recording.path)
@@ -885,7 +1014,7 @@ else:
 
 requested = shinqlx.request_demo(name, requested_by=7, reason="check")
 ((request,),) = (requested.requests,)
-assert (request.requested_by, request.reason) == (7, "check")
+assert (request.requested_by, request.reason, request.source) == (7, "check", "manual")
 assert shinqlx.request_demo("unknown") is None
 
 (demo,) = shinqlx.export_demo(name, directory + "/demos", include_private=False)

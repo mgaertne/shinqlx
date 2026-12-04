@@ -9,7 +9,10 @@ use ql_sqx::{
     scene::{Marker, MarkerKind},
 };
 
-use super::{load::Asked, viewer::LEAD};
+use super::{
+    load::{Note, Noted},
+    viewer::LEAD,
+};
 
 /// Which moments are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +20,7 @@ pub(super) struct Choice {
     pub(super) rounds: bool,
     pub(super) kills: bool,
     pub(super) requests: bool,
+    pub(super) findings: bool,
 }
 
 impl Default for Choice {
@@ -25,6 +29,7 @@ impl Default for Choice {
             rounds: true,
             kills: true,
             requests: true,
+            findings: true,
         }
     }
 }
@@ -43,6 +48,10 @@ pub(super) enum Kind {
     /// A kill, seen with the free camera.
     Kill,
     Request,
+    /// Something the review of the server noted.
+    Finding,
+    /// Something the review of the server noted that hints at a broken rule.
+    Suspicion,
 }
 
 impl Kind {
@@ -56,16 +65,29 @@ impl Kind {
             Self::OwnDeath => Some(Color32::from_rgb(235, 90, 80)),
             Self::Kill => None,
             Self::Request => Some(Color32::from_rgb(250, 210, 40)),
+            Self::Finding => Some(Color32::from_rgb(60, 200, 200)),
+            Self::Suspicion => Some(Color32::from_rgb(240, 70, 190)),
         }
     }
 
     /// Where its mark begins, as the part of the height of the time line that stays free above it.
     pub(super) fn indent(self) -> f32 {
         match self {
-            Self::Request | Self::Match => 0.0,
+            Self::Request | Self::Match | Self::Suspicion => 0.0,
             Self::Round | Self::RoundEnd => 0.2,
+            Self::Finding => 0.35,
             Self::OwnKill | Self::OwnDeath => 0.5,
             Self::Kill => 0.65,
+        }
+    }
+}
+
+impl From<Noted> for Kind {
+    fn from(noted: Noted) -> Self {
+        match noted {
+            Noted::Request => Self::Request,
+            Noted::Finding => Self::Finding,
+            Noted::Suspicion => Self::Suspicion,
         }
     }
 }
@@ -73,7 +95,7 @@ impl Kind {
 #[derive(Debug, Clone, Copy)]
 enum Source<'a> {
     Marker(&'a MarkerKind),
-    Request(&'a str),
+    Note(&'a Note),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -88,16 +110,23 @@ impl Moment<'_> {
     pub(super) fn target(&self) -> Duration {
         match self.kind {
             Kind::Match | Kind::Round | Kind::RoundEnd => self.at,
-            Kind::OwnKill | Kind::OwnDeath | Kind::Kill | Kind::Request => {
-                self.at.saturating_sub(LEAD)
-            }
+            Kind::OwnKill
+            | Kind::OwnDeath
+            | Kind::Kill
+            | Kind::Request
+            | Kind::Finding
+            | Kind::Suspicion => self.at.saturating_sub(LEAD),
         }
     }
 
     pub(super) fn text(&self) -> Cow<'_, str> {
         match self.source {
-            Source::Request("") => "Request: no reason given".into(),
-            Source::Request(reason) => format!("Request: {reason}").into(),
+            Source::Note(note) => match (note.noted, note.text.as_str()) {
+                (Noted::Request, "") => "Request: no reason given".into(),
+                (Noted::Request, reason) => format!("Request: {reason}").into(),
+                (Noted::Finding, text) => format!("Finding: {text}").into(),
+                (Noted::Suspicion, text) => format!("Suspicious: {text}").into(),
+            },
             Source::Marker(marker) => describe(marker),
         }
     }
@@ -241,6 +270,7 @@ impl Choice {
             Kind::Match | Kind::Round | Kind::RoundEnd => self.rounds,
             Kind::OwnKill | Kind::OwnDeath | Kind::Kill => self.kills,
             Kind::Request => self.requests,
+            Kind::Finding | Kind::Suspicion => self.findings,
         }
     }
 
@@ -248,7 +278,7 @@ impl Choice {
     pub(super) fn moments<'a>(
         self,
         markers: &'a [Marker],
-        requests: &'a [Asked],
+        notes: &'a [Note],
         followed: Option<u8>,
     ) -> Vec<Moment<'a>> {
         let ends_and_kills = markers.iter().filter_map(|marker| {
@@ -265,13 +295,13 @@ impl Choice {
                 kind,
                 source: Source::Marker(&marker.kind),
             });
-        let asked = requests.iter().map(|asked| Moment {
-            at: asked.at,
-            kind: Kind::Request,
-            source: Source::Request(&asked.reason),
+        let noted = notes.iter().map(|note| Moment {
+            at: note.at,
+            kind: note.noted.into(),
+            source: Source::Note(note),
         });
         let mut moments: Vec<_> = marked
-            .chain(asked)
+            .chain(noted)
             .filter(|moment| self.allows(moment.kind))
             .collect();
         moments.sort_by_key(|moment| moment.at);
@@ -328,10 +358,7 @@ mod moments_tests {
     #[test]
     fn only_the_kills_of_the_followed_player_are_shown() {
         let markers = markers();
-        let requests = [Asked {
-            at: SECOND * 15,
-            reason: "aim".into(),
-        }];
+        let requests = [note(15, Noted::Request, "aim")];
 
         let moments = Choice::default().moments(&markers, &requests, Some(0));
 
@@ -348,6 +375,53 @@ mod moments_tests {
         );
         assert_eq!(moments[2].text(), "Player 1 fragged Player 0");
         assert_eq!(moments[3].text(), "Request: aim");
+    }
+
+    fn note(second: u64, noted: Noted, text: &str) -> Note {
+        Note {
+            at: Duration::from_secs(second),
+            noted,
+            text: text.into(),
+        }
+    }
+
+    #[test]
+    fn findings_of_the_review_are_moments_of_their_own() {
+        let notes = [
+            note(12, Noted::Suspicion, "Red: 7 of 9 railgun hits"),
+            note(3, Noted::Finding, "Blue: no input, longest 16 s"),
+            note(8, Noted::Request, ""),
+        ];
+
+        let moments = Choice::default().moments(&[], &notes, Some(4));
+        let hidden = Choice {
+            findings: false,
+            ..Choice::default()
+        }
+        .moments(&[], &notes, None);
+
+        assert_eq!(
+            kinds(&moments),
+            [
+                (3, Kind::Finding),
+                (8, Kind::Request),
+                (12, Kind::Suspicion)
+            ]
+        );
+        let texts: Vec<_> = moments.iter().map(Moment::text).collect();
+        assert_eq!(
+            texts,
+            [
+                "Finding: Blue: no input, longest 16 s",
+                "Request: no reason given",
+                "Suspicious: Red: 7 of 9 railgun hits",
+            ]
+        );
+        assert_eq!(
+            moments[0].target(),
+            Duration::from_secs(3).saturating_sub(LEAD)
+        );
+        assert_eq!(kinds(&hidden), [(8, Kind::Request)]);
     }
 
     #[test]

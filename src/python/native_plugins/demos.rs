@@ -2,8 +2,12 @@ use super::{create_cvar, register_command, target};
 use crate::{
     python,
     python::{
-        AbstractChannel, Player, PlayerMethods, demos, demos::Recording, plugin, plugin::Plugin,
-        prelude::*, string_enums::DemoStates,
+        AbstractChannel, Player, PlayerMethods, demos,
+        demos::{DemoRequest, Recording},
+        plugin,
+        plugin::Plugin,
+        prelude::*,
+        string_enums::DemoStates,
     },
 };
 
@@ -188,7 +192,11 @@ fn line(recording: &Recording, running: bool) -> String {
         line.push_str(", no match");
     }
     if !recording.requests.is_empty() {
-        line.push_str(", ^3requested^7");
+        if recording.requests.iter().all(DemoRequest::is_auto) {
+            line.push_str(", ^3requested by the review^7");
+        } else {
+            line.push_str(", ^3requested^7");
+        }
         let reasons = recording
             .requests
             .iter()
@@ -256,7 +264,6 @@ mod demos_plugin_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::python::demos::DemoRequest;
 
     fn recording(name: &str, size: u64, match_played: bool, reasons: &[&str]) -> Recording {
         Recording {
@@ -269,10 +276,34 @@ mod demos_plugin_tests {
                     requested_by: None,
                     reason: reason.into(),
                     time: 0,
+                    source: "manual",
                 })
                 .collect(),
             ..Recording::default()
         }
+    }
+
+    fn reviewed(name: &str, reasons: &[&str]) -> Recording {
+        let mut recording = recording(name, 0, true, reasons);
+        for request in &mut recording.requests {
+            request.source = "auto";
+        }
+        recording
+    }
+
+    #[test]
+    fn the_listing_tells_when_only_the_review_asked() {
+        let mut both = reviewed("both", &["rail"]);
+        both.requests
+            .extend(recording("", 0, true, &["aim"]).requests);
+        let recordings = [reviewed("auto", &["rail"]), both];
+
+        assert_eq!(
+            listing(&recordings, None, 10),
+            "Showing 2 of 2 recordings, the newest first:\n\
+            ^6both^7 0.0 MB, ^3requested^7: rail; aim^7\n\
+            ^6auto^7 0.0 MB, ^3requested by the review^7: rail^7"
+        );
     }
 
     #[rstest]

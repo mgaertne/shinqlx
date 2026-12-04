@@ -10,7 +10,7 @@ use super::{
     audio::{Clock, Ears, Heard, Listener, Silent, Speaker, SpeakerOpener},
     export::Finder,
     export_bar::ExportBar,
-    load::{Loaded, PreviewRequest},
+    load::{Loaded, Noted, PreviewRequest},
     moments::{self, Kind},
     panel::Surroundings,
     playback::SPEEDS,
@@ -83,7 +83,11 @@ fn legend(ui: &mut egui::Ui, followed: bool) {
         .into_iter()
         .chain([(Kind::RoundEnd, "Round end")])
         .chain(kills.iter().copied())
-        .chain([(Kind::Request, "Request")]);
+        .chain([
+            (Kind::Request, "Request"),
+            (Kind::Finding, "Finding"),
+            (Kind::Suspicion, "Suspicious"),
+        ]);
     for (kind, name) in entries {
         legend_entry(ui, timeline::mark_color(ui.visuals(), kind), name);
     }
@@ -305,9 +309,10 @@ impl Stage {
             if pressed(action) {
                 let places = self
                     .loaded
-                    .requests
+                    .notes
                     .iter()
-                    .map(|asked| asked.at.saturating_sub(LEAD));
+                    .filter(|note| note.noted == Noted::Request)
+                    .map(|note| note.at.saturating_sub(LEAD));
                 viewer.jump(places, way);
             }
         }
@@ -432,7 +437,7 @@ impl Stage {
         let playback = self.viewer.playback;
         let moments = self.viewer.choice.moments(
             self.loaded.replay.markers(),
-            &self.loaded.requests,
+            &self.loaded.notes,
             self.viewer.watched(),
         );
         let section = self.viewer.section;
@@ -581,10 +586,12 @@ impl Stage {
             ui.checkbox(&mut choice.rounds, "Rounds");
             ui.checkbox(&mut choice.kills, "Kills");
             ui.checkbox(&mut choice.requests, "Requests");
+            ui.checkbox(&mut choice.findings, "Findings")
+                .on_hover_text("What the review of the server noted for the admins");
         });
         let moments = self.viewer.choice.moments(
             self.loaded.replay.markers(),
-            &self.loaded.requests,
+            &self.loaded.notes,
             self.viewer.watched(),
         );
         if moments.is_empty() {

@@ -195,9 +195,10 @@ models or sounds are missing.
   the list "Moments"; resting the pointer on a mark tells what it stands for.
 * **Moments:** the countdown to the match (orange), the countdowns (blue) and ends (violet) of rounds, the kills of
   the followed player (green) and their deaths (red), or all kills with the free camera, and the requests to keep the
-  recording (yellow) with their reasons. Where a recording holds no countdown, the start is listed instead. Deaths by
-  changing the team are left out. A click jumps there, 2 seconds earlier for kills and requests. The list follows the
-  time of the recording; each kind can be hidden.
+  recording (yellow) with their reasons, and the findings of the review of the server with the player and what was
+  measured: suspicious ones (magenta) and the others (cyan). Where a recording holds no countdown, the start is listed
+  instead. Deaths by changing the team are left out. A click jumps there, 2 seconds earlier for kills, requests and
+  findings. The list follows the time of the recording; each kind can be hidden.
 * **Messages:** below the picture, what the server had told up to the time shown: chat, team chat, tells, console
   lines and center prints. **Team chat and tells are hidden** until their check marks are set. Other messages sent to a
   single player, such as the answers of server plugins, are console lines and are shown. While a player is followed,

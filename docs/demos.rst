@@ -148,7 +148,12 @@ recording (``findings``), and the thresholds that were used (``review``). The lo
 
 A suspicious finding asks to keep the recording, like ``!request demo`` does, with the players and what was measured as
 the reason; the log warns about it. Such a request has ``"source": "auto"`` and is kept as long as the others. ``ql_deck``
-shows ``auto`` in the list of recordings when only the review asked to keep one. Nobody is told in the game.
+shows ``auto`` in the list of recordings when only the review asked to keep one, and the findings as moments of its
+preview; ``!demos`` says ``requested by the review``. Nobody is told in the game.
+
+Plugins find the findings in :attr:`Recording.findings` (:class:`DemoFinding`), already in ``demo_finished``;
+:attr:`Recording.reviewed` tells a recording without findings from one that was not looked through, and
+:attr:`DemoRequest.source` a request of the review (``auto``) from one of a player or plugin (``manual``).
 
 The defaults were found on 81 matches of human players, in which no finding was suspicious and the others were rare.
 Better players than these may reach a threshold without breaking a rule. ``ql_demo findings`` looks through recordings

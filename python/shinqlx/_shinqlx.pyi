@@ -1291,6 +1291,42 @@ class DemoRequest:
     @property
     def time(self) -> int:
         """The time of the request, in seconds since the Unix epoch."""
+    @property
+    def source(self) -> Literal["manual", "auto"]:
+        """``auto`` if the review of the server asked, ``manual`` for players and plugins."""
+
+@final
+class DemoFinding:
+    """A moment the review of a finished recording noted for the admins.
+
+    A hint, never a verdict.
+
+    .. shinqlx-only::
+
+    .. cargo-feature:: demo-recording
+    """
+
+    @property
+    def kind(self) -> str:
+        """The kind: ``afk``, ``team_damage``, ``connection`` or ``rail_first_command``."""
+    @property
+    def suspicious(self) -> bool:
+        """Whether it hints at a broken rule; such a finding asks to keep the recording."""
+    @property
+    def steam_id(self) -> int | None:
+        """The SteamID of the player, ``None`` if the game told none."""
+    @property
+    def name(self) -> str:
+        """The name of the player without color codes."""
+    @property
+    def client_id(self) -> int:
+        """The client ID of the player."""
+    @property
+    def text(self) -> str:
+        """What was measured, like ``no input, longest 16 s``."""
+    @property
+    def moments(self) -> tuple[int, ...]:
+        """The moments to look at, in milliseconds since the begin of the recording."""
 
 @final
 class DemoResult:
@@ -1387,6 +1423,12 @@ class Recording:
     @property
     def scores(self) -> tuple[DemoScore, ...]:
         """What the game reported about the players at the end of the match, or when they left it."""
+    @property
+    def reviewed(self) -> bool:
+        """Whether the server looked through the finished recording for moments worth a review."""
+    @property
+    def findings(self) -> tuple[DemoFinding, ...]:
+        """What the review noted, empty without a review."""
 
 @final
 class DemoStatus:

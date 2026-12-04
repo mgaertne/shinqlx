@@ -16,6 +16,9 @@ Changes since 0.9.1.
   `…RailHits`, `…RailPercent` switch it and set the thresholds. Findings are hints, never a verdict.
 * A request to keep a recording notes whether someone asked or the review (`source`); a request of the review never
   replaces one of a player or plugin, nor the other way round.
+* Python: `Recording.findings` with the new class `DemoFinding` (kind, suspicious, player, text, moments in
+  milliseconds), `Recording.reviewed` and `DemoRequest.source` (`"manual"` or `"auto"`), also in `demo_finished`.
+  `!demos` marks recordings only the review asked to keep with `requested by the review`.
 * New recordings note the ammunition players are armed with (the cvars `g_startingAmmo_…`). The format keeps its
   version; earlier readers pass over it.
 * **Fixed:** the scoreboard trim of 0.9.0 and 0.9.1 did not help with long scoreboards. The game module notices itself
@@ -112,6 +115,8 @@ Changes since 0.9.1.
   offers it for download, as well as the program for Windows and an archive for Linux.
 * The list of recordings shows `auto` instead of `yes` when only the review of the server asked to keep a recording,
   and the details name the review as the one who asked.
+* The preview lists the findings of the review as moments and marks them on the time line, suspicious ones in magenta
+  and the others in cyan; the check mark "Findings" hides them.
 
 ### Internal
 

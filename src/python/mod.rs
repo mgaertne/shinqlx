@@ -97,9 +97,9 @@ pub(crate) use database::{AbstractDatabase, Redis, player_key};
 use decorators::{delay, later, next_frame, thread};
 use deferred::{defer_delay, defer_next_frame};
 pub(crate) use demos::{
-    DemoPlayer, DemoRequest, DemoResult, DemoScore, DemoStatus, ExportedDemo, Recording,
-    pyshinqlx_demo_status, pyshinqlx_export_demo, pyshinqlx_recording, pyshinqlx_recordings,
-    pyshinqlx_request_demo,
+    DemoFinding, DemoPlayer, DemoRequest, DemoResult, DemoScore, DemoStatus, ExportedDemo,
+    Recording, pyshinqlx_demo_status, pyshinqlx_export_demo, pyshinqlx_recording,
+    pyshinqlx_recordings, pyshinqlx_request_demo,
 };
 use derive_more::Display;
 pub(crate) use engine_api::{

@@ -21,7 +21,7 @@ use super::{
     Preferences,
     export::camera_crew::CameraCrew,
     hud::Style,
-    load::{self, Loaded, PreviewRequest},
+    load::{self, Loaded, Note, Noted, PreviewRequest},
     panel::Surroundings,
     places::MapPlaces,
     screen::Screen,
@@ -43,7 +43,14 @@ const SIDECAR: &str = r#"{
         {"steam_id": 1, "name": "^1Crimson", "client_id": 0},
         {"steam_id": 2, "name": "^4Azure", "client_id": 2}
     ],
-    "requests": [{"reason": "a nice rail", "time": 1008}]
+    "requests": [{"reason": "a nice rail", "time": 1008}],
+    "findings": [
+        {"kind": "rail_first_command", "suspicious": true, "steam_id": 1, "name": "Crimson",
+         "client_id": 0, "text": "3 of 3 railgun hits in the first command on the target",
+         "moments": [4500, 12000]},
+        {"kind": "afk", "suspicious": false, "steam_id": 2, "name": "Azure", "client_id": 2,
+         "text": "no input, longest 16 s", "moments": [2000]}
+    ]
 }"#;
 const TAGS: [(&str, [f32; 3]); 7] = [
     ("tag_torso", [0.0, 0.0, 8.0]),
@@ -311,6 +318,29 @@ fn a_preview_shows_the_recording_with_all_its_options() {
     assert_eq!(viewer.playback.length, Duration::from_millis(19_900));
     assert!(harness.query_by_label("Players").is_some());
     assert!(harness.query_by_label("Moments").is_some());
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "reads files")]
+fn requests_and_the_moments_of_findings_are_noted() {
+    let note = |millis, noted, text: &str| Note {
+        at: Duration::from_millis(millis),
+        noted,
+        text: text.into(),
+    };
+    let rail = "Crimson: 3 of 3 railgun hits in the first command on the target";
+
+    let loaded = Fixture::new().loaded();
+
+    assert_eq!(
+        loaded.notes,
+        [
+            note(8000, Noted::Request, "a nice rail"),
+            note(4500, Noted::Suspicion, rail),
+            note(12_000, Noted::Suspicion, rail),
+            note(2000, Noted::Finding, "Azure: no input, longest 16 s"),
+        ]
+    );
 }
 
 #[test]

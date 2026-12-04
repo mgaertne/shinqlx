@@ -32,11 +32,24 @@ pub(crate) struct PreviewRequest {
     pub(crate) server: Option<SshTarget>,
 }
 
-/// When someone asked to keep the recording.
+/// What the sidecar of a recording says about one of its moments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Noted {
+    /// Someone asked to keep the recording.
+    Request,
+    /// The review of the server noted something for the admins.
+    Finding,
+    /// The review of the server noted something that hints at a broken rule.
+    Suspicion,
+}
+
+/// A moment the sidecar of a recording names, counted from the begin of the recording.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Asked {
+pub(super) struct Note {
     pub(super) at: Duration,
-    pub(super) reason: String,
+    pub(super) noted: Noted,
+    /// The reason of a request, or the player and what was measured.
+    pub(super) text: String,
 }
 
 /// A recording with its map.
@@ -59,7 +72,7 @@ pub(super) struct Loaded {
     pub(super) announced: Vec<Occurrence>,
     /// Why there is nothing to hear.
     pub(super) sound_problem: Option<String>,
-    pub(super) requests: Vec<Asked>,
+    pub(super) notes: Vec<Note>,
 }
 
 impl Loaded {
@@ -101,18 +114,29 @@ pub(super) enum LoadError {
 
 impl core::error::Error for LoadError {}
 
-/// The requests of a recording, counted from its begin.
-fn requests(recording: &Recording) -> Vec<Asked> {
-    recording.sidecar().map_or_else(Vec::new, |sidecar| {
-        sidecar
-            .requests
-            .iter()
-            .map(|request| Asked {
-                at: Duration::from_secs(request.time.saturating_sub(sidecar.started)),
-                reason: request.reason.clone(),
-            })
-            .collect()
-    })
+/// The requests and the moments of the findings of a recording, counted from its begin.
+fn notes(recording: &Recording) -> Vec<Note> {
+    let Some(sidecar) = recording.sidecar() else {
+        return Vec::new();
+    };
+    let requests = sidecar.requests.iter().map(|request| Note {
+        at: Duration::from_secs(request.time.saturating_sub(sidecar.started)),
+        noted: Noted::Request,
+        text: request.reason.clone(),
+    });
+    let findings = sidecar.findings.iter().flat_map(|finding| {
+        let noted = if finding.suspicious {
+            Noted::Suspicion
+        } else {
+            Noted::Finding
+        };
+        finding.moments.iter().map(move |&at| Note {
+            at: Duration::from_millis(at),
+            noted,
+            text: format!("{}: {}", finding.name, finding.text),
+        })
+    });
+    requests.chain(findings).collect()
 }
 
 pub(super) fn load(request: &PreviewRequest, maps: &dyn Place) -> Result<Loaded, LoadError> {
@@ -171,6 +195,6 @@ pub(super) fn load(request: &PreviewRequest, maps: &dyn Place) -> Result<Loaded,
         walls,
         textures,
         texture_problem,
-        requests: requests(&request.recording),
+        notes: notes(&request.recording),
     })
 }
