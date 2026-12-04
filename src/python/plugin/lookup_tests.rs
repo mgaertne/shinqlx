@@ -3,32 +3,36 @@ use rstest::rstest;
 use super::{Plugin, lookup, lookup::TargetLookup};
 use crate::{
     python::{
-        prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
+        PlayerList, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
         pyshinqlx_test_support::default_test_player,
     },
     test_prelude::*,
 };
 
-fn player_named(id: i32, name: &str) -> Player {
-    Player {
-        id,
-        name: name.to_string().into(),
-        ..default_test_player()
-    }
+fn player_named<'py>(py: Python<'py>, id: i32, name: &str) -> Bound<'py, Player> {
+    Bound::new(
+        py,
+        Player {
+            id,
+            name: name.to_string().into(),
+            ..default_test_player()
+        },
+    )
+    .expect("could not create the player")
 }
 
-fn lobby() -> Vec<Player> {
+fn lobby(py: Python<'_>) -> Vec<Bound<'_, Player>> {
     vec![
-        player_named(1, "^1Ada"),
-        player_named(2, "Ada2"),
-        player_named(3, "Bob"),
-        player_named(10, "Cy 3"),
+        player_named(py, 1, "^1Ada"),
+        player_named(py, 2, "Ada2"),
+        player_named(py, 3, "Bob"),
+        player_named(py, 10, "Cy 3"),
     ]
 }
 
-fn found_id(lookup: TargetLookup) -> Option<i32> {
+fn found_id(lookup: TargetLookup<'_>) -> Option<i32> {
     match lookup {
-        TargetLookup::Found(player) => Some(player.id),
+        TargetLookup::Found(player) => Some(player.get().id),
         _ => None,
     }
 }
@@ -42,13 +46,25 @@ fn found_id(lookup: TargetLookup) -> Option<i32> {
 #[case("^2BOB", Some(3))]
 #[case("ada2", Some(2))]
 #[case("cy", Some(10))]
-fn a_unique_player_is_found(#[case] target: &str, #[case] expected: Option<i32>) {
-    assert_eq!(found_id(lookup::lookup_target(lobby(), target)), expected);
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn a_unique_player_is_found(
+    _pyshinqlx_setup: (),
+    #[case] target: &str,
+    #[case] expected: Option<i32>,
+) {
+    Python::attach(|py| {
+        assert_eq!(found_id(lookup::lookup_target(lobby(py), target)), expected);
+    });
 }
 
 #[rstest]
-fn a_valid_id_wins_over_a_name_that_contains_it() {
-    assert_eq!(found_id(lookup::lookup_target(lobby(), "3")), Some(3));
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn a_valid_id_wins_over_a_name_that_contains_it(_pyshinqlx_setup: ()) {
+    Python::attach(|py| {
+        assert_eq!(found_id(lookup::lookup_target(lobby(py), "3")), Some(3));
+    });
 }
 
 #[rstest]
@@ -57,30 +73,48 @@ fn a_valid_id_wins_over_a_name_that_contains_it() {
 #[case("9")]
 #[case("100")]
 #[case("id:100")]
-fn an_unknown_target_is_not_found(#[case] target: &str) {
-    assert!(matches!(
-        lookup::lookup_target(lobby(), target),
-        TargetLookup::NotFound
-    ));
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn an_unknown_target_is_not_found(_pyshinqlx_setup: (), #[case] target: &str) {
+    Python::attach(|py| {
+        assert!(matches!(
+            lookup::lookup_target(lobby(py), target),
+            TargetLookup::NotFound
+        ));
+    });
 }
 
 #[rstest]
 #[case("ada", 2)]
 #[case("a", 2)]
 #[case("", 4)]
-fn several_matching_names_are_ambiguous(#[case] target: &str, #[case] count: usize) {
-    assert!(matches!(
-        lookup::lookup_target(lobby(), target),
-        TargetLookup::Ambiguous(matches) if matches.len() == count
-    ));
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn several_matching_names_are_ambiguous(
+    _pyshinqlx_setup: (),
+    #[case] target: &str,
+    #[case] count: usize,
+) {
+    Python::attach(|py| {
+        assert!(matches!(
+            lookup::lookup_target(lobby(py), target),
+            TargetLookup::Ambiguous(matches) if matches.len() == count
+        ));
+    });
 }
 
 #[rstest]
-fn a_number_that_is_no_connected_client_is_matched_against_names() {
-    assert_eq!(found_id(lookup::lookup_target(lobby(), "3")), Some(3));
-    let players = vec![player_named(4, "Player 007"), player_named(5, "Eve")];
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn a_number_that_is_no_connected_client_is_matched_against_names(_pyshinqlx_setup: ()) {
+    Python::attach(|py| {
+        let players = vec![
+            player_named(py, 4, "Player 007"),
+            player_named(py, 5, "Eve"),
+        ];
 
-    assert_eq!(found_id(lookup::lookup_target(players, "007")), Some(4));
+        assert_eq!(found_id(lookup::lookup_target(players, "007")), Some(4));
+    });
 }
 
 fn recording_caller(py: Python<'_>) -> Bound<'_, PyAny> {
@@ -109,6 +143,10 @@ fn told(caller: &Bound<'_, PyAny>) -> Vec<String> {
         .expect("could not get the messages")
 }
 
+fn given_lobby(py: Python<'_>) -> Option<PlayerList<'_>> {
+    Some(PlayerList::from(lobby(py)))
+}
+
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
@@ -117,9 +155,9 @@ fn the_class_method_returns_the_found_player_without_telling_anyone(_pyshinqlx_s
         let caller = recording_caller(py);
 
         let result =
-            Plugin::find_by_name_or_id(&py.get_type::<Plugin>(), &caller, "bob", Some(lobby()));
+            Plugin::find_by_name_or_id(&py.get_type::<Plugin>(), &caller, "bob", given_lobby(py));
 
-        assert!(result.is_ok_and(|player| player.is_some_and(|player| player.id == 3)));
+        assert!(result.is_ok_and(|player| player.is_some_and(|player| player.get().id == 3)));
         assert!(told(&caller).is_empty());
     });
 }
@@ -132,7 +170,7 @@ fn the_class_method_tells_the_caller_when_nobody_matches(_pyshinqlx_setup: ()) {
         let caller = recording_caller(py);
 
         let result =
-            Plugin::find_by_name_or_id(&py.get_type::<Plugin>(), &caller, "zzz", Some(lobby()));
+            Plugin::find_by_name_or_id(&py.get_type::<Plugin>(), &caller, "zzz", given_lobby(py));
 
         assert!(result.is_ok_and(|player| player.is_none()));
         assert_eq!(
@@ -150,7 +188,7 @@ fn the_class_method_lists_the_candidates_when_several_match(_pyshinqlx_setup: ()
         let caller = recording_caller(py);
 
         let result =
-            Plugin::find_by_name_or_id(&py.get_type::<Plugin>(), &caller, "ada", Some(lobby()));
+            Plugin::find_by_name_or_id(&py.get_type::<Plugin>(), &caller, "ada", given_lobby(py));
 
         assert!(result.is_ok_and(|player| player.is_none()));
         assert_eq!(
@@ -188,7 +226,7 @@ fn the_class_method_searches_the_connected_players_of_the_engine(
                     Plugin::find_by_name_or_id(&py.get_type::<Plugin>(), &caller, target, None)
                         .expect("could not look the player up");
 
-                assert_eq!(result.map(|player| player.id), expected);
+                assert_eq!(result.map(|player| player.get().id), expected);
                 assert_eq!(told(&caller).len(), usize::from(expected.is_none()));
             });
         },
@@ -232,7 +270,7 @@ fn the_class_method_works_without_a_caller_to_tell(_pyshinqlx_setup: ()) {
             &py.get_type::<Plugin>(),
             py.None().bind(py),
             "zzz",
-            Some(lobby()),
+            given_lobby(py),
         );
 
         assert!(result.is_ok_and(|player| player.is_none()));

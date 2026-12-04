@@ -383,7 +383,6 @@ impl Essentials {
             let mut found: Vec<Bound<'_, Player>> = vec![];
             for name in &msg[1..] {
                 for candidate in Plugin::find_player(&class, name, None) {
-                    let candidate = Bound::new(py, candidate)?;
                     let steam_id = candidate.get_steam_id();
                     if !found.iter().any(|known| known.get_steam_id() == steam_id) {
                         found.push(candidate);

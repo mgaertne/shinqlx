@@ -25,8 +25,8 @@ use crate::{
     hooks::mock_hooks,
     python::{
         BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvoker,
-        ConsoleChannel, EVENT_DISPATCHERS, PlayerInfo, Plugin, RED_TEAM_CHAT_CHANNEL, Redis,
-        TeamChatChannel, TellChannel,
+        ConsoleChannel, EVENT_DISPATCHERS, PlayerInfo, PlayerList, PlayerRef, Plugin,
+        RED_TEAM_CHAT_CHANNEL, Redis, TeamChatChannel, TellChannel,
         commands::CommandPriorities,
         events::{
             EventDispatcherManager, EventDispatcherManagerMethods, TeamSwitchAttemptDispatcher,
@@ -38,6 +38,22 @@ use crate::{
     },
     test_prelude::*,
 };
+
+fn player_ref<'py>(name: &Bound<'py, PyAny>) -> PlayerRef<'py> {
+    name.extract().expect("every object names a player")
+}
+
+fn player_list(py: Python<'_>, players: Vec<Player>) -> Option<PlayerList<'_>> {
+    let players = players
+        .into_iter()
+        .map(|player| Bound::new(py, player).expect("could not create the player"))
+        .collect::<Vec<_>>();
+    Some(PlayerList::from(players))
+}
+
+fn ids_of(players: &[Bound<'_, Player>]) -> Vec<i32> {
+    players.iter().map(|player| player.get().id).collect()
+}
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
@@ -2243,19 +2259,13 @@ fn all_players_for_existing_clients(_pyshinqlx_setup: ()) {
 #[serial]
 fn player_for_provided_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::player(
-            &py.get_type::<Plugin>(),
-            Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen")
-                .as_any(),
-            None,
-        );
+        let given = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
+        let result = Plugin::player(&py.get_type::<Plugin>(), player_ref(given.as_any()), None);
         assert!(
             result
                 .expect("result was not ok")
-                .is_some_and(
-                    |result_player| pyshinqlx_test_support::default_test_player() == result_player
-                )
+                .is_some_and(|result_player| result_player.is(&given))
         );
     });
 }
@@ -2288,11 +2298,11 @@ fn player_for_player_id(_pyshinqlx_setup: ()) {
             Python::attach(|py| {
                 let result = Plugin::player(
                     &py.get_type::<Plugin>(),
-                    PyInt::new(py, 42i32).as_any(),
+                    player_ref(PyInt::new(py, 42i32).as_any()),
                     None,
                 );
                 assert!(result.expect("result was not ok").is_some_and(|player| {
-                    player
+                    *player.get()
                         == Player {
                             id: 42,
                             name: "Mocked Player".to_string().into(),
@@ -2331,13 +2341,13 @@ fn player_for_provided_steam_id_from_player_list(_pyshinqlx_setup: ()) {
         };
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
-            PyInt::new(py, 1234i32).as_any(),
-            Some(vec![player.to_owned()]),
+            player_ref(PyInt::new(py, 1234i32).as_any()),
+            player_list(py, vec![player.to_owned()]),
         );
         assert!(
             result
                 .expect("result was not ok")
-                .is_some_and(|result_player| result_player == player)
+                .is_some_and(|result_player| *result_player.get() == player)
         );
     });
 }
@@ -2349,8 +2359,8 @@ fn player_for_provided_steam_id_not_in_provided_player_list(_pyshinqlx_setup: ()
     Python::attach(|py| {
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
-            PyInt::new(py, 4321i32).as_any(),
-            Some(vec![pyshinqlx_test_support::default_test_player()]),
+            player_ref(PyInt::new(py, 4321i32).as_any()),
+            player_list(py, vec![pyshinqlx_test_support::default_test_player()]),
         );
         assert!(result.expect("result was not ok").is_none());
     });
@@ -2372,13 +2382,13 @@ fn player_for_provided_name_from_player_list(_pyshinqlx_setup: ()) {
         };
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
-            PyString::intern(py, "Mocked Player").as_any(),
-            Some(vec![player.to_owned()]),
+            player_ref(PyString::intern(py, "Mocked Player").as_any()),
+            player_list(py, vec![player.to_owned()]),
         );
         assert!(
             result
                 .expect("result was not ok")
-                .is_some_and(|result_player| result_player == player)
+                .is_some_and(|result_player| *result_player.get() == player)
         );
     });
 }
@@ -2390,8 +2400,8 @@ fn player_for_provided_name_not_in_provided_player_list(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
-            PyString::intern(py, "disconnected").as_any(),
-            Some(vec![pyshinqlx_test_support::default_test_player()]),
+            player_ref(PyString::intern(py, "disconnected").as_any()),
+            player_list(py, vec![pyshinqlx_test_support::default_test_player()]),
         );
         assert!(result.expect("result was not ok").is_none());
     });
@@ -2798,9 +2808,7 @@ fn colored_name_for_provided_player(_pyshinqlx_setup: ()) {
         };
         let result = Plugin::colored_name(
             &py.get_type::<Plugin>(),
-            Bound::new(py, player)
-                .expect("this should not happen")
-                .as_any(),
+            PlayerRef::Player(Bound::new(py, player).expect("this should not happen")),
             None,
         );
         assert_eq!(result.expect("result was none"), "Mocked Player");
@@ -2818,8 +2826,8 @@ fn colored_name_for_player_in_provided_playerlist(_pyshinqlx_setup: ()) {
         };
         let result = Plugin::colored_name(
             &py.get_type::<Plugin>(),
-            PyString::intern(py, "Mocked Player").as_any(),
-            Some(vec![player]),
+            player_ref(PyString::intern(py, "Mocked Player").as_any()),
+            player_list(py, vec![player]),
         );
         assert_eq!(result.expect("result was none"), "Mocked Player");
     });
@@ -2842,8 +2850,8 @@ fn colored_name_for_player_with_colored_name_in_provided_playerlist(_pyshinqlx_s
     Python::attach(|py| {
         let result = Plugin::colored_name(
             &py.get_type::<Plugin>(),
-            PyString::intern(py, "Mocked Player").as_any(),
-            Some(vec![player]),
+            player_ref(PyString::intern(py, "Mocked Player").as_any()),
+            player_list(py, vec![player]),
         );
         assert_eq!(result.expect("result was none"), "^1Mocked ^4Player");
     });
@@ -2866,8 +2874,8 @@ fn colored_name_for_unavailable_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::colored_name(
             &py.get_type::<Plugin>(),
-            PyString::intern(py, "disconnected Player").as_any(),
-            Some(vec![player]),
+            player_ref(PyString::intern(py, "disconnected Player").as_any()),
+            player_list(py, vec![player]),
         );
         assert!(result.is_none());
     });
@@ -2880,7 +2888,7 @@ fn client_id_for_integer_in_client_id_range(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            PyInt::new(py, 42i32).as_any(),
+            player_ref(PyInt::new(py, 42i32).as_any()),
             None,
         );
         assert!(result.is_some_and(|value| value == 42));
@@ -2904,9 +2912,7 @@ fn client_id_for_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            Bound::new(py, player)
-                .expect("this should not happen")
-                .as_any(),
+            PlayerRef::Player(Bound::new(py, player).expect("this should not happen")),
             None,
         );
         assert!(result.is_some_and(|value| value == 21));
@@ -2932,8 +2938,8 @@ fn client_id_for_steam_id(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            PyInt::new(py, 1234i64).as_any(),
-            Some(vec![player]),
+            player_ref(PyInt::new(py, 1234i64).as_any()),
+            player_list(py, vec![player]),
         );
         assert!(result.is_some_and(|value| value == 21));
     });
@@ -2956,8 +2962,8 @@ fn client_id_for_steam_id_not_in_player_list(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            PyInt::new(py, 4321i64).as_any(),
-            Some(vec![player]),
+            player_ref(PyInt::new(py, 4321i64).as_any()),
+            player_list(py, vec![player]),
         );
         assert!(result.is_none());
     });
@@ -2982,8 +2988,8 @@ fn client_id_for_player_name(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            PyString::intern(py, "Mocked Player").as_any(),
-            Some(vec![player]),
+            player_ref(PyString::intern(py, "Mocked Player").as_any()),
+            player_list(py, vec![player]),
         );
         assert!(result.is_some_and(|value| value == 21));
     });
@@ -3006,8 +3012,8 @@ fn client_id_for_player_name_not_in_player_list(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            PyString::intern(py, "UnknownPlayer").as_any(),
-            Some(vec![player]),
+            player_ref(PyString::intern(py, "UnknownPlayer").as_any()),
+            player_list(py, vec![player]),
         );
         assert!(result.is_none());
     });
@@ -3020,8 +3026,8 @@ fn client_id_for_unsupported_search_criteria(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            PyFloat::new(py, 3.42f64).as_any(),
-            Some(vec![pyshinqlx_test_support::default_test_player()]),
+            player_ref(PyFloat::new(py, 3.42f64).as_any()),
+            player_list(py, vec![pyshinqlx_test_support::default_test_player()]),
         );
         assert!(result.is_none());
     });
@@ -3057,9 +3063,9 @@ fn find_player_with_empty_str_returns_player_list(_pyshinqlx_setup: ()) {
         let result = Plugin::find_player(
             &py.get_type::<Plugin>(),
             "",
-            Some(vec![player1.to_owned(), player2.to_owned()]),
+            player_list(py, vec![player1.to_owned(), player2.to_owned()]),
         );
-        assert_eq!(result, vec![player1, player2]);
+        assert_eq!(ids_of(&result), [player1.id, player2.id]);
     });
 }
 
@@ -3110,13 +3116,12 @@ fn find_players_by_matching_provided_names(_pyshinqlx_setup: ()) {
         let result = Plugin::find_player(
             &py.get_type::<Plugin>(),
             "foU^3nd",
-            Some(vec![
-                player1.to_owned(),
-                player2.to_owned(),
-                player3.to_owned(),
-            ]),
+            player_list(
+                py,
+                vec![player1.to_owned(), player2.to_owned(), player3.to_owned()],
+            ),
         );
-        assert_eq!(result, vec![player1, player3]);
+        assert_eq!(ids_of(&result), [player1.id, player3.id]);
     });
 }
 
@@ -3167,7 +3172,7 @@ fn find_players_when_no_player_matches(_pyshinqlx_setup: ()) {
         let result = Plugin::find_player(
             &py.get_type::<Plugin>(),
             "no-such-player",
-            Some(vec![player1, player2, player3]),
+            player_list(py, vec![player1, player2, player3]),
         );
         assert!(result.is_empty());
     });
@@ -3178,7 +3183,7 @@ fn find_players_when_no_player_matches(_pyshinqlx_setup: ()) {
 #[serial]
 fn teams_when_no_player_in_player_list(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::teams(&py.get_type::<Plugin>(), Some(vec![]));
+        let result = Plugin::teams(&py.get_type::<Plugin>(), player_list(py, vec![]));
         assert!(
             result
                 .expect("result was not ok")
@@ -3253,12 +3258,15 @@ fn teams_when_every_team_has_one_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::teams(
             &py.get_type::<Plugin>(),
-            Some(vec![
-                player4.to_owned(),
-                player3.to_owned(),
-                player2.to_owned(),
-                player1.to_owned(),
-            ]),
+            player_list(
+                py,
+                vec![
+                    player4.to_owned(),
+                    player3.to_owned(),
+                    player2.to_owned(),
+                    player1.to_owned(),
+                ],
+            ),
         );
         assert!(
             result
@@ -3868,10 +3876,11 @@ fn switch_with_invalid_player1(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::switch(
             &py.get_type::<Plugin>(),
-            PyFloat::new(py, 1.23f64).as_any(),
-            Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen")
-                .as_any(),
+            player_ref(PyFloat::new(py, 1.23f64).as_any()),
+            PlayerRef::Player(
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen"),
+            ),
         );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
@@ -3884,10 +3893,11 @@ fn switch_with_invalid_player2(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::switch(
             &py.get_type::<Plugin>(),
-            Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen")
-                .as_any(),
-            PyFloat::new(py, 1.23f64).as_any(),
+            PlayerRef::Player(
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen"),
+            ),
+            player_ref(PyFloat::new(py, 1.23f64).as_any()),
         );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
@@ -3921,12 +3931,8 @@ fn switch_with_players_on_same_team(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::switch(
             &py.get_type::<Plugin>(),
-            Bound::new(py, player1)
-                .expect("this should not happen")
-                .as_any(),
-            Bound::new(py, player2)
-                .expect("this should not happen")
-                .as_any(),
+            PlayerRef::Player(Bound::new(py, player1).expect("this should not happen")),
+            PlayerRef::Player(Bound::new(py, player2).expect("this should not happen")),
         );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
@@ -3964,12 +3970,8 @@ fn switch_with_players_on_different_team(_pyshinqlx_setup: ()) {
             Python::attach(|py| {
                 let result = Plugin::switch(
                     &py.get_type::<Plugin>(),
-                    Bound::new(py, player1)
-                        .expect("this should not happen")
-                        .as_any(),
-                    Bound::new(py, player2)
-                        .expect("this should not happen")
-                        .as_any(),
+                    PlayerRef::Player(Bound::new(py, player1).expect("this should not happen")),
+                    PlayerRef::Player(Bound::new(py, player2).expect("this should not happen")),
                 );
                 assert!(result.is_ok());
             });

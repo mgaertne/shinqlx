@@ -1,27 +1,28 @@
-use super::{super::clean_text, Player};
+use crate::python::{Player, clean_text, prelude::*};
 
-pub(super) fn players_matching_name(players: Vec<Player>, name: &str) -> Vec<Player> {
+pub(super) fn players_matching_name<'py>(
+    players: Vec<Bound<'py, Player>>,
+    name: &str,
+) -> Vec<Bound<'py, Player>> {
     if name.is_empty() {
         return players;
     }
 
     let cleaned_text = clean_text(&name).to_lowercase();
     players
-        .iter()
+        .into_iter()
         .filter(|player| {
-            let player_name = &*player.name.read();
-            clean_text(player_name)
+            clean_text(&*player.get().name.read())
                 .to_lowercase()
                 .contains(&cleaned_text)
         })
-        .cloned()
         .collect()
 }
 
-pub(in crate::python) enum TargetLookup {
-    Found(Player),
+pub(in crate::python) enum TargetLookup<'py> {
+    Found(Bound<'py, Player>),
     NotFound,
-    Ambiguous(Vec<Player>),
+    Ambiguous(Vec<Bound<'py, Player>>),
 }
 
 fn client_id_of_target(target: &str) -> Option<i32> {
@@ -35,11 +36,14 @@ fn client_id_of_target(target: &str) -> Option<i32> {
     digits.parse().ok().filter(|id| (0..64).contains(id))
 }
 
-pub(in crate::python) fn lookup_target(players: Vec<Player>, target: &str) -> TargetLookup {
-    if let Some(found) =
-        client_id_of_target(target).and_then(|id| players.iter().find(|player| player.id == id))
+pub(in crate::python) fn lookup_target<'py>(
+    players: Vec<Bound<'py, Player>>,
+    target: &str,
+) -> TargetLookup<'py> {
+    if let Some(found) = client_id_of_target(target)
+        .and_then(|id| players.iter().find(|player| player.get().id == id))
     {
-        return TargetLookup::Found(found.clone());
+        return TargetLookup::Found(found.to_owned());
     }
 
     let mut matches = players_matching_name(players, target);

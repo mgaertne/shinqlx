@@ -779,8 +779,8 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, Redis> {
     }
 
     fn get_permission(&self, player: &Bound<'py, PyAny>) -> PyResult<i32> {
-        let steam_id = match player.extract::<Player>() {
-            Ok(rust_player) => Ok(rust_player.steam_id),
+        let steam_id = match player.cast::<Player>() {
+            Ok(rust_player) => Ok(rust_player.get().steam_id),
             _ => match player.extract::<i64>() {
                 Ok(steam_id) => Ok(steam_id),
                 _ => player
@@ -1063,8 +1063,8 @@ fn flag_key(player: &Bound<'_, PyAny>, flag: &str) -> PyResult<String> {
 }
 
 fn key_of(player: &Bound<'_, PyAny>) -> PyResult<String> {
-    Ok(match player.extract::<Player>() {
-        Ok(rust_player) => player_key(rust_player.steam_id),
+    Ok(match player.cast::<Player>() {
+        Ok(rust_player) => player_key(rust_player.get().steam_id),
         _ => key_of_id(player.str()?),
     })
 }

@@ -31,6 +31,7 @@ mod native_plugins;
 mod permissions;
 mod player;
 mod player_info;
+pub(crate) mod player_ref;
 mod player_state;
 mod player_stats;
 mod plugin;
@@ -101,10 +102,10 @@ pub(crate) use demos::{
 };
 use derive_more::Display;
 pub(crate) use engine_api::{
-    abort, addadmin, addmod, addscore, addteamscore, allready, ban, change_map, client_id,
-    console_command, console_word, demote, get_configstring, get_cvar, is_vote_active, lock, mute,
-    opsay, pause, put, quoted_text, set_configstring, set_cvar, set_map_subtitles, set_teamsize,
-    shuffle, tempban, unban, unlock, unmute, unpause, with_main_engine,
+    abort, addadmin, addmod, addscore, addteamscore, allready, ban, change_map, console_command,
+    console_word, demote, get_configstring, get_cvar, is_vote_active, lock, mute, opsay, pause,
+    put, quoted_text, set_configstring, set_cvar, set_map_subtitles, set_teamsize, shuffle,
+    tempban, unban, unlock, unmute, unpause, with_main_engine,
 };
 pub(crate) use entity_info::EntityInfo;
 use events::EventDispatcherManager;
@@ -131,6 +132,7 @@ pub(crate) use player::{
     AbstractDummyPlayer, NonexistentPlayerError, Player, PlayerMethods, RconDummyPlayer,
 };
 pub(crate) use player_info::PlayerInfo;
+pub(crate) use player_ref::{PlayerList, PlayerRef, client_id};
 pub(crate) use player_state::PlayerState;
 pub(crate) use player_stats::PlayerStats;
 pub(crate) use plugin::Plugin;

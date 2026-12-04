@@ -18,6 +18,11 @@ Changes since 0.9.1.
 * **Fixed:** a value in the memory of the server or the game that shinqlx did not know, such as the item type of the
   keys (`item_key_silver`, `item_key_gold`, `item_key_master`), was undefined behaviour. All such values are now read
   safely; `Game.round_state` raises a `ValueError` for an unknown round state.
+* **Fixed:** `Plugin.player`, `find_player`, `find_by_name_or_id` and `teams` handed back copies of the players
+  instead of the `Player` objects they were given, as minqlx does; now `Plugin.player(p) is p` holds again. The
+  `player_list` of these methods and of `colored_name` and `client_id` may be any iterable of players, as the stubs
+  say, no longer only a list or tuple. `client_id` of a `Player` whose name is a number below 64 is the player's own
+  client ID, no longer that number.
 
 ### ql_rcon
 

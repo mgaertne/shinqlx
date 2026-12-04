@@ -3,7 +3,6 @@ use core::hint::cold_path;
 use pyo3::{
     exceptions::{PyEnvironmentError, PyValueError},
     intern,
-    types::PyString,
 };
 use tap::Conv;
 
@@ -19,8 +18,7 @@ use crate::{
         types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
     },
     prelude::QuakeLiveEngine,
-    python,
-    python::prelude::*,
+    python::{client_id, prelude::*},
 };
 
 /// Runs the action with the main engine or raises an `EnvironmentError` if it is not set.
@@ -36,56 +34,6 @@ pub(crate) fn with_main_engine<T>(
         },
         |main_engine| action(main_engine),
     )
-}
-
-pub(crate) fn client_id(
-    py: Python<'_>,
-    name: &Bound<'_, PyAny>,
-    player_list: Option<Vec<Player>>,
-) -> Option<i32> {
-    if name.is_none() {
-        return None;
-    }
-
-    let py_string = name.cast::<PyString>().ok();
-    let text = py_string.map_or_else(
-        || {
-            name.str()
-                .map(|text| text.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        },
-        |text| text.to_string_lossy().into_owned(),
-    );
-
-    match text.parse::<i32>() {
-        Ok(value) if (0..64).contains(&value) => Some(value),
-        _ => match name.cast::<Player>() {
-            Ok(player) => Some(player.get().id),
-            _ => {
-                let all_players = player_list.unwrap_or_else(|| {
-                    Player::all_players(&py.get_type::<Player>()).unwrap_or_default()
-                });
-
-                match text.parse::<i64>() {
-                    Ok(steam_id) => all_players
-                        .iter()
-                        .find(|&player| player.steam_id == steam_id)
-                        .map(|player| player.id),
-                    _ if py_string.is_some() => {
-                        let clean_name = python::clean_text(&text).to_lowercase();
-                        all_players
-                            .iter()
-                            .find(|&player| {
-                                let player_name = &*player.name.read();
-                                python::clean_text(player_name).to_lowercase() == clean_name
-                            })
-                            .map(|player| player.id)
-                    }
-                    _ => None,
-                }
-            }
-        },
-    }
 }
 
 pub(crate) fn get_cvar(cvar: &str) -> PyResult<Option<String>> {
@@ -226,7 +174,7 @@ pub(crate) fn unlock(team: Option<&str>) -> PyResult<()> {
 }
 
 pub(crate) fn put(py: Python<'_>, player: &Bound<'_, PyAny>, team: &str) -> PyResult<()> {
-    client_id(py, player, None).map_or_else(
+    client_id(player).map_or_else(
         || {
             cold_path();
             Err(PyValueError::new_err("Invalid player."))
@@ -250,7 +198,7 @@ pub(crate) fn put(py: Python<'_>, player: &Bound<'_, PyAny>, team: &str) -> PyRe
 }
 
 pub(crate) fn mute(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(py, player, None).map_or_else(
+    client_id(player).map_or_else(
         || {
             cold_path();
             Err(PyValueError::new_err("Invalid player."))
@@ -265,7 +213,7 @@ pub(crate) fn mute(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
 }
 
 pub(crate) fn unmute(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(py, player, None).map_or_else(
+    client_id(player).map_or_else(
         || {
             cold_path();
             Err(PyValueError::new_err("Invalid player."))
@@ -280,7 +228,7 @@ pub(crate) fn unmute(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> 
 }
 
 pub(crate) fn tempban(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(py, player, None).map_or_else(
+    client_id(player).map_or_else(
         || {
             cold_path();
             Err(PyValueError::new_err("Invalid player."))
@@ -295,7 +243,7 @@ pub(crate) fn tempban(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()>
 }
 
 pub(crate) fn ban(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(py, player, None).map_or_else(
+    client_id(player).map_or_else(
         || {
             cold_path();
             Err(PyValueError::new_err("Invalid player."))
@@ -310,7 +258,7 @@ pub(crate) fn ban(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
 }
 
 pub(crate) fn unban(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(py, player, None).map_or_else(
+    client_id(player).map_or_else(
         || {
             cold_path();
             Err(PyValueError::new_err("Invalid player."))
@@ -404,7 +352,7 @@ pub(crate) fn opsay(msg: &str) -> PyResult<()> {
 }
 
 pub(crate) fn addadmin(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(py, player, None).map_or_else(
+    client_id(player).map_or_else(
         || {
             cold_path();
             Err(PyValueError::new_err("Invalid player."))
@@ -419,7 +367,7 @@ pub(crate) fn addadmin(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()
 }
 
 pub(crate) fn addmod(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(py, player, None).map_or_else(
+    client_id(player).map_or_else(
         || {
             cold_path();
             Err(PyValueError::new_err("Invalid player."))
@@ -434,7 +382,7 @@ pub(crate) fn addmod(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> 
 }
 
 pub(crate) fn demote(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(py, player, None).map_or_else(
+    client_id(player).map_or_else(
         || {
             cold_path();
             Err(PyValueError::new_err("Invalid player."))
@@ -449,7 +397,7 @@ pub(crate) fn demote(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> 
 }
 
 pub(crate) fn addscore(py: Python<'_>, player: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
-    client_id(py, player, None).map_or_else(
+    client_id(player).map_or_else(
         || {
             cold_path();
             Err(PyValueError::new_err("Invalid player."))

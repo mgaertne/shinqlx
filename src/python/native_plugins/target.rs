@@ -93,10 +93,9 @@ pub(super) fn resolve_text<'py>(
     else {
         return Ok(Resolution::Reported);
     };
-    let steam_id = found.steam_id;
     Ok(Resolution::Target(Target::Player(
-        steam_id,
-        Bound::new(py, found)?,
+        found.get_steam_id(),
+        found,
     )))
 }
 
@@ -159,7 +158,10 @@ pub(super) fn matches_no_connected_player(py: Python<'_>, text: &str) -> PyResul
     if text.parse::<i64>().is_ok() {
         return Ok(false);
     }
-    let players = Plugin::players(&py.get_type::<Plugin>())?;
+    let players = Plugin::players(&py.get_type::<Plugin>())?
+        .into_iter()
+        .map(|player| Bound::new(py, player))
+        .collect::<PyResult<_>>()?;
     Ok(matches!(
         plugin::lookup_target(players, text),
         TargetLookup::NotFound

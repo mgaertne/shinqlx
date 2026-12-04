@@ -154,43 +154,49 @@ assert {team: [p._id for p in members] for team, members in teams.items()} == {
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
-fn a_player_named_like_a_client_id_counts_as_that_client_id(_pyshinqlx_setup: ()) {
-    run_with_lobby(c"assert Plugin.client_id(seven, players) == 7");
+fn a_player_named_like_a_client_id_keeps_its_own_client_id(_pyshinqlx_setup: ()) {
+    run_with_lobby(c"assert Plugin.client_id(seven, players) == 11");
 }
 
 #[rstest]
-#[case(c"assert Plugin.player(bob, players) is not bob")]
-#[case(c"assert Plugin.player(1234, players) is not bob")]
-#[case(c"assert Plugin.player('bob', players) is not bob")]
-#[case(c"assert Plugin.find_player('bob', players)[0] is not bob")]
-#[case(c"assert Plugin.find_by_name_or_id(None, 'bob', players) is not bob")]
-#[case(c"assert Plugin.teams(players)['red'][1] is not bob")]
+#[case(c"assert Plugin.player(bob, players) is bob")]
+#[case(c"assert Plugin.player(1234, players) is bob")]
+#[case(c"assert Plugin.player('bob', players) is bob")]
+#[case(c"assert Plugin.find_player('bob', players)[0] is bob")]
+#[case(c"assert Plugin.find_by_name_or_id(None, 'bob', players) is bob")]
+#[case(c"assert Plugin.teams(players)['red'][1] is bob")]
 #[cfg_attr(miri, ignore)]
 #[serial]
-fn found_players_are_copies(_pyshinqlx_setup: (), #[case] code: &CStr) {
+fn found_players_are_the_given_objects(_pyshinqlx_setup: (), #[case] code: &CStr) {
     run_with_lobby(code);
 }
 
 #[rstest]
-#[case(c"Plugin.player('bob', iter(players))")]
-#[case(c"Plugin.find_player('bob', (p for p in players))")]
+#[case(c"assert Plugin.player('bob', iter(players)) is bob")]
+#[case(c"assert Plugin.find_player('bob', (p for p in players)) == [bob]")]
 #[cfg_attr(miri, ignore)]
 #[serial]
-fn a_player_list_that_is_no_sequence_is_rejected(_pyshinqlx_setup: (), #[case] code: &CStr) {
+fn a_player_list_may_be_any_iterable(_pyshinqlx_setup: (), #[case] code: &CStr) {
+    run_with_lobby(code);
+}
+
+#[rstest]
+#[case(c"Plugin.player('bob', ['bob'])")]
+#[case(c"Plugin.find_player('bob', 3)")]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn a_player_list_with_something_else_than_players_is_rejected(
+    _pyshinqlx_setup: (),
+    #[case] code: &CStr,
+) {
     Python::attach(|py| {
         let globals = PyDict::new(py);
         globals
             .set_item("Plugin", py.get_type::<Plugin>())
             .expect("Plugin was not set");
-        globals
-            .set_item(
-                "players",
-                vec![Bound::new(py, player(3, 1234, "Bob", team_t::TEAM_RED)).expect("a player")],
-            )
-            .expect("players were not set");
         let error = py
             .run(code, Some(&globals), None)
-            .expect_err("the iterator was accepted");
+            .expect_err("the player list was accepted");
         assert!(
             error.is_instance_of::<pyo3::exceptions::PyTypeError>(py),
             "{error}"

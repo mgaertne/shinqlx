@@ -1,3 +1,4 @@
+use alloc::borrow::Cow;
 use core::hint::cold_path;
 
 use itertools::Itertools;
@@ -13,10 +14,11 @@ use tap::TapOptional;
 use crate::{
     python,
     python::{
-        AbstractChannel, Command, Game, TellChannel,
+        AbstractChannel, Command, Game, PlayerList, PlayerRef, TellChannel,
         channels::AbstractChannelMethods,
         embed,
         events::{VoteStartedDispatcher, VoteStartedDispatcherMethods},
+        player_ref::find_by_clean_name,
         prelude::*,
     },
 };
@@ -532,35 +534,28 @@ impl Plugin {
     /// Get a Player instance from the name, client ID, or Steam ID.
     #[classmethod]
     #[pyo3(signature = (name, player_list = None), text_signature = "(name, player_list = None)")]
-    pub(crate) fn player(
-        cls: &Bound<'_, PyType>,
-        name: &Bound<'_, PyAny>,
-        player_list: Option<Vec<Player>>,
-    ) -> PyResult<Option<Player>> {
-        match name.extract::<Player>() {
-            Ok(player) => Ok(Some(player)),
-            _ => match name.extract::<i32>() {
-                Ok(player_id) if (0..64).contains(&player_id) => {
-                    Ok(Some(Player::from_client_id(player_id, None)))
-                }
-                _ => {
-                    let players =
-                        player_list.unwrap_or_else(|| Self::players(cls).unwrap_or_default());
-                    match name.extract::<i64>() {
-                        Ok(player_steam_id) => Ok(players
-                            .iter()
-                            .find(|player| player.steam_id == player_steam_id)
-                            .cloned()),
-                        _ => match client_id(cls.py(), name, Some(players.to_owned())) {
-                            Some(client_id) => Ok(players
-                                .iter()
-                                .find(|player| player.id == client_id)
-                                .cloned()),
-                            _ => Ok(None),
-                        },
-                    }
-                }
-            },
+    pub(crate) fn player<'py>(
+        cls: &Bound<'py, PyType>,
+        name: PlayerRef<'py>,
+        player_list: Option<PlayerList<'py>>,
+    ) -> PyResult<Option<Bound<'py, Player>>> {
+        match name {
+            PlayerRef::Player(player) => Ok(Some(player)),
+            PlayerRef::Number(number) if (0..64).contains(&number) => Bound::new(
+                cls.py(),
+                Player::from_client_id(i32::try_from(number)?, None),
+            )
+            .map(Some),
+            name => {
+                let players = PlayerList::or_connected(player_list, cls.py());
+                Ok(name
+                    .client_id(|| Cow::Borrowed(&players))
+                    .and_then(|client_id| {
+                        players
+                            .into_iter()
+                            .find(|player| player.get().id == client_id)
+                    }))
+            }
         }
     }
 
@@ -660,66 +655,51 @@ impl Plugin {
     /// Get the colored name of a decolored name if the player can be found.
     #[classmethod]
     #[pyo3(signature = (name, player_list = None), text_signature = "(name, player_list = None)")]
-    fn colored_name(
-        cls: &Bound<'_, PyType>,
-        name: &Bound<'_, PyAny>,
-        player_list: Option<Vec<Player>>,
+    fn colored_name<'py>(
+        cls: &Bound<'py, PyType>,
+        name: PlayerRef<'py>,
+        player_list: Option<PlayerList<'py>>,
     ) -> Option<String> {
-        match name.extract::<Player>() {
-            Ok(player) => Some(player.name.read().to_owned()),
-            Err(_) => name
-                .str()
-                .map(|searched_name| {
-                    let players =
-                        player_list.unwrap_or_else(|| Self::players(cls).unwrap_or_default());
-                    let clean_name = python::clean_text(&searched_name.to_string()).to_lowercase();
-
-                    players
-                        .iter()
-                        .find(|&player| {
-                            python::clean_text(&(&*player.name.read())).to_lowercase() == clean_name
-                        })
-                        .map(|found_player| found_player.name.read().to_owned())
-                })
-                .ok()
-                .flatten(),
+        if let PlayerRef::Player(player) = name {
+            return Some(player.get().name.read().to_owned());
         }
+        let players = PlayerList::or_connected(player_list, cls.py());
+        find_by_clean_name(&players, &name.searched_name())
+            .map(|found| found.get().name.read().to_owned())
     }
 
     /// Get a player's client id from the name, client ID, Player instance, or Steam ID.
     #[classmethod]
     #[pyo3(signature = (name, player_list = None), text_signature = "(name, player_list = None)")]
-    fn client_id(
-        cls: &Bound<'_, PyType>,
-        name: &Bound<'_, PyAny>,
-        player_list: Option<Vec<Player>>,
+    fn client_id<'py>(
+        cls: &Bound<'py, PyType>,
+        name: PlayerRef<'py>,
+        player_list: Option<PlayerList<'py>>,
     ) -> Option<i32> {
-        client_id(cls.py(), name, player_list)
+        name.client_id(|| Cow::Owned(PlayerList::or_connected(player_list, cls.py())))
     }
 
     /// Find a player based on part of a player's name.
     #[classmethod]
     #[pyo3(signature = (name, player_list = None), text_signature = "(name, player_list = None)")]
-    pub(crate) fn find_player(
-        cls: &Bound<'_, PyType>,
+    pub(crate) fn find_player<'py>(
+        cls: &Bound<'py, PyType>,
         name: &str,
-        player_list: Option<Vec<Player>>,
-    ) -> Vec<Player> {
-        let players = player_list.unwrap_or_else(|| Self::players(cls).unwrap_or_default());
-
-        lookup::players_matching_name(players, name)
+        player_list: Option<PlayerList<'py>>,
+    ) -> Vec<Bound<'py, Player>> {
+        lookup::players_matching_name(PlayerList::or_connected(player_list, cls.py()), name)
     }
 
     /// Find exactly one player by client ID or by name, for commands that should accept either.
     #[classmethod]
     #[pyo3(signature = (player, target, player_list = None), text_signature = "(player, target, player_list = None)")]
-    pub(crate) fn find_by_name_or_id(
-        cls: &Bound<'_, PyType>,
-        player: &Bound<'_, PyAny>,
+    pub(crate) fn find_by_name_or_id<'py>(
+        cls: &Bound<'py, PyType>,
+        player: &Bound<'py, PyAny>,
         target: &str,
-        player_list: Option<Vec<Player>>,
-    ) -> PyResult<Option<Player>> {
-        let players = player_list.unwrap_or_else(|| Self::players(cls).unwrap_or_default());
+        player_list: Option<PlayerList<'py>>,
+    ) -> PyResult<Option<Bound<'py, Player>>> {
+        let players = PlayerList::or_connected(player_list, cls.py());
 
         match lookup_target(players, target) {
             TargetLookup::Found(found) => Ok(Some(found)),
@@ -733,7 +713,10 @@ impl Plugin {
             TargetLookup::Ambiguous(matches) => {
                 let listing = matches
                     .iter()
-                    .map(|found| format!("  {}^6:^7 {}", found.id, found.name.read()))
+                    .map(|found| {
+                        let found = found.get();
+                        format!("  {}^6:^7 {}", found.id, found.name.read())
+                    })
                     .join("\n");
                 tell_caller(
                     player,
@@ -753,9 +736,9 @@ impl Plugin {
     #[pyo3(signature = (player_list = None), text_signature = "(player_list = None)")]
     fn teams<'py>(
         cls: &Bound<'py, PyType>,
-        player_list: Option<Vec<Player>>,
+        player_list: Option<PlayerList<'py>>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let players = player_list.unwrap_or_else(|| Self::players(cls).unwrap_or_default());
+        let players = PlayerList::or_connected(player_list, cls.py());
 
         [Teams::Free, Teams::Red, Teams::Blue, Teams::Spectator]
             .iter()
@@ -763,7 +746,12 @@ impl Plugin {
                 let team_str = team.to_string();
                 let filtered_players = players
                     .iter()
-                    .filter(|player| player.get_team(cls.py()).is_ok_and(|team| team == team_str))
+                    .filter(|player| {
+                        player
+                            .get()
+                            .get_team(cls.py())
+                            .is_ok_and(|team| team == team_str)
+                    })
                     .cloned()
                     .collect::<Vec<_>>();
                 result.set_item(
@@ -783,7 +771,7 @@ impl Plugin {
         msg: &str,
         recipient: Option<Bound<'_, PyAny>>,
     ) -> PyResult<()> {
-        let client_id = recipient.and_then(|recipient| client_id(cls.py(), &recipient, None));
+        let client_id = recipient.and_then(|recipient| client_id(&recipient));
 
         let center_printed_cmd = format!(r#"cp "{}""#, quoted_text(msg));
         embed::pyshinqlx_send_server_command(cls.py(), client_id, &center_printed_cmd).map(|_| ())
@@ -798,7 +786,7 @@ impl Plugin {
         recipient: &Bound<'_, PyAny>,
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
-        let Some(recipient_client_id) = client_id(cls.py(), recipient, None) else {
+        let Some(recipient_client_id) = client_id(recipient) else {
             cold_path();
             return Err(PyValueError::new_err("could not find recipient"));
         };
@@ -908,7 +896,7 @@ impl Plugin {
     #[classmethod]
     #[pyo3(signature = (player, reason = ""), text_signature = "(player, reason = \"\")")]
     fn kick(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>, reason: &str) -> PyResult<()> {
-        let Some(client_id) = client_id(cls.py(), player, None) else {
+        let Some(client_id) = client_id(player) else {
             cold_path();
             return Err(PyValueError::new_err("Invalid player."));
         };
@@ -937,10 +925,10 @@ impl Plugin {
 
     /// Switch `player` with `other_player` on the respective teams.
     #[classmethod]
-    fn switch(
-        cls: &Bound<'_, PyType>,
-        player: &Bound<'_, PyAny>,
-        other_player: &Bound<'_, PyAny>,
+    fn switch<'py>(
+        cls: &Bound<'py, PyType>,
+        player: PlayerRef<'py>,
+        other_player: PlayerRef<'py>,
     ) -> PyResult<()> {
         let Some(player1) = Self::player(cls, player, None)? else {
             cold_path();
@@ -951,7 +939,7 @@ impl Plugin {
             return Err(PyValueError::new_err("The second player is invalid."));
         };
 
-        Bound::new(cls.py(), player1)?.switch(&Bound::new(cls.py(), player2)?)
+        player1.switch(&player2)
     }
 
     /// Play a sound to one player or all players.
@@ -1020,29 +1008,23 @@ impl Plugin {
     #[classmethod]
     #[pyo3(signature = (player, damage = 0), text_signature = "(player, damage = 0)")]
     fn slap(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>, damage: i32) -> PyResult<()> {
-        client_id(cls.py(), player, None).map_or(
-            Err(PyValueError::new_err("Invalid player.")),
-            |client_id| {
-                cls.py().detach(|| {
-                    let slap_cmd = format!("slap {client_id} {damage}");
-                    python::console_command(&slap_cmd)
-                })
-            },
-        )
+        client_id(player).map_or(Err(PyValueError::new_err("Invalid player.")), |client_id| {
+            cls.py().detach(|| {
+                let slap_cmd = format!("slap {client_id} {damage}");
+                python::console_command(&slap_cmd)
+            })
+        })
     }
 
     /// Slay (kill) a player instantly.
     #[classmethod]
     fn slay(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        client_id(cls.py(), player, None).map_or(
-            Err(PyValueError::new_err("Invalid player.")),
-            |client_id| {
-                cls.py().detach(|| {
-                    let slay_cmd = format!("slay {client_id}");
-                    python::console_command(&slay_cmd)
-                })
-            },
-        )
+        client_id(player).map_or(Err(PyValueError::new_err("Invalid player.")), |client_id| {
+            cls.py().detach(|| {
+                let slay_cmd = format!("slay {client_id}");
+                python::console_command(&slay_cmd)
+            })
+        })
     }
 
     /// Time-out the game.
