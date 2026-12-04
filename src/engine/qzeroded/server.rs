@@ -6,15 +6,18 @@ use core::{
 };
 
 use detour::{RawDetour, TypedDetour};
+#[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
 use log::error;
 use tap::TapFallible;
 #[cfg(target_os = "linux")]
 use {crate::engine::symbols::try_find_static_function, procfs::process::MemoryMap};
 
+#[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
+use crate::engine::types::{msg_t, netadr_t};
 use crate::engine::{
     QuakeLiveEngine, QuakeLiveEngineError,
     patterns::QuakeLiveFunction,
-    types::{MAX_STRING_CHARS, client_t, msg_t, netadr_t, qboolean, usercmd_t},
+    types::{MAX_STRING_CHARS, client_t, qboolean, usercmd_t},
 };
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};

@@ -7,10 +7,10 @@ use core::ffi::{c_char, c_int};
 use procfs::process::MemoryMap;
 
 use super::PythonInitializationError;
+#[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
+use crate::engine::types::{msg_t, netadr_t};
 use crate::{
-    engine::types::{
-        client_t, cvar_t, gentity_t, msg_t, netadr_t, qboolean, trace_t, usercmd_t, vec3_t,
-    },
+    engine::types::{client_t, cvar_t, gentity_t, qboolean, trace_t, usercmd_t, vec3_t},
     fixes::scoreboard_trim::Scoreboard,
 };
 

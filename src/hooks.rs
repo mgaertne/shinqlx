@@ -24,7 +24,7 @@ use crate::{
         TouchItem,
         types::{
             MAX_CLIENTS, MAX_MSGLEN, MAX_STRING_CHARS, client_t, clientConnected_t, clientState_t,
-            cvar_t, gentity_t, msg_t, netadr_t, qboolean, trace_t, usercmd_t, vec3_t,
+            cvar_t, gentity_t, qboolean, trace_t, usercmd_t, vec3_t,
         },
     },
     fixes::{
@@ -40,7 +40,13 @@ use crate::{
 #[cfg(any(all(target_os = "linux", feature = "fps-patch"), test))]
 use crate::{engine::GetCvarUndetected, fixes::sv_fps_patch};
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
-use crate::{engine::HandleSteamPacket, fixes::query_rate_limiter};
+use crate::{
+    engine::{
+        HandleSteamPacket,
+        types::{msg_t, netadr_t},
+    },
+    fixes::query_rate_limiter,
+};
 
 fn message_from_buffer(buffer: &[u8]) -> Cow<'_, str> {
     CStr::from_bytes_until_nul(buffer)
