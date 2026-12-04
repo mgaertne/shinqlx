@@ -1,4 +1,4 @@
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{prelude::*, python::prelude::*};
 
 /// Calls a vote as if started by the server and not a player.
 #[pyfunction(name = "callvote", signature = (vote, vote_disp, vote_time=None), text_signature = "(vote, vote_disp, vote_time=None)")]
@@ -20,7 +20,11 @@ mod callvote_tests {
     use mockall::predicate;
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        prelude::*,
+        python::{embed::pyshinqlx_callvote, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

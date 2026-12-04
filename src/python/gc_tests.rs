@@ -1,12 +1,12 @@
-use pyo3::{intern, prelude::*};
+use pyo3::intern;
 use rstest::rstest;
 
 use crate::{
-    prelude::*,
     python::{
-        prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup,
+        Plugin, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup,
         pyshinqlx_test_support::RestoredAttribute,
     },
+    test_prelude::*,
 };
 
 fn gc_checks(py: Python<'_>) -> Bound<'_, PyModule> {

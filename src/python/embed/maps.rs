@@ -3,7 +3,7 @@ use pyo3::{exceptions::PyValueError, types::PyTuple};
 use crate::{
     gametypes::GameTypes,
     maps::{loader, name::map_key, store},
-    python::prelude::*,
+    python::{FactoryInfo, MapInfo, prelude::*},
 };
 
 /// The installed maps, one `MapInfo` per map, sorted by name.
@@ -97,7 +97,7 @@ pub(crate) fn pyshinqlx_reload_maps() -> bool {
 #[cfg(test)]
 mod maps_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::{intern, prelude::*, types::PyTuple};
+    use pyo3::{intern, types::PyTuple};
     use rstest::rstest;
     use serial_test::serial;
 
@@ -109,7 +109,7 @@ mod maps_tests {
             model::{ArenaInfo as CoreArena, FactoryInfo as CoreFactory, MapInfo as CoreMap},
             scan::Snapshot,
         },
-        python::pyshinqlx_setup_fixture::*,
+        python::pyshinqlx_setup_fixture::pyshinqlx_setup,
     };
 
     fn map(name: &str, tokens: Option<&str>) -> CoreMap {

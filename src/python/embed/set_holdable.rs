@@ -1,7 +1,10 @@
 use tap::{TapOptional, TryConv};
 
 use super::validate_client_id;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{
+    prelude::*,
+    python::{Holdable, prelude::*},
+};
 
 /// Sets a player's holdable item.
 #[pyfunction]
@@ -33,7 +36,11 @@ mod set_holdable_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        prelude::*,
+        python::{Holdable, embed::pyshinqlx_set_holdable, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

@@ -2,21 +2,24 @@ use alloc::ffi::CString;
 use core::{
     ffi::{CStr, c_char, c_int},
     hint::cold_path,
+    mem, ptr,
 };
 
 use detour::{RawDetour, TypedDetour};
+use log::error;
 #[cfg(target_os = "linux")]
 use procfs::process::MemoryMap;
 use tap::TapFallible;
 
 #[cfg(target_os = "linux")]
 use crate::engine::symbols::try_find_static_function;
+use crate::engine::{
+    QuakeLiveEngine, QuakeLiveEngineError,
+    patterns::QuakeLiveFunction,
+    types::{MAX_STRING_CHARS, client_t, msg_t, netadr_t, qboolean, usercmd_t},
+};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
-use crate::{
-    engine::{QuakeLiveEngine, QuakeLiveEngineError, patterns::QuakeLiveFunction, prelude::*},
-    prelude::*,
-};
 
 pub(crate) trait ExecuteClientCommand<T: AsMut<client_t>, U: AsRef<str>, V: Into<qboolean>> {
     fn execute_client_command(&self, client: Option<T>, cmd: U, client_ok: V);
@@ -41,11 +44,13 @@ mod execute_client_command_quake_live_engine_tests {
 
     use super::{
         ExecuteClientCommand, QuakeLiveEngine,
-        mock_quake_functions::SV_ExecuteClientCommand_context, test_helpers::*,
+        mock_quake_functions::SV_ExecuteClientCommand_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
     use crate::{
-        engine::prelude::{Client, ClientBuilder, MockClient},
-        prelude::serial,
+        engine::types::ClientBuilder,
+        prelude::Client,
+        test_prelude::{MockClient, serial},
     };
 
     #[test]
@@ -141,12 +146,14 @@ mod send_server_command_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        QuakeLiveEngine, SendServerCommand, mock_quake_functions::SV_SendServerCommand_context,
-        test_helpers::*,
+        QuakeLiveEngine, SendServerCommand,
+        mock_quake_functions::SV_SendServerCommand_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
     use crate::{
-        engine::prelude::{Client, ClientBuilder, MockClient},
-        prelude::serial,
+        engine::types::ClientBuilder,
+        prelude::Client,
+        test_prelude::{MockClient, serial},
     };
 
     #[test]
@@ -225,12 +232,13 @@ mod client_enter_world_quake_live_engine_tests {
     use core::borrow::BorrowMut;
 
     use super::{
-        ClientEnterWorld, QuakeLiveEngine, mock_quake_functions::SV_ClientEnterWorld_context,
-        test_helpers::*,
+        ClientEnterWorld, QuakeLiveEngine,
+        mock_quake_functions::SV_ClientEnterWorld_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
     use crate::{
-        engine::prelude::{ClientBuilder, MockClient, UserCmdBuilder, usercmd_t},
-        prelude::serial,
+        engine::types::{ClientBuilder, UserCmdBuilder, usercmd_t},
+        test_prelude::{MockClient, serial},
     };
 
     #[test]
@@ -295,10 +303,11 @@ mod handle_steam_packet_quake_live_engine_tests {
     use core::ptr;
 
     use super::{
-        HandleSteamPacket, QuakeLiveEngine, mock_quake_functions::SV_HandleSteamPacket_context,
-        test_helpers::*,
+        HandleSteamPacket, QuakeLiveEngine,
+        mock_quake_functions::SV_HandleSteamPacket_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     #[serial]
@@ -360,10 +369,11 @@ mod set_confgistring_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        QuakeLiveEngine, SetConfigstring, mock_quake_functions::SV_SetConfigstring_context,
-        test_helpers::*,
+        QuakeLiveEngine, SetConfigstring,
+        mock_quake_functions::SV_SetConfigstring_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     fn set_configstring_with_no_detour_set() {
@@ -414,9 +424,11 @@ mod spawn_server_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        QuakeLiveEngine, SpawnServer, mock_quake_functions::SV_SpawnServer_context, test_helpers::*,
+        QuakeLiveEngine, SpawnServer,
+        mock_quake_functions::SV_SpawnServer_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     fn spawn_server_with_no_detour_set() {
@@ -502,10 +514,11 @@ mod get_configstring_quake_live_engine_tests {
     use pretty_assertions::assert_eq;
 
     use super::{
-        GetConfigstring, QuakeLiveEngine, mock_quake_functions::SV_GetConfigstring_context,
-        test_helpers::*,
+        GetConfigstring, QuakeLiveEngine,
+        mock_quake_functions::SV_GetConfigstring_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     fn get_configstring_with_no_original_function_set() {
@@ -1003,8 +1016,16 @@ mod table_accessor_tests {
 
     use crate::{
         engine::{
-            QuakeLiveEngine, mock_quake_functions::*, patterns::QuakeLiveFunction, prelude::*,
-            test_helpers::*,
+            QuakeLiveEngine,
+            mock_quake_functions::{
+                SV_ClientEnterWorld, SV_DropClient, SV_ExecuteClientCommand, SV_GetConfigstring,
+                SV_Map_f, SV_SendServerCommand, SV_SetConfigstring, SV_Shutdown, SV_SpawnServer,
+            },
+            patterns::QuakeLiveFunction,
+            test_helpers::{
+                default_quake_engine, default_static_detours, default_static_functions,
+            },
+            types::{client_t, qboolean, usercmd_t},
         },
         prelude::QuakeLiveEngineError,
     };

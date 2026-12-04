@@ -1,4 +1,3 @@
-use pyo3::prelude::*;
 use rstest::rstest;
 
 use super::{
@@ -6,12 +5,12 @@ use super::{
     lookup::{TargetLookup, lookup_target},
 };
 use crate::{
-    prelude::*,
     python::{
         prelude::*,
         pyshinqlx_setup_fixture::pyshinqlx_setup,
         pyshinqlx_test_support::{default_test_player, with_connected_players},
     },
+    test_prelude::*,
 };
 
 fn player_named(id: i32, name: &str) -> Player {

@@ -2,8 +2,8 @@ use core::hint::cold_path;
 
 use pyo3::types::{PyBool, PyString};
 
-use super::prelude::*;
-use crate::python::events_enum::EventName;
+use super::log_unexpected_return_value;
+use crate::python::{PythonReturnCodes, events_enum::EventName, log_exception, prelude::*};
 
 /// Event that triggers when the server tries to set a configstring.
 #[pyclass(module = "_events", name = "SetConfigstringDispatcher", extends = EventDispatcher, frozen)]
@@ -99,22 +99,25 @@ impl<'py> SetConfigstringDispatcherMethods<'py> for Bound<'py, SetConfigstringDi
 mod set_configstring_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{intern, prelude::*, types::PyBool};
+    use pyo3::{intern, types::PyBool};
     use rstest::rstest;
 
     use super::{SetConfigstringDispatcher, SetConfigstringDispatcherMethods};
     use crate::{
-        engine::prelude::{CS_LEVEL_START_TIME, CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CS_LEVEL_START_TIME, CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

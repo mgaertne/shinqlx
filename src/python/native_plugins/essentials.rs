@@ -6,9 +6,7 @@ use core::{
 
 use chrono::{FixedOffset, Local, NaiveDateTime, Utc};
 use parking_lot::Mutex;
-use pyo3::{
-    PyTraverseError, exceptions::PyValueError, gc::PyVisit, intern, prelude::*, types::IntoPyDict,
-};
+use pyo3::{PyTraverseError, exceptions::PyValueError, gc::PyVisit, intern, types::IntoPyDict};
 use rand::RngExt;
 
 use super::{
@@ -23,12 +21,14 @@ use crate::python::{
     AbstractChannel, Game, GameMethods, Player, PlayerMethods, Plugin, abort, allready, change_map,
     commands::CommandPriorities,
     console_command, defer_delay,
+    embed::pyshinqlx_force_vote,
     events_enum::EventName,
     get_cvar,
     handlers::{PrintRedirectorMethods, redirect_print},
     is_vote_active, lock, pause, player_key,
     plugin::{PluginMethods, chat},
-    pyshinqlx_force_vote, pyshinqlx_owner, shuffle,
+    prelude::*,
+    pyshinqlx_owner, shuffle,
     string_enums::VoteType,
     unlock, unpause,
 };

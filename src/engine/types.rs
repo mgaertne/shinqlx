@@ -789,7 +789,7 @@ impl TryFrom<i32> for weapon_t {
 #[cfg(test)]
 pub(crate) mod weapon_t_tests {
     use pretty_assertions::assert_eq;
-    use rstest::*;
+    use rstest::rstest;
     use tap::Conv;
 
     use super::weapon_t;
@@ -928,7 +928,7 @@ pub enum meansOfDeath_t {
 #[cfg(test)]
 pub(crate) mod meansofdeath_t_tests {
     use pretty_assertions::assert_eq;
-    use rstest::*;
+    use rstest::rstest;
 
     use super::meansOfDeath_t;
 

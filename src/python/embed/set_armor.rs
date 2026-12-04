@@ -1,7 +1,7 @@
 use tap::{TapOptional, TryConv};
 
 use super::validate_client_id;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{prelude::*, python::prelude::*};
 
 /// Sets a player's armor.
 #[pyfunction]
@@ -28,7 +28,11 @@ mod set_armor_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        prelude::*,
+        python::{embed::pyshinqlx_set_armor, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

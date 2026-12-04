@@ -1,7 +1,8 @@
 use derive_more::Display;
 use pyo3::types::PyTuple;
 
-use super::{int_tuple::extract_int_array, prelude::*};
+use super::int_tuple::extract_int_array;
+use crate::python::prelude::*;
 
 /// A struct sequence containing all the weapons of the game.
 #[pyclass(
@@ -73,7 +74,7 @@ mod weapons_tests {
     use pyo3::exceptions::{PyTypeError, PyValueError};
     use rstest::rstest;
 
-    use crate::python::prelude::*;
+    use crate::{python::prelude::*, test_prelude::*};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -195,7 +196,10 @@ mod ammo_tests {
     use rstest::rstest;
     use tap::Conv;
 
-    use crate::python::prelude::*;
+    use crate::{
+        python::{Weapons, prelude::*},
+        test_prelude::*,
+    };
 
     #[test]
     fn weapons_from_integer_array() {

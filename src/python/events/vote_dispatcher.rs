@@ -1,7 +1,6 @@
 use pyo3::types::{PyBool, PyTuple};
 
-use super::prelude::*;
-use crate::python::{Player, events_enum::EventName};
+use crate::python::{Player, events_enum::EventName, prelude::*};
 
 /// Event that goes off whenever someone tries to vote either yes or no.
 #[pyclass(module = "_events", name = "VoteDispatcher", extends = EventDispatcher, frozen)]
@@ -54,22 +53,25 @@ impl<'py> VoteDispatcherMethods<'py> for Bound<'py, VoteDispatcher> {
 mod vote_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{prelude::*, types::PyBool};
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{VoteDispatcher, VoteDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 default_test_player, python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

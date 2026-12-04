@@ -1,6 +1,10 @@
-use core::{hint::cold_path, ptr::NonNull};
+use core::{hint::cold_path, ptr, ptr::NonNull};
 
-use crate::{MAIN_ENGINE, engine::prelude::*, prelude::*};
+use crate::{
+    MAIN_ENGINE,
+    engine::types::{MAX_CLIENTS, client_t, serverStatic_t},
+    prelude::*,
+};
 
 /// Handle to the server state of the engine.
 #[derive(Debug, PartialEq)]
@@ -122,14 +126,18 @@ mockall::mock! {
 
 #[cfg(test)]
 mod server_static_tests {
-    use core::borrow::BorrowMut;
+    use core::{borrow::BorrowMut, ptr};
 
     use pretty_assertions::assert_eq;
 
     use super::ServerStatic;
     use crate::{
-        engine::{patterns::QuakeLiveFunction::SV_Shutdown, prelude::*},
+        engine::{
+            patterns::QuakeLiveFunction::SV_Shutdown,
+            types::{ClientBuilder, client_t, serverStatic_t},
+        },
         prelude::*,
+        test_prelude::*,
     };
 
     fn server_static_with(clients: *mut client_t) -> Box<serverStatic_t> {

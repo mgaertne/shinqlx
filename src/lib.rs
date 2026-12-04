@@ -86,24 +86,60 @@ mod logging;
 mod maps;
 mod python;
 pub use engine::patterns as quake_live_functions;
+use log::{debug, error};
 #[cfg(feature = "bench-support")]
 #[doc(hidden)]
 pub use python::bench_support;
 mod workshop;
 
+/// The handles to the engine, which tests swap for their mocks, so that one import serves both builds.
+///
+/// This prelude, `test_prelude` and `python::prelude` are the only modules imported with a glob.
 pub(crate) mod prelude {
-    pub(crate) use alloc::format;
-    pub(crate) use core::{mem, ptr};
-
-    pub(crate) use log::{debug, error, warn};
     #[cfg(test)]
-    pub(crate) use serial_test::serial;
-
+    pub(crate) use crate::engine::MockQuakeEngine as QuakeLiveEngine;
     #[cfg(not(test))]
     pub(crate) use crate::engine::QuakeLiveEngine;
-    pub(crate) use crate::engine::QuakeLiveEngineError;
-    #[cfg(test)]
-    pub(crate) use crate::engine::{MockEngineBuilder, MockQuakeEngine as QuakeLiveEngine};
+    pub(crate) use crate::engine::{
+        Activator, Client, CurrentLevel, GameClient, GameEntity, GameItem, QuakeLiveEngineError,
+        ServerStatic,
+    };
+}
+
+/// What nearly every test needs: serial execution, the engine mocks and the Python setup.
+#[cfg(test)]
+pub(crate) mod test_prelude {
+    pub(crate) use serial_test::serial;
+
+    pub(crate) use crate::{
+        engine::{
+            MockActivator, MockClient, MockCurrentLevel, MockEngineBuilder, MockGameClient,
+            MockGameEntity, MockGameEntityBuilder, MockGameItem, MockServerStatic,
+        },
+        python::{
+            client_command_dispatcher_context, client_connect_dispatcher_context,
+            client_disconnect_dispatcher_context, client_loaded_dispatcher_context,
+            client_spawn_dispatcher_context, console_print_dispatcher_context,
+            cvar_changed_dispatcher_context, damage_dispatcher_context,
+            flag_status_dispatcher_context, frame_dispatcher_context,
+            handle_client_command_outcome_context, handle_console_print_outcome_context,
+            handle_cvar_changed_context, handle_damage_context, handle_flag_status_context,
+            handle_frame_context, handle_item_pickup_context, handle_item_touch_context,
+            handle_kamikaze_explode_context, handle_kamikaze_use_context, handle_medal_context,
+            handle_new_game_context, handle_objective_context, handle_player_connect_context,
+            handle_player_disconnect_context, handle_player_loaded_context,
+            handle_player_spawn_context, handle_rcon_context,
+            handle_server_command_outcome_context, handle_set_configstring_outcome_context,
+            handle_weapon_fired_context, item_pickup_dispatcher_context,
+            item_touch_dispatcher_context, kamikaze_explode_dispatcher_context,
+            kamikaze_use_dispatcher_context, medal_dispatcher_context, new_game_dispatcher_context,
+            objective_dispatcher_context, pyshinqlx_initialize_context,
+            pyshinqlx_is_initialized_context, pyshinqlx_reload_context,
+            pyshinqlx_setup_fixture::pyshinqlx_setup, rcon_dispatcher_context,
+            server_command_dispatcher_context, set_configstring_dispatcher_context,
+            stats_feed_dispatcher_context, weapon_fired_dispatcher_context,
+        },
+    };
 }
 
 use core::hint::cold_path;
@@ -170,7 +206,7 @@ fn initialize() {
 #[cfg(test)]
 mod lib_tests {
     use super::*;
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     #[serial]

@@ -18,8 +18,7 @@ use super::{
     settings::Settings,
 };
 use crate::{
-    QuakeLiveEngine,
-    engine::{prelude::GameEntity, types::gentity_t},
+    QuakeLiveEngine, engine::types::gentity_t, prelude::GameEntity,
     python::demo_finished_dispatcher,
 };
 

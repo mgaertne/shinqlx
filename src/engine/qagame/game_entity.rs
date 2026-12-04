@@ -4,16 +4,24 @@ use core::{
     f32::consts::PI,
     ffi::{CStr, c_char, c_float, c_int},
     hint::cold_path,
+    ptr,
     ptr::NonNull,
 };
 
 use tap::{TapOptional, TryConv};
 
+#[cfg(test)]
+use crate::test_prelude::*;
 use crate::{
     MAIN_ENGINE,
     engine::{
         ComPrintf, FreeEntity, GetConfigstring, LinkEntity, RegisterDamage, SpawnEntityFromVars,
-        StartKamikaze, TryLaunchItem, prelude::*,
+        StartKamikaze, TryLaunchItem,
+        types::{
+            CS_ITEMS, DAMAGE_NO_PROTECTION, EF_NODRAW, FL_DROPPED_ITEM, MAX_GENTITIES,
+            clientConnected_t, entityType_t, gentity_t, itemType_t, meansOfDeath_t, privileges_t,
+            team_t, trType_t, trace_t, vec3_t,
+        },
     },
     prelude::*,
 };
@@ -745,6 +753,7 @@ mod game_entity_tests {
     use core::{
         borrow::BorrowMut,
         ffi::{CStr, c_int},
+        mem, ptr,
     };
 
     use mockall::predicate;
@@ -755,7 +764,16 @@ mod game_entity_tests {
         clamp_entity_count,
     };
     use crate::{
-        engine::prelude::*, hooks::mock_hooks::shinqlx_set_configstring_context, prelude::*,
+        engine::types::{
+            CS_ITEMS, DAMAGE_NO_PROTECTION, EF_NODRAW, EntitySharedBuilder, EntityStateBuilder,
+            FL_DROPPED_ITEM, FL_FORCE_GESTURE, GClientBuilder, GEntityBuilder, GItemBuilder,
+            MAX_GENTITIES, TraceBuilder, TrajectoryBuilder, clientConnected_t, entityType_t,
+            gclient_t, gentity_t, gitem_t, itemType_t, meansOfDeath_t, privileges_t, qboolean,
+            team_t, trType_t, trace_t,
+        },
+        hooks::mock_hooks::shinqlx_set_configstring_context,
+        prelude::*,
+        test_prelude::*,
     };
 
     #[rstest::rstest]

@@ -1,16 +1,15 @@
-use pyo3::prelude::*;
-
 use super::{
     register_client_command, register_hook, target::find_player, without_excessive_colors,
 };
 use crate::{
-    engine::prelude::{CS_PLAYERS, MAX_CLIENTS},
+    engine::types::{CS_PLAYERS, MAX_CLIENTS},
     python::{
         AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, clean_text,
         commands::CommandPriorities,
         events_enum::EventName,
         get_configstring, parse_variables, player_key,
         plugin::{PluginMethods, chat},
+        prelude::*,
         set_configstring,
     },
 };
@@ -151,7 +150,6 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 #[cfg(test)]
 mod clan_tests {
     use mockall::predicate;
-    use pyo3::prelude::*;
     use rstest::rstest;
 
     use super::{
@@ -159,18 +157,19 @@ mod clan_tests {
         tag_key,
     };
     use crate::{
-        engine::prelude::CS_PLAYERS,
+        engine::types::CS_PLAYERS,
         hooks::mock_hooks::shinqlx_set_configstring_context,
-        prelude::*,
         python::{
             AbstractChannel, Player, Plugin,
             native_plugins::test_support::{ServerCommands, real_player},
             plugin::PluginMethods,
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{
                 RestoredAttribute, recording_channel, with_connected_players,
             },
         },
+        test_prelude::*,
     };
 
     const STEAM_ID: i64 = 1002;
@@ -460,21 +459,22 @@ class Database:
 
 #[cfg(test)]
 mod clan_creation_tests {
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::create;
     use crate::{
-        prelude::*,
         python::{
             COMMANDS, EVENT_DISPATCHERS, Plugin,
             commands::CommandInvoker,
             events::{
                 EventDispatcherManager, EventDispatcherManagerMethods, SetConfigstringDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{RestoredAttribute, engine_with_cvars},
         },
+        test_prelude::*,
     };
 
     #[rstest]

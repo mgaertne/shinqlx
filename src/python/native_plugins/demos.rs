@@ -1,5 +1,3 @@
-use pyo3::prelude::*;
-
 use super::{
     create_cvar, register_command,
     target::{stop_all, usage},
@@ -9,6 +7,7 @@ use crate::python::{
     demos::{Recording, all_recordings, pyshinqlx_demo_status, pyshinqlx_request_demo},
     get_cvar,
     plugin::{Plugin, cvar_int},
+    prelude::*,
     string_enums::DemoStates,
 };
 
@@ -353,7 +352,7 @@ mod demos_command_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::{prelude::*, python::pyshinqlx_setup_fixture::pyshinqlx_setup};
+    use crate::{python::pyshinqlx_setup_fixture::pyshinqlx_setup, test_prelude::*};
 
     const CALLER: &core::ffi::CStr = cr#"
 import shinqlx
@@ -437,7 +436,10 @@ caller = Caller()
 
         use crate::{
             demo_capture::catalog::{Recording, Space, catalog},
-            engine::prelude::{CVar, CVarBuilder, cvar_t},
+            engine::{
+                CVar,
+                types::{CVarBuilder, cvar_t},
+            },
         };
 
         let directory = tempfile::tempdir().expect("a directory");
@@ -494,7 +496,10 @@ caller = Caller()
 
         use crate::{
             demo_capture::catalog::{Recording, Space, catalog},
-            engine::prelude::{CVar, CVarBuilder, cvar_t},
+            engine::{
+                CVar,
+                types::{CVarBuilder, cvar_t},
+            },
         };
 
         let directory = tempfile::tempdir().expect("a directory");

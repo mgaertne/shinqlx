@@ -1,7 +1,6 @@
 use pyo3::types::PyTuple;
 
-use super::prelude::*;
-use crate::python::{Player, events_enum::EventName};
+use crate::python::{Player, events_enum::EventName, prelude::*};
 
 /// Event that triggers whenever a player disconnects.
 #[pyclass(module = "_events", name = "PlayerDisconnectDispatcher", extends = EventDispatcher, frozen)]
@@ -59,25 +58,25 @@ impl<'py> PlayerDisconnectDispatcherMethods<'py> for Bound<'py, PlayerDisconnect
 mod player_disconnect_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{
-        prelude::*,
-        types::{PyBool, PyString},
-    };
+    use pyo3::types::{PyBool, PyString};
     use rstest::rstest;
 
     use super::{PlayerDisconnectDispatcher, PlayerDisconnectDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 default_test_player, python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

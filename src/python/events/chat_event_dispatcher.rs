@@ -5,11 +5,8 @@ use pyo3::{
     types::{PyBool, PyString, PyTuple},
 };
 
-use super::{
-    super::{COMMANDS, CommandInvokerMethods, Player},
-    prelude::*,
-};
-use crate::python::events_enum::EventName;
+use super::super::{COMMANDS, CommandInvokerMethods, Player};
+use crate::python::{events_enum::EventName, log_exception, prelude::*};
 
 /// Event that triggers with the "say" command.
 #[pyclass(module = "_events", name = "ChatEventDispatcher", extends = EventDispatcher, frozen)]
@@ -110,16 +107,15 @@ fn try_handle_input(
 mod chat_event_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{
-        prelude::*,
-        types::{PyBool, PyString},
-    };
+    use pyo3::types::{PyBool, PyString};
     use rstest::rstest;
 
     use super::{ChatEventDispatcher, ChatEventDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes,
             channels::TeamChatChannel,
@@ -128,12 +124,13 @@ mod chat_event_dispatcher_tests {
                 CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 EventDispatcherMethods,
             },
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 default_test_player, python_function_raising_exception, python_function_returning,
                 test_plugin,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     fn default_channel(py: Python<'_>) -> Bound<'_, PyAny> {

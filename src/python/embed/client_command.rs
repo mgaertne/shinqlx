@@ -5,7 +5,7 @@ use super::validate_client_id;
 use crate::hooks::mock_hooks::shinqlx_execute_client_command;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_execute_client_command;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{engine::types::clientState_t, prelude::*, python::prelude::*};
 
 /// Tells the server to process a command from a specific client.
 #[pyfunction]
@@ -33,11 +33,13 @@ pub(crate) fn pyshinqlx_client_command(
 mod client_command_tests {
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
-    use rstest::*;
+    use rstest::rstest;
 
     use crate::{
-        engine::prelude::*, hooks::mock_hooks::shinqlx_execute_client_command_context, prelude::*,
-        python::prelude::*,
+        engine::types::clientState_t,
+        hooks::mock_hooks::shinqlx_execute_client_command_context,
+        python::{embed::pyshinqlx_client_command, prelude::*},
+        test_prelude::*,
     };
 
     #[rstest]

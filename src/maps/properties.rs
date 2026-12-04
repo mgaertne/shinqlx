@@ -1,7 +1,7 @@
 //! Property tests for the parsers: whatever a map or a file contains, they must not panic, and what they return
 //! must keep the promises of their documentation.
 
-use proptest::prelude::*;
+use proptest::{arbitrary::any, prop_assert, prop_assert_eq, proptest};
 
 use super::{
     block::{parse_blocks, parse_first_block},
@@ -30,8 +30,8 @@ proptest! {
 
     #[test]
     fn well_formed_blocks_are_read_back(
-        blocks in prop::collection::vec(
-            prop::collection::vec(("[a-z][a-z0-9_]{0,8}", "[A-Za-z0-9 ._+-]{0,16}"), 0..6),
+        blocks in proptest::collection::vec(
+            proptest::collection::vec(("[a-z][a-z0-9_]{0,8}", "[A-Za-z0-9 ._+-]{0,16}"), 0..6),
             0..5,
         )
     ) {
@@ -66,7 +66,7 @@ proptest! {
     }
 
     #[test]
-    fn a_bsp_of_any_bytes_does_not_panic(bytes in prop::collection::vec(any::<u8>(), 0..512)) {
+    fn a_bsp_of_any_bytes_does_not_panic(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
         let _ = parse_worldspawn(&bytes);
     }
 
@@ -101,7 +101,7 @@ proptest! {
 
     #[test]
     fn every_entry_of_a_factory_file_is_used_or_counted(
-        ids in prop::collection::vec(prop::option::of("[a-z_]{1,8}"), 0..8),
+        ids in proptest::collection::vec(proptest::option::of("[a-z_]{1,8}"), 0..8),
     ) {
         let entries = ids
             .iter()
@@ -130,7 +130,7 @@ proptest! {
     #[test]
     fn a_valid_name_is_found_in_its_bsp_path(
         name in "[A-Za-z0-9_.+-]{1,24}",
-        extension in prop::sample::select(vec![".bsp", ".BSP", ".Bsp"]),
+        extension in proptest::sample::select(vec![".bsp", ".BSP", ".Bsp"]),
     ) {
         let path = format!("maps/{name}{extension}");
 

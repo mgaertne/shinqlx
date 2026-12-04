@@ -7,7 +7,7 @@ use super::validate_client_id;
 use crate::hooks::mock_hooks::shinqlx_send_server_command;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_send_server_command;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{engine::types::clientState_t, prelude::*, python::prelude::*};
 
 const FULL_WIDTH_PERCENT: char = '\u{ff05}';
 const DISPLAYED_COMMANDS: [&str; 4] = ["print", "chat", "tchat", "cp"];
@@ -87,8 +87,10 @@ mod send_server_command_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::prelude::*, hooks::mock_hooks::shinqlx_send_server_command_context, prelude::*,
-        python::prelude::*,
+        engine::types::clientState_t,
+        hooks::mock_hooks::shinqlx_send_server_command_context,
+        python::{embed::pyshinqlx_send_server_command, prelude::*},
+        test_prelude::*,
     };
 
     #[rstest]

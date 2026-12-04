@@ -37,9 +37,16 @@ mod set_cvar_limit_once_tests {
     use mockall::predicate;
     use pretty_assertions::assert_eq;
     use pyo3::{exceptions::PyEnvironmentError, types::PyDict, wrap_pyfunction};
-    use rstest::*;
+    use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_flags, cvar_t},
+        },
+        python::{embed::pyshinqlx_set_cvar_limit_once, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

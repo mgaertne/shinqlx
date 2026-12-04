@@ -1,17 +1,13 @@
 use pyo3::{
     exceptions::{PyEnvironmentError, PyKeyError, PyValueError},
-    prelude::*,
     types::{PyBool, PyDict, PyInt, PyString, PyTuple},
 };
 use rstest::rstest;
 
-use super::{
-    super::{prelude::pyshinqlx_setup, pyshinqlx_test_support::default_test_player},
-    NonexistentPlayerError, Player,
-};
+use super::{super::pyshinqlx_test_support::default_test_player, NonexistentPlayerError, Player};
 use crate::{
-    prelude::*,
-    python::{Flight, Powerups, Vector3, Weapons},
+    python::{Flight, Powerups, Vector3, Weapons, prelude::*},
+    test_prelude::{pyshinqlx_setup, *},
 };
 
 fn player(py: Python<'_>) -> Bound<'_, Player> {

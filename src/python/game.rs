@@ -11,16 +11,23 @@ use pyo3::{
 };
 
 use super::{
-    GameTypes, addadmin, addmod, addscore, addteamscore, ban, console_command, demote,
-    engine_api::map_titles, lock, mute, opsay, prelude::*, put, set_teamsize, tempban, unban,
-    unlock, unmute,
+    GameTypes, addadmin, addmod, addscore, addteamscore, ban, demote, engine_api::map_titles, lock,
+    mute, opsay, put, set_teamsize, tempban, unban, unlock, unmute,
 };
 use crate::{
     engine::{
         GetConfigstring, SetConfigstring,
-        prelude::{CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, CurrentLevel},
+        types::{CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS},
     },
-    python::{game_enums::RoundState, with_main_engine},
+    prelude::CurrentLevel,
+    python::{
+        MapInfo, console_command,
+        embed::{pyshinqlx_map_info, pyshinqlx_set_cvar},
+        game_enums::RoundState,
+        name_of, parse_variables,
+        prelude::*,
+        with_main_engine,
+    },
 };
 
 create_exception!(
@@ -899,15 +906,15 @@ mod pyshinqlx_game_tests {
 
     use super::{Game, GameMethods, NonexistentGameError, flag_cvar_value};
     use crate::{
-        engine::prelude::{
-            CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, MockCurrentLevel,
-            roundStateState_t,
+        engine::types::{
+            CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, roundStateState_t,
         },
         prelude::*,
         python::{
             engine_api::{MapTitles, store_map_titles},
             prelude::*,
         },
+        test_prelude::{MockCurrentLevel, *},
     };
 
     #[rstest]
@@ -3222,13 +3229,15 @@ mod pyshinqlx_game_tests {
 mod game_property_tests {
     use pyo3::{
         exceptions::PyEnvironmentError,
-        prelude::*,
         types::{PyBool, PyInt, PyList, PyString},
     };
     use rstest::rstest;
 
-    use super::{super::prelude::pyshinqlx_setup, Game};
-    use crate::prelude::*;
+    use super::Game;
+    use crate::{
+        python::prelude::*,
+        test_prelude::{pyshinqlx_setup, *},
+    };
 
     fn game(py: Python<'_>) -> Bound<'_, Game> {
         Bound::new(

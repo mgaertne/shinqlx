@@ -7,19 +7,20 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     sync::{LazyLock, OnceLock},
-    thread::{self, ThreadId},
+    thread,
+    thread::ThreadId,
 };
 
 use chrono::NaiveDateTime;
 use derive_more::Display;
 use parking_lot::{Mutex, MutexGuard};
 use ql_sqx::{
-    DemoFileError, PrivateMessages, Stay,
-    sidecar::{self, PlayerEntry, Request, Sidecar},
+    DemoFileError, PrivateMessages, Stay, sidecar,
+    sidecar::{PlayerEntry, Request, Sidecar},
     without_colors, write_demo_files,
 };
 
-use super::storage::{self, is_recording_name};
+use super::{storage, storage::is_recording_name};
 
 static CATALOG: LazyLock<Mutex<Catalog>> = LazyLock::new(Mutex::default);
 static GAME_THREAD: OnceLock<ThreadId> = OnceLock::new();

@@ -1,7 +1,7 @@
-use pyo3::{intern, prelude::*};
+use pyo3::intern;
 
 use super::player_key;
-use crate::python::{Player, PlayerMethods, clean_text};
+use crate::python::{Player, PlayerMethods, clean_text, prelude::*};
 
 pub(super) fn update_player(
     database: &Bound<'_, PyAny>,

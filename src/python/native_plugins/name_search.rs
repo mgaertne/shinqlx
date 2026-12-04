@@ -5,7 +5,6 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use parking_lot::Mutex;
 use pyo3::{
     intern,
-    prelude::*,
     types::{PyCFunction, PyTuple},
 };
 
@@ -16,7 +15,9 @@ use super::{
     },
     tell, without_trailing_color_reset,
 };
-use crate::python::{AbstractChannel, Player, clean_text, defer_next_frame, player_key};
+use crate::python::{
+    AbstractChannel, Player, clean_text, defer_next_frame, player_key, prelude::*,
+};
 
 const PLAYERS_PER_REQUEST: usize = 500;
 const SEARCH_RUNNING: &str = "Another search for a name is still running, please try again.";
@@ -204,20 +205,20 @@ fn best_match<'a>(names: &'a [String], wanted: &str) -> Option<Match<'a>> {
 #[cfg(test)]
 mod name_search_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::prelude::*;
     use rstest::rstest;
 
     use super::{SEARCH_FAILED, SEARCH_RUNNING, Searching, with_known_player};
     use crate::{
-        prelude::*,
         python::{
             PythonReturnCodes,
             native_plugins::test_support::{
                 ServerCommands, database_module, fixture_module, real_player_with_id,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{recording_channel, with_connected_players},
         },
+        test_prelude::*,
     };
 
     fn search(database_is_broken: bool) -> (Option<Option<i32>>, Vec<String>) {

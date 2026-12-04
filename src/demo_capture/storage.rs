@@ -4,7 +4,8 @@
 use alloc::{format, string::String, vec::Vec};
 use core::time::Duration;
 use std::{
-    fs::{self, File, Metadata},
+    fs,
+    fs::{File, Metadata},
     io,
     path::{Path, PathBuf},
     time::SystemTime,

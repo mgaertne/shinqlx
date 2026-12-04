@@ -363,10 +363,12 @@ mod linux {
 
 #[cfg(test)]
 mod stats_feed_tests {
+    use core::ptr;
+
     use pretty_assertions::assert_eq;
 
     use super::{MATCH_REPORT, locate_import, queue_message, socket_message, take_pending};
-    use crate::{prelude::*, python::string_enums::StatsType};
+    use crate::{python::string_enums::StatsType, test_prelude::*};
 
     #[test]
     fn the_match_report_is_named_like_its_stats_type() {

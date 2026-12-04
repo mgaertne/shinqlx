@@ -2,23 +2,22 @@ use alloc::ffi::CString;
 use core::{
     ffi::{CStr, c_char, c_int},
     hint::cold_path,
+    mem, ptr,
 };
 
 use detour::{RawDetour, TypedDetour};
+use log::debug;
 #[cfg(target_os = "linux")]
 use procfs::process::MemoryMap;
 use tap::TapFallible;
 
 #[cfg(target_os = "linux")]
-use crate::engine::symbols::function_at;
-#[cfg(target_os = "linux")]
-use crate::engine::symbols::try_find_static_function;
+use crate::engine::symbols::{function_at, try_find_static_function};
+use crate::engine::{
+    QuakeLiveEngine, QuakeLiveEngineError, patterns::QuakeLiveFunction, types::cbufExec_t,
+};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
-use crate::{
-    engine::{QuakeLiveEngine, QuakeLiveEngineError, patterns::QuakeLiveFunction, prelude::*},
-    prelude::*,
-};
 
 pub(crate) trait AddCommand<T: AsRef<str>> {
     fn add_command(&self, cmd: T, func: unsafe extern "C" fn());
@@ -37,9 +36,13 @@ mod add_command_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        AddCommand, QuakeLiveEngine, mock_quake_functions::Cmd_AddCommand_context, test_helpers::*,
+        AddCommand, QuakeLiveEngine,
+        mock_quake_functions::Cmd_AddCommand_context,
+        test_helpers::{
+            default_quake_engine, default_static_detours, default_static_functions, test_func,
+        },
     };
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     fn add_command_with_no_detour_set() {
@@ -96,9 +99,11 @@ mod com_printf_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        ComPrintf, QuakeLiveEngine, mock_quake_functions::Com_Printf_context, test_helpers::*,
+        ComPrintf, QuakeLiveEngine,
+        mock_quake_functions::Com_Printf_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     fn com_printf_with_no_detour_set() {
@@ -148,9 +153,11 @@ mod cmd_args_quake_live_engine_tests {
     use core::ptr;
 
     use super::{
-        CmdArgs, QuakeLiveEngine, mock_quake_functions::Cmd_Args_context, test_helpers::*,
+        CmdArgs, QuakeLiveEngine,
+        mock_quake_functions::Cmd_Args_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     fn cmd_args_with_no_original_function_set() {
@@ -216,9 +223,11 @@ mod cmd_argc_quake_live_engine_tests {
     use pretty_assertions::assert_eq;
 
     use super::{
-        CmdArgc, QuakeLiveEngine, mock_quake_functions::Cmd_Argc_context, test_helpers::*,
+        CmdArgc, QuakeLiveEngine,
+        mock_quake_functions::Cmd_Argc_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     fn cmd_argc_with_no_original_function_set() {
@@ -272,9 +281,11 @@ mod cmd_argv_quake_live_engine_tests {
     use mockall::predicate;
 
     use super::{
-        CmdArgv, QuakeLiveEngine, mock_quake_functions::Cmd_Argv_context, test_helpers::*,
+        CmdArgv, QuakeLiveEngine,
+        mock_quake_functions::Cmd_Argv_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     fn cmd_argv_with_no_original_function_set() {
@@ -365,10 +376,11 @@ mod console_command_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        ConsoleCommand, QuakeLiveEngine, mock_quake_functions::Cmd_ExecuteString_context,
-        test_helpers::*,
+        ConsoleCommand, QuakeLiveEngine,
+        mock_quake_functions::Cmd_ExecuteString_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     fn execute_console_command_with_no_original_function_set() {
@@ -694,8 +706,16 @@ mod table_accessor_tests {
 
     use crate::{
         engine::{
-            QuakeLiveEngine, mock_quake_functions::*, patterns::QuakeLiveFunction, prelude::*,
-            test_helpers::*,
+            QuakeLiveEngine,
+            mock_quake_functions::{
+                Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_Argv, Cmd_ExecuteString,
+                Cmd_Tokenizestring, Com_Printf,
+            },
+            patterns::QuakeLiveFunction,
+            test_helpers::{
+                default_quake_engine, default_static_detours, default_static_functions,
+            },
+            types::cbufExec_t,
         },
         prelude::QuakeLiveEngineError,
     };

@@ -2,13 +2,12 @@ use alloc::collections::BTreeMap;
 use std::path::Path;
 
 use log::warn;
-use pyo3::prelude::*;
 
 use super::{
     super::{target::stop_all, tell},
     command_prefix,
 };
-use crate::python::{Player, get_cvar};
+use crate::python::{Player, get_cvar, prelude::*};
 
 pub(super) type Mappool = BTreeMap<String, Vec<String>>;
 

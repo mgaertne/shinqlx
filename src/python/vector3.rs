@@ -4,7 +4,7 @@ use arrayvec::ArrayVec;
 use derive_more::Display;
 use pyo3::{exceptions::PyValueError, types::PyTuple};
 
-use super::prelude::*;
+use crate::python::prelude::*;
 
 #[pyclass(frozen)]
 struct Vector3Iter {
@@ -100,7 +100,10 @@ mod vector3_tests {
     };
     use rstest::rstest;
 
-    use crate::python::prelude::*;
+    use crate::{
+        python::{Vector3, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

@@ -1,11 +1,19 @@
 use core::{
     ffi::{c_char, c_int},
+    ptr,
     ptr::NonNull,
 };
 
 use tap::{TapOptional, TryConv};
 
-use crate::{MAIN_ENGINE, engine::prelude::*, prelude::*};
+use crate::{
+    MAIN_ENGINE,
+    engine::types::{
+        CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_TIME, CS_VOTE_YES, level_locals_t, roundStateState_t,
+        team_t,
+    },
+    prelude::*,
+};
 
 /// Handle to the level of the loaded game module.
 #[derive(Debug, PartialEq)]
@@ -170,16 +178,24 @@ mockall::mock! {
 
 #[cfg(test)]
 mod current_level_tests {
-    use core::{borrow::BorrowMut, ffi::CStr};
+    use core::{borrow::BorrowMut, ffi::CStr, ptr};
 
     use mockall::predicate;
     use pretty_assertions::assert_eq;
 
     use super::CurrentLevel;
     use crate::{
-        engine::{patterns::QuakeLiveFunction::G_InitGame, prelude::*},
+        engine::{
+            patterns::QuakeLiveFunction::G_InitGame,
+            types::{
+                CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_TIME, CS_VOTE_YES, ClientSessionBuilder,
+                GClientBuilder, LevelLocalsBuilder, RoundStateBuilder, gentity_t, level_locals_t,
+                qboolean, roundStateState_t, team_t,
+            },
+        },
         hooks::mock_hooks::shinqlx_set_configstring_context,
         prelude::*,
+        test_prelude::*,
     };
 
     #[test]

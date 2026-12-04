@@ -1,7 +1,10 @@
 use tap::{TapOptional, TryConv};
 
 use super::validate_client_id;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{
+    prelude::*,
+    python::{Weapons, prelude::*},
+};
 
 /// Sets a player's ammo.
 #[pyfunction]
@@ -32,7 +35,11 @@ mod set_ammo_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        prelude::*,
+        python::{Weapons, embed::pyshinqlx_set_ammo, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

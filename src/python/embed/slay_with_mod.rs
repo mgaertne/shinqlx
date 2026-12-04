@@ -4,7 +4,7 @@ use pyo3::exceptions::PyValueError;
 use tap::{TapOptional, TryConv};
 
 use super::validate_client_id;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{engine::types::meansOfDeath_t, prelude::*, python::prelude::*};
 
 /// Kills a player in the game with a means of death.
 #[pyfunction]
@@ -47,7 +47,12 @@ mod slay_with_mod_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::meansOfDeath_t,
+        prelude::*,
+        python::{embed::pyshinqlx_slay_with_mod, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

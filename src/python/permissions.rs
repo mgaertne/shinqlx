@@ -6,7 +6,7 @@
 
 use pyo3::{IntoPyObjectExt, class::basic::CompareOp, types::PyInt};
 
-use super::prelude::*;
+use crate::python::prelude::*;
 
 /// The permission levels of the commands of the plugins.
 #[pyclass(module = "_shinqlx", name = "Permissions", frozen)]
@@ -65,7 +65,7 @@ mod permissions_tests {
     use rstest::rstest;
 
     use super::Permission;
-    use crate::{prelude::*, python::prelude::*};
+    use crate::{python::prelude::*, test_prelude::*};
 
     #[rstest]
     #[case(Permission::PLAYER, 0)]

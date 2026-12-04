@@ -1,4 +1,4 @@
-use pyo3::{intern, prelude::*};
+use pyo3::intern;
 
 use super::{
     register_command,
@@ -8,6 +8,7 @@ use crate::python::{
     AbstractChannel, Player, Plugin, defer_next_frame,
     plugin::PluginMethods,
     plugin_loader::{load_plugin, load_preset_plugins, reload_plugin, unload_plugin},
+    prelude::*,
 };
 
 const MANAGER_PERMISSION: i32 = 5;
@@ -281,24 +282,25 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 mod plugin_manager_tests {
     use std::sync::Mutex;
 
-    use pyo3::{exceptions::PyRuntimeError, prelude::*, types::PyDict};
+    use pyo3::{exceptions::PyRuntimeError, types::PyDict};
     use rstest::rstest;
 
     use super::{PluginActions, PluginManager, create};
     use crate::{
         logging::capture,
-        prelude::*,
         python::{
             AbstractChannel, COMMANDS, EVENT_DISPATCHERS, Plugin, PythonReturnCodes,
             commands::CommandInvoker,
             events::EventDispatcherManager,
             native_plugins::test_support::{fixture_module, real_player},
             plugin_loader::{load_plugin, reload_plugin},
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{
                 RestoredAttribute, recorded_replies, recording_channel, run_all_frame_tasks,
             },
         },
+        test_prelude::*,
     };
 
     const USAGE: i32 = PythonReturnCodes::RET_USAGE as i32;

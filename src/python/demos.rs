@@ -9,9 +9,9 @@ use pyo3::types::PyTuple;
 
 use super::{
     map_info::{enum_member, repr_option, tuple_of},
-    prelude::*,
     string_enums::DemoStates,
 };
+use crate::python::prelude::*;
 
 /// A player of a recording.
 #[pyclass(module = "_shinqlx", name = "DemoPlayer", frozen, eq, get_all)]
@@ -414,9 +414,12 @@ mod library {
 
     use super::{DemoPlayer, DemoRequest, DemoStates, DemoStatus, ExportedDemo, Recording};
     use crate::{
-        demo_capture::catalog::{self, ExportFailure, RecorderState, RecordingInfo, catalog},
+        demo_capture::{
+            catalog,
+            catalog::{ExportFailure, RecorderState, RecordingInfo, catalog},
+        },
         python::{
-            event_dispatcher,
+            DemoResult, DemoScore, event_dispatcher,
             events::{DemoFinishedDispatcherMethods, event_wanted},
             events_enum::EventName,
             log_exception,
@@ -616,7 +619,7 @@ mod demos_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::{prelude::*, python::pyshinqlx_setup_fixture::pyshinqlx_setup};
+    use crate::{python::pyshinqlx_setup_fixture::pyshinqlx_setup, test_prelude::*};
 
     fn run(py: Python<'_>, code: &core::ffi::CStr, directory: &str) {
         let globals = PyDict::new(py);
@@ -672,7 +675,10 @@ else:
 
         use crate::{
             demo_capture::catalog::RecordingInfo,
-            engine::prelude::{CVar, CVarBuilder, cvar_t},
+            engine::{
+                CVar,
+                types::{CVarBuilder, cvar_t},
+            },
             python::{
                 EVENT_DISPATCHERS, PYSHINQLX_INITIALIZED,
                 commands::CommandPriorities,

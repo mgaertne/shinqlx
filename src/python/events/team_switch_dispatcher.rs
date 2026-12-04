@@ -1,7 +1,6 @@
 use pyo3::types::{PyString, PyTuple};
 
-use super::prelude::*;
-use crate::python::{Player, events_enum::EventName};
+use crate::python::{Player, events_enum::EventName, prelude::*};
 
 /// For when a player switches teams.
 #[pyclass(module = "_events", name = "TeamSwitchDispatcher", extends = EventDispatcher, frozen)]
@@ -69,22 +68,25 @@ impl<'py> TeamSwitchDispatcherMethods<'py> for Bound<'py, TeamSwitchDispatcher> 
 mod team_switch_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{prelude::*, types::PyBool};
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{TeamSwitchDispatcher, TeamSwitchDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes, Teams,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 default_test_player, python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

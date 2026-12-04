@@ -6,8 +6,13 @@ use core::ffi::{c_char, c_int};
 #[cfg(target_os = "linux")]
 use procfs::process::MemoryMap;
 
-use super::{PythonInitializationError, prelude::*};
-use crate::fixes::scoreboard_trim::Scoreboard;
+use super::PythonInitializationError;
+use crate::{
+    engine::types::{
+        client_t, cvar_t, gentity_t, msg_t, netadr_t, qboolean, trace_t, usercmd_t, vec3_t,
+    },
+    fixes::scoreboard_trim::Scoreboard,
+};
 
 /// Replacements and notifications for the engine, grouped like its function tables.
 pub(crate) struct EngineCallbacks {

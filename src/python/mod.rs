@@ -8,11 +8,11 @@ mod decorators;
 mod deferred;
 mod demos;
 mod dispatchers;
-mod embed;
+pub(crate) mod embed;
 mod engine_api;
 pub(crate) mod entity_classes;
 mod entity_info;
-mod events;
+pub(crate) mod events;
 mod events_enum;
 mod flag_enums;
 mod flight;
@@ -46,159 +46,33 @@ mod weapons;
 #[cfg(all(feature = "demo-recording", not(test)))]
 pub(crate) use demos::demo_finished_dispatcher;
 
-pub(crate) mod prelude {
-    pub(crate) use pyo3::prelude::*;
+use crate::{
+    engine::types::clientState_t,
+    python::{
+        embed::set_cvar_once,
+        events::{NO_DEBUG_EVENTS_CVAR, default_no_debug_events},
+    },
+};
 
-    #[allow(
-        unused_imports,
-        reason = "re-exported for the prelude, not every build uses every item"
-    )]
-    pub(crate) use super::channels::{
-        AbstractChannel, AbstractChannelMethods, ChatChannel, ChatChannelMethods,
-        ClientCommandChannel, ClientCommandChannelMethods, ConsoleChannel, MAX_MSG_LENGTH,
-        TeamChatChannel, TellChannel, TellChannelMethods,
+/// The Python types and traits that most of the crate works with; the pyo3 part follows its prelude.
+pub(crate) mod prelude {
+    pub(crate) use pyo3::{
+        Borrowed, Bound, FromPyObject, IntoPyObject, Py, PyClassInitializer, PyErr, PyRef,
+        PyResult, Python, pyclass, pyfunction, pymethods, pymodule,
+        types::{
+            PyAny, PyAnyMethods, PyBoolMethods, PyDictMethods, PyListMethods, PyModule,
+            PyModuleMethods, PySequenceMethods, PyStringMethods, PyTupleMethods, PyTypeMethods,
+        },
+        wrap_pyfunction,
     };
-    #[allow(
-        unused_imports,
-        reason = "re-exported for the prelude, not every build uses every item"
-    )]
-    pub(crate) use super::commands::{
-        Command, CommandInvoker, CommandInvokerMethods, CommandMethods, PluginCommandEntry,
-        plugin_command_entries,
-    };
-    #[allow(
-        unused_imports,
-        reason = "re-exported for the prelude, not every build uses every item"
-    )]
-    pub(crate) use super::database::{
-        AbstractDatabase, AbstractDatabaseMethods, Redis, RedisMethods,
-    };
-    #[cfg(not(test))]
-    pub(crate) use super::dispatchers::{
-        client_command_dispatcher, client_connect_dispatcher, client_disconnect_dispatcher,
-        client_loaded_dispatcher, client_spawn_dispatcher, console_print_dispatcher,
-        cvar_changed_dispatcher, damage_dispatcher, flag_status_dispatcher, frame_dispatcher,
-        item_pickup_dispatcher, item_touch_dispatcher, kamikaze_explode_dispatcher,
-        kamikaze_use_dispatcher, medal_dispatcher, new_game_dispatcher, objective_dispatcher,
-        rcon_dispatcher, server_command_dispatcher, set_configstring_dispatcher,
-        stats_feed_dispatcher, weapon_fired_dispatcher,
-    };
-    #[allow(
-        unused_imports,
-        reason = "re-exported for the prelude, not every build uses every item"
-    )]
-    pub(crate) use super::game::{Game, GameMethods, NonexistentGameError};
-    #[allow(
-        unused_imports,
-        reason = "re-exported for the prelude, not every build uses every item"
-    )]
-    pub(crate) use super::handlers::Outcome;
-    #[cfg(test)]
-    #[allow(
-        unused_imports,
-        reason = "re-exported for the prelude, not every build uses every item"
-    )]
-    pub(crate) use super::handlers::mock_handlers::{
-        handle_client_command_outcome, handle_console_print_outcome, handle_cvar_changed,
-        handle_damage, handle_flag_status, handle_frame, handle_item_pickup, handle_item_touch,
-        handle_kamikaze_explode, handle_kamikaze_use, handle_medal, handle_new_game,
-        handle_objective, handle_player_connect, handle_player_disconnect, handle_player_loaded,
-        handle_player_spawn, handle_rcon, handle_server_command_outcome,
-        handle_set_configstring_outcome, handle_weapon_fired, register_handlers,
-    };
-    #[cfg(test)]
-    #[allow(
-        unused_imports,
-        reason = "re-exported for the prelude, not every build uses every item"
-    )]
-    pub(crate) use super::handlers::mock_handlers::{
-        handle_client_command_outcome_context, handle_console_print_outcome_context,
-        handle_cvar_changed_context, handle_damage_context, handle_flag_status_context,
-        handle_frame_context, handle_item_pickup_context, handle_item_touch_context,
-        handle_kamikaze_explode_context, handle_kamikaze_use_context, handle_medal_context,
-        handle_new_game_context, handle_objective_context, handle_player_connect_context,
-        handle_player_disconnect_context, handle_player_loaded_context,
-        handle_player_spawn_context, handle_rcon_context, handle_server_command_outcome_context,
-        handle_set_configstring_outcome_context, handle_weapon_fired_context,
-        register_handlers_context,
-    };
-    #[cfg(not(test))]
-    pub(crate) use super::handlers::{
-        handle_client_command_outcome, handle_console_print_outcome, handle_cvar_changed,
-        handle_damage, handle_flag_status, handle_frame, handle_item_pickup, handle_item_touch,
-        handle_kamikaze_explode, handle_kamikaze_use, handle_medal, handle_new_game,
-        handle_objective, handle_player_connect, handle_player_disconnect, handle_player_loaded,
-        handle_player_spawn, handle_rcon, handle_server_command_outcome,
-        handle_set_configstring_outcome, handle_weapon_fired, register_handlers,
-    };
-    #[cfg(test)]
-    pub(crate) use super::mock_python_tests::{
-        client_command_dispatcher, client_connect_dispatcher, client_disconnect_dispatcher,
-        client_loaded_dispatcher, client_spawn_dispatcher, console_print_dispatcher,
-        cvar_changed_dispatcher, damage_dispatcher, flag_status_dispatcher, frame_dispatcher,
-        item_pickup_dispatcher, item_touch_dispatcher, kamikaze_explode_dispatcher,
-        kamikaze_use_dispatcher, medal_dispatcher, new_game_dispatcher, objective_dispatcher,
-        rcon_dispatcher, server_command_dispatcher, set_configstring_dispatcher,
-        stats_feed_dispatcher, weapon_fired_dispatcher,
-    };
-    #[cfg(test)]
-    pub(crate) use super::mock_python_tests::{
-        client_command_dispatcher_context, client_connect_dispatcher_context,
-        client_disconnect_dispatcher_context, client_loaded_dispatcher_context,
-        client_spawn_dispatcher_context, console_print_dispatcher_context,
-        cvar_changed_dispatcher_context, damage_dispatcher_context, flag_status_dispatcher_context,
-        frame_dispatcher_context, item_pickup_dispatcher_context, item_touch_dispatcher_context,
-        kamikaze_explode_dispatcher_context, kamikaze_use_dispatcher_context,
-        medal_dispatcher_context, new_game_dispatcher_context, objective_dispatcher_context,
-        rcon_dispatcher_context, server_command_dispatcher_context,
-        set_configstring_dispatcher_context, stats_feed_dispatcher_context,
-        weapon_fired_dispatcher_context,
-    };
+
     #[cfg(test)]
     pub(crate) use super::mock_python_tests::{
         pyshinqlx_initialize, pyshinqlx_is_initialized, pyshinqlx_reload,
     };
-    #[cfg(test)]
-    pub(crate) use super::mock_python_tests::{
-        pyshinqlx_initialize_context, pyshinqlx_is_initialized_context, pyshinqlx_reload_context,
-    };
-    #[cfg(test)]
-    pub(crate) use super::pyshinqlx_setup_fixture::*;
-    #[cfg(feature = "zmq-stats")]
-    pub(crate) use super::stats_listener::socket::{StatsListener, StatsListenerMethods};
     pub(crate) use super::{
-        ALLOW_FREE_CLIENT, CUSTOM_COMMAND_HANDLER, clean_py_text, clean_text,
-        config_string::ConfigString,
-        demos::{
-            DemoPlayer, DemoRequest, DemoResult, DemoScore, DemoStatus, ExportedDemo, Recording,
-            pyshinqlx_demo_status, pyshinqlx_export_demo, pyshinqlx_recording,
-            pyshinqlx_recordings, pyshinqlx_request_demo,
-        },
-        embed::*,
-        entity_info::EntityInfo,
-        events::*,
-        events_enum::EventName,
-        flag_enums::{CvarFlags, DamageFlags},
-        flight::Flight,
-        game_enums::{
-            ConnectionState, GameState, Priority, Privileges, ReturnCode, RoundState, Team,
-            VoteState, Weapon, name_of,
-        },
-        holdable::Holdable,
-        map_info::{ArenaInfo, FactoryInfo, MapInfo, MapSource},
-        means_of_death::MeansOfDeath,
-        parse_variables,
-        permissions::Permission,
-        player::{
-            AbstractDummyPlayer, NonexistentPlayerError, Player, PlayerMethods, RconDummyPlayer,
-        },
-        player_info::PlayerInfo,
-        player_state::PlayerState,
-        player_stats::PlayerStats,
-        plugin::{Plugin, PluginMethods},
-        powerups::Powerups,
-        vector3::Vector3,
-        weapons::Weapons,
+        EventName, Player, PlayerMethods,
+        events::{EventDispatcher, EventDispatcherMethods},
     };
     #[cfg(not(test))]
     pub(crate) use super::{pyshinqlx_initialize, pyshinqlx_is_initialized, pyshinqlx_reload};
@@ -215,20 +89,121 @@ use std::{
 };
 
 use arc_swap::ArcSwapOption;
-pub(crate) use database::player_key;
+pub(crate) use channels::{
+    AbstractChannel, AbstractChannelMethods, ChatChannel, ClientCommandChannel, ConsoleChannel,
+    MAX_MSG_LENGTH, TeamChatChannel, TellChannel,
+};
+#[cfg(test)]
+pub(crate) use channels::{ChatChannelMethods, ClientCommandChannelMethods, TellChannelMethods};
+#[cfg(test)]
+pub(crate) use commands::CommandMethods;
+pub(crate) use commands::{
+    Command, CommandInvoker, CommandInvokerMethods, PluginCommandEntry, plugin_command_entries,
+};
+pub(crate) use config_string::ConfigString;
+pub(crate) use database::{AbstractDatabase, Redis, player_key};
 use decorators::{delay, later, next_frame, thread};
 use deferred::{defer_delay, defer_next_frame};
+pub(crate) use demos::{
+    DemoPlayer, DemoRequest, DemoResult, DemoScore, DemoStatus, ExportedDemo, Recording,
+    pyshinqlx_demo_status, pyshinqlx_export_demo, pyshinqlx_recording, pyshinqlx_recordings,
+    pyshinqlx_request_demo,
+};
 use derive_more::Display;
-pub(crate) use engine_api::*;
+#[cfg(not(test))]
+pub(crate) use dispatchers::{
+    client_command_dispatcher, client_connect_dispatcher, client_disconnect_dispatcher,
+    client_loaded_dispatcher, client_spawn_dispatcher, console_print_dispatcher,
+    cvar_changed_dispatcher, damage_dispatcher, flag_status_dispatcher, frame_dispatcher,
+    item_pickup_dispatcher, item_touch_dispatcher, kamikaze_explode_dispatcher,
+    kamikaze_use_dispatcher, medal_dispatcher, new_game_dispatcher, objective_dispatcher,
+    rcon_dispatcher, server_command_dispatcher, set_configstring_dispatcher, stats_feed_dispatcher,
+    weapon_fired_dispatcher,
+};
+pub(crate) use engine_api::{
+    abort, addadmin, addmod, addscore, addteamscore, allready, ban, change_map, client_id,
+    console_command, console_word, demote, get_configstring, get_cvar, is_vote_active, lock, mute,
+    opsay, pause, put, quoted_text, set_configstring, set_cvar, set_map_subtitles, set_teamsize,
+    shuffle, tempban, unban, unlock, unmute, unpause, with_main_engine,
+};
+pub(crate) use entity_info::EntityInfo;
+use events::EventDispatcherManager;
+pub(crate) use events_enum::EventName;
+pub(crate) use flag_enums::{CvarFlags, DamageFlags};
+pub(crate) use flight::Flight;
+pub(crate) use game::{Game, GameMethods, NonexistentGameError};
+pub(crate) use game_enums::{
+    ConnectionState, GameState, Priority, Privileges, ReturnCode, RoundState, Team, VoteState,
+    Weapon, name_of,
+};
+#[cfg(test)]
+pub(crate) use handlers::Outcome;
+#[cfg(test)]
+pub(crate) use handlers::mock_handlers::{
+    handle_client_command_outcome, handle_client_command_outcome_context,
+    handle_console_print_outcome, handle_console_print_outcome_context, handle_cvar_changed,
+    handle_cvar_changed_context, handle_damage, handle_damage_context, handle_flag_status,
+    handle_flag_status_context, handle_frame, handle_frame_context, handle_item_pickup,
+    handle_item_pickup_context, handle_item_touch, handle_item_touch_context,
+    handle_kamikaze_explode, handle_kamikaze_explode_context, handle_kamikaze_use,
+    handle_kamikaze_use_context, handle_medal, handle_medal_context, handle_new_game,
+    handle_new_game_context, handle_objective, handle_objective_context, handle_player_connect,
+    handle_player_connect_context, handle_player_disconnect, handle_player_disconnect_context,
+    handle_player_loaded, handle_player_loaded_context, handle_player_spawn,
+    handle_player_spawn_context, handle_rcon, handle_rcon_context, handle_server_command_outcome,
+    handle_server_command_outcome_context, handle_set_configstring_outcome,
+    handle_set_configstring_outcome_context, handle_weapon_fired, handle_weapon_fired_context,
+    register_handlers,
+};
+#[cfg(not(test))]
+pub(crate) use handlers::{
+    handle_client_command_outcome, handle_console_print_outcome, handle_cvar_changed,
+    handle_damage, handle_flag_status, handle_frame, handle_item_pickup, handle_item_touch,
+    handle_kamikaze_explode, handle_kamikaze_use, handle_medal, handle_new_game, handle_objective,
+    handle_player_connect, handle_player_disconnect, handle_player_loaded, handle_player_spawn,
+    handle_rcon, handle_server_command_outcome, handle_set_configstring_outcome,
+    handle_weapon_fired, register_handlers,
+};
+pub(crate) use holdable::Holdable;
 use log::{debug, error};
 pub(crate) use logging::{log_debug, log_exception, pyshinqlx_get_logger};
 use logging::{
     pyshinqlx_configure_logger, pyshinqlx_handle_exception, pyshinqlx_handle_threading_exception,
     pyshinqlx_log_exception,
 };
+pub(crate) use map_info::{ArenaInfo, FactoryInfo, MapInfo, MapSource};
+pub(crate) use means_of_death::MeansOfDeath;
+#[cfg(test)]
+pub(crate) use mock_python_tests::{
+    client_command_dispatcher, client_command_dispatcher_context, client_connect_dispatcher,
+    client_connect_dispatcher_context, client_disconnect_dispatcher,
+    client_disconnect_dispatcher_context, client_loaded_dispatcher,
+    client_loaded_dispatcher_context, client_spawn_dispatcher, client_spawn_dispatcher_context,
+    console_print_dispatcher, console_print_dispatcher_context, cvar_changed_dispatcher,
+    cvar_changed_dispatcher_context, damage_dispatcher, damage_dispatcher_context,
+    flag_status_dispatcher, flag_status_dispatcher_context, frame_dispatcher,
+    frame_dispatcher_context, item_pickup_dispatcher, item_pickup_dispatcher_context,
+    item_touch_dispatcher, item_touch_dispatcher_context, kamikaze_explode_dispatcher,
+    kamikaze_explode_dispatcher_context, kamikaze_use_dispatcher, kamikaze_use_dispatcher_context,
+    medal_dispatcher, medal_dispatcher_context, new_game_dispatcher, new_game_dispatcher_context,
+    objective_dispatcher, objective_dispatcher_context, pyshinqlx_initialize_context,
+    pyshinqlx_is_initialized_context, pyshinqlx_reload_context, rcon_dispatcher,
+    rcon_dispatcher_context, server_command_dispatcher, server_command_dispatcher_context,
+    set_configstring_dispatcher, set_configstring_dispatcher_context, stats_feed_dispatcher,
+    stats_feed_dispatcher_context, weapon_fired_dispatcher, weapon_fired_dispatcher_context,
+};
 use module_registration::{late_init, pyshinqlx_module};
+pub(crate) use permissions::Permission;
+pub(crate) use player::{
+    AbstractDummyPlayer, NonexistentPlayerError, Player, PlayerMethods, RconDummyPlayer,
+};
+pub(crate) use player_info::PlayerInfo;
+pub(crate) use player_state::PlayerState;
+pub(crate) use player_stats::PlayerStats;
+pub(crate) use plugin::Plugin;
 use plugin_loader::load_preset_plugins;
 pub(crate) use plugin_loader::{DEFAULT_PLUGINS, load_plugin, reload_plugin, unload_plugin};
+pub(crate) use powerups::Powerups;
 use prelude::*;
 use pyo3::{
     append_to_inittab, create_exception,
@@ -237,15 +212,20 @@ use pyo3::{
     intern,
     types::{PyBool, PyDict, PyString},
 };
+#[cfg(feature = "zmq-stats")]
+pub(crate) use stats_listener::socket::StatsListener;
 use tap::TapOptional;
 use text::pyshinqlx_parse_variables;
 pub(crate) use text::{
     ParsedVariables, clean_py_text, clean_text, last_color_tag, parse_variables,
 };
+pub(crate) use vector3::Vector3;
+pub(crate) use weapons::Weapons;
 
 use crate::{
     _INIT_TIME, MAIN_ENGINE,
-    engine::{FindCVar, prelude::*},
+    engine::{FindCVar, types::team_t},
+    prelude::*,
 };
 
 const SHINQLX_THREADNAME: &str = "shinqlxthread";
@@ -357,12 +337,12 @@ impl FromPyObject<'_, '_> for PythonReturnCodes {
 mod python_return_codes_tests {
     use pyo3::{
         exceptions::PyValueError,
-        prelude::*,
         types::{PyBool, PyString},
     };
     use rstest::rstest;
 
-    use super::{PythonReturnCodes, pyshinqlx_setup_fixture::*};
+    use super::{PythonReturnCodes, pyshinqlx_setup_fixture::pyshinqlx_setup};
+    use crate::python::prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -597,13 +577,17 @@ fn owner() -> PyResult<Option<i64>> {
 mod owner_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{exceptions::PyEnvironmentError, prelude::*};
+    use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use super::{pyshinqlx_owner, pyshinqlx_setup_fixture::*};
+    use super::{pyshinqlx_owner, pyshinqlx_setup_fixture::pyshinqlx_setup};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
+        python::prelude::*,
+        test_prelude::*,
     };
 
     #[rstest]
@@ -719,15 +703,20 @@ fn get_stats_listener<'py>(module: &Bound<'py, PyModule>) -> PyResult<Bound<'py,
 mod stats_listener_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::{
-        get_stats_listener, pyshinqlx_setup_fixture::*, stats_listener::socket::StatsListener,
+        get_stats_listener, pyshinqlx_setup_fixture::pyshinqlx_setup,
+        stats_listener::socket::StatsListener,
     };
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
+        python::prelude::*,
+        test_prelude::*,
     };
 
     #[rstest]
@@ -892,11 +881,13 @@ mod plugins_version_tests {
 
 #[cfg(test)]
 mod python_signature_tests {
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
-    use super::prelude::pyshinqlx_setup;
-    use crate::prelude::*;
+    use crate::{
+        python::prelude::*,
+        test_prelude::{pyshinqlx_setup, *},
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -967,11 +958,13 @@ def broken_signatures():
 
 #[cfg(test)]
 mod python_stub_tests {
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
-    use super::prelude::pyshinqlx_setup;
-    use crate::prelude::*;
+    use crate::{
+        python::prelude::*,
+        test_prelude::{pyshinqlx_setup, *},
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1039,11 +1032,13 @@ def missing_members(stub_directory):
 
 #[cfg(test)]
 mod python_stub_hook_tests {
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
-    use super::prelude::pyshinqlx_setup;
-    use crate::prelude::*;
+    use crate::{
+        python::prelude::*,
+        test_prelude::{pyshinqlx_setup, *},
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1184,7 +1179,7 @@ mod conversion_tests {
     use rstest::rstest;
 
     use super::{Teams, parse_variables};
-    use crate::engine::prelude::team_t;
+    use crate::engine::types::team_t;
 
     #[rstest]
     #[case(team_t::TEAM_FREE, Teams::Free)]
@@ -1210,11 +1205,14 @@ mod conversion_tests {
 
 #[cfg(test)]
 mod callable_guard_tests {
-    use pyo3::{exceptions::PyValueError, prelude::*, types::PyInt};
+    use pyo3::{exceptions::PyValueError, types::PyInt};
     use rstest::rstest;
 
-    use super::{next_frame, prelude::pyshinqlx_setup, thread};
-    use crate::prelude::*;
+    use super::{next_frame, thread};
+    use crate::{
+        python::prelude::*,
+        test_prelude::{pyshinqlx_setup, *},
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1247,11 +1245,13 @@ mod callable_guard_tests {
 
 #[cfg(test)]
 mod python_stub_signature_tests {
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
-    use super::prelude::pyshinqlx_setup;
-    use crate::prelude::*;
+    use crate::{
+        python::prelude::*,
+        test_prelude::{pyshinqlx_setup, *},
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1503,8 +1503,8 @@ mod initialize_cvars_tests {
     use mockall::predicate;
     use rstest::rstest;
 
-    use super::{initialize_cvars, prelude::*};
-    use crate::prelude::*;
+    use super::initialize_cvars;
+    use crate::{python::prelude::*, test_prelude::*};
 
     #[rstest]
     #[case("qlx_owner", "-1")]
@@ -1605,8 +1605,11 @@ mod try_get_plugins_path_tests {
 
     use super::try_get_plugins_path;
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
+        test_prelude::*,
     };
 
     static TEMP_DIR: std::sync::LazyLock<tempfile::TempDir> = std::sync::LazyLock::new(|| {
@@ -1770,10 +1773,9 @@ mod pyshinqlx_tests {
     use rstest::rstest;
 
     use super::{
-        PYSHINQLX_INITIALIZED, PythonInitializationError, prelude::*, pyshinqlx_initialize,
-        pyshinqlx_reload,
+        PYSHINQLX_INITIALIZED, PythonInitializationError, pyshinqlx_initialize, pyshinqlx_reload,
     };
-    use crate::prelude::*;
+    use crate::{python::prelude::*, test_prelude::*};
 
     #[test]
     #[serial]
@@ -1933,18 +1935,19 @@ pub(crate) mod pyshinqlx_test_support {
 
     use arc_swap::ArcSwapOption;
     use mockall::predicate;
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
 
     use super::{
         AbstractChannel, Command, Flight, Holdable, Player, PlayerInfo, PlayerState, Powerups,
         Vector3, Weapons,
     };
     use crate::{
-        engine::prelude::{
-            CVar, CVarBuilder, MockClient, MockGameClient, MockGameEntity, clientState_t, cvar_t,
-            privileges_t, team_t, weapon_t,
+        engine::{
+            CVar,
+            types::{CVarBuilder, clientState_t, cvar_t, privileges_t, team_t, weapon_t},
         },
-        prelude::MockEngineBuilder,
+        python::prelude::*,
+        test_prelude::{MockClient, MockEngineBuilder, MockGameClient, MockGameEntity},
     };
 
     /// A mocked engine that knows the given `(name, value)` cvars.
@@ -2423,10 +2426,11 @@ pub(crate) mod pyshinqlx_setup_fixture {
     use core::time::Duration;
     use std::{io::Write, thread};
 
-    use pyo3::{Python, append_to_inittab, ffi::Py_IsInitialized, prelude::*, types::PyDict};
+    use pyo3::{Python, append_to_inittab, ffi::Py_IsInitialized, types::PyDict};
     use rstest::fixture;
 
     use super::{pyshinqlx_module, pyshinqlx_test_support::drop_pending_frame_tasks};
+    use crate::python::prelude::*;
 
     const WATCHDOG_INTERVAL: Duration = Duration::from_secs(15);
     const TRACEBACKS_AFTER_SECONDS: u32 = 120;

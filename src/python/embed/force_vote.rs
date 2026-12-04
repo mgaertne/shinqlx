@@ -1,7 +1,8 @@
 use tap::TryConv;
 
 use crate::{
-    engine::prelude::*,
+    engine::types::{clientState_t, voteState_t},
+    prelude::*,
     python::{prelude::*, with_main_engine},
 };
 
@@ -50,7 +51,12 @@ mod force_vote_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::{clientState_t, voteState_t},
+        prelude::*,
+        python::{embed::pyshinqlx_force_vote, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

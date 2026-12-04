@@ -4,7 +4,11 @@ use pyo3::exceptions::PyValueError;
 use tap::TryConv;
 
 use crate::{
-    engine::{prelude::*, qagame::game_entity::entity_id_limit},
+    engine::{
+        qagame::game_entity::entity_id_limit,
+        types::{MAX_GENTITIES, entityType_t},
+    },
+    prelude::*,
     python::prelude::*,
 };
 
@@ -117,7 +121,11 @@ mod replace_items_tests {
     };
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::{MAX_GENTITIES, entityType_t},
+        python::{embed::pyshinqlx_replace_items, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

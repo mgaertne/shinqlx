@@ -3,8 +3,14 @@ use core::{hint::cold_path, sync::atomic::Ordering};
 
 use pyo3::types::{PyBool, PyString};
 
-use super::{
-    events::event_wanted, events_enum::EventName, prelude::*, stats_listener::handle_zmq_msg,
+use super::{events::event_wanted, events_enum::EventName, stats_listener::handle_zmq_msg};
+use crate::python::{
+    ALLOW_FREE_CLIENT, handle_client_command_outcome, handle_console_print_outcome,
+    handle_cvar_changed, handle_damage, handle_flag_status, handle_frame, handle_item_pickup,
+    handle_item_touch, handle_kamikaze_explode, handle_kamikaze_use, handle_medal, handle_new_game,
+    handle_objective, handle_player_connect, handle_player_disconnect, handle_player_loaded,
+    handle_player_spawn, handle_rcon, handle_server_command_outcome,
+    handle_set_configstring_outcome, handle_weapon_fired, prelude::*,
 };
 
 pub(crate) fn client_command_dispatcher(client_id: i32, cmd: &str) -> Option<Cow<'_, str>> {
@@ -349,7 +355,7 @@ mod pyshinqlx_dispatcher_tests {
         exceptions::PyException,
         types::{PyBool, PyString, PyTuple},
     };
-    use rstest::*;
+    use rstest::rstest;
 
     use super::{
         client_command_dispatcher, client_connect_dispatcher, client_disconnect_dispatcher,
@@ -360,7 +366,11 @@ mod pyshinqlx_dispatcher_tests {
         rcon_dispatcher, server_command_dispatcher, set_configstring_dispatcher,
         stats_feed_dispatcher, weapon_fired_dispatcher,
     };
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::{DAMAGE_NO_PROTECTION, DAMAGE_NO_TEAM_PROTECTION, meansOfDeath_t},
+        python::Outcome,
+        test_prelude::*,
+    };
 
     #[test]
     #[serial]

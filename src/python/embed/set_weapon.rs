@@ -4,7 +4,7 @@ use pyo3::exceptions::PyValueError;
 use tap::{TapOptional, TryConv};
 
 use super::validate_client_id;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{prelude::*, python::prelude::*};
 
 /// Sets the weapon of a player.
 #[pyfunction]
@@ -38,7 +38,12 @@ mod set_weapon_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::weapon_t,
+        prelude::*,
+        python::{embed::pyshinqlx_set_weapon, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

@@ -12,7 +12,10 @@ use std::{sync::LazyLock, time::Instant};
 
 use log::warn;
 
-use crate::engine::{FindCVar, prelude::*};
+use crate::engine::{
+    FindCVar,
+    types::{msg_t, netadr_t, netadrtype_t},
+};
 
 const TABLE_BITS: u32 = 11;
 const TABLE_SIZE: usize = 1 << TABLE_BITS;
@@ -543,7 +546,11 @@ mod query_rate_limiter_tests {
 #[cfg(test)]
 mod query_gate_tests {
     use super::{QUERY_GATE, reset_query_gates, steam_query_allowed};
-    use crate::{MAIN_ENGINE, engine::prelude::*, prelude::*};
+    use crate::{
+        MAIN_ENGINE,
+        engine::types::{NetadrBuilder, netadr_t, netadrtype_t},
+        test_prelude::*,
+    };
 
     fn query_address(type_: netadrtype_t) -> netadr_t {
         NetadrBuilder::default()

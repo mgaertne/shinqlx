@@ -7,9 +7,9 @@ use pyo3::{
 
 use super::{
     super::{COMMANDS, CommandInvokerMethods, Player, channels::ClientCommandChannel, is_false},
-    prelude::*,
+    dispatcher_debug_log, log_unexpected_return_value,
 };
-use crate::python::events_enum::EventName;
+use crate::python::{PythonReturnCodes, events_enum::EventName, log_exception, prelude::*};
 
 /// Event that triggers with any client command.
 #[pyclass(module = "_events", name = "ClientCommandDispatcher", extends = EventDispatcher, frozen)]
@@ -150,15 +150,16 @@ mod client_command_dispatcher_tests {
 
     use pyo3::{
         intern,
-        prelude::*,
         types::{PyBool, PyString},
     };
     use rstest::rstest;
 
     use super::{ClientCommandDispatcher, ClientCommandDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes,
             commands::{Command, CommandInvoker, CommandInvokerMethods, CommandPriorities},
@@ -166,12 +167,13 @@ mod client_command_dispatcher_tests {
                 CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 EventDispatcherMethods,
             },
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 default_test_player, python_function_raising_exception, python_function_returning,
                 test_plugin,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

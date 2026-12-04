@@ -6,7 +6,6 @@ use pyo3::{
     append_to_inittab,
     ffi::Py_IsInitialized,
     intern,
-    prelude::*,
     types::{PyDict, PyInt, PyString, PyTuple},
 };
 
@@ -24,6 +23,7 @@ use super::{
     name_of, pyshinqlx_module,
     stats_listener::handle_zmq_msg,
 };
+use crate::python::prelude::*;
 
 /// Starts the embedded interpreter with the shinqlx module and some event dispatchers.
 pub fn prepare_python() {
@@ -159,7 +159,7 @@ pub fn dispatcher_debug_log(message: &str) {
 /// Formats the arguments of a client command event the way the event dispatchers do for logging.
 pub fn format_client_command_arguments() -> String {
     Python::attach(|py| {
-        let player = Bound::new(py, super::player::Player::from_client_id(3, None))
+        let player = Bound::new(py, Player::from_client_id(3, None))
             .expect("could not create player object");
         let args = PyTuple::new(
             py,

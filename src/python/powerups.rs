@@ -1,7 +1,8 @@
 use derive_more::Display;
 use pyo3::types::PyTuple;
 
-use super::{int_tuple::extract_int_array, prelude::*};
+use super::int_tuple::extract_int_array;
+use crate::python::prelude::*;
 
 /// A struct sequence containing all the powerups of the game.
 #[pyclass(
@@ -60,7 +61,10 @@ mod powerups_tests {
     use rstest::rstest;
     use tap::Conv;
 
-    use crate::{prelude::serial, python::prelude::*};
+    use crate::{
+        python::{Powerups, prelude::*},
+        test_prelude::{serial, *},
+    };
 
     #[test]
     fn powerups_from_integer_array() {

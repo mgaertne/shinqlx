@@ -30,7 +30,11 @@ mod set_cvar_limit_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::cvar_flags,
+        python::{embed::pyshinqlx_set_cvar_limit, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

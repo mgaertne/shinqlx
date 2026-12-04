@@ -10,7 +10,10 @@ use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering
 use std::sync::Mutex;
 
 use crate::{
-    engine::{FindCVar, SendServerCommand, prelude::*},
+    engine::{
+        FindCVar, SendServerCommand,
+        types::{MAX_CLIENTS, clientState_t},
+    },
     prelude::*,
 };
 

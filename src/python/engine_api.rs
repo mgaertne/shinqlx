@@ -7,15 +7,19 @@ use pyo3::{
 };
 use tap::Conv;
 
-use super::{Teams, prelude::*};
+use super::Teams;
 #[cfg(test)]
 use crate::hooks::mock_hooks::shinqlx_set_configstring;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_set_configstring;
 use crate::{
     MAIN_ENGINE,
-    engine::{ConsoleCommand, FindCVar, GetCVar, GetConfigstring, SetCVarForced, prelude::*},
+    engine::{
+        ConsoleCommand, FindCVar, GetCVar, GetConfigstring, SetCVarForced,
+        types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
+    },
     prelude::QuakeLiveEngine,
+    python::{clean_text, prelude::*},
 };
 
 /// Runs the action with the main engine or raises an `EnvironmentError` if it is not set.
@@ -549,15 +553,15 @@ pub(crate) fn set_map_subtitles(module: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 mod set_map_subtitles_tests {
     use mockall::predicate;
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::{MapTitles, map_titles, set_map_subtitles};
     use crate::{
-        engine::prelude::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE},
+        engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE},
         hooks::mock_hooks::shinqlx_set_configstring_context,
-        prelude::*,
-        python::pyshinqlx_setup_fixture::*,
+        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
+        test_prelude::*,
     };
 
     /// Puts the plugins version back to its initial value, also when the test panics.

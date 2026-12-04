@@ -43,7 +43,7 @@ pub(crate) fn scan_parallel<R: MapFileSystem>(
     pool: &rayon::ThreadPool,
     make_reader: impl Fn() -> R + Sync + Send,
 ) -> Snapshot {
-    use rayon::prelude::*;
+    use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 
     scan_with(fs, homepath, |paths| {
         pool.install(|| {

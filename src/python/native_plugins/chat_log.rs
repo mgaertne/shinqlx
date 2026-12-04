@@ -4,14 +4,14 @@ use std::{fs::create_dir_all, path::Path};
 use chrono::Local;
 use log::{Level, Record};
 use log4rs::append::Append;
-use pyo3::{exceptions::PyEnvironmentError, prelude::*};
+use pyo3::exceptions::PyEnvironmentError;
 
 use super::{create_cvar, cvar_int, register_hook};
 use crate::{
     logging::{RotationDefaults, open_log_file},
     python::{
         AbstractChannel, AbstractChannelMethods, Command, Player, PlayerMethods, Plugin,
-        clean_text, commands::CommandPriorities, events_enum::EventName, get_cvar,
+        clean_text, commands::CommandPriorities, events_enum::EventName, get_cvar, prelude::*,
         string_enums::ChatChannel,
     },
 };
@@ -163,13 +163,15 @@ mod chat_log_tests {
 
     use log::Record;
     use log4rs::append::Append;
-    use pyo3::{intern, prelude::*, types::PyString};
+    use pyo3::{intern, types::PyString};
     use rstest::rstest;
 
     use super::{ChatLog, create};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             Command, EVENT_DISPATCHERS, Player, Plugin,
             events::{
@@ -177,8 +179,10 @@ mod chat_log_tests {
                 EventDispatcherManagerMethods, PlayerConnectDispatcher, PlayerDisconnectDispatcher,
             },
             native_plugins::test_support::{named_channel, real_player},
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
         },
+        test_prelude::*,
     };
 
     #[derive(Debug, Clone, Default)]

@@ -1,7 +1,10 @@
 use tap::{TapOptional, TryConv};
 
 use super::validate_client_id;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{
+    prelude::*,
+    python::{Flight, prelude::*},
+};
 
 /// Sets a player's flight parameters, such as current fuel, max fuel and so on.
 #[pyfunction]
@@ -32,7 +35,11 @@ mod set_flight_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        prelude::*,
+        python::{Flight, embed::pyshinqlx_set_flight, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

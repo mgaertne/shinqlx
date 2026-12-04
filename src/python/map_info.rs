@@ -11,10 +11,12 @@ use pyo3::{
 
 use super::{
     GameTypes,
-    prelude::*,
     string_enums::{Factories, MapSourceKind},
 };
-use crate::maps::model::{self, SourceKind};
+use crate::{
+    maps::{model, model::SourceKind},
+    python::prelude::*,
+};
 
 /// A value as Python writes it, `None` for a missing one.
 pub(super) fn repr_option<T: core::fmt::Debug>(value: Option<&T>) -> String {
@@ -402,7 +404,7 @@ impl FactoryInfo {
 #[cfg(test)]
 mod map_info_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::{intern, prelude::*, types::PyTuple};
+    use pyo3::{intern, types::PyTuple};
     use rstest::rstest;
     use serial_test::serial;
 
@@ -413,7 +415,7 @@ mod map_info_tests {
             factory::Factory,
             model::{ArenaInfo as CoreArena, MapInfo as CoreMap, WorldSpawn},
         },
-        python::pyshinqlx_setup_fixture::*,
+        python::pyshinqlx_setup_fixture::pyshinqlx_setup,
     };
 
     fn source() -> model::MapSource {

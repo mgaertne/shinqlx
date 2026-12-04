@@ -12,7 +12,6 @@ use pyo3::{
     IntoPyObjectExt, PyTraverseError, PyVisit,
     exceptions::{PyEnvironmentError, PyKeyError, PyValueError},
     intern,
-    prelude::*,
     types::{IntoPyDict, PyBool, PyDict, PyInt, PyString},
 };
 use regex_lite::{Regex, RegexBuilder};
@@ -21,13 +20,37 @@ use tap::{TapFallible, TapOptional};
 use super::{
     BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, EVENT_DISPATCHERS,
     FREE_CHAT_CHANNEL, ParsedVariables, RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL,
-    event_dispatcher, get_cvar, is_false, is_vote_active, late_init, log_debug, log_exception,
-    prelude::*, set_map_subtitles,
+    event_dispatcher, is_false, is_vote_active, late_init, log_debug, log_exception,
+    set_map_subtitles,
 };
 use crate::{
     MAIN_ENGINE,
-    engine::{GetConfigstring, prelude::*},
-    python::events_enum::EventName,
+    engine::{
+        GetConfigstring,
+        types::{CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING, MAX_CLIENTS},
+    },
+    python::{
+        AbstractChannel, MAX_MSG_LENGTH, RconDummyPlayer,
+        commands::CommandInvokerMethods,
+        events::{
+            ChatEventDispatcherMethods, ClientCommandDispatcherMethods,
+            ConsolePrintDispatcherMethods, CvarChangedDispatcherMethods, DamageDispatcherMethods,
+            FlagStatusDispatcherMethods, FrameEventDispatcherMethods,
+            GameCountdownDispatcherMethods, ItemPickupDispatcherMethods,
+            ItemTouchDispatcherMethods, KamikazeExplodeDispatcherMethods,
+            KamikazeUseDispatcherMethods, MapDispatcherMethods, MedalDispatcherMethods,
+            NewGameDispatcherMethods, ObjectiveDispatcherMethods, PlayerConnectDispatcherMethods,
+            PlayerDisconnectDispatcherMethods, PlayerLoadedDispatcherMethods,
+            PlayerSpawnDispatcherMethods, RoundCountdownDispatcherMethods,
+            RoundStartDispatcherMethods, ServerCommandDispatcherMethods,
+            SetConfigstringDispatcherMethods, TeamSwitchAttemptDispatcherMethods,
+            UserinfoDispatcherMethods, VoteCalledDispatcherMethods, VoteDispatcherMethods,
+            VoteEndedDispatcherMethods, VoteStartedDispatcherMethods, WeaponFiredDispatcherMethods,
+        },
+        events_enum::EventName,
+        get_cvar, parse_variables,
+        prelude::*,
+    },
 };
 
 fn try_handle_rcon(py: Python<'_>, cmd: &str) -> PyResult<Option<bool>> {
@@ -62,16 +85,21 @@ pub(crate) fn handle_rcon(py: Python<'_>, cmd: &str) -> Option<bool> {
 
 #[cfg(test)]
 mod handle_rcon_tests {
-    use pyo3::{intern, prelude::*, types::PyString};
-    use rstest::*;
+    use pyo3::{intern, types::PyString};
+    use rstest::rstest;
 
     use super::{handle_rcon, try_handle_rcon};
     use crate::{
-        prelude::*,
         python::{
-            COMMANDS, EVENT_DISPATCHERS, commands::CommandPriorities, prelude::*,
-            pyshinqlx_test_support::*,
+            COMMANDS, Command, CommandInvoker, CommandInvokerMethods, EVENT_DISPATCHERS,
+            commands::CommandPriorities,
+            events::{CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods},
+            prelude::*,
+            pyshinqlx_test_support::{
+                capturing_hook, python_function_raising_exception, test_plugin,
+            },
         },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -293,11 +321,11 @@ impl Outcome {
 mod outcome_tests {
     use alloc::borrow::Cow;
 
-    use pyo3::{prelude::*, types::PyBool};
-    use rstest::*;
+    use pyo3::types::PyBool;
+    use rstest::rstest;
 
     use super::Outcome;
-    use crate::{prelude::*, python::prelude::*};
+    use crate::{python::prelude::*, test_prelude::*};
 
     #[rstest]
     #[case(Outcome::Blocked, None)]
@@ -650,18 +678,16 @@ mod handle_client_command_tests {
     use pyo3::{
         exceptions::{PyAssertionError, PyEnvironmentError},
         intern,
-        prelude::*,
         types::{IntoPyDict, PyBool},
     };
     use rstest::rstest;
 
     use super::{handle_client_command, try_handle_client_command};
     use crate::{
-        engine::prelude::{
-            CS_VOTE_STRING, CVar, CVarBuilder, MockClient, MockGameEntityBuilder, clientState_t,
-            cvar_t, privileges_t, team_t,
+        engine::{
+            CVar,
+            types::{CS_VOTE_STRING, CVarBuilder, clientState_t, cvar_t, privileges_t, team_t},
         },
-        prelude::*,
         python::{
             BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, EVENT_DISPATCHERS, FREE_CHAT_CHANNEL,
             PythonReturnCodes::RET_STOP_EVENT,
@@ -674,9 +700,11 @@ mod handle_client_command_tests {
                 TeamSwitchAttemptDispatcher, UserinfoDispatcher, VoteCalledDispatcher,
                 VoteDispatcher, VoteStartedDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::*,
+            pyshinqlx_test_support::{ReplacedGlobal, capturing_hook, python_function_returning},
         },
+        test_prelude::{MockClient, MockGameEntityBuilder, *},
     };
 
     #[rstest]
@@ -3407,19 +3435,19 @@ mod handle_server_command_tests {
     use core::borrow::BorrowMut;
 
     use mockall::predicate;
-    use pyo3::{exceptions::PyEnvironmentError, intern, prelude::*, types::PyBool};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use rstest::rstest;
 
     use super::{handle_server_command, try_handle_server_command};
     use crate::{
         engine::{
-            prelude::{
-                CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, CVar, CVarBuilder, MockClient,
-                clientState_t, cvar_t, privileges_t, team_t,
-            },
+            CVar,
             qagame::game_entity::MockGameEntityBuilder,
+            types::{
+                CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, CVarBuilder, clientState_t, cvar_t,
+                privileges_t, team_t,
+            },
         },
-        prelude::*,
         python::{
             EVENT_DISPATCHERS,
             PythonReturnCodes::RET_STOP_EVENT,
@@ -3428,9 +3456,11 @@ mod handle_server_command_tests {
                 EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 EventDispatcherMethods, ServerCommandDispatcher, VoteEndedDispatcher,
             },
-            pyshinqlx_setup_fixture::*,
-            pyshinqlx_test_support::*,
+            prelude::*,
+            pyshinqlx_setup_fixture::pyshinqlx_setup,
+            pyshinqlx_test_support::{capturing_hook, python_function_returning},
         },
+        test_prelude::{MockClient, *},
     };
 
     #[rstest]
@@ -3948,20 +3978,24 @@ mod handle_frame_tests {
     use pyo3::{
         exceptions::{PyEnvironmentError, PyValueError},
         intern,
-        prelude::*,
         types::{IntoPyDict, PyBool, PyDict, PyTuple},
     };
     use rstest::rstest;
 
     use super::{handle_frame, transfer_next_frame_tasks, try_handle_frame, try_run_frame_tasks};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
-        python::{
-            EVENT_DISPATCHERS, EventDispatcher, EventDispatcherManager,
-            EventDispatcherManagerMethods, EventDispatcherMethods, FrameEventDispatcher,
-            commands::CommandPriorities, pyshinqlx_setup, pyshinqlx_test_support::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
         },
+        python::{
+            EVENT_DISPATCHERS, EventDispatcher, EventDispatcherManager, EventDispatcherMethods,
+            commands::CommandPriorities,
+            events::{EventDispatcherManagerMethods, FrameEventDispatcher},
+            prelude::*,
+            pyshinqlx_test_support::capturing_hook,
+        },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]
@@ -4492,14 +4526,16 @@ mod handle_new_game_tests {
     use alloc::ffi::CString;
     use core::{borrow::BorrowMut, sync::atomic::Ordering};
 
-    use pyo3::{exceptions::PyEnvironmentError, intern, prelude::*};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, intern};
+    use rstest::rstest;
 
     use super::{IS_FIRST_GAME, handle_new_game, try_handle_new_game};
     use crate::{
-        engine::prelude::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CVar, CVarBuilder, cvar_t},
+        engine::{
+            CVar,
+            types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CVarBuilder, cvar_t},
+        },
         hooks::mock_hooks::shinqlx_set_configstring_context,
-        prelude::*,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -4507,9 +4543,10 @@ mod handle_new_game_tests {
                 EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 EventDispatcherMethods, MapDispatcher, NewGameDispatcher,
             },
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{run_all_frame_tasks, *},
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]
@@ -5307,18 +5344,19 @@ mod handle_set_configstring_tests {
     use pyo3::{
         exceptions::{PyAssertionError, PyEnvironmentError, PyKeyError, PyValueError},
         intern,
-        prelude::*,
         types::PyBool,
     };
     use rstest::rstest;
 
     use super::{AD_ROUND_NUMBER, handle_set_configstring, try_handle_set_configstring};
     use crate::{
-        engine::prelude::{
-            CS_ALLREADY_TIME, CS_AUTHOR, CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING, CVar,
-            CVarBuilder, cvar_t,
+        engine::{
+            CVar,
+            types::{
+                CS_ALLREADY_TIME, CS_AUTHOR, CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING,
+                CVarBuilder, cvar_t,
+            },
         },
-        prelude::*,
         python::{
             EVENT_DISPATCHERS,
             PythonReturnCodes::RET_STOP_EVENT,
@@ -5328,9 +5366,10 @@ mod handle_set_configstring_tests {
                 EventDispatcherMethods, GameCountdownDispatcher, RoundCountdownDispatcher,
                 RoundStartDispatcher, SetConfigstringDispatcher, VoteStartedDispatcher,
             },
-            pyshinqlx_setup,
-            pyshinqlx_test_support::*,
+            prelude::*,
+            pyshinqlx_test_support::{capturing_hook, python_function_returning},
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]
@@ -6569,16 +6608,15 @@ mod handle_player_connect_tests {
     use core::borrow::BorrowMut;
 
     use mockall::predicate;
-    use pyo3::{exceptions::PyEnvironmentError, intern, prelude::*, types::PyBool};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use rstest::rstest;
 
     use super::{handle_player_connect, try_handle_player_connect};
     use crate::{
-        engine::prelude::{
-            CVar, CVarBuilder, MockClient, MockGameEntityBuilder, clientState_t, cvar_t,
-            privileges_t, team_t,
+        engine::{
+            CVar,
+            types::{CVarBuilder, clientState_t, cvar_t, privileges_t, team_t},
         },
-        prelude::*,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -6586,9 +6624,11 @@ mod handle_player_connect_tests {
                 EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 EventDispatcherMethods, PlayerConnectDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::*,
+            pyshinqlx_test_support::{capturing_hook, python_function_returning},
         },
+        test_prelude::{MockClient, MockGameEntityBuilder, *},
     };
 
     #[rstest]
@@ -6815,16 +6855,15 @@ mod handle_player_loaded_tests {
     use core::borrow::BorrowMut;
 
     use mockall::predicate;
-    use pyo3::{exceptions::PyEnvironmentError, intern, prelude::*, types::PyBool};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use rstest::rstest;
 
     use super::{handle_player_loaded, try_handle_player_loaded};
     use crate::{
-        engine::prelude::{
-            CVar, CVarBuilder, MockClient, MockGameEntityBuilder, clientState_t, cvar_t,
-            privileges_t, team_t,
+        engine::{
+            CVar,
+            types::{CVarBuilder, clientState_t, cvar_t, privileges_t, team_t},
         },
-        prelude::*,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -6832,9 +6871,11 @@ mod handle_player_loaded_tests {
                 EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 EventDispatcherMethods, PlayerLoadedDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::*,
+            pyshinqlx_test_support::capturing_hook,
         },
+        test_prelude::{MockClient, MockGameEntityBuilder, *},
     };
 
     #[rstest]
@@ -7000,16 +7041,15 @@ mod handle_player_disconnect_tests {
     use core::borrow::BorrowMut;
 
     use mockall::predicate;
-    use pyo3::{exceptions::PyEnvironmentError, intern, prelude::*, types::PyBool};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use rstest::rstest;
 
     use super::{handle_player_disconnect, try_handle_player_disconnect};
     use crate::{
-        engine::prelude::{
-            CVar, CVarBuilder, MockClient, MockGameEntityBuilder, clientState_t, cvar_t,
-            privileges_t, team_t,
+        engine::{
+            CVar,
+            types::{CVarBuilder, clientState_t, cvar_t, privileges_t, team_t},
         },
-        prelude::*,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -7017,9 +7057,11 @@ mod handle_player_disconnect_tests {
                 EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 EventDispatcherMethods, PlayerDisconnectDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::*,
+            pyshinqlx_test_support::capturing_hook,
         },
+        test_prelude::{MockClient, MockGameEntityBuilder, *},
     };
 
     #[rstest]
@@ -7175,16 +7217,15 @@ mod handle_player_spawn_tests {
     use core::borrow::BorrowMut;
 
     use mockall::predicate;
-    use pyo3::{exceptions::PyEnvironmentError, intern, prelude::*, types::PyBool};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use rstest::rstest;
 
     use super::{handle_player_spawn, try_handle_player_spawn};
     use crate::{
-        engine::prelude::{
-            CVar, CVarBuilder, MockClient, MockGameEntityBuilder, clientState_t, cvar_t,
-            privileges_t, team_t,
+        engine::{
+            CVar,
+            types::{CVarBuilder, clientState_t, cvar_t, privileges_t, team_t},
         },
-        prelude::*,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -7192,9 +7233,11 @@ mod handle_player_spawn_tests {
                 EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 EventDispatcherMethods, PlayerSpawnDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::*,
+            pyshinqlx_test_support::capturing_hook,
         },
+        test_prelude::{MockClient, MockGameEntityBuilder, *},
     };
 
     #[rstest]
@@ -7357,16 +7400,16 @@ pub(crate) fn handle_cvar_changed(
 
 #[cfg(test)]
 mod handle_cvar_changed_tests {
-    use pyo3::{exceptions::PyEnvironmentError, prelude::*};
-    use rstest::*;
+    use pyo3::exceptions::PyEnvironmentError;
+    use rstest::rstest;
 
     use super::try_handle_cvar_changed;
     use crate::{
-        prelude::*,
         python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager,
+            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
         },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -7416,16 +7459,16 @@ pub(crate) fn handle_weapon_fired(py: Python<'_>, client_id: i32, weapon: i32) -
 
 #[cfg(test)]
 mod handle_weapon_fired_tests {
-    use pyo3::{exceptions::PyEnvironmentError, prelude::*};
-    use rstest::*;
+    use pyo3::exceptions::PyEnvironmentError;
+    use rstest::rstest;
 
     use super::try_handle_weapon_fired;
     use crate::{
-        prelude::*,
         python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager,
+            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
         },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -7486,16 +7529,16 @@ pub(crate) fn handle_objective(
 
 #[cfg(test)]
 mod handle_objective_tests {
-    use pyo3::{exceptions::PyEnvironmentError, prelude::*};
-    use rstest::*;
+    use pyo3::exceptions::PyEnvironmentError;
+    use rstest::rstest;
 
     use super::try_handle_objective;
     use crate::{
-        prelude::*,
         python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager,
+            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
         },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -7551,16 +7594,16 @@ pub(crate) fn handle_medal(py: Python<'_>, client_id: i32, medal: &str, total: i
 
 #[cfg(test)]
 mod handle_medal_tests {
-    use pyo3::{exceptions::PyEnvironmentError, prelude::*};
-    use rstest::*;
+    use pyo3::exceptions::PyEnvironmentError;
+    use rstest::rstest;
 
     use super::try_handle_medal;
     use crate::{
-        prelude::*,
         python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager,
+            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
         },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -7641,16 +7684,16 @@ pub(crate) fn handle_flag_status(
 
 #[cfg(test)]
 mod handle_flag_status_tests {
-    use pyo3::{exceptions::PyEnvironmentError, prelude::*};
-    use rstest::*;
+    use pyo3::exceptions::PyEnvironmentError;
+    use rstest::rstest;
 
     use super::{flag_status_name, flag_team_name, try_handle_flag_status};
     use crate::{
-        prelude::*,
         python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager,
+            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
         },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -7729,16 +7772,16 @@ pub(crate) fn handle_item_pickup(
 
 #[cfg(test)]
 mod handle_item_pickup_tests {
-    use pyo3::{exceptions::PyEnvironmentError, prelude::*, types::PyBool};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, types::PyBool};
+    use rstest::rstest;
 
     use super::{handle_item_pickup, try_handle_item_pickup};
     use crate::{
-        prelude::*,
         python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager,
+            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
         },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -7823,16 +7866,16 @@ pub(crate) fn handle_item_touch(
 
 #[cfg(test)]
 mod handle_item_touch_tests {
-    use pyo3::{exceptions::PyEnvironmentError, prelude::*, types::PyBool};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, types::PyBool};
+    use rstest::rstest;
 
     use super::{handle_item_touch, try_handle_item_touch};
     use crate::{
-        prelude::*,
         python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager,
+            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
         },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -7908,16 +7951,15 @@ mod handle_kamikaze_use_tests {
     use core::borrow::BorrowMut;
 
     use mockall::predicate;
-    use pyo3::{exceptions::PyEnvironmentError, intern, prelude::*, types::PyBool};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use rstest::rstest;
 
     use super::{handle_kamikaze_use, try_handle_kamikaze_use};
     use crate::{
-        engine::prelude::{
-            CVar, CVarBuilder, MockClient, MockGameEntityBuilder, clientState_t, cvar_t,
-            privileges_t, team_t,
+        engine::{
+            CVar,
+            types::{CVarBuilder, clientState_t, cvar_t, privileges_t, team_t},
         },
-        prelude::*,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -7925,9 +7967,11 @@ mod handle_kamikaze_use_tests {
                 EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 EventDispatcherMethods, KamikazeUseDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::*,
+            pyshinqlx_test_support::capturing_hook,
         },
+        test_prelude::{MockClient, MockGameEntityBuilder, *},
     };
 
     #[rstest]
@@ -8102,16 +8146,15 @@ mod handle_kamikaze_explode_tests {
     use core::borrow::BorrowMut;
 
     use mockall::predicate;
-    use pyo3::{exceptions::PyEnvironmentError, intern, prelude::*, types::PyBool};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use rstest::rstest;
 
     use super::{handle_kamikaze_explode, try_handle_kamikaze_explode};
     use crate::{
-        engine::prelude::{
-            CVar, CVarBuilder, MockClient, MockGameEntityBuilder, clientState_t, cvar_t,
-            privileges_t, team_t,
+        engine::{
+            CVar,
+            types::{CVarBuilder, clientState_t, cvar_t, privileges_t, team_t},
         },
-        prelude::*,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -8119,9 +8162,11 @@ mod handle_kamikaze_explode_tests {
                 EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 EventDispatcherMethods, KamikazeExplodeDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::*,
+            pyshinqlx_test_support::capturing_hook,
         },
+        test_prelude::{MockClient, MockGameEntityBuilder, *},
     };
 
     #[rstest]
@@ -8440,18 +8485,20 @@ mod handle_damage_tests {
     use core::borrow::BorrowMut;
 
     use mockall::predicate;
-    use pyo3::{exceptions::PyEnvironmentError, intern, prelude::*};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, intern};
+    use rstest::rstest;
 
     use super::{handle_damage, try_handle_damage};
     use crate::{
-        engine::prelude::{
-            CVar, CVarBuilder, DAMAGE_NO_ARMOR, DAMAGE_NO_PROTECTION, DAMAGE_RADIUS, MockClient,
-            MockGameEntityBuilder, clientState_t, cvar_t,
-            meansOfDeath_t::{MOD_ROCKET, MOD_ROCKET_SPLASH, MOD_TRIGGER_HURT},
-            privileges_t, team_t,
+        engine::{
+            CVar,
+            types::{
+                CVarBuilder, DAMAGE_NO_ARMOR, DAMAGE_NO_PROTECTION, DAMAGE_RADIUS, clientState_t,
+                cvar_t,
+                meansOfDeath_t::{MOD_ROCKET, MOD_ROCKET_SPLASH, MOD_TRIGGER_HURT},
+                privileges_t, team_t,
+            },
         },
-        prelude::*,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -8459,9 +8506,11 @@ mod handle_damage_tests {
                 DamageDispatcher, EventDispatcher, EventDispatcherManager,
                 EventDispatcherManagerMethods, EventDispatcherMethods,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::*,
+            pyshinqlx_test_support::capturing_hook,
         },
+        test_prelude::{MockClient, MockGameEntityBuilder, *},
     };
 
     #[rstest]
@@ -8869,8 +8918,8 @@ mod handle_console_print_tests {
     use core::borrow::BorrowMut;
 
     use mockall::predicate;
-    use pyo3::{exceptions::PyEnvironmentError, intern, prelude::*, types::PyBool};
-    use rstest::*;
+    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use rstest::rstest;
     use tap::TapOptional;
 
     use super::{
@@ -8878,21 +8927,24 @@ mod handle_console_print_tests {
         try_handle_console_print,
     };
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         hooks::mock_hooks::shinqlx_com_printf_context,
-        prelude::*,
         python::{
-            EVENT_DISPATCHERS,
+            ConsoleChannel, EVENT_DISPATCHERS,
             PythonReturnCodes::RET_STOP_EVENT,
             commands::CommandPriorities,
             events::{
                 ConsolePrintDispatcher, EventDispatcher, EventDispatcherManager,
                 EventDispatcherManagerMethods, EventDispatcherMethods,
             },
-            prelude::ConsoleChannel,
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::*,
+            pyshinqlx_test_support::{capturing_hook, python_function_returning},
         },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -9266,13 +9318,14 @@ impl PrintRedirectorMethods for Bound<'_, PrintRedirector> {
 
 #[cfg(test)]
 mod print_redirector_tests {
-    use pyo3::{exceptions::PyValueError, intern, prelude::*};
-    use rstest::*;
+    use pyo3::{exceptions::PyValueError, intern};
+    use rstest::rstest;
 
     use super::PrintRedirector;
     use crate::python::{
-        prelude::ChatChannel,
-        pyshinqlx_setup_fixture::*,
+        ChatChannel,
+        prelude::*,
+        pyshinqlx_setup_fixture::pyshinqlx_setup,
         pyshinqlx_test_support::{recorded_replies, recording_channel},
     };
 
@@ -9364,11 +9417,10 @@ pub(crate) fn redirect_print(
 
 #[cfg(test)]
 mod redirect_print_tests {
-    use pyo3::prelude::*;
-    use rstest::*;
+    use rstest::rstest;
 
     use super::redirect_print;
-    use crate::python::{prelude::ChatChannel, pyshinqlx_setup_fixture::*};
+    use crate::python::{ChatChannel, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -9408,9 +9460,8 @@ mod register_handlers_tests {
     reason = "the mock module is named like the module it replaces"
 )]
 pub(crate) mod handlers {
-    use pyo3::prelude::*;
-
     use super::Outcome;
+    use crate::python::prelude::*;
 
     #[allow(
         clippy::needless_lifetimes,

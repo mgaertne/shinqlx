@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use parking_lot::Mutex;
-use pyo3::{intern, prelude::*, types::PyDict};
+use pyo3::{intern, types::PyDict};
 
 use super::{
     departures::RecentDepartures,
@@ -17,8 +17,8 @@ use super::{
 };
 use crate::python::{
     AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, commands::CommandPriorities,
-    defer_next_frame, events_enum::EventName, player_key, plugin::PluginMethods,
-    pyshinqlx_client_command,
+    defer_next_frame, embed::pyshinqlx_client_command, events_enum::EventName, player_key,
+    plugin::PluginMethods, prelude::*,
 };
 
 const STOP_ALL: i32 = PythonReturnCodes::RET_STOP_ALL as i32;
@@ -321,15 +321,11 @@ mod silence_tests {
     use core::ffi::CStr;
     use std::collections::HashMap;
 
-    use pyo3::{
-        prelude::*,
-        types::{IntoPyDict, PyDict, PyDictMethods, PyString},
-    };
+    use pyo3::types::{IntoPyDict, PyDict, PyDictMethods, PyString};
     use rstest::rstest;
 
     use super::{STOP_ALL, Silence, Silenced, silences_key};
     use crate::{
-        prelude::*,
         python::{
             AbstractChannel, Player, Plugin, PythonReturnCodes,
             native_plugins::{
@@ -340,11 +336,13 @@ mod silence_tests {
                 timed_entries::now,
             },
             plugin::PluginMethods,
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{
                 RestoredAttribute, recorded_replies, recording_channel, with_connected_players,
             },
         },
+        test_prelude::*,
     };
 
     const CALLER_ID: i64 = 1001;
@@ -1226,12 +1224,11 @@ mod silence_tests {
 
 #[cfg(test)]
 mod silence_creation_tests {
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::create;
     use crate::{
-        prelude::*,
         python::{
             COMMANDS, EVENT_DISPATCHERS, Plugin,
             commands::CommandInvoker,
@@ -1239,9 +1236,11 @@ mod silence_creation_tests {
                 ClientCommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 PlayerDisconnectDispatcher, PlayerLoadedDispatcher, UserinfoDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{RestoredAttribute, engine_with_cvars},
         },
+        test_prelude::*,
     };
 
     #[rstest]

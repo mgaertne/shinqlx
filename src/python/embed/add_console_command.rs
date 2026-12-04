@@ -23,7 +23,10 @@ mod add_console_command_tests {
     use rstest::rstest;
 
     use super::cmd_py_command;
-    use crate::{prelude::*, python::prelude::*};
+    use crate::{
+        python::{embed::pyshinqlx_add_console_command, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

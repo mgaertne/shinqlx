@@ -41,9 +41,16 @@ mod set_cvar_once_tests {
         types::{PyDict, PyInt, PyString},
         wrap_pyfunction,
     };
-    use rstest::*;
+    use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_flags, cvar_t},
+        },
+        python::{embed::pyshinqlx_set_cvar_once, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

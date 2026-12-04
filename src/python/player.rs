@@ -18,12 +18,33 @@ use pyo3::{
 use tap::{TapOptional, TryConv};
 
 use super::{
-    ConnectionStates, Teams, addadmin, addmod, addscore, ban, console_command, demote, mute,
-    prelude::*, put, quoted_text, tempban, unmute,
+    ConnectionStates, Teams, addadmin, addmod, addscore, ban, demote, mute, put, quoted_text,
+    tempban, unmute,
 };
 use crate::{
     MAIN_ENGINE,
-    engine::{GameAddEvent, GetConfigstring, SetConfigstring, prelude::*},
+    engine::{
+        GameAddEvent, GetConfigstring, SetConfigstring,
+        types::{CS_PLAYERS, clientState_t, entity_event_t, privileges_t, weapon_t},
+    },
+    prelude::*,
+    python::{
+        Flight, Holdable, PlayerInfo, PlayerState, PlayerStats, Powerups, TellChannel, Vector3,
+        Weapons,
+        channels::AbstractChannelMethods,
+        clean_text, console_command,
+        embed::{
+            pyshinqlx_client_command, pyshinqlx_drop_holdable, pyshinqlx_kick, pyshinqlx_noclip,
+            pyshinqlx_player_spawn, pyshinqlx_player_state, pyshinqlx_player_stats,
+            pyshinqlx_players_info, pyshinqlx_send_server_command, pyshinqlx_set_ammo,
+            pyshinqlx_set_armor, pyshinqlx_set_flight, pyshinqlx_set_health,
+            pyshinqlx_set_holdable, pyshinqlx_set_position, pyshinqlx_set_powerups,
+            pyshinqlx_set_privileges, pyshinqlx_set_score, pyshinqlx_set_velocity,
+            pyshinqlx_set_weapon, pyshinqlx_set_weapons, pyshinqlx_slay_with_mod,
+        },
+        name_of, parse_variables,
+        prelude::*,
+    },
 };
 
 create_exception!(

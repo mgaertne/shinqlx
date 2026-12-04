@@ -14,10 +14,8 @@ use tap::TapOptional;
 
 use crate::{
     MAIN_ENGINE,
-    engine::prelude::{
-        CurrentLevel, GameEntity, gclient_t, gentity_t, playerState_t, statIndex_t, trace_t,
-        weapon_t,
-    },
+    engine::types::{gclient_t, gentity_t, playerState_t, statIndex_t, trace_t, weapon_t},
+    prelude::{CurrentLevel, GameEntity},
 };
 
 const KEEP_ARMOR: c_int = 1;
@@ -247,7 +245,10 @@ mod race_touch_tests {
     use super::{
         MACHINEGUN_BIT, NoResetMark, RaceTouch, classify, is_repeated_start, reset_player, text_of,
     };
-    use crate::engine::prelude::*;
+    use crate::engine::types::{
+        GClientBuilder, GEntityBuilder, PlayerStateBuilder, RaceInfoBuilder, gclient_t, gentity_t,
+        statIndex_t, weapon_t,
+    };
 
     #[rstest]
     #[case(

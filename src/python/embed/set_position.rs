@@ -1,7 +1,10 @@
 use tap::{TapOptional, TryConv};
 
 use super::validate_client_id;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{
+    prelude::*,
+    python::{Vector3, prelude::*},
+};
 
 /// Sets a player's position vector.
 #[pyfunction]
@@ -32,7 +35,11 @@ mod set_position_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        prelude::*,
+        python::{Vector3, embed::pyshinqlx_set_position, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

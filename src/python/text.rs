@@ -5,7 +5,7 @@ use itertools::Itertools;
 use log::warn;
 use pyo3::types::{IntoPyDict, PyDict, PyString};
 
-use super::prelude::*;
+use crate::python::prelude::*;
 
 fn is_color_tag_digit(byte: Option<&u8>) -> bool {
     byte.is_some_and(|digit| (b'0'..=b'7').contains(digit))
@@ -240,11 +240,11 @@ pub(super) fn pyshinqlx_parse_variables<'py>(
 
 #[cfg(test)]
 mod pyshinqlx_parse_variables_test {
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::pyshinqlx_parse_variables;
-    use crate::python::pyshinqlx_setup_fixture::*;
+    use crate::python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

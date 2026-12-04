@@ -6,10 +6,13 @@ use pyo3::{
 };
 
 use super::{
-    super::{CONSOLE_CHANNEL, owner, prelude::*},
+    super::{CONSOLE_CHANNEL, owner},
     Player,
 };
-use crate::engine::prelude::*;
+use crate::{
+    engine::types::{clientState_t, privileges_t, team_t},
+    python::{ConsoleChannel, PlayerInfo, channels::AbstractChannelMethods, prelude::*},
+};
 
 static _DUMMY_USERINFO: &str = r#"
 \ui_singlePlayerActive\0
@@ -150,12 +153,12 @@ impl<'py> AbstractDummyPlayerMethods<'py> for Bound<'py, AbstractDummyPlayer> {
 #[cfg(test)]
 mod pyshinqlx_abstract_dummy_player_tests {
     use pyo3::exceptions::{PyAttributeError, PyNotImplementedError};
-    use rstest::*;
+    use rstest::rstest;
 
     use super::{AbstractDummyPlayer, AbstractDummyPlayerMethods};
     use crate::{
-        prelude::{MockEngineBuilder, serial},
         python::prelude::*,
+        test_prelude::{MockEngineBuilder, serial, *},
     };
 
     #[rstest]
@@ -426,15 +429,18 @@ mod pyshinqlx_rcon_dummy_player_tests {
     use core::borrow::BorrowMut;
 
     use mockall::predicate;
-    use pyo3::{exceptions::PyEnvironmentError, prelude::*};
-    use rstest::*;
+    use pyo3::exceptions::PyEnvironmentError;
+    use rstest::rstest;
 
     use super::{RconDummyPlayer, RconDummyPlayerMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         hooks::mock_hooks::shinqlx_com_printf_context,
-        prelude::*,
-        python::{CONSOLE_CHANNEL, PlayerMethods, prelude::*},
+        python::{CONSOLE_CHANNEL, ConsoleChannel, PlayerMethods, prelude::*},
+        test_prelude::*,
     };
 
     #[rstest]

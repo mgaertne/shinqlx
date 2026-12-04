@@ -3,9 +3,11 @@ use core::{
     borrow::BorrowMut,
     ffi::{CStr, VaList, c_char, c_int},
     hint::cold_path,
+    ptr,
     sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering},
 };
 
+use log::{error, warn};
 use tap::{Conv, TapFallible, TapOptional, TryConv};
 
 #[cfg(feature = "demo-recording")]
@@ -15,18 +17,32 @@ use crate::fixes::zmq_rcon;
 use crate::{
     MAIN_ENGINE,
     engine::{
-        AddCommand, BuildScoreboard, ClientConnect, ClientEnterWorld, ClientSpawn, ComPrintf,
+        AddCommand, BuildScoreboard, CVar, ClientConnect, ClientEnterWorld, ClientSpawn, ComPrintf,
         ConsoleCommand, ExecuteClientCommand, FindCVar, FireWeaponOriginal, InitGame,
         RegisterDamage, RunFrame, SendServerCommand, SetConfigstring, SetCvarUndetected,
         SetModuleOffset, ShutdownGame, SpawnServer, StatsFlagStatusOriginal, StatsMedalOriginal,
-        TouchItem, prelude::*,
+        TouchItem,
+        types::{
+            MAX_CLIENTS, MAX_MSGLEN, MAX_STRING_CHARS, client_t, clientConnected_t, clientState_t,
+            cvar_t, gentity_t, msg_t, netadr_t, qboolean, trace_t, usercmd_t, vec3_t,
+        },
     },
     fixes::{
-        reliable_guard::{self, RELIABLE_GUARD, Verdict},
-        scoreboard_trim::{self, Scoreboard},
+        reliable_guard,
+        reliable_guard::{RELIABLE_GUARD, Verdict},
+        scoreboard_trim,
+        scoreboard_trim::Scoreboard,
     },
     prelude::*,
-    python::prelude::*,
+    python::{
+        client_command_dispatcher, client_connect_dispatcher, client_disconnect_dispatcher,
+        client_loaded_dispatcher, client_spawn_dispatcher, console_print_dispatcher,
+        cvar_changed_dispatcher, damage_dispatcher, events::event_listened_to,
+        flag_status_dispatcher, frame_dispatcher, item_pickup_dispatcher, item_touch_dispatcher,
+        kamikaze_explode_dispatcher, kamikaze_use_dispatcher, medal_dispatcher,
+        new_game_dispatcher, objective_dispatcher, prelude::*, server_command_dispatcher,
+        set_configstring_dispatcher, stats_feed_dispatcher, weapon_fired_dispatcher,
+    },
 };
 #[cfg(any(all(target_os = "linux", feature = "fps-patch"), test))]
 use crate::{engine::GetCvarUndetected, fixes::sv_fps_patch};
@@ -803,7 +819,7 @@ mod client_think_hook_tests {
     use mockall::predicate;
 
     use super::shinqlx_g_clientthink;
-    use crate::prelude::*;
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]
@@ -1024,10 +1040,14 @@ mod fire_weapon_hook_tests {
     use core::{borrow::BorrowMut, ptr};
 
     use mockall::predicate;
-    use rstest::*;
+    use rstest::rstest;
 
     use super::shinqlx_fire_weapon;
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::{GEntityBuilder, gentity_t, weapon_t},
+        prelude::*,
+        test_prelude::*,
+    };
 
     #[test]
     #[serial]
@@ -1103,10 +1123,14 @@ mod stats_hook_tests {
     use core::{borrow::BorrowMut, ptr};
 
     use mockall::predicate;
-    use rstest::*;
+    use rstest::rstest;
 
     use super::{shinqlx_stats_flag_status, shinqlx_stats_medal};
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::{GEntityBuilder, gentity_t},
+        prelude::*,
+        test_prelude::*,
+    };
 
     fn player_entity() -> MockGameEntity {
         let mut mock_gentity = MockGameEntity::new();
@@ -1232,13 +1256,19 @@ mod stats_hook_tests {
 
 #[cfg(test)]
 mod cvar_set2_hook_tests {
-    use core::borrow::BorrowMut;
+    use core::{borrow::BorrowMut, ptr};
 
     use mockall::predicate;
-    use rstest::*;
+    use rstest::rstest;
 
     use super::shinqlx_cvar_set2;
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::{
+            CVar,
+            types::{CVarBuilder, qboolean},
+        },
+        test_prelude::*,
+    };
 
     fn run_cvar_set2(old_value: &'static core::ffi::CStr, new_value: &'static core::ffi::CStr) {
         let mut old_cvar = CVarBuilder::default()
@@ -1378,12 +1408,15 @@ mod cvar_set2_hook_tests {
 
 #[cfg(test)]
 mod cvar_get_hook_tests {
-    use core::{borrow::BorrowMut, ffi::CStr};
+    use core::{borrow::BorrowMut, ffi::CStr, ptr};
 
-    use rstest::*;
+    use rstest::rstest;
 
     use super::shinqlx_cvar_get;
-    use crate::{engine::prelude::*, prelude::*};
+    use crate::{
+        engine::types::{CVarBuilder, cvar_flags},
+        test_prelude::*,
+    };
 
     #[test]
     #[serial]
@@ -1434,10 +1467,14 @@ mod touch_item_hook_tests {
     use core::{borrow::BorrowMut, ptr};
 
     use mockall::predicate;
-    use rstest::*;
+    use rstest::rstest;
 
     use super::shinqlx_touch_item;
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::{GEntityBuilder, gentity_t},
+        prelude::*,
+        test_prelude::*,
+    };
 
     fn entities(toucher_is_client: bool, item_available: [bool; 2]) {
         let mut toucher = GEntityBuilder::default()
@@ -1639,12 +1676,13 @@ mod hooks_tests {
     use core::{
         borrow::BorrowMut,
         ffi::{CStr, c_int},
+        mem, ptr,
         sync::atomic::{AtomicUsize, Ordering},
     };
 
     use mockall::predicate;
     use pretty_assertions::assert_eq;
-    use rstest::*;
+    use rstest::{fixture, rstest};
     use tap::Conv;
 
     use super::{
@@ -1658,10 +1696,18 @@ mod hooks_tests {
         shinqlx_sv_setconfigstring, shinqlx_sv_spawnserver, shinqlx_sys_setmoduleoffset,
     };
     use crate::{
-        engine::prelude::*,
+        engine::{
+            CVar,
+            types::{
+                CVarBuilder, ClientBuilder, GEntityBuilder, NetadrBuilder, UserCmdBuilder,
+                clientConnected_t, clientState_t, cvar_t, gentity_t, msg_t, netadr_t, netadrtype_t,
+                qboolean, usercmd_t, vec3_t,
+            },
+        },
         fixes::query_rate_limiter::reset_query_gates,
         prelude::*,
         python::{
+            events::{configure_no_debug_events, default_no_debug_events, set_event_listened_to},
             mock_python_tests::{
                 __client_command_dispatcher, __client_connect_dispatcher,
                 __client_loaded_dispatcher, __damage_dispatcher, __new_game_dispatcher,
@@ -1669,6 +1715,7 @@ mod hooks_tests {
             },
             prelude::*,
         },
+        test_prelude::*,
     };
 
     #[fixture]

@@ -1,7 +1,6 @@
 use pyo3::types::PyTuple;
 
-use super::prelude::*;
-use crate::python::{Player, events_enum::EventName};
+use crate::python::{Player, events_enum::EventName, prelude::*};
 
 /// Event that goes off when someone is killed.
 #[pyclass(module = "_events", name = "KillDispatcher", extends = EventDispatcher, frozen)]
@@ -62,25 +61,25 @@ impl<'py> KillDispatcherMethods<'py> for Bound<'py, KillDispatcher> {
 mod kill_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{
-        prelude::*,
-        types::{PyBool, PyString},
-    };
+    use pyo3::types::{PyBool, PyString};
     use rstest::rstest;
 
     use super::{KillDispatcher, KillDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 default_test_player, python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

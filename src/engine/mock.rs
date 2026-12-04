@@ -6,7 +6,14 @@ use pyo3::{Python, ffi::Py_IsInitialized};
 
 use crate::{
     composition::ENGINE_CALLBACKS,
-    engine::{callbacks::EngineCallbacks, prelude::*, *},
+    engine::{
+        callbacks::EngineCallbacks,
+        types::{
+            client_t, cvar_t, entity_event_t, gentity_t, gitem_t, msg_t, netadr_t, qboolean,
+            trace_t, usercmd_t, vec3_t,
+        },
+        *,
+    },
     fixes::scoreboard_trim::Scoreboard,
     python::pyshinqlx_test_support::drop_pending_frame_tasks,
 };
@@ -356,7 +363,7 @@ pub(crate) mod quake_functions {
         ptr,
     };
 
-    use crate::engine::prelude::{
+    use crate::engine::types::{
         cbufExec_t, client_t, cvar_t, entity_event_t, gentity_t, gitem_t, msg_t, netadr_t,
         qboolean, trace_t, usercmd_t, vec3_t,
     };

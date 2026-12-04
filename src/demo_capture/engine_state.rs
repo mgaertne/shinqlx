@@ -11,7 +11,14 @@ use super::{
     lifecycle::{GameState, Observation},
 };
 use crate::{
-    engine::{FindCVar, prelude::*, qagame::game_entity::entity_id_limit},
+    engine::{
+        FindCVar,
+        qagame::game_entity::entity_id_limit,
+        types::{
+            MAX_CONFIGSTRINGS, clientConnected_t, clientState_t, gentity_t, netadrtype_t,
+            playerState_t,
+        },
+    },
     gametypes::GameTypes,
     prelude::*,
 };

@@ -4,8 +4,12 @@ use pyo3::{exceptions::PyValueError, types::PyDict};
 use tap::TryConv;
 
 use crate::{
-    engine::{prelude::*, qagame::game_entity::entity_id_limit},
-    python::{entity_classes, prelude::*},
+    engine::{
+        qagame::game_entity::entity_id_limit,
+        types::{MAX_CLIENTS, MAX_GENTITIES},
+    },
+    prelude::*,
+    python::{EntityInfo, entity_classes, prelude::*},
 };
 
 /// Snapshots of the entities of the game, in the order of their numbers.
@@ -164,7 +168,18 @@ mod entities_tests {
     use pyo3::{exceptions::PyValueError, types::PyDict};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::MAX_GENTITIES,
+        python::{
+            EntityInfo, Vector3,
+            embed::{
+                pyshinqlx_entities, pyshinqlx_move_entity, pyshinqlx_remove_entity,
+                pyshinqlx_spawn_entity,
+            },
+            prelude::*,
+        },
+        test_prelude::*,
+    };
 
     fn mock_entity(entity_id: i32, in_use: bool, type_id: i32) -> MockGameEntity {
         let mut mock_game_entity = MockGameEntity::new();

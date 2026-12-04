@@ -7,7 +7,11 @@ use core::{
 
 use tap::TapOptional;
 
-use crate::{MAIN_ENGINE, engine::prelude::*, prelude::*};
+use crate::{
+    MAIN_ENGINE,
+    engine::types::{client_t, clientState_t},
+    prelude::*,
+};
 
 /// Handle to a client slot of the engine. Several handles may name the same client.
 #[derive(Debug, PartialEq)]
@@ -169,6 +173,7 @@ mod client_tests {
     use core::{
         borrow::BorrowMut,
         ffi::{CStr, c_char},
+        ptr,
     };
     use std::sync::OnceLock;
 
@@ -177,8 +182,15 @@ mod client_tests {
 
     use super::Client;
     use crate::{
-        engine::{patterns::QuakeLiveFunction, prelude::*},
+        engine::{
+            patterns::QuakeLiveFunction,
+            types::{
+                ClientBuilder, MAX_INFO_STRING, MAX_NAME_LENGTH, SharedEntityBuilder, client_t,
+                clientState_t, sharedEntity_t,
+            },
+        },
         prelude::*,
+        test_prelude::*,
     };
 
     #[test]

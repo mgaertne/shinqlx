@@ -12,13 +12,22 @@ use rstest::rstest;
 
 use super::{NonexistentPlayerError, PlayerMethods};
 use crate::{
-    engine::prelude::*,
+    engine::types::{
+        CS_PLAYERS, clientState_t, entity_event_t, meansOfDeath_t, privileges_t, team_t, weapon_t,
+    },
     hooks::mock_hooks::{
         shinqlx_client_spawn_context, shinqlx_drop_client_context,
         shinqlx_execute_client_command_context, shinqlx_send_server_command_context,
     },
     prelude::*,
-    python::{prelude::*, pyshinqlx_test_support::*},
+    python::{
+        Flight, Holdable, PlayerInfo, PlayerState, PlayerStats, Powerups, Vector3, Weapons,
+        prelude::*,
+        pyshinqlx_test_support::{
+            default_test_player, default_test_player_info, run_all_frame_tasks,
+        },
+    },
+    test_prelude::*,
 };
 
 #[test]

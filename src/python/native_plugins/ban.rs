@@ -6,7 +6,6 @@ use pyo3::{
     exceptions::{PyKeyError, PyValueError},
     gc::PyVisit,
     intern,
-    prelude::*,
     types::PyDict,
 };
 
@@ -31,6 +30,7 @@ use crate::python::{
     events_enum::EventName,
     player_key,
     plugin::{PluginMethods, chat},
+    prelude::*,
 };
 
 const LEAVER_BAN_CVAR: &str = "qlx_leaverBan";
@@ -657,18 +657,14 @@ mod ban_tests {
     use core::ffi::CStr;
     use std::collections::HashMap;
 
-    use pyo3::{
-        prelude::*,
-        types::{PyDict, PyString, PyTuple},
-    };
+    use pyo3::types::{PyDict, PyString, PyTuple};
     use rstest::rstest;
 
     use super::{
         Ban, LeaveAction, ban_notice, bans_key, count_of, counter_key, leave_action, player_key,
     };
     use crate::{
-        engine::prelude::{CS_SERVERINFO, team_t},
-        prelude::*,
+        engine::types::{CS_SERVERINFO, team_t},
         python::{
             AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
             native_plugins::{
@@ -679,12 +675,14 @@ mod ban_tests {
                 timed_entries::{Entry, now},
             },
             plugin::PluginMethods,
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{
                 RestoredAttribute, engine_with_cvars, recorded_replies, recording_channel,
                 with_connected_teamed_players,
             },
         },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -2087,12 +2085,11 @@ mod ban_tests {
 
 #[cfg(test)]
 mod ban_creation_tests {
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::create;
     use crate::{
-        prelude::*,
         python::{
             COMMANDS, EVENT_DISPATCHERS, Plugin,
             commands::CommandInvoker,
@@ -2101,9 +2098,11 @@ mod ban_creation_tests {
                 GameEndDispatcher, GameStartDispatcher, PlayerConnectDispatcher,
                 PlayerDisconnectDispatcher, PlayerLoadedDispatcher, TeamSwitchDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{RestoredAttribute, engine_with_cvars},
         },
+        test_prelude::*,
     };
 
     #[rstest]

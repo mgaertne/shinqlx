@@ -2,35 +2,29 @@ use alloc::ffi::CString;
 use core::{
     ffi::{c_char, c_int},
     hint::cold_path,
+    ptr,
     sync::atomic::{AtomicUsize, Ordering},
 };
 
 use detour::TypedDetour;
+use log::debug;
 #[cfg(target_os = "linux")]
-use procfs::process::MemoryMap;
-#[cfg(target_os = "linux")]
-use procfs::process::{MMapPath, Process};
-use rayon::prelude::*;
+use procfs::process::{MMapPath, MemoryMap, Process};
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use tap::TapFallible;
 
-#[cfg(target_os = "linux")]
-use crate::engine::patterns::pattern_search_module;
 #[cfg(all(target_os = "linux", not(test)))]
 use crate::engine::qagame::stats_feed;
-#[cfg(target_os = "linux")]
-use crate::engine::symbols::try_find_static_function;
+use crate::engine::{
+    QAGAME, QuakeLiveEngine, QuakeLiveEngineError,
+    callbacks::EngineCallbacks,
+    patterns::QuakeLiveFunction,
+    qagame::{entity::EntityFunctions, game::GameFunctions, item::ItemFunctions},
+};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
-use crate::{
-    engine::{
-        QuakeLiveEngine, QuakeLiveEngineError,
-        callbacks::EngineCallbacks,
-        patterns::QuakeLiveFunction,
-        qagame::{entity::EntityFunctions, game::GameFunctions, item::ItemFunctions},
-        *,
-    },
-    prelude::*,
-};
+#[cfg(target_os = "linux")]
+use crate::engine::{patterns::pattern_search_module, symbols::try_find_static_function};
 
 /// The functions of the game module, which are searched and hooked anew for every map.
 #[derive(Default)]
@@ -313,7 +307,7 @@ mod vm_functions_tests {
             },
         },
         hooks::{shinqlx_g_initgame, shinqlx_g_runframe, shinqlx_g_shutdowngame},
-        prelude::serial,
+        test_prelude::serial,
     };
 
     pub(in crate::engine) fn default_vm_functions() -> VmFunctions {
@@ -601,8 +595,7 @@ mod quake_live_engine_tests {
 
     use super::{mock_quake_functions::G_InitGame, test_helpers::default_quake_engine};
     use crate::{
-        engine::patterns::QuakeLiveFunction,
-        prelude::{QuakeLiveEngineError, serial},
+        engine::patterns::QuakeLiveFunction, prelude::QuakeLiveEngineError, test_prelude::serial,
     };
 
     #[test]
@@ -672,10 +665,13 @@ mod set_module_offset_quake_live_engine_tests {
     use core::ffi::CStr;
 
     use super::{
-        QuakeLiveEngine, SetModuleOffset, mock_quake_functions::Sys_SetModuleOffset_context,
-        test_helpers::*,
+        QuakeLiveEngine, SetModuleOffset,
+        mock_quake_functions::Sys_SetModuleOffset_context,
+        test_helpers::{
+            default_quake_engine, default_static_detours, default_static_functions, test_func,
+        },
     };
-    use crate::prelude::serial;
+    use crate::test_prelude::serial;
 
     #[test]
     fn set_module_offset_with_no_detour_set() {
@@ -797,7 +793,12 @@ mod table_accessor_tests {
 
     use crate::{
         engine::{
-            QuakeLiveEngine, mock_quake_functions::*, patterns::QuakeLiveFunction, test_helpers::*,
+            QuakeLiveEngine,
+            mock_quake_functions::Sys_SetModuleOffset,
+            patterns::QuakeLiveFunction,
+            test_helpers::{
+                default_quake_engine, default_static_detours, default_static_functions,
+            },
         },
         prelude::QuakeLiveEngineError,
     };

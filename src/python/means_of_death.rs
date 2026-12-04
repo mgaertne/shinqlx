@@ -6,8 +6,8 @@
 
 use pyo3::class::basic::CompareOp;
 
-use super::{game_enums::richcmp_with_index, prelude::*};
-use crate::engine::prelude::*;
+use super::game_enums::richcmp_with_index;
+use crate::{engine::types::meansOfDeath_t, python::prelude::*};
 
 /// The causes of a death, e.g. the argument of `slay_with_mod`.
 #[pyclass(module = "_shinqlx", name = "MeansOfDeath", frozen)]
@@ -75,7 +75,7 @@ mod means_of_death_tests {
     use rstest::rstest;
 
     use super::MeansOfDeath;
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{engine::types::meansOfDeath_t, python::prelude::*, test_prelude::*};
 
     #[rstest]
     #[case(MeansOfDeath::UNKNOWN, meansOfDeath_t::MOD_UNKNOWN)]

@@ -9,8 +9,14 @@ use pyo3::{
     types::{PyIterator, PyList},
 };
 
-use super::{game_enums::richcmp_with_index, prelude::*};
-use crate::engine::prelude::*;
+use super::game_enums::richcmp_with_index;
+use crate::{
+    engine::types::{
+        DAMAGE_NO_ARMOR, DAMAGE_NO_KNOCKBACK, DAMAGE_NO_PROTECTION, DAMAGE_NO_TEAM_PROTECTION,
+        DAMAGE_RADIUS, cvar_flags,
+    },
+    python::prelude::*,
+};
 
 /// A Python class for a set of flags: `$set` is the `bitflags` type with the members, `$flags` the class around it.
 ///
@@ -177,7 +183,7 @@ mod flag_enums_tests {
     use rstest::rstest;
 
     use super::{CvarFlags, DamageFlags};
-    use crate::{prelude::*, python::prelude::*};
+    use crate::{python::prelude::*, test_prelude::*};
 
     #[rstest]
     #[case(CvarFlags::ARCHIVE, 1)]

@@ -1,7 +1,10 @@
 use tap::TryConv;
 
 use crate::{
-    engine::{ComPrintf, SendServerCommand, prelude::*, qagame::game_entity::entity_id_limit},
+    engine::{
+        ComPrintf, SendServerCommand, qagame::game_entity::entity_id_limit, types::entityType_t,
+    },
+    prelude::*,
     python::{prelude::*, with_main_engine},
 };
 
@@ -65,7 +68,11 @@ mod dev_print_items_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::entityType_t,
+        python::{embed::pyshinqlx_dev_print_items, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

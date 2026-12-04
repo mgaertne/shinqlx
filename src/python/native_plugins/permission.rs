@@ -1,4 +1,4 @@
-use pyo3::{intern, prelude::*, types::PyTuple};
+use pyo3::{intern, types::PyTuple};
 
 use super::{
     name_search::with_known_player,
@@ -8,7 +8,8 @@ use super::{
     },
 };
 use crate::python::{
-    AbstractChannel, Player, PlayerMethods, Plugin, plugin::PluginMethods, pyshinqlx_owner,
+    AbstractChannel, Player, PlayerMethods, Plugin, plugin::PluginMethods, prelude::*,
+    pyshinqlx_owner,
 };
 
 /// Database agnostic way of getting and setting the permissions of players.
@@ -178,23 +179,27 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 mod permission_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::Permission;
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             AbstractChannel, Player, Plugin, PythonReturnCodes,
             native_plugins::test_support::ServerCommands,
             plugin::PluginMethods,
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{
                 RestoredAttribute, default_test_player, recorded_replies, recording_channel,
                 with_connected_players,
             },
         },
+        test_prelude::*,
     };
 
     const OWNER_ID: i64 = 76_561_198_000_000_001;
@@ -676,13 +681,16 @@ class Database:
 
 #[cfg(test)]
 mod permission_registration_tests {
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::create;
     use crate::{
-        prelude::*,
-        python::{COMMANDS, commands::CommandInvoker, pyshinqlx_setup_fixture::pyshinqlx_setup},
+        python::{
+            COMMANDS, commands::CommandInvoker, prelude::*,
+            pyshinqlx_setup_fixture::pyshinqlx_setup,
+        },
+        test_prelude::*,
     };
 
     #[rstest]

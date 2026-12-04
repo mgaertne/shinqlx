@@ -1,7 +1,6 @@
 use pyo3::types::{PyString, PyTuple};
 
-use super::prelude::*;
-use crate::python::{Command, Player, events_enum::EventName};
+use crate::python::{Command, Player, events_enum::EventName, prelude::*};
 
 /// Event that goes off when a command is executed.
 #[pyclass(module = "_events", name = "CommandDispatcher", extends = EventDispatcher, frozen)]
@@ -70,23 +69,26 @@ impl<'py> CommandDispatcherMethods<'py> for Bound<'py, CommandDispatcher> {
 mod command_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{prelude::*, types::PyBool};
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{CommandDispatcher, CommandDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 default_command, default_test_player, python_function_raising_exception,
                 python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

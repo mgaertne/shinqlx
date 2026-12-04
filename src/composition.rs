@@ -18,7 +18,10 @@ use crate::{
         cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command,
         cmd_slap, cmd_slay,
     },
-    engine::callbacks::*,
+    engine::callbacks::{
+        ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
+        ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
+    },
     fixes::{game_module_hooked, scoreboard_trim::Scoreboard},
     hooks::{
         ShiNQlx_Com_Printf, ShiNQlx_SV_SendServerCommand, shinqlx_client_connect,

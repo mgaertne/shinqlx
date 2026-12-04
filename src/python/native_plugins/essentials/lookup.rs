@@ -1,10 +1,8 @@
-use pyo3::prelude::*;
-
 use super::super::{
     target::{Resolution, Target, reply, resolve_text, stop_all, usage},
     tell,
 };
-use crate::python::{AbstractChannel, Player};
+use crate::python::{AbstractChannel, Player, prelude::*};
 
 pub(super) enum Lookup<'py> {
     Found(Bound<'py, Player>),

@@ -1,9 +1,10 @@
-use pyo3::{intern, prelude::*};
+use pyo3::intern;
 
 use super::{departures::RecentDepartures, tell, without_trailing_color_reset};
 use crate::python::{
     AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
     plugin::{TargetLookup, lookup_target},
+    prelude::*,
 };
 
 pub(super) const INVALID_CLIENT_ID: &str =

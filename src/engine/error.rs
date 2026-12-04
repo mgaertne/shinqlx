@@ -1,6 +1,8 @@
 use core::{fmt::Debug, hint::cold_path};
 
-use crate::{engine::patterns::QuakeLiveFunction, prelude::error};
+use log::error;
+
+use crate::engine::patterns::QuakeLiveFunction;
 
 /// Why the scripting layer could not be started or reloaded.
 #[derive(PartialEq, Eq, Debug, Clone, Copy)]

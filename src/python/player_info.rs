@@ -1,8 +1,11 @@
 use derive_more::Display;
 use tap::TryConv;
 
-use super::prelude::*;
-use crate::engine::prelude::*;
+use crate::{
+    engine::types::{clientState_t, team_t},
+    prelude::*,
+    python::prelude::*,
+};
 
 /// Information about a player, such as the name, the client ID and the SteamID.
 #[pyclass(
@@ -95,9 +98,13 @@ impl From<i32> for PlayerInfo {
 mod player_info_tests {
     use mockall::predicate;
     use pretty_assertions::assert_eq;
-    use rstest::*;
+    use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::{clientState_t, privileges_t, team_t},
+        python::{PlayerInfo, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

@@ -18,7 +18,9 @@ mod set_configstring_tests {
     use rstest::rstest;
 
     use crate::{
-        hooks::mock_hooks::shinqlx_set_configstring_context, prelude::*, python::prelude::*,
+        hooks::mock_hooks::shinqlx_set_configstring_context,
+        python::{embed::pyshinqlx_set_configstring, prelude::*},
+        test_prelude::*,
     };
 
     #[rstest]

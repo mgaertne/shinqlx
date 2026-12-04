@@ -11,7 +11,10 @@ use tap::TapFallible;
 
 use super::{
     EVENT_DISPATCHERS, defer_next_frame, event_dispatcher, events_enum::EventName, is_false,
-    log_exception, prelude::*, string_enums::StatsType,
+    log_exception, string_enums::StatsType,
+};
+use crate::python::{
+    PlayerInfo, embed::pyshinqlx_players_info, events::EventDispatcher, prelude::*,
 };
 fn to_py_json_data<'py>(py: Python<'py>, json_str: &str) -> PyResult<Bound<'py, PyAny>> {
     py.import(intern!(py, "json"))
@@ -53,12 +56,15 @@ fn json_to_py<'py>(py: Python<'py>, value: &Value) -> PyResult<Bound<'py, PyAny>
 
 #[cfg(test)]
 mod json_to_py_tests {
-    use pyo3::{prelude::*, types::PyDict};
-    use rstest::*;
+    use pyo3::types::PyDict;
+    use rstest::rstest;
     use serde_json::{Value, from_str};
 
     use super::{json_to_py, to_py_json_data};
-    use crate::{prelude::*, python::pyshinqlx_setup_fixture::*};
+    use crate::{
+        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
+        test_prelude::*,
+    };
 
     fn dumped(py: Python<'_>, object: &Bound<'_, PyAny>) -> String {
         let options = PyDict::new(py);
@@ -679,17 +685,20 @@ pub(crate) mod socket {
         use arzmq::prelude::{Context, PublishSocket, SendFlags, Sender};
         use async_io::block_on;
         use pretty_assertions::assert_eq;
-        use pyo3::{exceptions::PyEnvironmentError, prelude::*};
-        use rstest::*;
+        use pyo3::exceptions::PyEnvironmentError;
+        use rstest::rstest;
 
         use super::{
             Ordering, StatsListener, StatsListenerMethods, get_zmq_socket, receive_stats,
             spawn_receiver,
         };
         use crate::{
-            engine::prelude::{CVar, CVarBuilder, cvar_t},
-            prelude::*,
-            python::pyshinqlx_setup_fixture::*,
+            engine::{
+                CVar,
+                types::{CVarBuilder, cvar_t},
+            },
+            python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
+            test_prelude::*,
         };
 
         #[rstest]
@@ -1014,17 +1023,15 @@ mod handle_zmq_msg_tests {
     use pyo3::{
         exceptions::{PyAssertionError, PyEnvironmentError, PyIOError},
         intern,
-        prelude::*,
     };
-    use rstest::*;
+    use rstest::rstest;
 
     use super::{IN_PROGRESS, handle_zmq_msg, to_py_json_data, try_handle_zmq_msg};
     use crate::{
-        engine::prelude::{
-            CVar, CVarBuilder, MockClient, MockGameEntity, clientState_t, cvar_t, privileges_t,
-            team_t,
+        engine::{
+            CVar,
+            types::{CVarBuilder, clientState_t, cvar_t, privileges_t, team_t},
         },
-        prelude::*,
         python::{
             EVENT_DISPATCHERS,
             PythonReturnCodes::RET_STOP_EVENT,
@@ -1034,9 +1041,11 @@ mod handle_zmq_msg_tests {
                 GameEndDispatcher, GameStartDispatcher, KillDispatcher, RoundEndDispatcher,
                 StatsDispatcher, TeamSwitchDispatcher,
             },
-            pyshinqlx_setup_fixture::*,
+            prelude::*,
+            pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{run_all_frame_tasks, *},
         },
+        test_prelude::{MockClient, MockGameEntity, *},
     };
 
     #[rstest]

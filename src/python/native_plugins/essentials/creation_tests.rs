@@ -1,12 +1,11 @@
 use alloc::ffi::CString;
 use core::ffi::CStr;
 
-use pyo3::{intern, prelude::*};
+use pyo3::intern;
 use rstest::rstest;
 
 use super::{Essentials, create};
 use crate::{
-    prelude::*,
     python::{
         COMMANDS, EVENT_DISPATCHERS,
         commands::CommandInvoker,
@@ -14,9 +13,11 @@ use crate::{
             CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
             PlayerConnectDispatcher, PlayerDisconnectDispatcher, VoteCalledDispatcher,
         },
+        prelude::*,
         pyshinqlx_setup_fixture::pyshinqlx_setup,
         pyshinqlx_test_support::engine_with_cvars,
     },
+    test_prelude::*,
 };
 
 const KNOWN_CVARS: [(&str, &CStr); 6] = [

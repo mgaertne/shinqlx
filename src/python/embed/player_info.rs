@@ -1,9 +1,14 @@
 use core::{hint::cold_path, sync::atomic::Ordering};
 
+use log::warn;
 use pyo3::exceptions::PyValueError;
 use tap::TryConv;
 
-use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+use crate::{
+    engine::types::{MAX_CLIENTS, clientState_t},
+    prelude::*,
+    python::{ALLOW_FREE_CLIENT, PlayerInfo, prelude::*},
+};
 
 /// Returns a `PlayerInfo` with information about a player by ID.
 #[pyfunction(name = "player_info")]
@@ -50,7 +55,11 @@ mod get_player_info_tests {
     use pyo3::exceptions::PyValueError;
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::{clientState_t, privileges_t, team_t},
+        python::{ALLOW_FREE_CLIENT, PlayerInfo, embed::pyshinqlx_player_info, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

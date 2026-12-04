@@ -1,7 +1,7 @@
-use pyo3::{intern, prelude::*, types::IntoPyDict};
+use pyo3::{intern, types::IntoPyDict};
 
 use super::{super::tell, command_prefix};
-use crate::python::Player;
+use crate::python::{Player, prelude::*};
 
 pub(super) const SOUNDS_FLAG: &str = "essentials:sounds_enabled";
 

@@ -1,9 +1,9 @@
-use pyo3::{exceptions::PyKeyError, intern, prelude::*, types::PyTuple};
+use pyo3::{exceptions::PyKeyError, intern, types::PyTuple};
 
 use super::{create_cvar, register_command, register_hook};
 use crate::python::{
     AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, commands::CommandPriorities,
-    defer_delay, events_enum::EventName, get_cvar, plugin::PluginMethods,
+    defer_delay, events_enum::EventName, get_cvar, plugin::PluginMethods, prelude::*,
 };
 
 const MOTD_SET_KEY: &str = "minqlx:motd";
@@ -295,22 +295,26 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 mod motd_tests {
     use core::{borrow::BorrowMut, ffi::CStr};
 
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::{Motd, STOP_EVENT, USAGE};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             AbstractChannel, Player, Plugin,
             native_plugins::test_support::{ServerCommands, real_player},
             plugin::PluginMethods,
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{
                 RestoredAttribute, recording_channel, with_connected_players,
             },
         },
+        test_prelude::*,
     };
 
     const HOME: &str = "/ql";
@@ -810,22 +814,26 @@ class Database:
 mod motd_creation_tests {
     use core::{borrow::BorrowMut, ffi::CStr};
 
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::create;
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             COMMANDS, EVENT_DISPATCHERS, Plugin,
             commands::CommandInvoker,
             events::{
                 EventDispatcherManager, EventDispatcherManagerMethods, PlayerLoadedDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::RestoredAttribute,
         },
+        test_prelude::*,
     };
 
     fn engine(cvars: &[(&'static str, &'static CStr)]) -> MockEngineBuilder {

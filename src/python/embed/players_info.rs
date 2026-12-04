@@ -1,8 +1,9 @@
 use tap::TryConv;
 
 use crate::{
-    engine::prelude::*,
-    python::{prelude::*, with_main_engine},
+    engine::types::clientState_t,
+    prelude::*,
+    python::{PlayerInfo, prelude::*, with_main_engine},
 };
 
 /// Returns a list with the `PlayerInfo` of all the players on the server.
@@ -32,9 +33,12 @@ mod get_players_info_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::prelude::*,
-        prelude::*,
-        python::{prelude::*, pyshinqlx_test_support::default_test_player_info},
+        engine::types::{clientState_t, privileges_t, team_t},
+        python::{
+            PlayerInfo, embed::pyshinqlx_players_info, prelude::*,
+            pyshinqlx_test_support::default_test_player_info,
+        },
+        test_prelude::*,
     };
 
     #[rstest]

@@ -1,7 +1,10 @@
 use tap::TryConv;
 
 use super::validate_client_id;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{
+    prelude::*,
+    python::{PlayerStats, prelude::*},
+};
 
 /// Gets the score and some basic stats of a player.
 #[pyfunction]
@@ -28,7 +31,11 @@ mod player_stats_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        prelude::*,
+        python::{PlayerStats, embed::pyshinqlx_player_stats, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

@@ -9,7 +9,10 @@ use core::{
     sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
 };
 
-use crate::engine::{FindCVar, prelude::*};
+use crate::{
+    engine::{FindCVar, types::team_t},
+    prelude::*,
+};
 
 /// The cvar that switches the trim on or off.
 const TRIM_CVAR: &str = "qlx_scoreboardTrim";
@@ -256,7 +259,7 @@ mod scoreboard_trim_tests {
     use pretty_assertions::assert_eq;
 
     use super::{Ranking, TRIM_COUNTERS, TrimSettings, fitted, leaving_order};
-    use crate::{engine::prelude::team_t, prelude::serial};
+    use crate::{engine::types::team_t, test_prelude::serial};
 
     struct Match<'a> {
         ranked: &'a RefCell<Vec<c_int>>,

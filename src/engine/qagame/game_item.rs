@@ -3,6 +3,7 @@ use core::{
     borrow::BorrowMut,
     ffi::{CStr, c_float},
     hint::cold_path,
+    ptr,
     ptr::NonNull,
 };
 
@@ -10,7 +11,10 @@ use tap::TapOptional;
 
 use crate::{
     MAIN_ENGINE,
-    engine::{GameAddEvent, TryLaunchItem, prelude::*},
+    engine::{
+        GameAddEvent, TryLaunchItem,
+        types::{entity_event_t, gitem_t},
+    },
     prelude::*,
 };
 
@@ -180,13 +184,17 @@ mockall::mock! {
 
 #[cfg(test)]
 mod game_item_tests {
-    use core::borrow::BorrowMut;
+    use core::{borrow::BorrowMut, mem, ptr};
 
     use mockall::predicate;
     use pretty_assertions::assert_eq;
 
     use super::GameItem;
-    use crate::{engine::prelude::*, prelude::*};
+    use crate::{
+        engine::types::{GItemBuilder, entity_event_t, gentity_t, gitem_t, vec3_t},
+        prelude::*,
+        test_prelude::*,
+    };
 
     #[test]
     fn game_item_from_null_pointer() {

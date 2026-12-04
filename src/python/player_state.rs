@@ -1,7 +1,9 @@
 use derive_more::Display;
 
-use super::prelude::*;
-use crate::{engine::prelude::*, prelude::QuakeLiveEngineError};
+use crate::{
+    prelude::{GameEntity, QuakeLiveEngineError},
+    python::{Flight, Holdable, Powerups, Vector3, Weapons, prelude::*},
+};
 
 /// Information about a player's state in the game.
 #[pyclass(
@@ -93,9 +95,10 @@ mod player_state_tests {
     use pretty_assertions::assert_eq;
 
     use crate::{
-        engine::prelude::*,
+        engine::types::weapon_t,
         prelude::*,
-        python::{prelude::*, pyshinqlx_test_support::default_player_state},
+        python::{Holdable, PlayerState, pyshinqlx_test_support::default_player_state},
+        test_prelude::*,
     };
 
     #[test]

@@ -7,7 +7,11 @@ use pyo3::{
     types::{PyBool, PyDict, PyNotImplemented, PyString, PyType},
 };
 
-use super::{Teams, last_color_tag, prelude::*};
+use super::{Teams, last_color_tag};
+use crate::python::{
+    embed::{pyshinqlx_console_print, pyshinqlx_players_info, pyshinqlx_send_server_command},
+    prelude::*,
+};
 
 /// An abstract class of a chat channel.
 #[pyclass(module = "_commands", name = "AbstractChannel", subclass, frozen, str)]
@@ -162,10 +166,13 @@ impl AbstractChannelMethods for Bound<'_, AbstractChannel> {
 mod abstract_channel_tests {
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::{PyNotImplementedError, PyTypeError};
-    use rstest::*;
+    use rstest::rstest;
 
     use super::AbstractChannelMethods;
-    use crate::{prelude::serial, python::prelude::*};
+    use crate::{
+        python::{AbstractChannel, prelude::*},
+        test_prelude::{serial, *},
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -483,9 +490,13 @@ impl AbstractChannelMethods for Bound<'_, ConsoleChannel> {
 #[cfg(test)]
 mod console_channel_tests {
     use mockall::predicate;
-    use rstest::*;
+    use rstest::rstest;
 
-    use crate::{hooks::mock_hooks::shinqlx_com_printf_context, prelude::*, python::prelude::*};
+    use crate::{
+        hooks::mock_hooks::shinqlx_com_printf_context,
+        python::{AbstractChannelMethods, ConsoleChannel, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -687,22 +698,20 @@ impl ChatChannelMethods for Bound<'_, ChatChannel> {
 
 #[cfg(test)]
 mod chat_channel_tests {
-    use pyo3::{
-        exceptions::{PyNotImplementedError, PyValueError},
-        prelude::*,
-    };
-    use rstest::*;
+    use pyo3::exceptions::{PyNotImplementedError, PyValueError};
+    use rstest::rstest;
 
     use crate::{
-        engine::prelude::{MockClient, clientState_t},
+        engine::types::clientState_t,
         hooks::mock_hooks::shinqlx_send_server_command_context,
-        prelude::*,
         python::{
+            AbstractChannelMethods, ChatChannel, ChatChannelMethods, PlayerInfo, TellChannel,
             prelude::*,
             pyshinqlx_test_support::{
                 default_test_player, default_test_player_info, run_all_frame_tasks,
             },
         },
+        test_prelude::{MockClient, *},
     };
 
     #[rstest]
@@ -1134,9 +1143,12 @@ mod tell_channel_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::prelude::*,
-        prelude::*,
-        python::{prelude::*, pyshinqlx_test_support::*},
+        engine::types::{clientState_t, privileges_t, team_t},
+        python::{
+            AbstractChannel, ChatChannel, ChatChannelMethods, TellChannel, TellChannelMethods,
+            prelude::*, pyshinqlx_test_support::default_test_player,
+        },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -1337,9 +1349,13 @@ impl ChatChannelMethods for Bound<'_, TeamChatChannel> {
 
 #[cfg(test)]
 mod team_chat_channel_tests {
-    use rstest::*;
+    use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::{clientState_t, privileges_t, team_t},
+        python::{ChatChannelMethods, TeamChatChannel, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1624,10 +1640,17 @@ mod client_command_channel_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::prelude::*,
+        engine::types::{clientState_t, privileges_t, team_t},
         hooks::mock_hooks::shinqlx_send_server_command_context,
-        prelude::*,
-        python::{prelude::*, pyshinqlx_test_support::*},
+        python::{
+            AbstractChannel, AbstractChannelMethods, ClientCommandChannel,
+            ClientCommandChannelMethods, PlayerInfo, TellChannelMethods,
+            prelude::*,
+            pyshinqlx_test_support::{
+                default_test_player, default_test_player_info, run_all_frame_tasks,
+            },
+        },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -1808,7 +1831,7 @@ shinqlx.ClientCommandChannel(player)
 
 #[cfg(test)]
 mod channel_python_interface_tests {
-    use pyo3::{exceptions::PyNotImplementedError, prelude::*, types::PyDict};
+    use pyo3::{exceptions::PyNotImplementedError, types::PyDict};
     use rstest::rstest;
 
     use super::{
@@ -1816,11 +1839,11 @@ mod channel_python_interface_tests {
         TellChannel,
     };
     use crate::{
-        prelude::*,
         python::{
             prelude::*,
             pyshinqlx_test_support::{default_test_player, with_connected_players},
         },
+        test_prelude::*,
     };
 
     fn channels(py: Python<'_>) -> Bound<'_, PyDict> {

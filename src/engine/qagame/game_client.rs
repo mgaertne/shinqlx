@@ -4,7 +4,14 @@ use core::{
     ptr::NonNull,
 };
 
-use crate::{engine::prelude::*, prelude::*};
+use crate::{
+    engine::types::{
+        EF_KAMIKAZE, EF_TALK, MODELINDEX_KAMIKAZE, clientConnected_t, gclient_t,
+        persistantFields_t, pmtype_t, powerup_t, privileges_t, qboolean, statIndex_t, team_t,
+        voteState_t, weapon_t,
+    },
+    prelude::*,
+};
 
 /// Handle to a client in the memory of the game module. Several handles may name the same client, so references
 /// into it are only borrowed for a single access.
@@ -393,13 +400,23 @@ mockall::mock! {
 
 #[cfg(test)]
 mod game_client_tests {
-    use core::{borrow::BorrowMut, ffi::c_char};
+    use core::{borrow::BorrowMut, ffi::c_char, ptr};
 
     use pretty_assertions::assert_eq;
-    use rstest::*;
+    use rstest::rstest;
 
     use super::GameClient;
-    use crate::{engine::prelude::*, prelude::*};
+    use crate::{
+        engine::types::{
+            ClientPersistantBuilder, ClientSessionBuilder, EF_DEAD, EF_KAMIKAZE, EF_TALK,
+            ExpandedStatsBuilder, GClientBuilder, MODELINDEX_KAMIKAZE, MODELINDEX_TELEPORTER,
+            PlayerStateBuilder, PlayerTeamStateBuilder, clientConnected_t, gclient_t,
+            persistantFields_t, pmtype_t, powerup_t, privileges_t, qboolean, statIndex_t, team_t,
+            voteState_t, weapon_t,
+        },
+        prelude::*,
+        test_prelude::*,
+    };
 
     #[test]
     fn game_client_try_from_null_results_in_error() {

@@ -2,9 +2,10 @@ use pyo3::{
     PyTraverseError,
     gc::PyVisit,
     intern,
-    prelude::*,
     types::{PyDict, PyTuple},
 };
+
+use crate::python::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Deferral {
@@ -230,14 +231,15 @@ impl DeferredCall {
 mod deferred_call_tests {
     use alloc::ffi::CString;
 
-    use pyo3::{exceptions::PyTypeError, intern, prelude::*, types::IntoPyDict};
+    use pyo3::{exceptions::PyTypeError, intern, types::IntoPyDict};
     use rstest::rstest;
 
     use crate::{
-        prelude::*,
         python::{
-            pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support::run_all_frame_tasks,
+            prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup,
+            pyshinqlx_test_support::run_all_frame_tasks,
         },
+        test_prelude::*,
     };
 
     fn plugin_module<'py>(py: Python<'py>, decorator: &str) -> Bound<'py, PyModule> {

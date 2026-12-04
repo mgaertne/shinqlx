@@ -1,7 +1,6 @@
 use pyo3::types::PyTuple;
 
-use super::prelude::*;
-use crate::python::events_enum::EventName;
+use crate::python::{events_enum::EventName, prelude::*};
 
 /// Event that goes off when the game module is initialized.
 #[pyclass(module = "_events", name = "NewGameDispatcher", extends = EventDispatcher, frozen)]
@@ -46,22 +45,25 @@ impl<'py> NewGameDispatcherMethods<'py> for Bound<'py, NewGameDispatcher> {
 mod new_game_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{prelude::*, types::PyBool};
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{NewGameDispatcher, NewGameDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

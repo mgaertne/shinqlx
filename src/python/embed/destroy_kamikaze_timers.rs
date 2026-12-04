@@ -1,9 +1,6 @@
 use tap::TryConv;
 
-use crate::{
-    engine::{prelude::*, qagame::game_entity::entity_id_limit},
-    python::prelude::*,
-};
+use crate::{engine::qagame::game_entity::entity_id_limit, prelude::*, python::prelude::*};
 
 /// Removes all current kamikaze timers.
 #[pyfunction]
@@ -39,7 +36,11 @@ mod destroy_kamikaze_timers_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        prelude::*,
+        python::{embed::pyshinqlx_destroy_kamikaze_timers, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

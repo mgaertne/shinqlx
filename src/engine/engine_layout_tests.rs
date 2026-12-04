@@ -11,7 +11,12 @@
 
 use core::mem::offset_of;
 
-use super::prelude::*;
+use crate::engine::types::{
+    MAX_CHALLENGES, MAX_INFO_STRING, NETCHAN_MSGLEN, PACKET_BACKUP, adminCmd_t, challenge_t,
+    client_t, clientSnapshot_t, cvar_t, entityState_t, gclient_t, gentity_t, gitem_t,
+    level_locals_t, msg_t, netadr_t, netchan_buffer_t, netchan_t, playerState_t, server_t,
+    serverStatic_t, sharedEntity_t, svEntity_t, trace_t, usercmd_t, worldSector_t,
+};
 
 /// A sequence of instructions that occurs once in the engine.
 struct Anchor {

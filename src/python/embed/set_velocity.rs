@@ -1,7 +1,7 @@
 use tap::{TapOptional, TryConv};
 
 use super::validate_client_id;
-use crate::python::*;
+use crate::python::{GameEntity, PyResult, Python, Vector3, pyfunction};
 
 /// Sets a player's velocity vector.
 #[pyfunction]
@@ -32,7 +32,11 @@ mod set_velocity_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        prelude::*,
+        python::{Vector3, embed::pyshinqlx_set_velocity, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

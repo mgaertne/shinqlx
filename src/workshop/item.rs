@@ -1,7 +1,8 @@
 //! The files of the installed workshop items and of the lists that name them.
 
 use std::{
-    fs::{self, File},
+    fs,
+    fs::File,
     io,
     path::{Path, PathBuf},
 };

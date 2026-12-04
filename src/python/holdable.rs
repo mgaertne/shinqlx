@@ -3,10 +3,8 @@ use core::fmt;
 use derive_more::Display;
 use pyo3::class::basic::CompareOp;
 
-use super::{
-    game_enums::{compare_with_name_or_index, richcmp_result},
-    prelude::*,
-};
+use super::game_enums::{compare_with_name_or_index, richcmp_result};
+use crate::python::prelude::*;
 
 /// The holdable items.
 #[pyclass(module = "_shinqlx", name = "Holdable", frozen, str)]

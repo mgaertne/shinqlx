@@ -4,13 +4,13 @@ use std::sync::LazyLock;
 use pyo3::types::{PyBool, PyString, PyTuple};
 use regex_lite::Regex;
 
-use super::prelude::*;
+use super::dispatcher_debug_log;
 use crate::{
     engine::{
         GetConfigstring,
-        prelude::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES},
+        types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES},
     },
-    python::{events_enum::EventName, with_main_engine},
+    python::{events_enum::EventName, prelude::*, with_main_engine},
 };
 
 static RE_VOTE: LazyLock<Regex> = LazyLock::new(|| {
@@ -111,22 +111,24 @@ impl<'py> VoteEndedDispatcherMethods<'py> for Bound<'py, VoteEndedDispatcher> {
 mod vote_ended_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::prelude::*;
     use rstest::rstest;
 
     use super::{VoteEndedDispatcher, VoteEndedDispatcherMethods};
     use crate::{
-        engine::prelude::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

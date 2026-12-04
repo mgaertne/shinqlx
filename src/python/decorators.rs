@@ -5,7 +5,6 @@ use pyo3::{
     exceptions::{PyAttributeError, PyTypeError, PyValueError},
     gc::PyVisit,
     intern,
-    prelude::*,
     types::{
         PyBool, PyCFunction, PyDict, PyFloat, PyInt, PyList, PySet, PyString, PyTuple, PyType,
     },
@@ -20,6 +19,7 @@ use super::{
     player::Player,
     plugin::{CvarType, Plugin, PluginMethods, read_cvar_as},
 };
+use crate::python::prelude::*;
 
 const HOOKS_MARKER: &str = "_shinqlx_hooks";
 const COMMANDS_MARKER: &str = "_shinqlx_commands";
@@ -994,24 +994,27 @@ mod decorators_tests {
 
     use pyo3::{
         intern,
-        prelude::*,
         types::{PyDict, PyList},
     };
     use rstest::rstest;
 
     use super::register_decorated_handlers;
     use crate::{
-        engine::prelude::{CS_SERVERINFO, CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CS_SERVERINFO, CVarBuilder, cvar_t},
+        },
         python::{
             COMMANDS, EVENT_DISPATCHERS,
             commands::CommandInvoker,
             events::{
                 EventDispatcherManager, EventDispatcherManagerMethods, TeamSwitchAttemptDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::recording_channel,
         },
+        test_prelude::*,
     };
 
     fn decorated_plugin<'py>(py: Python<'py>, class_body: &str) -> Bound<'py, PyAny> {
@@ -1523,17 +1526,20 @@ mod decorator_signature_tests {
     use alloc::ffi::CString;
     use core::borrow::BorrowMut;
 
-    use pyo3::{exceptions::PyTypeError, intern, prelude::*, types::PyDict};
+    use pyo3::{exceptions::PyTypeError, intern, types::PyDict};
     use rstest::rstest;
 
     use super::register_decorated_handlers;
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
-        python::{
-            COMMANDS, commands::CommandInvoker, pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::RestoredAttribute,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
         },
+        python::{
+            COMMANDS, commands::CommandInvoker, prelude::*,
+            pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support::RestoredAttribute,
+        },
+        test_prelude::*,
     };
 
     fn plugin_class<'py>(py: Python<'py>, class_body: &str) -> PyResult<Bound<'py, PyAny>> {
@@ -1725,12 +1731,15 @@ mod decorator_signature_tests {
 }
 #[cfg(test)]
 mod next_frame_tests {
-    use pyo3::{intern, prelude::*, types::PyBool};
+    use pyo3::{intern, types::PyBool};
     use rstest::rstest;
 
     use crate::{
-        prelude::*,
-        python::{pyshinqlx_setup_fixture::*, pyshinqlx_test_support::run_all_frame_tasks},
+        python::{
+            prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup,
+            pyshinqlx_test_support::run_all_frame_tasks,
+        },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -1825,10 +1834,9 @@ TestClass().test_func()
 mod later_tests {
     use alloc::ffi::CString;
 
-    use pyo3::prelude::*;
     use rstest::rstest;
 
-    use crate::prelude::*;
+    use crate::{python::prelude::*, test_prelude::*};
 
     const RUN_FRAME: &str = r#"
 def run_frame():
@@ -2087,10 +2095,10 @@ assert Sample.remember.__doc__ == "Remembers the value."
 #[cfg(test)]
 mod delay_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::{intern, prelude::*, types::PyBool};
+    use pyo3::{intern, types::PyBool};
     use rstest::rstest;
 
-    use crate::prelude::*;
+    use crate::{python::prelude::*, test_prelude::*};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -2236,10 +2244,13 @@ TestClass().test_func()
 
 #[cfg(test)]
 mod thread_tests {
-    use pyo3::{intern, prelude::*, types::PyBool};
+    use pyo3::{intern, types::PyBool};
     use rstest::rstest;
 
-    use crate::{prelude::serial, python::pyshinqlx_setup_fixture::*};
+    use crate::{
+        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
+        test_prelude::serial,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -2324,15 +2335,17 @@ mod cvar_declaration_tests {
     use pyo3::{
         exceptions::{PyAttributeError, PyValueError},
         intern,
-        prelude::*,
     };
     use rstest::rstest;
 
     use super::register_declared_cvars;
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
-        python::pyshinqlx_setup_fixture::pyshinqlx_setup,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
+        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
+        test_prelude::*,
     };
 
     fn plugin_module<'py>(py: Python<'py>, source: &str) -> PyResult<Bound<'py, PyModule>> {

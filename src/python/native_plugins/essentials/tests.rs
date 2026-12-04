@@ -1,7 +1,7 @@
 use core::{ffi::CStr, sync::atomic::Ordering};
 
 use mockall::predicate;
-use pyo3::{prelude::*, types::PyDict};
+use pyo3::types::PyDict;
 use rstest::rstest;
 
 use super::{
@@ -11,10 +11,7 @@ use super::{
     sounds::SOUNDS_FLAG,
 };
 use crate::{
-    engine::prelude::{
-        CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, MockCurrentLevel, team_t,
-    },
-    prelude::*,
+    engine::types::{CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, team_t},
     python::{
         AbstractChannel, CHAT_CHANNEL, Player, PlayerInfo, Plugin, PythonReturnCodes,
         TeamChatChannel,
@@ -23,12 +20,14 @@ use crate::{
             real_player_with_id,
         },
         plugin::PluginMethods,
+        prelude::*,
         pyshinqlx_setup_fixture::pyshinqlx_setup,
         pyshinqlx_test_support::{
             RECORDED_VOTE_STATES, ReplacedGlobal, RestoredAttribute, default_test_player_info,
             engine_with_cvars, recorded_replies, recording_channel, with_connected_teamed_players,
         },
     },
+    test_prelude::{MockCurrentLevel, *},
 };
 
 const STOP_ALL: i32 = PythonReturnCodes::RET_STOP_ALL as i32;

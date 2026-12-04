@@ -2,6 +2,7 @@ use alloc::ffi::CString;
 use core::{
     ffi::{CStr, c_char, c_int},
     hint::cold_path,
+    ptr,
     ptr::NonNull,
 };
 
@@ -11,12 +12,13 @@ use procfs::process::MemoryMap;
 
 #[cfg(target_os = "linux")]
 use crate::engine::symbols::try_find_static_function;
+use crate::engine::{
+    QuakeLiveEngine, QuakeLiveEngineError,
+    patterns::QuakeLiveFunction,
+    types::{cvar_t, qboolean},
+};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
-use crate::{
-    engine::{QuakeLiveEngine, QuakeLiveEngineError, patterns::QuakeLiveFunction, prelude::*},
-    prelude::*,
-};
 
 /// Handle to a cvar of the engine.
 #[derive(Debug, PartialEq)]
@@ -83,9 +85,11 @@ mod find_cvar_quake_live_engine_tests {
     use core::{borrow::BorrowMut, ffi::CStr, ptr};
 
     use super::{
-        FindCVar, QuakeLiveEngine, mock_quake_functions::Cvar_FindVar_context, test_helpers::*,
+        FindCVar, QuakeLiveEngine,
+        mock_quake_functions::Cvar_FindVar_context,
+        test_helpers::{default_quake_engine, default_static_functions},
     };
-    use crate::{engine::prelude::CVarBuilder, prelude::serial};
+    use crate::{engine::types::CVarBuilder, test_prelude::serial};
 
     #[test]
     fn find_cvar_with_no_original_func() {
@@ -175,11 +179,13 @@ mod get_cvar_quake_live_engine_tests {
     };
 
     use super::{
-        GetCVar, QuakeLiveEngine, mock_quake_functions::Cvar_Get_context, test_helpers::*,
+        GetCVar, QuakeLiveEngine,
+        mock_quake_functions::Cvar_Get_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
     use crate::{
-        engine::prelude::{CVarBuilder, cvar_flags::CVAR_CHEAT},
-        prelude::serial,
+        engine::types::{CVarBuilder, cvar_flags::CVAR_CHEAT},
+        test_prelude::serial,
     };
 
     #[test]
@@ -346,9 +352,11 @@ mod set_cvar_forced_quake_live_engine_tests {
     use core::{borrow::BorrowMut, ffi::CStr};
 
     use super::{
-        QuakeLiveEngine, SetCVarForced, mock_quake_functions::Cvar_Set2_context, test_helpers::*,
+        QuakeLiveEngine, SetCVarForced,
+        mock_quake_functions::Cvar_Set2_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
-    use crate::{engine::prelude::CVarBuilder, prelude::serial};
+    use crate::{engine::types::CVarBuilder, test_prelude::serial};
 
     #[test]
     fn set_cvar_forced_with_no_original_function_set() {
@@ -443,11 +451,13 @@ mod set_cvar_limit_quake_live_engine_tests {
     };
 
     use super::{
-        QuakeLiveEngine, SetCVarLimit, mock_quake_functions::Cvar_GetLimit_context, test_helpers::*,
+        QuakeLiveEngine, SetCVarLimit,
+        mock_quake_functions::Cvar_GetLimit_context,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
     use crate::{
-        engine::prelude::{CVarBuilder, cvar_flags::CVAR_CHEAT},
-        prelude::serial,
+        engine::types::{CVarBuilder, cvar_flags::CVAR_CHEAT},
+        test_prelude::serial,
     };
 
     #[test]
@@ -729,8 +739,13 @@ mod table_accessor_tests {
 
     use crate::{
         engine::{
-            QuakeLiveEngine, mock_quake_functions::*, patterns::QuakeLiveFunction, prelude::*,
-            test_helpers::*,
+            QuakeLiveEngine,
+            mock_quake_functions::{Cvar_FindVar, Cvar_Get, Cvar_GetLimit, Cvar_Set2},
+            patterns::QuakeLiveFunction,
+            test_helpers::{
+                default_quake_engine, default_static_detours, default_static_functions,
+            },
+            types::{cvar_t, qboolean},
         },
         prelude::QuakeLiveEngineError,
     };
@@ -847,11 +862,17 @@ mod table_accessor_tests {
 
 #[cfg(test)]
 mod cvar_tests {
-    use core::borrow::BorrowMut;
+    use core::{borrow::BorrowMut, ptr};
 
     use pretty_assertions::assert_eq;
 
-    use crate::{engine::prelude::*, prelude::*};
+    use crate::{
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
+        prelude::*,
+    };
 
     #[test]
     fn cvar_try_from_null_results_in_error() {

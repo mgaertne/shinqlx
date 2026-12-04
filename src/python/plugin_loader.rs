@@ -11,9 +11,16 @@ use tap::{TapFallible, TapOptional};
 
 use super::{
     COMMANDS, EVENT_DISPATCHERS, MODULES, PluginLoadError, PluginUnloadError, decorators,
-    event_dispatcher, log_exception, native_plugins, prelude::*, try_get_plugins_path,
+    event_dispatcher, log_exception, native_plugins, try_get_plugins_path,
 };
-use crate::{MAIN_ENGINE, engine::FindCVar, python::events_enum::EventName};
+use crate::{
+    MAIN_ENGINE,
+    engine::FindCVar,
+    python::{
+        Plugin, commands::CommandInvokerMethods, events::UnloadDispatcherMethods,
+        events_enum::EventName, prelude::*,
+    },
+};
 
 pub(crate) static DEFAULT_PLUGINS: [&str; 10] = [
     "plugin_manager",
@@ -574,18 +581,22 @@ mod native_plugin_loading_tests {
         try_load_plugin, unload_plugin,
     };
     use crate::{
-        engine::prelude::{CS_SERVERINFO, CVar, CVarBuilder, cvar_t},
+        engine::{
+            CVar,
+            types::{CS_SERVERINFO, CVarBuilder, cvar_t},
+        },
         logging::capture,
-        prelude::*,
         python::{
+            Plugin,
             events::{
                 ConsolePrintDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
                 MapDispatcher, UnloadDispatcher,
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::*,
+            pyshinqlx_test_support::RestoredAttribute,
         },
+        test_prelude::*,
     };
 
     fn with_native_workshop_engine<F>(times: usize, test: F)
@@ -866,17 +877,27 @@ mod pyshinqlx_plugins_tests {
     };
 
     use pyo3::{exceptions::PyEnvironmentError, intern, types::PyDict};
-    use rstest::*;
+    use rstest::{fixture, rstest};
 
     use super::{
         COMMANDS, DEFAULT_PLUGINS, EVENT_DISPATCHERS, PluginLoadError, PluginUnloadError,
         load_plugin, load_preset_plugins, reload_plugin, unload_plugin,
     };
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         logging::capture,
-        prelude::*,
-        python::prelude::*,
+        python::{
+            CommandInvoker, Plugin,
+            events::{
+                EventDispatcherManager, EventDispatcherManagerMethods, GameEndDispatcher,
+                TeamSwitchAttemptDispatcher, UnloadDispatcher,
+            },
+            prelude::*,
+        },
+        test_prelude::*,
     };
 
     static TEMP_DIR: std::sync::LazyLock<tempfile::TempDir> = std::sync::LazyLock::new(|| {

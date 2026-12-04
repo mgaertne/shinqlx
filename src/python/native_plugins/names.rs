@@ -2,7 +2,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use std::collections::HashMap;
 
 use parking_lot::Mutex;
-use pyo3::{intern, prelude::*, types::PyDict};
+use pyo3::{intern, types::PyDict};
 
 use super::{
     create_cvar, cvar_flag, register_client_command, register_hook, without_excessive_colors,
@@ -10,7 +10,7 @@ use super::{
 use crate::python::{
     AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, clean_text,
     commands::CommandPriorities, events_enum::EventName, get_cvar, player_key,
-    plugin::PluginMethods,
+    plugin::PluginMethods, prelude::*,
 };
 
 const STOP_ALL: i32 = PythonReturnCodes::RET_STOP_ALL as i32;
@@ -200,24 +200,22 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 mod names_tests {
     use core::sync::atomic::Ordering;
 
-    use pyo3::{
-        prelude::*,
-        types::{PyDict, PyDictMethods},
-    };
+    use pyo3::types::{PyDict, PyDictMethods};
     use rstest::rstest;
 
     use super::{Names, STOP_ALL, USAGE, name_key};
     use crate::{
-        prelude::*,
         python::{
             AbstractChannel, Player, Plugin,
             native_plugins::test_support::{ServerCommands, real_player},
             plugin::PluginMethods,
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{
                 RestoredAttribute, engine_with_cvars, recording_channel, with_connected_players,
             },
         },
+        test_prelude::*,
     };
 
     const STEAM_ID: i64 = 76_561_198_000_000_001;
@@ -653,12 +651,11 @@ class Database:
 
 #[cfg(test)]
 mod names_creation_tests {
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::create;
     use crate::{
-        prelude::*,
         python::{
             COMMANDS, EVENT_DISPATCHERS, Plugin,
             commands::CommandInvoker,
@@ -666,9 +663,11 @@ mod names_creation_tests {
                 EventDispatcherManager, EventDispatcherManagerMethods, PlayerConnectDispatcher,
                 PlayerDisconnectDispatcher, PlayerLoadedDispatcher, UserinfoDispatcher,
             },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{RestoredAttribute, engine_with_cvars},
         },
+        test_prelude::*,
     };
 
     #[rstest]

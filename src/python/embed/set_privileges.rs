@@ -1,7 +1,7 @@
 use tap::{TapOptional, TryConv};
 
 use super::validate_client_id;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{prelude::*, python::prelude::*};
 
 /// Sets the privileges of a player, which does not persist.
 #[pyfunction]
@@ -32,7 +32,12 @@ mod set_privileges_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::privileges_t,
+        prelude::*,
+        python::{embed::pyshinqlx_set_privileges, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

@@ -1,7 +1,6 @@
 use derive_more::Display;
 
-use super::prelude::*;
-use crate::engine::prelude::*;
+use crate::{prelude::*, python::prelude::*};
 
 /// A player's score and some basic stats.
 #[pyclass(
@@ -61,7 +60,7 @@ mod player_stats_tests {
     use pretty_assertions::assert_eq;
 
     use super::PlayerStats;
-    use crate::{engine::prelude::*, prelude::*};
+    use crate::test_prelude::*;
 
     fn default_player_stats() -> PlayerStats {
         PlayerStats {

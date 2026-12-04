@@ -6,14 +6,18 @@ use tap::{TapOptional, TryConv};
 use crate::{
     MAIN_ENGINE,
     engine::{
-        CmdArgc, CmdArgs, CmdArgv, ComPrintf, FindCVar, GameAddEvent, SendServerCommand, prelude::*,
+        CmdArgc, CmdArgs, CmdArgv, ComPrintf, FindCVar, GameAddEvent, SendServerCommand,
+        types::entity_event_t,
     },
     fixes::{
-        reliable_guard::{self, RELIABLE_GUARD},
-        scoreboard_trim::{self, TRIM_COUNTERS},
+        reliable_guard, reliable_guard::RELIABLE_GUARD, scoreboard_trim,
+        scoreboard_trim::TRIM_COUNTERS,
     },
     prelude::*,
-    python::{is_false, prelude::*},
+    python::{
+        CUSTOM_COMMAND_HANDLER, PluginCommandEntry, is_false, new_game_dispatcher,
+        plugin_command_entries, prelude::*, rcon_dispatcher,
+    },
 };
 
 #[unsafe(no_mangle)]
@@ -391,7 +395,7 @@ pub extern "C" fn cmd_plugin_commands() {
 #[cfg(test)]
 mod plugin_commands_listing_tests {
     use super::plugin_commands_listing;
-    use crate::python::prelude::PluginCommandEntry;
+    use crate::python::PluginCommandEntry;
 
     fn entry(name: &str, plugin: &str, permission: i32, usage: &str) -> PluginCommandEntry {
         PluginCommandEntry {
@@ -457,15 +461,15 @@ mod commands_tests {
         cmd_slap, cmd_slay,
     };
     use crate::{
-        engine::{PythonInitializationError, prelude::*},
-        prelude::*,
+        engine::{PythonInitializationError, types::entity_event_t},
         python::{
-            COMMANDS,
+            COMMANDS, CUSTOM_COMMAND_HANDLER,
             prelude::*,
             pyshinqlx_test_support::{
                 ReplacedGlobal, python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::*,
     };
 
     #[test]

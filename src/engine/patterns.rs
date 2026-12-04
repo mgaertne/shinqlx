@@ -1,5 +1,6 @@
 #[cfg(target_os = "linux")]
 use core::borrow::Borrow;
+use core::ptr;
 
 use derive_more::Display;
 use detour::{Function, HookableWith, TypedDetour};
@@ -345,7 +346,7 @@ impl QuakeLiveFunction {
 mod quake_live_function_tests {
     use pretty_assertions::assert_eq;
     use procfs::process::{MMPermissions, MMapExtension, MMapPath, MemoryMap};
-    use rstest::*;
+    use rstest::rstest;
 
     use super::{QuakeLiveFunction, pattern_search, pattern_search_module};
 

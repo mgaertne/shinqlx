@@ -1,7 +1,10 @@
 use derive_more::Display;
 
-use super::{prelude::*, string_enums::EntityType};
-use crate::engine::prelude::*;
+use super::string_enums::EntityType;
+use crate::{
+    prelude::*,
+    python::{Vector3, prelude::*},
+};
 
 /// A snapshot of an entity.
 #[pyclass(

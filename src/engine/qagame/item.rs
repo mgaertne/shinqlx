@@ -5,14 +5,18 @@ use core::{
 
 use arc_swap::ArcSwapOption;
 use detour::TypedDetour;
+use log::error;
 use tap::{TapFallible, TapOptional};
 
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
 use crate::{
     engine::{
-        QuakeLiveEngine, QuakeLiveEngineError, callbacks::ItemCallbacks,
-        patterns::QuakeLiveFunction, prelude::*, symbols::function_at,
+        QuakeLiveEngine, QuakeLiveEngineError,
+        callbacks::ItemCallbacks,
+        patterns::QuakeLiveFunction,
+        symbols::function_at,
+        types::{gentity_t, gitem_t, trace_t, vec3_t},
     },
     prelude::*,
 };
@@ -46,14 +50,15 @@ mod try_launch_item_quake_live_engine_tests {
     use super::{
         QuakeLiveEngine, TryLaunchItem,
         mock_quake_functions::{LaunchItem, LaunchItem_context},
-        test_helpers::*,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
     use crate::{
         engine::{
             patterns::QuakeLiveFunction,
-            prelude::{GEntityBuilder, GItemBuilder, MockGameEntity, MockGameItem, vec3_t},
+            types::{GEntityBuilder, GItemBuilder, vec3_t},
         },
-        prelude::{QuakeLiveEngineError, serial},
+        prelude::QuakeLiveEngineError,
+        test_prelude::{MockGameEntity, MockGameItem, serial},
     };
 
     #[test]
@@ -317,7 +322,11 @@ mod vm_accessor_tests {
     use core::sync::atomic::Ordering;
 
     use crate::{
-        engine::{mock_quake_functions::*, patterns::QuakeLiveFunction, test_helpers::*},
+        engine::{
+            mock_quake_functions::{LaunchItem, Touch_Item},
+            patterns::QuakeLiveFunction,
+            test_helpers::default_quake_engine,
+        },
         prelude::QuakeLiveEngineError,
     };
 

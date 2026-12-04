@@ -2,7 +2,7 @@ use core::hint::cold_path;
 
 use pyo3::exceptions::{PyTypeError, PyValueError};
 
-use crate::python::prelude::*;
+use crate::python::{CUSTOM_COMMAND_HANDLER, prelude::*};
 
 /// Registers the handler of an engine event.
 #[pyfunction]
@@ -39,11 +39,14 @@ mod register_handler_tests {
         exceptions::{PyTypeError, PyValueError},
         types::PyBool,
     };
-    use rstest::*;
+    use rstest::rstest;
 
     use crate::{
-        prelude::*,
-        python::{prelude::*, pyshinqlx_test_support::python_function_returning},
+        python::{
+            CUSTOM_COMMAND_HANDLER, embed::pyshinqlx_register_handler, prelude::*,
+            pyshinqlx_test_support::python_function_returning,
+        },
+        test_prelude::*,
     };
 
     #[rstest]

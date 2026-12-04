@@ -1,9 +1,6 @@
 use tap::TryConv;
 
-use crate::{
-    engine::{prelude::*, qagame::game_entity::entity_id_limit},
-    python::prelude::*,
-};
+use crate::{engine::qagame::game_entity::entity_id_limit, prelude::*, python::prelude::*};
 
 /// Removes all dropped items.
 #[pyfunction]
@@ -29,7 +26,10 @@ mod remove_dropped_items_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        python::{embed::pyshinqlx_remove_dropped_items, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

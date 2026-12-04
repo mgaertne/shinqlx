@@ -22,7 +22,14 @@ mod set_cvar_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_flags, cvar_t},
+        },
+        python::{embed::pyshinqlx_set_cvar, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

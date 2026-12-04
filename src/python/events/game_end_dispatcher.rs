@@ -1,7 +1,6 @@
 use pyo3::types::PyTuple;
 
-use super::prelude::*;
-use crate::python::events_enum::EventName;
+use crate::python::{events_enum::EventName, prelude::*};
 
 /// Event that goes off when a game ends.
 #[pyclass(module = "_events", name = "GameEndDispatcher", extends = EventDispatcher, frozen)]
@@ -49,25 +48,25 @@ impl<'py> GameEndDispatcherMethods<'py> for Bound<'py, GameEndDispatcher> {
 mod game_end_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{
-        prelude::*,
-        types::{PyBool, PyString},
-    };
+    use pyo3::types::{PyBool, PyString};
     use rstest::rstest;
 
     use super::{GameEndDispatcher, GameEndDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

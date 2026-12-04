@@ -12,9 +12,16 @@ mod get_cvar_tests {
     use core::borrow::BorrowMut;
 
     use pyo3::exceptions::PyEnvironmentError;
-    use rstest::*;
+    use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
+        python::{embed::pyshinqlx_get_cvar, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

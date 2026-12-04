@@ -6,21 +6,19 @@ use core::{
 
 use arc_swap::ArcSwapOption;
 use detour::TypedDetour;
+use log::error;
 use tap::{Conv, TapFallible, TapOptional};
 
+use crate::engine::{
+    QuakeLiveEngine, QuakeLiveEngineError,
+    callbacks::EntityCallbacks,
+    patterns::QuakeLiveFunction,
+    qagame::{spawn_vars, stats_feed},
+    symbols::function_at,
+    types::{entity_event_t, gentity_s, gentity_t, trace_t, vec3_t},
+};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
-use crate::{
-    engine::{
-        QuakeLiveEngine, QuakeLiveEngineError,
-        callbacks::EntityCallbacks,
-        patterns::QuakeLiveFunction,
-        prelude::*,
-        qagame::{spawn_vars, stats_feed},
-        symbols::function_at,
-    },
-    prelude::error,
-};
 
 pub(crate) trait GameAddEvent<T: AsMut<gentity_t>, U: Into<c_int>> {
     fn game_add_event(&self, game_entity: T, event: entity_event_t, event_param: U);
@@ -42,11 +40,11 @@ mod game_add_event_quake_live_engine_tests {
     use super::{
         GameAddEvent, QuakeLiveEngine,
         mock_quake_functions::{G_AddEvent, G_AddEvent_context},
-        test_helpers::*,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
     use crate::{
-        engine::prelude::{GEntityBuilder, MockGameEntity, entity_event_t},
-        prelude::serial,
+        engine::types::{GEntityBuilder, entity_event_t},
+        test_prelude::{MockGameEntity, serial},
     };
 
     #[test]
@@ -226,13 +224,13 @@ mod register_damage_quake_live_engine_tests {
     use super::{
         QuakeLiveEngine, RegisterDamage,
         mock_quake_functions::{G_Damage, G_Damage_context, detoured_G_Damage},
-        test_helpers::*,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
     use crate::{
-        engine::prelude::{
+        engine::types::{
             DAMAGE_NO_PROTECTION, DAMAGE_NO_TEAM_PROTECTION, gentity_t, meansOfDeath_t::*, vec3_t,
         },
-        prelude::serial,
+        test_prelude::serial,
     };
 
     #[test]
@@ -331,11 +329,11 @@ mod free_entity_quake_live_engine_tests {
     use super::{
         FreeEntity, QuakeLiveEngine,
         mock_quake_functions::{G_FreeEntity, G_FreeEntity_context},
-        test_helpers::*,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
     use crate::{
-        engine::prelude::{GEntityBuilder, MockGameEntity},
-        prelude::serial,
+        engine::types::GEntityBuilder,
+        test_prelude::{MockGameEntity, serial},
     };
 
     #[test]
@@ -422,7 +420,7 @@ impl SpawnEntityFromVars for QuakeLiveEngine {
 
 #[cfg(test)]
 mod spawn_entity_quake_live_engine_tests {
-    use super::{SpawnEntityFromVars, test_helpers::*};
+    use super::{SpawnEntityFromVars, test_helpers::default_quake_engine};
 
     #[test]
     fn spawn_entity_from_vars_with_no_function_set() {
@@ -477,11 +475,11 @@ mod link_entity_quake_live_engine_tests {
     use super::{
         LinkEntity, QuakeLiveEngine,
         mock_quake_functions::{G_FreeEntity, G_FreeEntity_context},
-        test_helpers::*,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
     use crate::{
-        engine::prelude::{GEntityBuilder, MockGameEntity},
-        prelude::serial,
+        engine::types::GEntityBuilder,
+        test_prelude::{MockGameEntity, serial},
     };
 
     #[test]
@@ -548,11 +546,11 @@ mod start_kamikaze_quake_live_engine_tests {
         mock_quake_functions::{
             G_StartKamikaze, G_StartKamikaze_context, detoured_G_StartKamikaze,
         },
-        test_helpers::*,
+        test_helpers::{default_quake_engine, default_static_detours, default_static_functions},
     };
     use crate::{
-        engine::prelude::{GEntityBuilder, MockGameEntity, gentity_t},
-        prelude::serial,
+        engine::types::{GEntityBuilder, gentity_t},
+        test_prelude::{MockGameEntity, serial},
     };
 
     #[test]
@@ -989,7 +987,11 @@ mod vm_accessor_tests {
     use core::sync::atomic::Ordering;
 
     use crate::{
-        engine::{mock_quake_functions::*, patterns::QuakeLiveFunction, test_helpers::*},
+        engine::{
+            mock_quake_functions::{G_AddEvent, G_FreeEntity},
+            patterns::QuakeLiveFunction,
+            test_helpers::default_quake_engine,
+        },
         prelude::QuakeLiveEngineError,
     };
 

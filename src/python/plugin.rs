@@ -6,10 +6,21 @@ use pyo3::{
     exceptions::{PyEnvironmentError, PyRuntimeError, PyTypeError, PyValueError},
     gc::PyVisit,
     intern,
-    prelude::*,
     types::{PyBool, PyDict, PyFloat, PyInt, PyList, PySet, PyString, PyTuple, PyType},
 };
 use tap::TapOptional;
+
+use crate::python::{
+    AbstractChannel, Command, Game, TellChannel,
+    channels::AbstractChannelMethods,
+    clean_py_text, clean_text,
+    embed::{
+        pyshinqlx_callvote, pyshinqlx_force_vote, pyshinqlx_kick, pyshinqlx_send_server_command,
+    },
+    events::{VoteStartedDispatcher, VoteStartedDispatcherMethods},
+    name_of,
+    prelude::*,
+};
 
 mod lookup;
 use self::lookup::players_matching_name;
@@ -17,11 +28,9 @@ pub(super) use self::lookup::{TargetLookup, lookup_target};
 use super::{
     BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvokerMethods,
     EVENT_DISPATCHERS, RED_TEAM_CHAT_CHANNEL, Teams, abort, addadmin, addmod, addscore,
-    addteamscore, allready, ban, change_map, client_id, commands::CommandPriorities,
-    console_command, console_word, demote, event_dispatcher, is_vote_active, lock, mute, opsay,
-    pause, prelude::*, put, pyshinqlx_get_logger, pyshinqlx_set_cvar_limit_once,
-    pyshinqlx_set_cvar_once, quoted_text, set_teamsize, shuffle, tempban, unban, unlock, unmute,
-    unpause,
+    addteamscore, allready, ban, change_map, client_id, commands::CommandPriorities, console_word,
+    demote, event_dispatcher, is_vote_active, lock, mute, opsay, pause, put, pyshinqlx_get_logger,
+    quoted_text, set_teamsize, shuffle, tempban, unban, unlock, unmute, unpause,
 };
 #[cfg(test)]
 use crate::hooks::mock_hooks::shinqlx_com_printf;
@@ -31,7 +40,11 @@ use crate::{
     MAIN_ENGINE,
     engine::{
         ConsoleCommand, FindCVar, GetCVar, GetConfigstring, SetCVarLimit,
-        prelude::{CS_VOTE_NO, CS_VOTE_YES},
+        types::{CS_VOTE_NO, CS_VOTE_YES},
+    },
+    python::{
+        console_command,
+        embed::{pyshinqlx_set_cvar_limit_once, pyshinqlx_set_cvar_once},
     },
 };
 

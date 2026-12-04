@@ -16,13 +16,65 @@ use super::{
     events::{NO_DEBUG_EVENTS_CVAR, configure_no_debug_events},
     events_enum::register_events_enum,
     handlers, initialize, initialize_cvars, later, load_plugin, load_preset_plugins, next_frame,
-    prelude::*,
     pyshinqlx_configure_logger, pyshinqlx_get_logger, pyshinqlx_handle_exception,
     pyshinqlx_handle_threading_exception, pyshinqlx_log_exception, pyshinqlx_owner,
     pyshinqlx_parse_variables, reload_plugin, set_map_subtitles, set_plugins_version, thread,
     try_get_plugins_path, unload_plugin, uptime,
 };
-use crate::{MAIN_ENGINE, engine::FindCVar};
+#[cfg(feature = "zmq-stats")]
+use crate::python::{StatsListener, stats_listener::socket::StatsListenerMethods};
+use crate::{
+    MAIN_ENGINE,
+    engine::FindCVar,
+    python::{
+        AbstractChannel, AbstractDatabase, AbstractDummyPlayer, ArenaInfo, ChatChannel,
+        ClientCommandChannel, Command, CommandInvoker, ConfigString, ConnectionState,
+        ConsoleChannel, CvarFlags, DamageFlags, DemoPlayer, DemoRequest, DemoResult, DemoScore,
+        DemoStatus, EntityInfo, ExportedDemo, FactoryInfo, Flight, Game, GameState, Holdable,
+        MAX_MSG_LENGTH, MapInfo, MapSource, MeansOfDeath, NonexistentGameError,
+        NonexistentPlayerError, Permission, PlayerInfo, PlayerState, PlayerStats, Plugin, Powerups,
+        Priority, Privileges, RconDummyPlayer, Recording, Redis, ReturnCode, RoundState, Team,
+        TeamChatChannel, TellChannel, Vector3, VoteState, Weapon, Weapons,
+        embed::{
+            pyshinqlx_add_console_command, pyshinqlx_allow_single_player, pyshinqlx_callvote,
+            pyshinqlx_client_command, pyshinqlx_console_command, pyshinqlx_console_print,
+            pyshinqlx_destroy_kamikaze_timers, pyshinqlx_dev_print_items, pyshinqlx_drop_holdable,
+            pyshinqlx_entities, pyshinqlx_factories, pyshinqlx_factory_info, pyshinqlx_force_vote,
+            pyshinqlx_force_weapon_respawn_time, pyshinqlx_get_configstring, pyshinqlx_get_cvar,
+            pyshinqlx_get_entity_targets, pyshinqlx_get_userinfo, pyshinqlx_kick,
+            pyshinqlx_map_info, pyshinqlx_maps, pyshinqlx_move_entity, pyshinqlx_noclip,
+            pyshinqlx_player_info, pyshinqlx_player_spawn, pyshinqlx_player_state,
+            pyshinqlx_player_stats, pyshinqlx_players_info, pyshinqlx_register_handler,
+            pyshinqlx_reload_maps, pyshinqlx_remove_dropped_items, pyshinqlx_remove_entity,
+            pyshinqlx_replace_items, pyshinqlx_send_server_command, pyshinqlx_set_ammo,
+            pyshinqlx_set_armor, pyshinqlx_set_configstring, pyshinqlx_set_cvar,
+            pyshinqlx_set_cvar_limit, pyshinqlx_set_cvar_limit_once, pyshinqlx_set_cvar_once,
+            pyshinqlx_set_flight, pyshinqlx_set_health, pyshinqlx_set_holdable,
+            pyshinqlx_set_invulnerability, pyshinqlx_set_position, pyshinqlx_set_powerups,
+            pyshinqlx_set_privileges, pyshinqlx_set_score, pyshinqlx_set_velocity,
+            pyshinqlx_set_weapon, pyshinqlx_set_weapons, pyshinqlx_slay_with_mod,
+            pyshinqlx_spawn_entity, pyshinqlx_spawn_item,
+        },
+        events::{
+            ChatEventDispatcher, ClientCommandDispatcher, CommandDispatcher,
+            ConsolePrintDispatcher, CvarChangedDispatcher, DamageDispatcher, DeathDispatcher,
+            DemoFinishedDispatcher, EventDispatcher, EventDispatcherManager,
+            EventDispatcherManagerMethods, FlagStatusDispatcher, FrameEventDispatcher,
+            GameCountdownDispatcher, GameEndDispatcher, GameStartDispatcher, ItemPickupDispatcher,
+            ItemTouchDispatcher, KamikazeExplodeDispatcher, KamikazeUseDispatcher, KillDispatcher,
+            MapDispatcher, MedalDispatcher, NewGameDispatcher, ObjectiveDispatcher,
+            PlayerConnectDispatcher, PlayerDisconnectDispatcher, PlayerLoadedDispatcher,
+            PlayerSpawnDispatcher, RoundCountdownDispatcher, RoundEndDispatcher,
+            RoundStartDispatcher, ServerCommandDispatcher, SetConfigstringDispatcher,
+            StatsDispatcher, TeamSwitchAttemptDispatcher, TeamSwitchDispatcher, UnloadDispatcher,
+            UserinfoDispatcher, VoteCalledDispatcher, VoteDispatcher, VoteEndedDispatcher,
+            VoteStartedDispatcher, WeaponFiredDispatcher,
+        },
+        prelude::*,
+        pyshinqlx_demo_status, pyshinqlx_export_demo, pyshinqlx_recording, pyshinqlx_recordings,
+        pyshinqlx_request_demo,
+    },
+};
 
 fn register_handlers_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let sched_module = m.py().import(intern!(m.py(), "sched"))?;

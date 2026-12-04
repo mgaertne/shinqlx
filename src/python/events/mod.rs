@@ -1,4 +1,4 @@
-use crate::python::events_enum::EventName;
+use crate::python::{PythonReturnCodes, events_enum::EventName, log_exception};
 mod chat_event_dispatcher;
 mod client_command_dispatcher;
 mod command_dispatcher;
@@ -41,15 +41,6 @@ mod vote_ended_dispatcher;
 mod vote_started_dispatcher;
 mod weapon_fired_dispatcher;
 
-mod prelude {
-    pub(crate) use pyo3::{intern, prelude::*};
-
-    pub(crate) use super::{
-        super::{PythonReturnCodes, log_exception},
-        EventDispatcher, EventDispatcherMethods, dispatcher_debug_log, log_unexpected_return_value,
-    };
-}
-
 use alloc::sync::Arc;
 use core::{
     hint::cold_path,
@@ -66,31 +57,24 @@ pub(crate) use command_dispatcher::{CommandDispatcher, CommandDispatcherMethods}
 pub(crate) use console_print_dispatcher::{ConsolePrintDispatcher, ConsolePrintDispatcherMethods};
 pub(crate) use cvar_changed_dispatcher::{CvarChangedDispatcher, CvarChangedDispatcherMethods};
 pub(crate) use damage_dispatcher::{DamageDispatcher, DamageDispatcherMethods};
-#[allow(
-    unused_imports,
-    reason = "re-exported for the prelude, not every build uses every item"
-)]
-pub(crate) use death_dispatcher::{DeathDispatcher, DeathDispatcherMethods};
+pub(crate) use death_dispatcher::DeathDispatcher;
 #[allow(
     unused_imports,
     reason = "only recording builds dispatch the event from Rust"
 )]
-pub(crate) use demo_finished_dispatcher::{DemoFinishedDispatcher, DemoFinishedDispatcherMethods};
+pub(crate) use demo_finished_dispatcher::DemoFinishedDispatcher;
+#[allow(
+    unused_imports,
+    reason = "only recording builds dispatch the event from Rust"
+)]
+pub(crate) use demo_finished_dispatcher::DemoFinishedDispatcherMethods;
 pub(crate) use flag_status_dispatcher::{FlagStatusDispatcher, FlagStatusDispatcherMethods};
 pub(crate) use frame_event_dispatcher::{FrameEventDispatcher, FrameEventDispatcherMethods};
 pub(crate) use game_countdown_dispatcher::{
     GameCountdownDispatcher, GameCountdownDispatcherMethods,
 };
-#[allow(
-    unused_imports,
-    reason = "re-exported for the prelude, not every build uses every item"
-)]
-pub(crate) use game_end_dispatcher::{GameEndDispatcher, GameEndDispatcherMethods};
-#[allow(
-    unused_imports,
-    reason = "re-exported for the prelude, not every build uses every item"
-)]
-pub(crate) use game_start_dispatcher::{GameStartDispatcher, GameStartDispatcherMethods};
+pub(crate) use game_end_dispatcher::GameEndDispatcher;
+pub(crate) use game_start_dispatcher::GameStartDispatcher;
 pub(crate) use item_pickup_dispatcher::{ItemPickupDispatcher, ItemPickupDispatcherMethods};
 pub(crate) use item_touch_dispatcher::{ItemTouchDispatcher, ItemTouchDispatcherMethods};
 use itertools::Itertools;
@@ -98,11 +82,7 @@ pub(crate) use kamikaze_explode_dispatcher::{
     KamikazeExplodeDispatcher, KamikazeExplodeDispatcherMethods,
 };
 pub(crate) use kamikaze_use_dispatcher::{KamikazeUseDispatcher, KamikazeUseDispatcherMethods};
-#[allow(
-    unused_imports,
-    reason = "re-exported for the prelude, not every build uses every item"
-)]
-pub(crate) use kill_dispatcher::{KillDispatcher, KillDispatcherMethods};
+pub(crate) use kill_dispatcher::KillDispatcher;
 use log::{Level, log_enabled, warn};
 pub(crate) use map_dispatcher::{MapDispatcher, MapDispatcherMethods};
 pub(crate) use medal_dispatcher::{MedalDispatcher, MedalDispatcherMethods};
@@ -116,20 +96,16 @@ pub(crate) use player_disconnect_dispatcher::{
 };
 pub(crate) use player_loaded_dispatcher::{PlayerLoadedDispatcher, PlayerLoadedDispatcherMethods};
 pub(crate) use player_spawn_dispatcher::{PlayerSpawnDispatcher, PlayerSpawnDispatcherMethods};
-use prelude::*;
 use pyo3::{
     PyTraverseError, PyVisit,
     exceptions::{PyAssertionError, PyAttributeError, PyKeyError, PyValueError},
+    intern,
     types::{IntoPyDict, PyBool, PyDict, PyTuple, PyType},
 };
 pub(crate) use round_countdown_dispatcher::{
     RoundCountdownDispatcher, RoundCountdownDispatcherMethods,
 };
-#[allow(
-    unused_imports,
-    reason = "re-exported for the prelude, not every build uses every item"
-)]
-pub(crate) use round_end_dispatcher::{RoundEndDispatcher, RoundEndDispatcherMethods};
+pub(crate) use round_end_dispatcher::RoundEndDispatcher;
 pub(crate) use round_start_dispatcher::{RoundStartDispatcher, RoundStartDispatcherMethods};
 pub(crate) use server_command_dispatcher::{
     ServerCommandDispatcher, ServerCommandDispatcherMethods,
@@ -137,19 +113,11 @@ pub(crate) use server_command_dispatcher::{
 pub(crate) use set_configstring_dispatcher::{
     SetConfigstringDispatcher, SetConfigstringDispatcherMethods,
 };
-#[allow(
-    unused_imports,
-    reason = "re-exported for the prelude, not every build uses every item"
-)]
-pub(crate) use stats_dispatcher::{StatsDispatcher, StatsDispatcherMethods};
+pub(crate) use stats_dispatcher::StatsDispatcher;
 pub(crate) use team_switch_attempt_dispatcher::{
     TeamSwitchAttemptDispatcher, TeamSwitchAttemptDispatcherMethods,
 };
-#[allow(
-    unused_imports,
-    reason = "re-exported for the prelude, not every build uses every item"
-)]
-pub(crate) use team_switch_dispatcher::{TeamSwitchDispatcher, TeamSwitchDispatcherMethods};
+pub(crate) use team_switch_dispatcher::TeamSwitchDispatcher;
 use unicode_segmentation::UnicodeSegmentation;
 pub(crate) use unload_dispatcher::{UnloadDispatcher, UnloadDispatcherMethods};
 pub(crate) use userinfo_dispatcher::{UserinfoDispatcher, UserinfoDispatcherMethods};
@@ -159,7 +127,8 @@ pub(crate) use vote_ended_dispatcher::{VoteEndedDispatcher, VoteEndedDispatcherM
 pub(crate) use vote_started_dispatcher::{VoteStartedDispatcher, VoteStartedDispatcherMethods};
 pub(crate) use weapon_fired_dispatcher::{WeaponFiredDispatcher, WeaponFiredDispatcherMethods};
 
-use super::{commands::CommandPriorities, defer_next_frame, get_cvar, log_debug};
+use super::{commands::CommandPriorities, defer_next_frame, log_debug};
+use crate::python::{get_cvar, prelude::*};
 
 pub(crate) fn dispatcher_debug_log(debug_str: &str) {
     if debug_str.len() > 100 {
@@ -668,7 +637,6 @@ impl<'py> EventDispatcherMethods<'py> for Bound<'py, EventDispatcher> {
 mod event_gate_tests {
     use core::{borrow::BorrowMut, sync::atomic::Ordering};
 
-    use pyo3::prelude::*;
     use rstest::rstest;
 
     use super::{
@@ -676,12 +644,15 @@ mod event_gate_tests {
         configure_no_debug_events, event_wanted,
     };
     use crate::{
-        engine::prelude::*,
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             commands::CommandPriorities, events::set_event_listened_to, events_enum::EventName,
-            pyshinqlx_setup, pyshinqlx_test_support::python_function_returning,
+            prelude::*, pyshinqlx_test_support::python_function_returning,
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     fn with_closed_gate(test: impl FnOnce()) {
@@ -768,7 +739,7 @@ mod no_debug_events_tests {
     use super::{
         CONFIGURED_NO_DEBUG, configure_no_debug_events, default_no_debug_events, is_event_logged,
     };
-    use crate::prelude::*;
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]
@@ -817,23 +788,26 @@ mod event_dispatcher_tests {
     use pyo3::{
         exceptions::{PyAssertionError, PyAttributeError, PyValueError},
         intern,
-        prelude::*,
         types::{PyBool, PyDict, PyTuple},
     };
-    use rstest::*;
+    use rstest::rstest;
 
     use super::{EventDispatcher, EventDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
-            pyshinqlx_setup_fixture::*,
+            prelude::*,
+            pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{
                 python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::*,
     };
 
     fn custom_dispatcher(py: Python<'_>) -> Bound<'_, PyAny> {
@@ -1913,15 +1887,14 @@ mod event_dispatcher_manager_tests {
     use pyo3::{
         exceptions::{PyKeyError, PyValueError},
         intern,
-        prelude::*,
     };
-    use rstest::*;
+    use rstest::rstest;
 
     use super::{
         EventDispatcherManager, EventDispatcherManagerMethods, GameCountdownDispatcher,
         GameEndDispatcher, GameStartDispatcher,
     };
-    use crate::python::{plugin::Plugin, pyshinqlx_setup_fixture::*};
+    use crate::python::{plugin::Plugin, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -2168,22 +2141,25 @@ mod event_dispatchers_python_interface_tests {
     use pyo3::{
         exceptions::{PyKeyError, PyValueError},
         intern,
-        prelude::*,
         types::PyDict,
     };
     use rstest::rstest;
 
     use super::{EventDispatcher, EventDispatcherManager};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             commands::CommandPriorities,
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{
                 RestoredAttribute, python_function_returning, run_all_frame_tasks,
             },
         },
+        test_prelude::*,
     };
 
     fn with_zmq_stats_disabled<F>(test: F)

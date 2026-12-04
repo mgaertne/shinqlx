@@ -2,10 +2,7 @@ use alloc::{ffi::CString, sync::Arc};
 use core::{any::Any, ffi::CStr};
 
 use parking_lot::Mutex;
-use pyo3::{
-    prelude::*,
-    types::{PyDict, PySet},
-};
+use pyo3::types::{PyDict, PySet};
 
 use crate::{
     hooks::mock_hooks::{
@@ -14,6 +11,7 @@ use crate::{
     },
     python::{
         AbstractChannel, Player,
+        prelude::*,
         pyshinqlx_test_support::{
             default_test_player, drop_pending_frame_tasks, run_all_frame_tasks,
         },

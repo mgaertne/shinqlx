@@ -4,8 +4,8 @@ use pyo3::{
     types::{PyString, PyTuple},
 };
 
-use super::{EventDispatcher, prelude::*};
-use crate::python::events_enum::EventName;
+use super::EventDispatcher;
+use crate::python::{events_enum::EventName, prelude::*};
 
 /// Event that goes off whenever a vote starts.
 #[pyclass(module = "_events", name = "VoteStartedDispatcher", extends = EventDispatcher, frozen)]
@@ -85,25 +85,25 @@ impl<'py> VoteStartedDispatcherMethods<'py> for Bound<'py, VoteStartedDispatcher
 mod vote_started_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{
-        prelude::*,
-        types::{PyBool, PyString},
-    };
+    use pyo3::types::{PyBool, PyString};
     use rstest::rstest;
 
     use super::{VoteStartedDispatcher, VoteStartedDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 default_test_player, python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

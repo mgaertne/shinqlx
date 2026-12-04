@@ -8,7 +8,7 @@ use super::validate_client_id;
 use crate::hooks::mock_hooks::shinqlx_drop_client;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_drop_client;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{engine::types::clientState_t, prelude::*, python::prelude::*};
 
 /// Kicks a player, optionally with a reason.
 #[pyfunction]
@@ -47,8 +47,10 @@ mod kick_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::prelude::*, hooks::mock_hooks::shinqlx_drop_client_context, prelude::*,
-        python::prelude::*,
+        engine::types::clientState_t,
+        hooks::mock_hooks::shinqlx_drop_client_context,
+        python::{embed::pyshinqlx_kick, prelude::*},
+        test_prelude::*,
     };
 
     #[rstest]

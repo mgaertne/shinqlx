@@ -12,7 +12,10 @@ mod console_command_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use crate::{prelude::*, python::prelude::*};
+    use crate::{
+        python::{embed::pyshinqlx_console_command, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

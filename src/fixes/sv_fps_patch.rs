@@ -6,7 +6,7 @@
 use alloc::string::String;
 use core::ffi::{CStr, c_int};
 
-use crate::engine::prelude::cvar_flags;
+use crate::engine::types::cvar_flags;
 
 const STOCK_SV_FPS: &CStr = c"40";
 pub(crate) const DEFAULT_SV_FPS: &CStr = c"125";
@@ -68,10 +68,10 @@ mod sv_fps_patch_tests {
     use core::ffi::{CStr, c_int};
 
     use pretty_assertions::assert_eq;
-    use rstest::*;
+    use rstest::rstest;
 
     use super::{effective_rate, rejection, replaced_registration};
-    use crate::engine::prelude::cvar_flags;
+    use crate::engine::types::cvar_flags;
 
     const READ_ONLY: c_int = cvar_flags::CVAR_ROM as c_int;
     const LATCH: c_int = cvar_flags::CVAR_LATCH as c_int;

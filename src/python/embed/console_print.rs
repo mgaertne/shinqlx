@@ -19,7 +19,11 @@ mod console_print_tests {
     use mockall::predicate;
     use rstest::rstest;
 
-    use crate::{hooks::mock_hooks::shinqlx_com_printf_context, prelude::*, python::prelude::*};
+    use crate::{
+        hooks::mock_hooks::shinqlx_com_printf_context,
+        python::{embed::pyshinqlx_console_print, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

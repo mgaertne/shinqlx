@@ -19,14 +19,17 @@ mod workshop;
 
 use std::sync::LazyLock;
 
-use pyo3::{intern, prelude::*, types::PyString};
+use pyo3::{intern, types::PyString};
 use regex_lite::Regex;
 
 use super::{
     Player, PlayerMethods,
     commands::CommandPriorities,
     plugin::{Plugin, PluginMethods, cvar_flag, cvar_float, cvar_int},
-    pyshinqlx_set_cvar_limit_once, set_cvar_once,
+};
+use crate::python::{
+    embed::{pyshinqlx_set_cvar_limit_once, set_cvar_once},
+    prelude::*,
 };
 
 type Constructor = for<'py> fn(Python<'py>) -> PyResult<Bound<'py, Plugin>>;
@@ -162,14 +165,13 @@ pub(super) fn is_native_plugin(plugin: &Bound<'_, PyAny>) -> bool {
 
 #[cfg(test)]
 mod native_plugins_tests {
-    use pyo3::prelude::*;
     use rstest::rstest;
 
     use super::{
         create_native_plugin, has_native_plugin, without_excessive_colors,
         without_trailing_color_reset,
     };
-    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
 
     #[rstest]
     #[case("Ada^7", "Ada")]

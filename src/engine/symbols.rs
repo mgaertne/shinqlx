@@ -1,14 +1,12 @@
-use core::hint::cold_path;
+use core::{hint::cold_path, mem, ptr};
 
+use log::{debug, error};
 #[cfg(target_os = "linux")]
 use procfs::process::MemoryMap;
 
 #[cfg(target_os = "linux")]
 use crate::engine::patterns::pattern_search_module;
-use crate::{
-    engine::{QuakeLiveEngineError, patterns::QuakeLiveFunction},
-    prelude::*,
-};
+use crate::engine::{QuakeLiveEngineError, patterns::QuakeLiveFunction};
 
 #[cfg(target_os = "linux")]
 /// # Safety

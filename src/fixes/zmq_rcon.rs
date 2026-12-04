@@ -26,9 +26,10 @@ use procfs::process::MemoryMap;
 
 use crate::engine::FindCVar;
 #[cfg(target_os = "linux")]
-use crate::engine::QuakeLiveEngineError;
-#[cfg(target_os = "linux")]
-use crate::engine::patterns::{QuakeLiveFunction, pattern_search_module};
+use crate::engine::{
+    QuakeLiveEngineError,
+    patterns::{QuakeLiveFunction, pattern_search_module},
+};
 
 const DISCONNECT_NOTICE_PREFIX: &str = "zmq RCON client disconnected: ";
 

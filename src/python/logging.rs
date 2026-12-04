@@ -5,11 +5,11 @@ use chrono::Local;
 use log::{error, info};
 use pyo3::{exceptions::PyEnvironmentError, intern, types::PyTuple};
 
-use super::prelude::*;
 use crate::{
     MAIN_ENGINE,
     engine::FindCVar,
     logging::{RotationDefaults, finish_logging},
+    python::prelude::*,
 };
 
 pub(super) fn get_logger_name(plugin: Option<Bound<'_, PyAny>>) -> String {
@@ -199,14 +199,17 @@ mod pyshinqlx_configure_logger_tests {
     use core::borrow::BorrowMut;
 
     use pretty_assertions::assert_eq;
-    use pyo3::{exceptions::PyEnvironmentError, intern, prelude::*};
+    use pyo3::{exceptions::PyEnvironmentError, intern};
     use rstest::rstest;
 
     use super::{log_level_of, pyshinqlx_configure_logger};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
-        python::pyshinqlx_setup_fixture::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
+        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
+        test_prelude::*,
     };
 
     fn clear_handlers(py: Python<'_>) {
@@ -380,11 +383,14 @@ pub(super) fn pyshinqlx_log_exception(
 
 #[cfg(test)]
 mod shinqlx_handler_tests {
-    use pyo3::{intern, prelude::*};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::ShinqlxHandler;
-    use crate::{logging::capture, python::pyshinqlx_setup_fixture::*};
+    use crate::{
+        logging::capture,
+        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
+    };
 
     fn log_through_python_handler(
         py: Python<'_>,
@@ -475,11 +481,10 @@ mod shinqlx_handler_tests {
 
 #[cfg(test)]
 mod pyshinqlx_log_exception_tests {
-    use pyo3::prelude::*;
     use rstest::rstest;
 
     use super::pyshinqlx_log_exception;
-    use crate::python::pyshinqlx_setup_fixture::*;
+    use crate::python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -574,11 +579,10 @@ pub(super) fn pyshinqlx_handle_exception(
 
 #[cfg(test)]
 mod pyshinqlx_handle_exception_tests {
-    use pyo3::prelude::*;
     use rstest::rstest;
 
     use super::pyshinqlx_handle_exception;
-    use crate::python::pyshinqlx_setup_fixture::*;
+    use crate::python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -634,10 +638,9 @@ pub(super) fn pyshinqlx_handle_threading_exception(
 
 #[cfg(test)]
 mod pyshinqlx_handle_threading_exception_tests {
-    use pyo3::prelude::*;
     use rstest::rstest;
 
-    use crate::python::pyshinqlx_setup_fixture::*;
+    use crate::python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

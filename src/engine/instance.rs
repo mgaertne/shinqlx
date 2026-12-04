@@ -4,14 +4,15 @@ use core::{
 };
 use std::sync::OnceLock;
 
+use log::{debug, error};
 use tap::TapOptional;
 
+use crate::engine::{
+    AddCommand, FindCVar, QuakeLiveEngineError, SetCVarForced, StaticDetours, StaticFunctions,
+    VmFunctions, callbacks::EngineCallbacks,
+};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
-use crate::{
-    engine::{QuakeLiveEngineError, callbacks::EngineCallbacks, *},
-    prelude::*,
-};
 
 pub(crate) struct QuakeLiveEngine {
     pub(super) callbacks: &'static EngineCallbacks,
@@ -122,9 +123,10 @@ mod quake_live_engine_tests {
             cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command,
             cmd_slap, cmd_slay,
         },
-        engine::prelude::CVarBuilder,
-        prelude::{QuakeLiveEngineError, serial},
-        python::{PythonInitializationError, prelude::pyshinqlx_initialize_context},
+        engine::types::CVarBuilder,
+        prelude::QuakeLiveEngineError,
+        python::PythonInitializationError,
+        test_prelude::{pyshinqlx_initialize_context, serial},
     };
 
     #[test]

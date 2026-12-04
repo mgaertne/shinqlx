@@ -1,6 +1,5 @@
 use pyo3::{
     intern,
-    prelude::*,
     types::{PyDict, PyModule},
 };
 
@@ -11,6 +10,7 @@ use super::{
         python_class_source,
     },
 };
+use crate::python::prelude::*;
 
 macro_rules! event_names {
     ($($variant:ident => $name:literal),+ $(,)?) => {
@@ -318,13 +318,13 @@ pub(crate) fn register_events_enum(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
 #[cfg(test)]
 mod events_enum_tests {
-    use pyo3::{intern, prelude::*, types::PyDict};
+    use pyo3::{intern, types::PyDict};
     use rstest::rstest;
 
     use super::{EventName, register_events_enum};
     use crate::{
-        prelude::*,
-        python::{GameTypes, pyshinqlx_setup_fixture::pyshinqlx_setup},
+        python::{GameTypes, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
+        test_prelude::*,
     };
 
     #[rstest]

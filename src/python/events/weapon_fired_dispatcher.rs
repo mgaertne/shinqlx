@@ -1,7 +1,6 @@
 use pyo3::types::PyTuple;
 
-use super::prelude::*;
-use crate::python::{Player, events_enum::EventName};
+use crate::python::{Player, events_enum::EventName, prelude::*};
 
 /// Event that goes off when a player fires a weapon, before the game fires it.
 #[pyclass(module = "_events", name = "WeaponFiredDispatcher", extends = EventDispatcher, frozen)]
@@ -57,17 +56,20 @@ impl<'py> WeaponFiredDispatcherMethods<'py> for Bound<'py, WeaponFiredDispatcher
 mod weapon_fired_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{prelude::*, types::PyBool};
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{WeaponFiredDispatcher, WeaponFiredDispatcherMethods};
     use crate::{
-        engine::prelude::*,
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
-            commands::CommandPriorities, events::EventDispatcherMethods, pyshinqlx_setup,
+            commands::CommandPriorities, events::EventDispatcherMethods, prelude::*,
             pyshinqlx_test_support::default_test_player,
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

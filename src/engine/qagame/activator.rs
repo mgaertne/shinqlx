@@ -1,6 +1,6 @@
 use core::ptr::NonNull;
 
-use crate::{engine::prelude::*, prelude::*};
+use crate::{engine::types::gentity_t, prelude::*};
 
 /// Handle to the entity that activated another one.
 #[derive(Debug, PartialEq)]
@@ -41,12 +41,15 @@ mockall::mock! {
 
 #[cfg(test)]
 mod activator_tests {
-    use core::borrow::BorrowMut;
+    use core::{borrow::BorrowMut, ptr};
 
     use pretty_assertions::assert_eq;
 
     use super::Activator;
-    use crate::{engine::prelude::*, prelude::*};
+    use crate::{
+        engine::types::{EntitySharedBuilder, GEntityBuilder, gentity_t},
+        prelude::*,
+    };
 
     #[test]
     fn activator_try_from_null_results_in_error() {

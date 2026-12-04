@@ -7,12 +7,11 @@ use pyo3::{
         PyEnvironmentError, PyKeyError, PyNotImplementedError, PyRuntimeError, PyValueError,
     },
     intern,
-    prelude::*,
     types::{IntoPyDict, PyBool, PyDict, PyInt, PyNone, PyString, PyTuple},
 };
 
-use super::{owner, prelude::*, pyshinqlx_get_logger};
-use crate::{MAIN_ENGINE, engine::FindCVar};
+use super::{owner, pyshinqlx_get_logger};
+use crate::{MAIN_ENGINE, engine::FindCVar, python::prelude::*};
 
 /// The base of the databases that plugins can use.
 #[pyclass(name = "AbstractDatabase", module = "database", subclass, frozen)]
@@ -191,16 +190,14 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, AbstractDatabase> {
 
 #[cfg(test)]
 mod abstract_database_tests {
-    use pyo3::{exceptions::PyNotImplementedError, intern, prelude::*};
+    use pyo3::{exceptions::PyNotImplementedError, intern};
     use rstest::rstest;
 
     use super::{
-        super::{
-            prelude::pyshinqlx_setup,
-            pyshinqlx_test_support::{default_test_player, test_plugin},
-        },
+        super::pyshinqlx_test_support::{default_test_player, test_plugin},
         AbstractDatabase, AbstractDatabaseMethods,
     };
+    use crate::{python::prelude::*, test_prelude::pyshinqlx_setup};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1428,21 +1425,21 @@ mod redis_tests {
             PyValueError,
         },
         intern,
-        prelude::*,
         types::{PyDict, PyInt, PyString, PyTuple},
     };
     use rstest::rstest;
 
     use super::{
-        super::{
-            prelude::pyshinqlx_setup,
-            pyshinqlx_test_support::{default_test_player, test_plugin},
-        },
+        super::pyshinqlx_test_support::{default_test_player, test_plugin},
         AbstractDatabaseMethods, Redis, RedisMethods,
     };
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
+        python::prelude::*,
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     const FAKE_REDIS: &CStr = cr#"

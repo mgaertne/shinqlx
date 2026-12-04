@@ -1,7 +1,10 @@
 use tap::TryConv;
 
 use super::validate_client_id;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{
+    prelude::*,
+    python::{PlayerState, prelude::*},
+};
 
 /// Gets information about the player's state in the game.
 #[pyfunction]
@@ -28,9 +31,13 @@ mod player_state_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::prelude::*,
+        engine::types::weapon_t,
         prelude::*,
-        python::{prelude::*, pyshinqlx_test_support::default_player_state},
+        python::{
+            Holdable, embed::pyshinqlx_player_state, prelude::*,
+            pyshinqlx_test_support::default_player_state,
+        },
+        test_prelude::*,
     };
 
     #[rstest]

@@ -5,7 +5,7 @@ use super::validate_client_id;
 use crate::hooks::mock_hooks::shinqlx_client_spawn;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_client_spawn;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{prelude::*, python::prelude::*};
 
 /// Spawns a player.
 #[pyfunction]
@@ -36,8 +36,10 @@ mod player_spawn_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::prelude::*, hooks::mock_hooks::shinqlx_client_spawn_context, prelude::*,
-        python::prelude::*,
+        hooks::mock_hooks::shinqlx_client_spawn_context,
+        prelude::*,
+        python::{embed::pyshinqlx_player_spawn, prelude::*},
+        test_prelude::*,
     };
 
     #[rstest]

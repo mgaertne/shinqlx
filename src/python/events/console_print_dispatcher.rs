@@ -2,8 +2,8 @@ use core::hint::cold_path;
 
 use pyo3::types::{PyBool, PyString};
 
-use super::prelude::*;
-use crate::python::events_enum::EventName;
+use super::log_unexpected_return_value;
+use crate::python::{PythonReturnCodes, events_enum::EventName, log_exception, prelude::*};
 
 /// Event that goes off whenever the console prints something, including
 /// those with :func:`shinqlx.console_print`.
@@ -95,22 +95,25 @@ impl<'py> ConsolePrintDispatcherMethods<'py> for Bound<'py, ConsolePrintDispatch
 mod console_print_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{intern, prelude::*, types::PyBool};
+    use pyo3::{intern, types::PyBool};
     use rstest::rstest;
 
     use super::{ConsolePrintDispatcher, ConsolePrintDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

@@ -2,8 +2,8 @@ use core::hint::cold_path;
 
 use pyo3::types::{IntoPyDict, PyBool, PyDict};
 
-use super::prelude::*;
-use crate::python::{Player, events_enum::EventName};
+use super::{dispatcher_debug_log, log_unexpected_return_value};
+use crate::python::{Player, PythonReturnCodes, events_enum::EventName, log_exception, prelude::*};
 
 /// Event for clients changing their userinfo.
 #[pyclass(module = "_events", name = "UserinfoDispatcher", extends = EventDispatcher, frozen)]
@@ -115,25 +115,25 @@ impl<'py> UserinfoDispatcherMethods<'py> for Bound<'py, UserinfoDispatcher> {
 mod userinfo_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{
-        prelude::*,
-        types::{IntoPyDict, PyBool, PyDict},
-    };
+    use pyo3::types::{IntoPyDict, PyBool, PyDict};
     use rstest::rstest;
 
     use super::{UserinfoDispatcher, UserinfoDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 default_test_player, python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

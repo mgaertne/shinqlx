@@ -7,7 +7,6 @@ use std::{
 
 use pyo3::{
     intern,
-    prelude::*,
     types::{PyDict, PyList, PyTuple},
 };
 
@@ -26,11 +25,14 @@ use crate::{
         game::GameMethods,
         get_cvar,
         plugin::{Plugin, PluginMethods, cvar_items},
+        prelude::*,
     },
     workshop::{
-        item::{self, ListFiles, Pk3Maps},
+        item,
+        item::{ListFiles, Pk3Maps},
         list::WorkshopList,
-        steam::{self, SteamLibrary, SteamWorkshop},
+        steam,
+        steam::{SteamLibrary, SteamWorkshop},
     },
 };
 
@@ -528,26 +530,31 @@ mod workshop_tests {
     use alloc::sync::Arc;
     use core::{
         borrow::BorrowMut,
+        ptr,
         sync::atomic::{AtomicU32, Ordering},
     };
 
     use mockall::predicate;
-    use pyo3::{prelude::*, types::PyTuple};
+    use pyo3::types::PyTuple;
     use rstest::rstest;
 
     use super::{
         Workshop, WorkshopList, add_references, parse_id, pk3_warning, purge_item, update_list,
     };
     use crate::{
-        engine::prelude::{CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, CVarBuilder, cvar_t},
+        },
         python::{
             AbstractChannel, Plugin, PythonReturnCodes,
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::{
                 drop_pending_frame_tasks, recorded_replies, recording_channel,
             },
         },
+        test_prelude::*,
         workshop::steam::{ItemState, Progress, SteamWorkshop},
     };
 

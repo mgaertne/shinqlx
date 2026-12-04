@@ -6,8 +6,29 @@
 
 use pyo3::class::basic::CompareOp;
 
-use super::{game_enums::richcmp_with_index, prelude::*};
-use crate::engine::prelude::*;
+use super::game_enums::richcmp_with_index;
+use crate::{
+    engine::types::{
+        CS_AD_SCORES, CS_ADVERT_DELAY, CS_ALLREADY_TIME, CS_ARMORINFO, CS_ATMOSEFFECT, CS_AUTHOR,
+        CS_AUTHOR2, CS_BEST_ITEMCONTROL_PLYR, CS_BLUE_PLAYERS_LEFT, CS_BLUETEAMBASE,
+        CS_CLIENTNUM1STPLAYER, CS_CLIENTNUM2NDPLAYER, CS_CUSTOM_SETTINGS, CS_DEBUGFLAGS,
+        CS_DISABLE_LOADOUT, CS_DISABLE_VOTE_UI, CS_DMGTHROUGHDEPTH, CS_ENABLEBREATH, CS_FIRSTPLACE,
+        CS_FLAGSTATUS, CS_FREECAM, CS_GAME_VERSION, CS_GENERIC_COUNT_BLUE, CS_GENERIC_COUNT_RED,
+        CS_INFECTED_SURVIVOR_MINSPEED, CS_INTERMISSION, CS_ITEMS, CS_LEVEL_START_TIME,
+        CS_LOCATIONS, CS_MATCH_GUID, CS_MESSAGE, CS_MODEL_OVERRIDE, CS_MODELS,
+        CS_MOST_ACCURATE_PLYR, CS_MOST_DAMAGEDEALT_PLYR, CS_MOST_VALUABLE_DEFENSIVE_PLYR,
+        CS_MOST_VALUABLE_OFFENSIVE_PLYR, CS_MOST_VALUABLE_PLYR, CS_MOTD, CS_MUSIC,
+        CS_NAME1STPLAYER, CS_NAME2NDPLAYER, CS_NEXTMAP, CS_PARTICLES, CS_PAUSE_END_TIME,
+        CS_PAUSE_START_TIME, CS_PLAYER_CYLINDERS, CS_PLAYERINFO, CS_PLAYERS, CS_PMOVEINFO,
+        CS_PRACTICE, CS_RACE_POINTS, CS_RED_PLAYERS_LEFT, CS_REDTEAMBASE, CS_ROTATIONMAPS,
+        CS_ROTATIONVOTES, CS_ROUND_STATUS, CS_ROUND_TIME, CS_ROUND_WINNER, CS_SCORE1STPLAYER,
+        CS_SCORE2NDPLAYER, CS_SCORES1, CS_SCORES2, CS_SECONDPLACE, CS_SERVERINFO, CS_SHADERSTATE,
+        CS_SOUNDS, CS_STARTING_WEAPONS, CS_STEAM_ID, CS_STEAM_WORKSHOP_IDS, CS_SYSTEMINFO,
+        CS_TIMEOUTS_BLUE, CS_TIMEOUTS_RED, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_TIME, CS_VOTE_YES,
+        CS_WARMUP, CS_WEAPONINFO,
+    },
+    python::prelude::*,
+};
 
 /// The indices of the configstrings of the server.
 #[pyclass(module = "_shinqlx", name = "ConfigString", frozen)]
@@ -121,7 +142,14 @@ mod config_string_tests {
     use rstest::rstest;
 
     use super::ConfigString;
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::{
+            CS_BLUE_PLAYERS_LEFT, CS_NEXTMAP, CS_PLAYERS, CS_ROUND_STATUS, CS_STEAM_WORKSHOP_IDS,
+            CS_WARMUP,
+        },
+        python::prelude::*,
+        test_prelude::*,
+    };
 
     #[rstest]
     #[case(ConfigString::WARMUP, CS_WARMUP)]

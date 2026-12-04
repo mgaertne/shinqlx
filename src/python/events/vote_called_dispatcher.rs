@@ -1,7 +1,6 @@
 use pyo3::types::{PyString, PyTuple};
 
-use super::prelude::*;
-use crate::python::{Player, events_enum::EventName};
+use crate::python::{Player, events_enum::EventName, prelude::*};
 
 /// Event that goes off whenever a player tries to call a vote.
 #[pyclass(module = "_events", name = "VoteCalledDispatcher", extends = EventDispatcher, frozen)]
@@ -68,25 +67,25 @@ impl<'py> VoteCalledDispatcherMethods<'py> for Bound<'py, VoteCalledDispatcher> 
 mod vote_called_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{
-        prelude::*,
-        types::{PyBool, PyString},
-    };
+    use pyo3::types::{PyBool, PyString};
     use rstest::rstest;
 
     use super::{VoteCalledDispatcher, VoteCalledDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 default_test_player, python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

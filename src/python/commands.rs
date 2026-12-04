@@ -5,15 +5,18 @@ use pyo3::{
     PyTraverseError, PyVisit,
     exceptions::{PyEnvironmentError, PyKeyError, PyValueError},
     intern,
-    prelude::*,
     types::{PyList, PyTuple},
 };
 use tap::TapOptional;
 
-use super::{
-    COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, get_cvar, is_false, owner, prelude::*,
+use super::{COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, is_false, owner};
+use crate::{
+    MAIN_ENGINE,
+    engine::FindCVar,
+    python::{
+        Plugin, events::CommandDispatcherMethods, get_cvar, plugin::PluginMethods, prelude::*,
+    },
 };
-use crate::{MAIN_ENGINE, engine::FindCVar};
 
 /// A class representing an input-triggered command.
 #[pyclass(module = "_commands", name = "Command", frozen)]
@@ -402,15 +405,21 @@ mod command_tests {
     use pyo3::{
         exceptions::{PyKeyError, PyValueError},
         intern,
-        prelude::*,
         types::{PyBool, PyList, PyString, PyTuple},
     };
-    use rstest::*;
+    use rstest::rstest;
 
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
-        python::{prelude::*, pyshinqlx_test_support::*},
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
+        python::{
+            ChatChannel, Command, CommandMethods, ConsoleChannel, TeamChatChannel,
+            prelude::*,
+            pyshinqlx_test_support::{capturing_hook, default_test_player, test_plugin},
+        },
+        test_prelude::*,
     };
 
     fn test_plugin_with_permission_db(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
@@ -2164,24 +2173,28 @@ mod command_invoker_tests {
     use pyo3::{
         exceptions::{PyEnvironmentError, PyValueError},
         intern,
-        prelude::*,
         types::PyDict,
     };
-    use rstest::*;
+    use rstest::rstest;
 
     use super::CommandPriorities;
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         hooks::mock_hooks::shinqlx_send_server_command_context,
-        prelude::*,
         python::{
-            EVENT_DISPATCHERS, PythonReturnCodes,
+            ChatChannel, ClientCommandChannel, Command, CommandInvoker, CommandInvokerMethods,
+            EVENT_DISPATCHERS, PythonReturnCodes, TeamChatChannel,
+            events::{CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods},
             prelude::*,
             pyshinqlx_test_support::{
                 capturing_hook, default_command, default_test_player, python_function_returning,
                 run_all_frame_tasks,
             },
         },
+        test_prelude::*,
     };
 
     #[rstest]
@@ -2906,18 +2919,19 @@ mod command_invoker_tests {
 
 #[cfg(test)]
 mod command_python_interface_tests {
-    use pyo3::{intern, prelude::*, types::PyString};
+    use pyo3::{intern, types::PyString};
     use rstest::rstest;
 
     use super::{Command, CommandInvoker, CommandPriorities};
     use crate::{
-        prelude::*,
         python::{
+            CommandInvokerMethods,
             prelude::*,
             pyshinqlx_test_support::{
                 RestoredAttribute, default_command, default_test_player, run_all_frame_tasks,
             },
         },
+        test_prelude::*,
     };
 
     fn silent_command(py: Python<'_>) -> Bound<'_, Command> {

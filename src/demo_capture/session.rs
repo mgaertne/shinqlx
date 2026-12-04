@@ -3,7 +3,8 @@
 use alloc::vec::Vec;
 use core::time::Duration;
 use std::{
-    io::{self, BufWriter},
+    io,
+    io::BufWriter,
     path::PathBuf,
     thread,
     time::{Instant, SystemTime, UNIX_EPOCH},

@@ -1,7 +1,6 @@
 use pyo3::types::PyTuple;
 
-use super::prelude::*;
-use crate::python::events_enum::EventName;
+use crate::python::{events_enum::EventName, prelude::*};
 
 /// Event that goes off when a map is loaded, even if the same map is loaded again.
 #[pyclass(module = "_events", name = "MapDispatcher", extends = EventDispatcher, frozen)]
@@ -51,22 +50,25 @@ impl<'py> MapDispatcherMethods<'py> for Bound<'py, MapDispatcher> {
 mod map_dispatcher_tests {
     use core::borrow::BorrowMut;
 
-    use pyo3::{prelude::*, types::PyBool};
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{MapDispatcher, MapDispatcherMethods};
     use crate::{
-        engine::prelude::{CVar, CVarBuilder, cvar_t},
-        prelude::*,
+        engine::{
+            CVar,
+            types::{CVarBuilder, cvar_t},
+        },
         python::{
             PythonReturnCodes,
             commands::CommandPriorities,
             events::EventDispatcherMethods,
-            pyshinqlx_setup,
+            prelude::*,
             pyshinqlx_test_support::{
                 python_function_raising_exception, python_function_returning,
             },
         },
+        test_prelude::{pyshinqlx_setup, *},
     };
 
     #[rstest]

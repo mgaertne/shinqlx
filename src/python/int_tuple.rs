@@ -2,7 +2,7 @@ use core::hint::cold_path;
 
 use pyo3::{exceptions::PyValueError, types::PyTuple};
 
-use super::prelude::*;
+use crate::python::prelude::*;
 
 /// Extracts exactly `N` integers from a tuple; `subject` names the values in the length errors.
 pub(super) fn extract_int_array<const N: usize>(

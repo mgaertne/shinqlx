@@ -6,23 +6,42 @@ use pyo3::{
     IntoPyObjectExt,
     exceptions::{PyEnvironmentError, PyRuntimeError, PyValueError},
     intern,
-    types::{IntoPyDict, PyBool, PyDate, PyDict, PyFloat, PyInt, PyList, PySet, PyString, PyTuple},
+    types::{
+        IntoPyDict, PyBool, PyDate, PyDict, PyFloat, PyInt, PyList, PySet, PySetMethods, PyString,
+        PyTuple,
+    },
 };
 use rstest::rstest;
 
 use super::PluginMethods;
 use crate::{
-    engine::prelude::*,
+    engine::{
+        CVar,
+        types::{
+            CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, CVarBuilder, clientState_t,
+            cvar_flags, cvar_t, privileges_t, team_t, voteState_t,
+        },
+    },
     hooks::mock_hooks::{
         shinqlx_com_printf_context, shinqlx_drop_client_context,
         shinqlx_send_server_command_context,
     },
-    prelude::*,
     python::{
-        BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, EVENT_DISPATCHERS,
-        RED_TEAM_CHAT_CHANNEL, commands::CommandPriorities, events::EventDispatcherManagerMethods,
-        prelude::*, pyshinqlx_test_support::*,
+        BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvoker,
+        ConsoleChannel, EVENT_DISPATCHERS, PlayerInfo, Plugin, RED_TEAM_CHAT_CHANNEL, Redis,
+        TeamChatChannel, TellChannel,
+        commands::CommandPriorities,
+        events::{
+            EventDispatcherManager, EventDispatcherManagerMethods, TeamSwitchAttemptDispatcher,
+            VoteStartedDispatcher,
+        },
+        prelude::*,
+        pyshinqlx_test_support::{
+            ReplacedGlobal, RestoredAttribute, default_test_player, default_test_player_info,
+            python_function_returning, run_all_frame_tasks, test_plugin,
+        },
     },
+    test_prelude::*,
 };
 
 #[rstest]

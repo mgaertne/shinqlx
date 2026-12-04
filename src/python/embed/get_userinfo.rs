@@ -3,7 +3,11 @@ use core::sync::atomic::Ordering;
 use tap::TryConv;
 
 use super::validate_client_id;
-use crate::{engine::prelude::*, python::prelude::*};
+use crate::{
+    engine::types::clientState_t,
+    prelude::*,
+    python::{ALLOW_FREE_CLIENT, prelude::*},
+};
 
 /// Returns a string with a player's userinfo.
 #[pyfunction(name = "get_userinfo")]
@@ -31,7 +35,11 @@ mod get_userinfo_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        engine::types::clientState_t,
+        python::{ALLOW_FREE_CLIENT, embed::pyshinqlx_get_userinfo, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

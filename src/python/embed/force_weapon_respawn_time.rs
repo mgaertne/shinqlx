@@ -3,10 +3,7 @@ use core::hint::cold_path;
 use pyo3::exceptions::PyValueError;
 use tap::TryConv;
 
-use crate::{
-    engine::{prelude::*, qagame::game_entity::entity_id_limit},
-    python::prelude::*,
-};
+use crate::{engine::qagame::game_entity::entity_id_limit, prelude::*, python::prelude::*};
 
 /// Forces all weapons to a respawn time, overriding custom respawn times of the map.
 #[pyfunction]
@@ -41,7 +38,10 @@ mod force_weapon_respawn_time_tests {
     use pyo3::exceptions::PyValueError;
     use rstest::rstest;
 
-    use crate::{engine::prelude::*, prelude::*, python::prelude::*};
+    use crate::{
+        python::{embed::pyshinqlx_force_weapon_respawn_time, prelude::*},
+        test_prelude::*,
+    };
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

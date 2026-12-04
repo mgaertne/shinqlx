@@ -9,10 +9,11 @@ use chrono::{Local, TimeZone};
 use pyo3::{
     exceptions::{PyTypeError, PyValueError},
     intern,
-    prelude::*,
     types::{IntoPyDict, PyDict, PyTuple},
 };
 use regex_lite::Regex;
+
+use crate::python::prelude::*;
 
 const TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 const SECONDS_PER_DAY: f64 = 86_400.0;
