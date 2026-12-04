@@ -23,6 +23,11 @@ Changes since 0.9.1.
   `player_list` of these methods and of `colored_name` and `client_id` may be any iterable of players, as the stubs
   say, no longer only a list or tuple. `client_id` of a `Player` whose name is a number below 64 is the player's own
   client ID, no longer that number.
+* A name in a list or tuple of command names that is no string raises a `ValueError` in `Command`,
+  `Plugin.add_command` and `Plugin.remove_command`; it was left out silently. A command without any name, which can
+  never be called, is still registered as in minqlx and now logs a warning.
+* **Fixed:** `Plugin.remove_command` and the check for duplicate commands took the names `["foo", "foo"]` for the
+  same as `["foo", "bar"]`. `Plugin.add_command` kept a command refused as a duplicate in `Plugin.commands`.
 
 ### ql_rcon
 

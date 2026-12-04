@@ -231,6 +231,14 @@ Commands and hooks
 * :meth:`Plugin.get_cvar` returns an empty list, set or tuple for a cvar with an empty value. minqlx returned a
   collection with one empty string. Like minqlx, it removes the whitespace around each item, so ``"2, 4"`` gives
   ``["2", "4"]``.
+* A single command name is lower cased like the names in a list or tuple. minqlx kept it as given, so a command named
+  ``"Foo"`` could never be called there.
+* A name in a list or tuple of command names that is no string raises a :class:`ValueError`; minqlx failed there with
+  an :class:`AttributeError`. A name that is neither a string nor a list or tuple registers a command without names, as
+  in minqlx, and logs a warning, because such a command can never be called.
+* :meth:`Plugin.remove_command` finds the command by its names in any order and case, given as a string, a list or a
+  tuple, and counts repeated names. minqlx only found it by a list with the same lower case names in the same order.
+* :meth:`Plugin.add_command` keeps a command that is refused as a duplicate out of :attr:`Plugin.commands`.
 
 Texts
 -----
