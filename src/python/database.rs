@@ -1447,7 +1447,7 @@ mod redis_tests {
             PyValueError,
         },
         intern,
-        types::{PyDict, PyInt, PyString, PyTuple},
+        types::{PyDict, PyFloat, PyInt, PyString, PyTuple},
     };
     use rstest::rstest;
 
@@ -2335,6 +2335,48 @@ assert pool.disconnects == 1
                 redis
                     .get_flag(steam_id.as_any(), "muted", false)
                     .is_ok_and(|flag| flag)
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn permissions_and_flags_are_stored_under_the_text_of_any_other_object(_pyshinqlx_setup: ()) {
+        with_fake_redis(|py, redis| {
+            let connection = connected(&redis);
+
+            redis
+                .set_permission(PyString::new(py, "abc").as_any(), 2)
+                .expect("could not set permission");
+            redis
+                .set_flag(PyFloat::new(py, 1.5).as_any(), "muted", true)
+                .expect("could not set flag");
+
+            assert_eq!(
+                stored(&connection, "minqlx:players:abc:permission"),
+                Some("2".to_string())
+            );
+            assert_eq!(
+                stored(&connection, "minqlx:players:1.5:flags:muted"),
+                Some("1".to_string())
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn get_permission_with_a_number_that_is_no_int_fails(_pyshinqlx_setup: ()) {
+        with_redis(owner_engine(c"76561198000000001"), |py, redis| {
+            connected(&redis);
+
+            let result = redis.get_permission(PyFloat::new(py, 42.0).as_any());
+
+            assert!(
+                result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)
+                    && err.value(py).to_string()
+                        == "Invalid player. Use either a shinqlx.Player instance or a SteamID64.")
             );
         });
     }
