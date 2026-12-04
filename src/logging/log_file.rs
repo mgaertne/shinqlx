@@ -215,7 +215,9 @@ mod tests {
             },
         );
 
-        (0..30).for_each(|i| write_through(&appender, &format!("line number {i:02}")));
+        for i in 0..30 {
+            write_through(&appender, &format!("line number {i:02}"));
+        }
         appender.wait_until_written(core::time::Duration::from_secs(5));
 
         let mut names: Vec<String> = fs::read_dir(&directory)

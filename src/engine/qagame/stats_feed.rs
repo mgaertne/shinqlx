@@ -400,7 +400,9 @@ mod stats_feed_tests {
     fn messages_beyond_the_limit_are_dropped() {
         let _ = take_pending();
 
-        (0..super::MAX_PENDING + 10).for_each(|number| queue_message(number.to_string()));
+        for number in 0..super::MAX_PENDING + 10 {
+            queue_message(number.to_string());
+        }
 
         assert_eq!(take_pending().len(), super::MAX_PENDING);
     }

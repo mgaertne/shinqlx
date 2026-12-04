@@ -570,16 +570,16 @@ impl GameFunctions {
     }
 
     pub(in crate::engine) fn unhook(&self) {
-        self.scoreboard_orig
-            .iter()
-            .for_each(|field| field.store(0, Ordering::Release));
-        self.scoreboard_detours.iter().for_each(|detour| {
-            detour
-                .swap(None)
-                .tap_some(|previous| disable_scoreboard_detour(previous));
-        });
+        for field in &self.scoreboard_orig {
+            field.store(0, Ordering::Release);
+        }
+        for detour in &self.scoreboard_detours {
+            if let Some(previous) = detour.swap(None) {
+                disable_scoreboard_detour(&previous);
+            }
+        }
 
-        [
+        let fields = [
             &self.check_privileges_orig,
             &self.client_connect_orig,
             &self.client_spawn_orig,
@@ -589,11 +589,10 @@ impl GameFunctions {
             &self.g_client_think_orig,
             #[cfg(feature = "clientkick-fix")]
             &self.cmd_callvote_f_orig,
-        ]
-        .iter()
-        .for_each(|field| {
+        ];
+        for field in fields {
             field.store(0, Ordering::Release);
-        });
+        }
 
         self.client_connect_detour
             .swap(None)

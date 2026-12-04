@@ -1865,9 +1865,9 @@ impl CommandInvoker {
     }
 
     fn __clear__(&self) {
-        self.commands.write().iter_mut().for_each(|prio_cmds| {
+        for prio_cmds in self.commands.write().iter_mut() {
             prio_cmds.clear();
-        });
+        }
     }
 
     /// The commands configured in this CommandInvoker.
@@ -2019,7 +2019,7 @@ def remove_command(cmd):
             .map(|_| ());
         };
         let borrowed_command = command.get();
-        commands.iter_mut().for_each(|prio_commands| {
+        for prio_commands in commands.iter_mut() {
             prio_commands.retain(|cmd| {
                 let bound_cmd = cmd.bind(self.py()).get();
                 bound_cmd.name.len() != borrowed_command.name.len()
@@ -2033,7 +2033,7 @@ def remove_command(cmd):
                         .ne(borrowed_command.handler.bind(self.py()))
                         .unwrap_or(true)
             });
-        });
+        }
 
         Ok(())
     }

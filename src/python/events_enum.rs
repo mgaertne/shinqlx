@@ -413,7 +413,7 @@ assert Events.CHAT.value == 'chat'
                 .getattr(intern!(py, "GameTypes"))
                 .expect("no GameTypes");
 
-            (0..=13).map(GameTypes::from).for_each(|game_type| {
+            for game_type in (0..=13).map(GameTypes::from) {
                 let member = game_types
                     .call1((game_type.type_short(),))
                     .expect("no member for the short name");
@@ -425,7 +425,7 @@ assert Events.CHAT.value == 'chat'
                         .as_deref(),
                     Some(game_type.type_long()),
                 );
-            });
+            }
         });
     }
 

@@ -374,7 +374,9 @@ mod tests {
         appender.attach(Box::new(collecting.clone()));
 
         let started = std::time::Instant::now();
-        (0..200).for_each(|i| log_through(&appender, Level::Debug, "shinqlx", &format!("{i}")));
+        for i in 0..200 {
+            log_through(&appender, Level::Debug, "shinqlx", &format!("{i}"));
+        }
         assert!(
             started.elapsed() < Duration::from_millis(500),
             "the caller must not wait for the slow writer"

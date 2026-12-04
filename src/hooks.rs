@@ -580,7 +580,7 @@ fn report_objectives(main_engine: &QuakeLiveEngine) {
     }
 
     let was_tracked = OBJECTIVES_TRACKED.swap(true, Ordering::AcqRel);
-    (0..main_engine.get_max_clients().min(MAX_CLIENTS as i32)).for_each(|client_id| {
+    for client_id in 0..main_engine.get_max_clients().min(MAX_CLIENTS as i32) {
         let now = GameEntity::try_from(client_id)
             .ok()
             .and_then(|game_entity| game_entity.get_game_client().ok())
@@ -600,7 +600,7 @@ fn report_objectives(main_engine: &QuakeLiveEngine) {
             grown_objectives(before, now)
                 .for_each(|(kind, count)| python::objective_dispatcher(client_id, kind, count));
         }
-    });
+    }
 }
 
 static CLIENT_CONNECT_BUFFER: [parking_lot::RwLock<

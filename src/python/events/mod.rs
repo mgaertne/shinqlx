@@ -321,11 +321,11 @@ impl EventDispatcher {
     }
 
     fn __clear__(&self) {
-        self.plugins.write().iter_mut().for_each(|(_, plugins)| {
-            plugins.iter_mut().for_each(|prio_plugins| {
+        for (_, plugins) in self.plugins.write().iter_mut() {
+            for prio_plugins in plugins.iter_mut() {
                 prio_plugins.clear();
-            })
-        });
+            }
+        }
     }
 
     #[getter(plugins)]

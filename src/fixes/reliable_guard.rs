@@ -608,9 +608,9 @@ mod reliable_guard_tests {
     #[test]
     fn a_full_queue_still_takes_up_prints_by_merging() {
         let guard = ReliableGuard::new();
-        (0..MAX_QUEUED_PER_CLIENT - 1).for_each(|index| {
+        for index in 0..MAX_QUEUED_PER_CLIENT - 1 {
             guard.submit(0, &format!("castats {index}"), 40, SETTINGS);
-        });
+        }
         guard.submit(0, "print \"a\"", 40, SETTINGS);
 
         assert_eq!(guard.submit(0, "print \"b\"", 40, SETTINGS), Verdict::Held);
@@ -661,9 +661,9 @@ mod reliable_guard_tests {
     #[test]
     fn release_obeys_burst_and_room() {
         let guard = ReliableGuard::new();
-        (0..10).for_each(|i| {
+        for i in 0..10 {
             guard.submit(1, &format!("castats {i}"), 40, SETTINGS);
-        });
+        }
 
         assert_eq!(guard.release(1, 40, SETTINGS), Vec::<String>::new());
         assert_eq!(
@@ -720,11 +720,11 @@ mod reliable_guard_tests {
             burst: 6,
             ..SETTINGS
         };
-        (0..2).for_each(|client| {
-            (0..6).for_each(|i| {
+        for client in 0..2 {
+            for i in 0..6 {
                 guard.submit(client, &format!("castats {i}"), 40, limited);
-            });
-        });
+            }
+        }
 
         assert_eq!(guard.release(0, 0, limited).len(), 6);
         assert_eq!(guard.release(1, 0, limited).len(), 2);
@@ -777,11 +777,13 @@ mod reliable_guard_tests {
             burst: 2,
             ..SETTINGS
         };
-        (0..5).for_each(|i| {
+        for i in 0..5 {
             guard.submit(5, &format!("castats {i}"), 60, settings);
-        });
+        }
 
-        (0..39).for_each(|_| guard.begin_frame());
+        for _ in 0..39 {
+            guard.begin_frame();
+        }
         assert_eq!(guard.release(5, 60, settings), Vec::<String>::new());
 
         guard.begin_frame();

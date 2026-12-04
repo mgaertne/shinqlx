@@ -693,7 +693,7 @@ pub(crate) fn log_exception(py: Python<'_>, exception: &PyErr) {
 /// Logs the lines as errors for the Python logger `logger_name`; its `.` become `::` as in the log configuration.
 pub(super) fn log_error_lines(logger_name: &str, function: &str, messages: &[String]) {
     let target = logger_name.replace('.', "::");
-    messages
-        .iter()
-        .for_each(|line| error!(target: &target, func = function; "{}", line.trim_end()));
+    for line in messages {
+        error!(target: &target, func = function; "{}", line.trim_end());
+    }
 }

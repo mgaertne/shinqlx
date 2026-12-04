@@ -726,7 +726,7 @@ impl EntityFunctions {
     }
 
     pub(in crate::engine) fn unhook(&self) {
-        [
+        let fields = [
             &self.g_addevent_orig,
             &self.g_damage_orig,
             &self.fire_weapon_orig,
@@ -737,11 +737,10 @@ impl EntityFunctions {
             &self.spawn_from_vars_orig,
             #[cfg(feature = "race-hooks")]
             &self.race_point_touch_orig,
-        ]
-        .iter()
-        .for_each(|field| {
+        ];
+        for field in fields {
             field.store(0, Ordering::Release);
-        });
+        }
 
         self.g_start_kamikaze_detour
             .swap(None)

@@ -228,15 +228,14 @@ impl ItemFunctions {
     }
 
     pub(in crate::engine) fn unhook(&self) {
-        [
+        let fields = [
             &self.touch_item_orig,
             &self.launch_item_orig,
             &self.drop_item_orig,
-        ]
-        .iter()
-        .for_each(|field| {
+        ];
+        for field in fields {
             field.store(0, Ordering::Release);
-        });
+        }
 
         self.touch_item_detour
             .swap(None)

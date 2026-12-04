@@ -1253,9 +1253,9 @@ mod ban_tests {
     #[serial]
     fn a_long_list_of_matches_is_cut_short(_pyshinqlx_setup: ()) {
         with_ban(REDIS_5, &[], |fixtures| {
-            (0..1203).for_each(|number| {
+            for number in 0..1203 {
                 test_support::know_player(&fixtures.database, 76_000 + number, &["Joe^7"]);
-            });
+            }
 
             unban(&fixtures, "joe");
 

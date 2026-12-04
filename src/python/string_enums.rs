@@ -347,20 +347,20 @@ mod string_enums_tests {
 
     #[test]
     fn every_known_vote_round_trips() {
-        VoteType::MEMBERS.iter().for_each(|(_, value)| {
+        for (_, value) in VoteType::MEMBERS {
             assert_eq!(VoteType::from(*value).as_str(), *value);
             assert!(!matches!(VoteType::from(*value), VoteType::Other(_)));
-        });
+        }
     }
 
     #[test]
     fn closed_enums_round_trip_and_reject_unknown_values() {
-        StatsType::MEMBERS.iter().for_each(|(_, value)| {
+        for (_, value) in StatsType::MEMBERS {
             assert_eq!(
                 StatsType::from_name(value).map(StatsType::as_str),
                 Some(*value)
             );
-        });
+        }
         assert_eq!(StatsType::from_name("PLAYER_NOTHING"), None);
         assert_eq!(ChatChannel::from_name("tell"), Some(ChatChannel::Tell));
         assert_eq!(ChatChannel::from_name("whisper"), None);

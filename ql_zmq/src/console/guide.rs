@@ -396,16 +396,16 @@ mod guide_tests {
 
     #[test]
     fn every_line_of_the_shinqlx_tables_has_a_name_and_a_text() {
-        [super::QLX_CVARS, super::PLUGIN_COMMANDS]
+        for line in [super::QLX_CVARS, super::PLUGIN_COMMANDS]
             .iter()
             .flat_map(|table| table.lines())
-            .for_each(|line| {
-                assert!(
-                    line.split_once('\t')
-                        .is_some_and(|(name, text)| !name.is_empty() && !text.is_empty()),
-                    "{line}"
-                );
-            });
+        {
+            assert!(
+                line.split_once('\t')
+                    .is_some_and(|(name, text)| !name.is_empty() && !text.is_empty()),
+                "{line}"
+            );
+        }
         assert!(
             super::QLX_CVARS
                 .lines()

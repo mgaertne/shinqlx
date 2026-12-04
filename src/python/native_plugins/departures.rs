@@ -93,9 +93,9 @@ mod departures_tests {
 
             assert_eq!(found(&departures, "first"), []);
 
-            (0..REMEMBERED_DEPARTURES as i64).for_each(|other| {
+            for other in 0..REMEMBERED_DEPARTURES as i64 {
                 departures.remember(&test_support::real_player(py, 2000 + other, "other", ""));
-            });
+            }
 
             assert_eq!(found(&departures, "renamed"), []);
             assert_eq!(found(&departures, "other").len(), REMEMBERED_DEPARTURES);

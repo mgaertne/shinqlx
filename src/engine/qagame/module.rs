@@ -350,7 +350,7 @@ mod vm_functions_tests {
     }
 
     fn assert_unhooked(vm_functions: &VmFunctions) {
-        [
+        let fields = [
             &vm_functions.vm_call_table,
             &vm_functions.entity.g_addevent_orig,
             &vm_functions.game.check_privileges_orig,
@@ -364,9 +364,10 @@ mod vm_functions_tests {
             &vm_functions.entity.g_free_entity_orig,
             &vm_functions.game.g_init_game_orig,
             &vm_functions.game.g_run_frame_orig,
-        ]
-        .iter()
-        .for_each(|field| assert_eq!(field.load(Ordering::Acquire), 0));
+        ];
+        for field in fields {
+            assert_eq!(field.load(Ordering::Acquire), 0);
+        }
 
         assert!(vm_functions.game.client_connect_detour.load().is_none());
         assert!(vm_functions.entity.g_start_kamikaze_detour.load().is_none());
