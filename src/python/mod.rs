@@ -2182,6 +2182,13 @@ while not shinqlx.next_frame_tasks.empty():
         }
     }
 
+    /// What a database of the plugin API reads from `player`.
+    pub(crate) fn database_player<'py>(
+        player: &Bound<'py, PyAny>,
+    ) -> super::database::DatabasePlayer<'py> {
+        player.extract().expect("every object names a player")
+    }
+
     /// What the plugin API reads from `name` where it asks for the names of a command.
     pub(crate) fn command_names(name: &Bound<'_, PyAny>) -> CommandNames {
         name.extract().expect("every object names commands")

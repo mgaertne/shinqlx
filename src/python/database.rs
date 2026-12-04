@@ -44,52 +44,52 @@ impl AbstractDatabase {
     /// Should set the permission of a player.
     fn set_permission(
         slf: &Bound<'_, Self>,
-        player: &Bound<'_, PyAny>,
+        player: DatabasePlayer<'_>,
         level: i32,
     ) -> PyResult<()> {
-        slf.set_permission(player, level)
+        slf.set_permission(&player, level)
     }
 
     /// Should return the permission of a player.
-    fn get_permission(slf: &Bound<'_, Self>, player: &Bound<'_, PyAny>) -> PyResult<i32> {
-        slf.get_permission(player)
+    fn get_permission(slf: &Bound<'_, Self>, player: DatabasePlayer<'_>) -> PyResult<i32> {
+        slf.get_permission(&player)
     }
 
     /// Should return whether or not a player has more than or equal to a certain permission level.
     #[pyo3(signature = (player, level=5), text_signature = "($self, player, level=5)")]
     fn has_permission(
         slf: &Bound<'_, Self>,
-        player: &Bound<'_, PyAny>,
+        player: DatabasePlayer<'_>,
         level: i32,
     ) -> PyResult<bool> {
-        slf.has_permission(player, level)
+        slf.has_permission(&player, level)
     }
 
     /// Should set specified player flag to value.
     #[pyo3(signature = (player, flag, value=true), text_signature = "($self, player, flag, value=True)")]
     fn set_flag(
         slf: &Bound<'_, Self>,
-        player: &Bound<'_, PyAny>,
+        player: DatabasePlayer<'_>,
         flag: &str,
         value: bool,
     ) -> PyResult<()> {
-        slf.set_flag(player, flag, value)
+        slf.set_flag(&player, flag, value)
     }
 
     /// Clears the specified player flag.
-    fn clear_flag(slf: &Bound<'_, Self>, player: &Bound<'_, PyAny>, flag: &str) -> PyResult<()> {
-        slf.clear_flag(player, flag)
+    fn clear_flag(slf: &Bound<'_, Self>, player: DatabasePlayer<'_>, flag: &str) -> PyResult<()> {
+        slf.clear_flag(&player, flag)
     }
 
     /// Should get specified player flag to value.
     #[pyo3(signature = (player, flag, default=false), text_signature = "($self, player, flag, default=False)")]
     fn get_flag(
         slf: &Bound<'_, Self>,
-        player: &Bound<'_, PyAny>,
+        player: DatabasePlayer<'_>,
         flag: &str,
         default: bool,
     ) -> PyResult<bool> {
-        slf.get_flag(player, flag, default)
+        slf.get_flag(&player, flag, default)
     }
 
     /// Should return a connection to the database.
@@ -105,12 +105,12 @@ impl AbstractDatabase {
 
 pub(crate) trait AbstractDatabaseMethods<'py> {
     fn get_logger(&self) -> PyResult<Bound<'py, PyAny>>;
-    fn set_permission(&self, player: &Bound<'py, PyAny>, level: i32) -> PyResult<()>;
-    fn get_permission(&self, player: &Bound<'py, PyAny>) -> PyResult<i32>;
-    fn has_permission(&self, player: &Bound<'py, PyAny>, level: i32) -> PyResult<bool>;
-    fn set_flag(&self, player: &Bound<'py, PyAny>, flag: &str, value: bool) -> PyResult<()>;
-    fn clear_flag(&self, player: &Bound<'py, PyAny>, flag: &str) -> PyResult<()>;
-    fn get_flag(&self, player: &Bound<'py, PyAny>, flag: &str, default: bool) -> PyResult<bool>;
+    fn set_permission(&self, player: &DatabasePlayer<'py>, level: i32) -> PyResult<()>;
+    fn get_permission(&self, player: &DatabasePlayer<'py>) -> PyResult<i32>;
+    fn has_permission(&self, player: &DatabasePlayer<'py>, level: i32) -> PyResult<bool>;
+    fn set_flag(&self, player: &DatabasePlayer<'py>, flag: &str, value: bool) -> PyResult<()>;
+    fn clear_flag(&self, player: &DatabasePlayer<'py>, flag: &str) -> PyResult<()>;
+    fn get_flag(&self, player: &DatabasePlayer<'py>, flag: &str, default: bool) -> PyResult<bool>;
     fn connect(&self) -> PyResult<Bound<'py, PyAny>>;
     fn close(&self) -> PyResult<()>;
 }
@@ -125,7 +125,7 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, AbstractDatabase> {
         unused_variables,
         reason = "the parameter belongs to the Python signature"
     )]
-    fn set_permission(&self, player: &Bound<'_, PyAny>, level: i32) -> PyResult<()> {
+    fn set_permission(&self, player: &DatabasePlayer<'_>, level: i32) -> PyResult<()> {
         Err(PyNotImplementedError::new_err(
             "The abstract base database can't do database actions.",
         ))
@@ -135,7 +135,7 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, AbstractDatabase> {
         unused_variables,
         reason = "the parameter belongs to the Python signature"
     )]
-    fn get_permission(&self, player: &Bound<'_, PyAny>) -> PyResult<i32> {
+    fn get_permission(&self, player: &DatabasePlayer<'_>) -> PyResult<i32> {
         Err(PyNotImplementedError::new_err(
             "The abstract base database can't do database actions.",
         ))
@@ -145,7 +145,7 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, AbstractDatabase> {
         unused_variables,
         reason = "the parameter belongs to the Python signature"
     )]
-    fn has_permission(&self, player: &Bound<'_, PyAny>, level: i32) -> PyResult<bool> {
+    fn has_permission(&self, player: &DatabasePlayer<'_>, level: i32) -> PyResult<bool> {
         Err(PyNotImplementedError::new_err(
             "The abstract base database can't do database actions.",
         ))
@@ -155,13 +155,13 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, AbstractDatabase> {
         unused_variables,
         reason = "the parameter belongs to the Python signature"
     )]
-    fn set_flag(&self, player: &Bound<'_, PyAny>, flag: &str, value: bool) -> PyResult<()> {
+    fn set_flag(&self, player: &DatabasePlayer<'_>, flag: &str, value: bool) -> PyResult<()> {
         Err(PyNotImplementedError::new_err(
             "The abstract base database can't do database actions.",
         ))
     }
 
-    fn clear_flag(&self, player: &Bound<'_, PyAny>, flag: &str) -> PyResult<()> {
+    fn clear_flag(&self, player: &DatabasePlayer<'_>, flag: &str) -> PyResult<()> {
         self.set_flag(player, flag, false)
     }
 
@@ -169,7 +169,7 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, AbstractDatabase> {
         unused_variables,
         reason = "the parameter belongs to the Python signature"
     )]
-    fn get_flag(&self, player: &Bound<'_, PyAny>, flag: &str, default: bool) -> PyResult<bool> {
+    fn get_flag(&self, player: &DatabasePlayer<'_>, flag: &str, default: bool) -> PyResult<bool> {
         Err(PyNotImplementedError::new_err(
             "The abstract base database can't do database actions.",
         ))
@@ -195,7 +195,7 @@ mod abstract_database_tests {
 
     use super::{
         super::{pyshinqlx_test_support, pyshinqlx_test_support::test_plugin},
-        AbstractDatabase, AbstractDatabaseMethods,
+        AbstractDatabase, AbstractDatabaseMethods, DatabasePlayer,
     };
     use crate::{python::prelude::*, test_prelude::pyshinqlx_setup};
 
@@ -230,9 +230,7 @@ mod abstract_database_tests {
                     .expect("this should not happen");
 
             let result = abstract_database.set_permission(
-                Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen")
-                    .as_any(),
+                &DatabasePlayer::Player(pyshinqlx_test_support::default_test_player().steam_id),
                 42,
             );
 
@@ -249,11 +247,9 @@ mod abstract_database_tests {
                 Bound::new(py, AbstractDatabase::py_new(py, py.None().bind(py)))
                     .expect("this should not happen");
 
-            let result = abstract_database.get_permission(
-                Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen")
-                    .as_any(),
-            );
+            let result = abstract_database.get_permission(&DatabasePlayer::Player(
+                pyshinqlx_test_support::default_test_player().steam_id,
+            ));
 
             assert!(result.is_err_and(|err| err.is_instance_of::<PyNotImplementedError>(py)))
         });
@@ -269,9 +265,7 @@ mod abstract_database_tests {
                     .expect("this should not happen");
 
             let result = abstract_database.has_permission(
-                Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen")
-                    .as_any(),
+                &DatabasePlayer::Player(pyshinqlx_test_support::default_test_player().steam_id),
                 42,
             );
 
@@ -289,9 +283,7 @@ mod abstract_database_tests {
                     .expect("this should not happen");
 
             let result = abstract_database.set_flag(
-                Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen")
-                    .as_any(),
+                &DatabasePlayer::Player(pyshinqlx_test_support::default_test_player().steam_id),
                 "asdf",
                 true,
             );
@@ -310,9 +302,7 @@ mod abstract_database_tests {
                     .expect("this should not happen");
 
             let result = abstract_database.clear_flag(
-                Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen")
-                    .as_any(),
+                &DatabasePlayer::Player(pyshinqlx_test_support::default_test_player().steam_id),
                 "asdf",
             );
 
@@ -330,9 +320,7 @@ mod abstract_database_tests {
                     .expect("this should not happen");
 
             let result = abstract_database.get_flag(
-                Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen")
-                    .as_any(),
+                &DatabasePlayer::Player(pyshinqlx_test_support::default_test_player().steam_id),
                 "asdf",
                 true,
             );
@@ -606,47 +594,47 @@ impl Redis {
     #[pyo3(name = "set_permission")]
     fn set_permission(
         slf: &Bound<'_, Self>,
-        player: &Bound<'_, PyAny>,
+        player: DatabasePlayer<'_>,
         level: i32,
     ) -> PyResult<()> {
-        slf.set_permission(player, level)
+        slf.set_permission(&player, level)
     }
 
     /// Gets the permission of a player.
-    fn get_permission(slf: &Bound<'_, Self>, player: &Bound<'_, PyAny>) -> PyResult<i32> {
-        slf.get_permission(player)
+    fn get_permission(slf: &Bound<'_, Self>, player: DatabasePlayer<'_>) -> PyResult<i32> {
+        slf.get_permission(&player)
     }
 
     /// Checks if the player has higher than or equal to *level*.
     #[pyo3(name = "has_permission", signature = (player, level = 5), text_signature = "($self, player, level=5)")]
     fn has_permission(
         slf: &Bound<'_, Self>,
-        player: &Bound<'_, PyAny>,
+        player: DatabasePlayer<'_>,
         level: i32,
     ) -> PyResult<bool> {
-        slf.has_permission(player, level)
+        slf.has_permission(&player, level)
     }
 
     /// Sets specified player flag to value.
     #[pyo3(name = "set_flag", signature = (player, flag, value = true), text_signature = "($self, player, flag, value = True)")]
     fn set_flag(
         slf: &Bound<'_, Self>,
-        player: &Bound<'_, PyAny>,
+        player: DatabasePlayer<'_>,
         flag: &str,
         value: bool,
     ) -> PyResult<()> {
-        slf.set_flag(player, flag, value)
+        slf.set_flag(&player, flag, value)
     }
 
     /// Gets the specified player flag, or the default value.
     #[pyo3(name = "get_flag", signature = (player, flag, default = false), text_signature = "($self, player, flag, default=False)")]
     fn get_flag(
         slf: &Bound<'_, Self>,
-        player: &Bound<'_, PyAny>,
+        player: DatabasePlayer<'_>,
         flag: &str,
         default: bool,
     ) -> PyResult<bool> {
-        slf.get_flag(player, flag, default)
+        slf.get_flag(&player, flag, default)
     }
 
     /// Returns a connection to a Redis database.
@@ -774,31 +762,12 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, Redis> {
         self.as_super().get_logger()
     }
 
-    fn set_permission(&self, player: &Bound<'py, PyAny>, level: i32) -> PyResult<()> {
+    fn set_permission(&self, player: &DatabasePlayer<'py>, level: i32) -> PyResult<()> {
         self.set_item(&permission_key(player)?, PyInt::new(self.py(), level))
     }
 
-    fn get_permission(&self, player: &Bound<'py, PyAny>) -> PyResult<i32> {
-        let steam_id = match player.cast::<Player>() {
-            Ok(rust_player) => Ok(rust_player.get().steam_id),
-            _ => match player.extract::<i64>() {
-                Ok(steam_id) => Ok(steam_id),
-                _ => player
-                    .extract::<String>()
-                    .and_then(|rust_str| {
-                        rust_str.parse::<i64>().map_err(|_| {
-                            let error_msg =
-                                format!("invalid literal for int() with base 10: '{rust_str}'");
-                            PyValueError::new_err(error_msg)
-                        })
-                    })
-                    .map_err(|_| {
-                        PyValueError::new_err(
-                            "Invalid player. Use either a shinqlx.Player instance or a SteamID64.",
-                        )
-                    }),
-            },
-        }?;
+    fn get_permission(&self, player: &DatabasePlayer<'py>) -> PyResult<i32> {
+        let steam_id = player.steam_id()?;
 
         if Some(steam_id) == owner()? {
             return Ok(5);
@@ -816,11 +785,11 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, Redis> {
         })
     }
 
-    fn has_permission(&self, player: &Bound<'py, PyAny>, level: i32) -> PyResult<bool> {
+    fn has_permission(&self, player: &DatabasePlayer<'py>, level: i32) -> PyResult<bool> {
         self.get_permission(player).map(|value| value >= level)
     }
 
-    fn set_flag(&self, player: &Bound<'py, PyAny>, flag: &str, value: bool) -> PyResult<()> {
+    fn set_flag(&self, player: &DatabasePlayer<'py>, flag: &str, value: bool) -> PyResult<()> {
         let key = flag_key(player, flag)?;
 
         let redis_value = if value { 1i32 } else { 0i32 };
@@ -828,11 +797,11 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, Redis> {
         self.set_item(&key, PyInt::new(self.py(), redis_value))
     }
 
-    fn clear_flag(&self, player: &Bound<'py, PyAny>, flag: &str) -> PyResult<()> {
+    fn clear_flag(&self, player: &DatabasePlayer<'py>, flag: &str) -> PyResult<()> {
         self.set_flag(player, flag, false)
     }
 
-    fn get_flag(&self, player: &Bound<'py, PyAny>, flag: &str, default: bool) -> PyResult<bool> {
+    fn get_flag(&self, player: &DatabasePlayer<'py>, flag: &str, default: bool) -> PyResult<bool> {
         let key = flag_key(player, flag)?;
 
         if !self.contains(&key)? {
@@ -1054,19 +1023,62 @@ fn key_of_id(id: impl fmt::Display) -> String {
     format!("minqlx:players:{id}")
 }
 
-fn permission_key(player: &Bound<'_, PyAny>) -> PyResult<String> {
-    Ok(format!("{}:permission", key_of(player)?))
+fn permission_key(player: &DatabasePlayer<'_>) -> PyResult<String> {
+    Ok(format!("{}:permission", player.key()?))
 }
 
-fn flag_key(player: &Bound<'_, PyAny>, flag: &str) -> PyResult<String> {
-    Ok(format!("{}:flags:{flag}", key_of(player)?))
+fn flag_key(player: &DatabasePlayer<'_>, flag: &str) -> PyResult<String> {
+    Ok(format!("{}:flags:{flag}", player.key()?))
 }
 
-fn key_of(player: &Bound<'_, PyAny>) -> PyResult<String> {
-    Ok(match player.cast::<Player>() {
-        Ok(rust_player) => player_key(rust_player.get().steam_id),
-        _ => key_of_id(player.str()?),
-    })
+/// A player as the databases of minqlx name one: a `Player`, or something that stands for its
+/// Steam ID.
+pub(crate) enum DatabasePlayer<'py> {
+    Player(i64),
+    Other(Bound<'py, PyAny>),
+}
+
+impl<'a, 'py> FromPyObject<'a, 'py> for DatabasePlayer<'py> {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        Ok(match obj.cast::<Player>() {
+            Ok(player) => Self::Player(player.get().steam_id),
+            Err(_) => Self::Other(obj.to_owned()),
+        })
+    }
+}
+
+impl DatabasePlayer<'_> {
+    /// The key everything stored about the player lives under; any other object by its text.
+    fn key(&self) -> PyResult<String> {
+        match self {
+            Self::Player(steam_id) => Ok(player_key(*steam_id)),
+            Self::Other(other) => Ok(key_of_id(other.str()?)),
+        }
+    }
+
+    /// The Steam ID: of the `Player`, or an int or the text of one.
+    fn steam_id(&self) -> PyResult<i64> {
+        match self {
+            Self::Player(steam_id) => Ok(*steam_id),
+            Self::Other(other) => other
+                .extract::<i64>()
+                .ok()
+                .or_else(|| {
+                    other
+                        .extract::<String>()
+                        .ok()
+                        .and_then(|text| text.parse().ok())
+                })
+                .ok_or_else(|| {
+                    cold_path();
+                    PyValueError::new_err(
+                        "Invalid player. Use either a shinqlx.Player instance or a SteamID64.",
+                    )
+                }),
+        }
+    }
 }
 
 pub(crate) trait RedisMethods<'py> {
@@ -1152,7 +1164,7 @@ impl<'py> RedisMethods<'py> for Bound<'py, Redis> {
     ) -> PyResult<Vec<bool>> {
         let keys = players
             .try_iter()?
-            .map(|player| flag_key(&player?, flag))
+            .map(|player| flag_key(&player?.extract()?, flag))
             .collect::<PyResult<Vec<_>>>()?;
         if keys.is_empty() {
             return Ok(vec![]);
@@ -2131,10 +2143,13 @@ assert pool.disconnects == 1
                 .expect("this should not happen");
 
             redis
-                .set_permission(player.as_any(), 3)
+                .set_permission(&pyshinqlx_test_support::database_player(player.as_any()), 3)
                 .expect("could not set permission");
             redis
-                .set_permission(PyInt::new(py, 42).as_any(), 1)
+                .set_permission(
+                    &pyshinqlx_test_support::database_player(PyInt::new(py, 42).as_any()),
+                    1,
+                )
                 .expect("could not set permission");
 
             assert_eq!(
@@ -2159,17 +2174,21 @@ assert pool.disconnects == 1
 
             assert!(
                 redis
-                    .get_permission(player.as_any())
+                    .get_permission(&pyshinqlx_test_support::database_player(player.as_any()))
                     .is_ok_and(|level| level == 0)
             );
             assert!(
                 redis
-                    .get_permission(PyInt::new(py, 42).as_any())
+                    .get_permission(&pyshinqlx_test_support::database_player(
+                        PyInt::new(py, 42).as_any()
+                    ))
                     .is_ok_and(|level| level == 0)
             );
             assert!(
                 redis
-                    .get_permission(PyString::new(py, "42").as_any())
+                    .get_permission(&pyshinqlx_test_support::database_player(
+                        PyString::new(py, "42").as_any()
+                    ))
                     .is_ok_and(|level| level == 0)
             );
         });
@@ -2184,35 +2203,42 @@ assert pool.disconnects == 1
             let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                 .expect("this should not happen");
             redis
-                .set_permission(player.as_any(), 4)
+                .set_permission(&pyshinqlx_test_support::database_player(player.as_any()), 4)
                 .expect("could not set permission");
             redis
-                .set_permission(PyInt::new(py, 42).as_any(), 2)
+                .set_permission(
+                    &pyshinqlx_test_support::database_player(PyInt::new(py, 42).as_any()),
+                    2,
+                )
                 .expect("could not set permission");
 
             assert!(
                 redis
-                    .get_permission(player.as_any())
+                    .get_permission(&pyshinqlx_test_support::database_player(player.as_any()))
                     .is_ok_and(|level| level == 4)
             );
             assert!(
                 redis
-                    .get_permission(PyInt::new(py, 42).as_any())
+                    .get_permission(&pyshinqlx_test_support::database_player(
+                        PyInt::new(py, 42).as_any()
+                    ))
                     .is_ok_and(|level| level == 2)
             );
             assert!(
                 redis
-                    .get_permission(PyString::new(py, "42").as_any())
+                    .get_permission(&pyshinqlx_test_support::database_player(
+                        PyString::new(py, "42").as_any()
+                    ))
                     .is_ok_and(|level| level == 2)
             );
             assert!(
                 redis
-                    .has_permission(player.as_any(), 4)
+                    .has_permission(&pyshinqlx_test_support::database_player(player.as_any()), 4)
                     .is_ok_and(|has| has)
             );
             assert!(
                 redis
-                    .has_permission(player.as_any(), 5)
+                    .has_permission(&pyshinqlx_test_support::database_player(player.as_any()), 5)
                     .is_ok_and(|has| !has)
             );
             drop(connection);
@@ -2230,12 +2256,14 @@ assert pool.disconnects == 1
 
             assert!(
                 redis
-                    .get_permission(player.as_any())
+                    .get_permission(&pyshinqlx_test_support::database_player(player.as_any()))
                     .is_ok_and(|level| level == 5)
             );
             assert!(
                 redis
-                    .get_permission(PyInt::new(py, 1234567890).as_any())
+                    .get_permission(&pyshinqlx_test_support::database_player(
+                        PyInt::new(py, 1234567890).as_any()
+                    ))
                     .is_ok_and(|level| level == 5)
             );
         });
@@ -2248,7 +2276,9 @@ assert pool.disconnects == 1
         with_redis(owner_engine(c"76561198000000001"), |py, redis| {
             connected(&redis);
 
-            let result = redis.get_permission(PyString::new(py, "abc").as_any());
+            let result = redis.get_permission(&pyshinqlx_test_support::database_player(
+                PyString::new(py, "abc").as_any(),
+            ));
 
             assert!(
                 result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)
@@ -2269,7 +2299,9 @@ assert pool.disconnects == 1
                 .and_then(|data| data.set_item("minqlx:players:42:permission", "x"))
                 .expect("could not store level");
 
-            let result = redis.get_permission(PyInt::new(py, 42).as_any());
+            let result = redis.get_permission(&pyshinqlx_test_support::database_player(
+                PyInt::new(py, 42).as_any(),
+            ));
 
             assert!(
                 result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)
@@ -2290,20 +2322,36 @@ assert pool.disconnects == 1
 
             assert!(
                 redis
-                    .get_flag(player.as_any(), "admin", true)
+                    .get_flag(
+                        &pyshinqlx_test_support::database_player(player.as_any()),
+                        "admin",
+                        true
+                    )
                     .is_ok_and(|flag| flag)
             );
             assert!(
                 redis
-                    .get_flag(player.as_any(), "admin", false)
+                    .get_flag(
+                        &pyshinqlx_test_support::database_player(player.as_any()),
+                        "admin",
+                        false
+                    )
                     .is_ok_and(|flag| !flag)
             );
 
             redis
-                .set_flag(player.as_any(), "admin", true)
+                .set_flag(
+                    &pyshinqlx_test_support::database_player(player.as_any()),
+                    "admin",
+                    true,
+                )
                 .expect("could not set flag");
             redis
-                .set_flag(steam_id.as_any(), "muted", true)
+                .set_flag(
+                    &pyshinqlx_test_support::database_player(steam_id.as_any()),
+                    "muted",
+                    true,
+                )
                 .expect("could not set flag");
             assert_eq!(
                 stored(&connection, "minqlx:players:1234567890:flags:admin"),
@@ -2315,12 +2363,19 @@ assert pool.disconnects == 1
             );
             assert!(
                 redis
-                    .get_flag(player.as_any(), "admin", false)
+                    .get_flag(
+                        &pyshinqlx_test_support::database_player(player.as_any()),
+                        "admin",
+                        false
+                    )
                     .is_ok_and(|flag| flag)
             );
 
             redis
-                .clear_flag(player.as_any(), "admin")
+                .clear_flag(
+                    &pyshinqlx_test_support::database_player(player.as_any()),
+                    "admin",
+                )
                 .expect("could not clear flag");
             assert_eq!(
                 stored(&connection, "minqlx:players:1234567890:flags:admin"),
@@ -2328,12 +2383,20 @@ assert pool.disconnects == 1
             );
             assert!(
                 redis
-                    .get_flag(player.as_any(), "admin", true)
+                    .get_flag(
+                        &pyshinqlx_test_support::database_player(player.as_any()),
+                        "admin",
+                        true
+                    )
                     .is_ok_and(|flag| !flag)
             );
             assert!(
                 redis
-                    .get_flag(steam_id.as_any(), "muted", false)
+                    .get_flag(
+                        &pyshinqlx_test_support::database_player(steam_id.as_any()),
+                        "muted",
+                        false
+                    )
                     .is_ok_and(|flag| flag)
             );
         });
@@ -2347,10 +2410,17 @@ assert pool.disconnects == 1
             let connection = connected(&redis);
 
             redis
-                .set_permission(PyString::new(py, "abc").as_any(), 2)
+                .set_permission(
+                    &pyshinqlx_test_support::database_player(PyString::new(py, "abc").as_any()),
+                    2,
+                )
                 .expect("could not set permission");
             redis
-                .set_flag(PyFloat::new(py, 1.5).as_any(), "muted", true)
+                .set_flag(
+                    &pyshinqlx_test_support::database_player(PyFloat::new(py, 1.5).as_any()),
+                    "muted",
+                    true,
+                )
                 .expect("could not set flag");
 
             assert_eq!(
@@ -2371,7 +2441,9 @@ assert pool.disconnects == 1
         with_redis(owner_engine(c"76561198000000001"), |py, redis| {
             connected(&redis);
 
-            let result = redis.get_permission(PyFloat::new(py, 42.0).as_any());
+            let result = redis.get_permission(&pyshinqlx_test_support::database_player(
+                PyFloat::new(py, 42.0).as_any(),
+            ));
 
             assert!(
                 result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)
