@@ -216,7 +216,7 @@ impl Catalog {
     pub(crate) fn request(
         &mut self,
         name: Option<&str>,
-        request: Request,
+        request: &Request,
     ) -> io::Result<Option<RecordingInfo>> {
         let target = match name {
             Some(name) => self.find(name),
@@ -452,7 +452,7 @@ mod catalog_tests {
         let (_directory, mut catalog) = catalog_with(running_has_match);
         catalog.set_countdown(countdown);
 
-        let target = catalog.request(None, request(1, "")).expect("requested");
+        let target = catalog.request(None, &request(1, "")).expect("requested");
 
         assert_eq!(target.map(|target| target.name), Some(meant.into()));
         assert_eq!(requested(&catalog), [meant]);
@@ -467,7 +467,7 @@ mod catalog_tests {
         let (directory, mut catalog) = catalog_with(false);
         fs::remove_file(path(&directory, FIRST)).expect("removed");
 
-        let target = catalog.request(None, request(1, "")).expect("requested");
+        let target = catalog.request(None, &request(1, "")).expect("requested");
 
         assert_eq!(target.map(|target| target.name), Some(RUNNING.into()));
     }
@@ -480,7 +480,7 @@ mod catalog_tests {
     fn a_request_stays_when_the_running_recording_ends() {
         let (directory, mut catalog) = catalog_with(true);
         catalog
-            .request(None, request(1, "check"))
+            .request(None, &request(1, "check"))
             .expect("requested");
         catalog
             .update(|sidecar| sidecar.note_match())
@@ -508,7 +508,7 @@ mod catalog_tests {
             request(2, "other"),
             request(1, "again"),
         ] {
-            catalog.request(Some(SECOND), added).expect("requested");
+            catalog.request(Some(SECOND), &added).expect("requested");
         }
 
         let requests = catalog.find(SECOND).expect("found").sidecar.requests;
@@ -530,7 +530,7 @@ mod catalog_tests {
         assert_eq!(catalog.find(name), None);
         assert_eq!(
             catalog
-                .request(Some(name), request(1, ""))
+                .request(Some(name), &request(1, ""))
                 .expect("answered"),
             None
         );

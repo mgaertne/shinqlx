@@ -1547,7 +1547,7 @@ class Redis:
         }
     }
 
-    #[derive(Debug, Clone)]
+    #[derive(Debug, Clone, Copy)]
     struct RedisCvars {
         address: Option<&'static CStr>,
         database: Option<&'static CStr>,

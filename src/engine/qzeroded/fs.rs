@@ -353,7 +353,7 @@ impl MapFileSystem for EngineFileSystem {
 
 /// Scans again in a thread of its own, without the engine, and logs how the result differs from `reference`.
 #[cfg(target_os = "linux")]
-fn compare_with_archive_scan(reference: &Snapshot, index: SourceIndex, homepath: &str) {
+fn compare_with_archive_scan(reference: &Snapshot, index: &SourceIndex, homepath: &str) {
     use std::time::Instant;
 
     use log::warn;
@@ -545,7 +545,7 @@ pub(crate) unsafe fn scan_installed_maps(
         warn!(target: "shinqlx", func = "scan_installed_maps"; "{problem}");
     }
     if compare_with_archives {
-        compare_with_archive_scan(&snapshot, engine_fs.source_index(), homepath);
+        compare_with_archive_scan(&snapshot, &engine_fs.source_index(), homepath);
     }
     Some(snapshot)
 }
@@ -914,6 +914,6 @@ mod tests {
         };
 
         log_difference(&reference, &other, 2, 5);
-        compare_with_archive_scan(&reference, SourceIndex::default(), "/nowhere");
+        compare_with_archive_scan(&reference, &SourceIndex::default(), "/nowhere");
     }
 }

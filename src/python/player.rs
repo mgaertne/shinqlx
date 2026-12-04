@@ -277,7 +277,7 @@ impl Player {
     }
 
     #[setter(clan)]
-    fn set_clan(slf: Bound<'_, Self>, tag: &str) {
+    fn set_clan(slf: &Bound<'_, Self>, tag: &str) {
         slf.set_clan(tag)
     }
 

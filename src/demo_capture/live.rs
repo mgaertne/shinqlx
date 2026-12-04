@@ -254,6 +254,7 @@ pub(crate) fn weapon_fired(entity: *mut gentity_t) {
 }
 
 /// A player who is about to be damaged.
+#[derive(Clone, Copy)]
 pub(crate) struct PendingDamage {
     target: u8,
     before: Vitals,

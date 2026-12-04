@@ -340,7 +340,7 @@ pub(crate) fn pyshinqlx_export_demo<'py>(
         .transpose()?;
     map_info::tuple_of(
         py,
-        library::export(py, name, &directory, steam_ids, include_private)?,
+        library::export(py, name, &directory, steam_ids.as_deref(), include_private)?,
     )
 }
 
@@ -381,7 +381,7 @@ mod library {
         _py: Python<'_>,
         _name: &str,
         _directory: &Path,
-        _steam_ids: Option<Vec<u64>>,
+        _steam_ids: Option<&[u64]>,
         _include_private: bool,
     ) -> PyResult<Vec<ExportedDemo>> {
         Err(PyRuntimeError::new_err(
@@ -488,7 +488,7 @@ mod library {
         let recording = py
             .detach(|| {
                 catalog()
-                    .request(name, request)
+                    .request(name, &request)
                     .map_err(|error| error.to_string())
             })
             .map_err(PyOSError::new_err)?;
@@ -499,7 +499,7 @@ mod library {
         py: Python<'_>,
         name: &str,
         directory: &Path,
-        steam_ids: Option<Vec<u64>>,
+        steam_ids: Option<&[u64]>,
         include_private: bool,
     ) -> PyResult<Vec<ExportedDemo>> {
         if catalog::is_game_thread() {
@@ -516,12 +516,7 @@ mod library {
         let demos = py
             .detach(|| {
                 let recording = catalog().find(name)?;
-                let demos = catalog::export(
-                    &recording,
-                    directory,
-                    private_messages,
-                    steam_ids.as_deref(),
-                );
+                let demos = catalog::export(&recording, directory, private_messages, steam_ids);
                 Some(demos.map_err(|failure| (exception_for(&failure), failure.to_string())))
             })
             .ok_or_else(|| PyFileNotFoundError::new_err(format!("no recording {name:?}")))?

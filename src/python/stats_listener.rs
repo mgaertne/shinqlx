@@ -268,7 +268,7 @@ fn dispatch_game_end_event(py: Python<'_>, stats: &Value) -> PyResult<()> {
     )
 }
 
-fn handle_player_death_event(py: Python<'_>, stats: Value) -> PyResult<()> {
+fn handle_player_death_event(py: Python<'_>, stats: &Value) -> PyResult<()> {
     let opt_victim_steam_id = stats["DATA"]["VICTIM"]["STEAM_ID"]
         .as_str()
         .and_then(|value| value.parse::<i64>().ok())
@@ -383,7 +383,7 @@ fn dispatch_player_death_events(
     Ok(())
 }
 
-fn handle_team_switch_event(py: Python<'_>, stats: Value) -> PyResult<()> {
+fn handle_team_switch_event(py: Python<'_>, stats: &Value) -> PyResult<()> {
     let opt_steam_id = stats["DATA"]["KILLER"]["STEAM_ID"]
         .as_str()
         .and_then(|value| value.parse::<i64>().ok())
@@ -994,8 +994,8 @@ fn try_handle_zmq_msg(py: Python<'_>, zmq_msg: &str) -> PyResult<()> {
             IN_PROGRESS.store(false, Ordering::Release);
             Ok(())
         }
-        Some(StatsType::PlayerDeath) => handle_player_death_event(py, stats),
-        Some(StatsType::PlayerSwitchteam) => handle_team_switch_event(py, stats),
+        Some(StatsType::PlayerDeath) => handle_player_death_event(py, &stats),
+        Some(StatsType::PlayerSwitchteam) => handle_team_switch_event(py, &stats),
         _ => Ok(()),
     }
 }

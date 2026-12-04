@@ -17,8 +17,8 @@ impl Vector3Iter {
         slf
     }
 
-    fn __next__(slf: PyRef<'_, Self>) -> Option<i32> {
-        slf.iter.write().next()
+    fn __next__(&self) -> Option<i32> {
+        self.iter.write().next()
     }
 }
 
@@ -33,7 +33,7 @@ impl Vector3Iter {
     str,
     from_py_object
 )]
-#[derive(PartialEq, Debug, Clone, Default, Display)]
+#[derive(PartialEq, Debug, Clone, Copy, Default, Display)]
 #[display("Vector3(x={_0}, y={_1}, z={_2})")]
 pub(crate) struct Vector3(
     #[pyo3(name = "x")] pub(crate) i32,

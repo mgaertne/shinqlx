@@ -15,7 +15,7 @@ use crate::python::prelude::*;
     str,
     from_py_object
 )]
-#[derive(PartialEq, Debug, Clone, Display)]
+#[derive(PartialEq, Debug, Clone, Copy, Display)]
 #[display(
     "Powerups(quad={_0}, battlesuit={_1}, haste={_2}, \
     invisibility={_3}, regeneration={_4}, invulnerability={_5})"

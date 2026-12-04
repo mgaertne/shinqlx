@@ -212,11 +212,11 @@ fn command<'py>(
 )]
 fn game<'py>(
     py: Python<'py>,
-    state: Option<Bound<'py, PyAny>>,
+    state: Option<&Bound<'py, PyAny>>,
     message: Option<String>,
 ) -> PyResult<Bound<'py, PyCFunction>> {
     let guard = GameGuard {
-        states: state.as_ref().map(game_state_names).transpose()?,
+        states: state.map(game_state_names).transpose()?,
         message,
     };
 
@@ -652,7 +652,7 @@ impl Cvar {
     fn new<'py>(
         py: Python<'py>,
         name: String,
-        default: Option<Bound<'py, PyAny>>,
+        default: Option<&Bound<'py, PyAny>>,
         r#type: Option<Bound<'py, PyAny>>,
         flags: i32,
         minimum: Option<Bound<'py, PyAny>>,
@@ -671,8 +671,8 @@ impl Cvar {
             ));
         }
 
-        let value_type = cvar_value_type(py, r#type, default.as_ref())?;
-        let default = default.as_ref().map(cvar_default_string).transpose()?;
+        let value_type = cvar_value_type(py, r#type, default)?;
+        let default = default.map(cvar_default_string).transpose()?;
 
         Ok(Self {
             name,

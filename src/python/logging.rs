@@ -623,7 +623,7 @@ except ValueError as e:
 #[pyo3(name = "threading_excepthook")]
 pub(super) fn pyshinqlx_handle_threading_exception(
     py: Python<'_>,
-    args: Bound<'_, PyAny>,
+    args: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
     pyshinqlx_handle_exception(
         py,

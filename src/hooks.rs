@@ -602,7 +602,7 @@ static CLIENT_CONNECT_BUFFER: [parking_lot::RwLock<
 >; MAX_CLIENTS as usize] =
     [const { parking_lot::RwLock::new(arrayvec::ArrayVec::new_const()) }; MAX_CLIENTS as usize];
 
-fn to_return_string(client_id: i32, input: String) -> *const c_char {
+fn to_return_string(client_id: i32, input: &str) -> *const c_char {
     CLIENT_CONNECT_BUFFER[client_id as usize]
         .try_write()
         .tap_some_mut(|buffer_write_guard| {
@@ -625,7 +625,7 @@ pub(crate) extern "C" fn shinqlx_client_connect(
         && let Some(res) = python::client_connect_dispatcher(client_num, is_bot.conv::<bool>())
         && !is_bot.conv::<bool>()
     {
-        return to_return_string(client_num, res);
+        return to_return_string(client_num, &res);
     }
 
     MAIN_ENGINE

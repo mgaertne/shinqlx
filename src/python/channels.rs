@@ -581,7 +581,7 @@ impl ChatChannel {
 
     /// The format string for the messages of this channel.
     #[getter(fmt)]
-    fn get_fmt(slf: Bound<'_, Self>) -> String {
+    fn get_fmt(slf: &Bound<'_, Self>) -> String {
         slf.get().fmt.read().to_owned()
     }
 
