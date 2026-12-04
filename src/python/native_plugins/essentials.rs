@@ -29,7 +29,11 @@ mod lookup;
 mod mappool;
 mod sounds;
 
-use self::{lookup::Lookup, mappool::Mappool, sounds::SOUNDS_FLAG};
+use self::{
+    lookup::{Lookup, ReportTo},
+    mappool::Mappool,
+    sounds::SOUNDS_FLAG,
+};
 
 type PlaySound =
     fn(&Bound<'_, pyo3::types::PyType>, &str, Option<Bound<'_, Player>>) -> PyResult<bool>;
@@ -694,7 +698,7 @@ impl Essentials {
             return target::usage();
         };
         let Lookup::Found(target) =
-            lookup::lookup_player(player, channel, ident, "Invalid ID.", true)?
+            lookup::lookup_player(player, channel, ident, "Invalid ID.", ReportTo::Caller)?
         else {
             return target::stop_all();
         };
@@ -721,7 +725,7 @@ impl Essentials {
             return target::usage();
         };
         let Lookup::Found(target) =
-            lookup::lookup_player(player, channel, ident, "Invalid ID.", true)?
+            lookup::lookup_player(player, channel, ident, "Invalid ID.", ReportTo::Caller)?
         else {
             return target::stop_all();
         };
@@ -858,13 +862,23 @@ impl Essentials {
         let [_, first, second, ..] = msg.as_slice() else {
             return target::usage();
         };
-        let Lookup::Found(first) =
-            lookup::lookup_player(player, channel, first, "The first ID is invalid.", false)?
+        let Lookup::Found(first) = lookup::lookup_player(
+            player,
+            channel,
+            first,
+            "The first ID is invalid.",
+            ReportTo::Channel,
+        )?
         else {
             return Ok(None);
         };
-        let Lookup::Found(second) =
-            lookup::lookup_player(player, channel, second, "The second ID is invalid.", false)?
+        let Lookup::Found(second) = lookup::lookup_player(
+            player,
+            channel,
+            second,
+            "The second ID is invalid.",
+            ReportTo::Channel,
+        )?
         else {
             return Ok(None);
         };
@@ -944,7 +958,7 @@ impl Essentials {
         let Some(ident) = msg.get(1) else {
             return target::usage();
         };
-        match lookup::lookup_player(player, channel, ident, "Invalid ID.", false)? {
+        match lookup::lookup_player(player, channel, ident, "Invalid ID.", ReportTo::Channel)? {
             Lookup::Found(target) if target.as_any().eq(player)? => {
                 target::reply(channel, "I refuse.")
             }
