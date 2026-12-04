@@ -41,6 +41,24 @@ pub(crate) struct Command {
     pub(crate) usage: String,
 }
 
+impl Command {
+    /// A copy that refers to the same plugin, handler and channels.
+    pub(crate) fn clone_ref(&self, py: Python<'_>) -> Self {
+        Self {
+            plugin: self.plugin.clone_ref(py),
+            name: self.name.clone(),
+            handler: self.handler.clone_ref(py),
+            permission: self.permission,
+            channels: self.get_channels(py).into(),
+            exclude_channels: self.get_exclude_channels(py).into(),
+            client_cmd_pass: self.client_cmd_pass,
+            client_cmd_perm: self.client_cmd_perm,
+            prefix: self.prefix,
+            usage: self.usage.clone(),
+        }
+    }
+}
+
 #[pymethods]
 impl Command {
     #[new]
@@ -1915,33 +1933,8 @@ impl CommandInvokerMethods for Bound<'_, CommandInvoker> {
             .read()
             .iter()
             .flat_map(|cmds| {
-                cmds.iter().map(|command| {
-                    let bound_cmd = command.bind(self.py()).get();
-                    Command {
-                        plugin: bound_cmd.plugin.clone_ref(self.py()),
-                        name: bound_cmd.name.to_owned(),
-                        handler: bound_cmd.handler.clone_ref(self.py()),
-                        permission: bound_cmd.permission,
-                        channels: bound_cmd
-                            .channels
-                            .read()
-                            .iter()
-                            .map(|channel| channel.clone_ref(self.py()))
-                            .collect::<Vec<_>>()
-                            .into(),
-                        exclude_channels: bound_cmd
-                            .exclude_channels
-                            .read()
-                            .iter()
-                            .map(|channel| channel.clone_ref(self.py()))
-                            .collect::<Vec<_>>()
-                            .into(),
-                        client_cmd_pass: bound_cmd.client_cmd_pass,
-                        client_cmd_perm: bound_cmd.client_cmd_perm,
-                        prefix: bound_cmd.prefix,
-                        usage: bound_cmd.usage.to_owned(),
-                    }
-                })
+                cmds.iter()
+                    .map(|command| command.bind(self.py()).get().clone_ref(self.py()))
             })
             .collect()
     }
@@ -2103,32 +2096,7 @@ def remove_command(cmd):
                 pass_through = bound_cmd.get().client_cmd_pass;
             }
 
-            let cmd_copy = Command {
-                plugin: bound_cmd.get().plugin.clone_ref(self.py()),
-                name: bound_cmd.get().name.to_owned(),
-                handler: bound_cmd.get().handler.clone_ref(self.py()),
-                permission: bound_cmd.get().permission,
-                channels: bound_cmd
-                    .get()
-                    .channels
-                    .read()
-                    .iter()
-                    .map(|channel| channel.clone_ref(self.py()))
-                    .collect::<Vec<_>>()
-                    .into(),
-                exclude_channels: bound_cmd
-                    .get()
-                    .exclude_channels
-                    .read()
-                    .iter()
-                    .map(|channel| channel.clone_ref(self.py()))
-                    .collect::<Vec<_>>()
-                    .into(),
-                client_cmd_pass: bound_cmd.get().client_cmd_pass,
-                client_cmd_perm: bound_cmd.get().client_cmd_perm,
-                prefix: bound_cmd.get().prefix,
-                usage: bound_cmd.get().usage.to_owned(),
-            };
+            let cmd_copy = bound_cmd.get().clone_ref(self.py());
 
             let dispatcher_result = CommandDispatcherMethods::dispatch(
                 command_dispatcher.cast()?,

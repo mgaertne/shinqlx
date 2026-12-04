@@ -843,156 +843,24 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, Redis> {
     }
 
     fn connect(&self) -> PyResult<Bound<'py, PyAny>> {
-        match self.getattr(intern!(self.py(), "_conn")) {
-            Ok(redis_connection) if !redis_connection.is_none() => Ok(redis_connection),
-            _ => {
-                match self
-                    .py()
-                    .get_type::<Redis>()
-                    .getattr(intern!(self.py(), "_conn"))
-                {
-                    Ok(class_connection) if !class_connection.is_none() => Ok(class_connection),
-                    _ => {
-                        let py_redis_module = self.py().import(intern!(self.py(), "redis"))?;
-                        let py_redis_client =
-                            py_redis_module.getattr(intern!(self.py(), "Redis"))?;
-
-                        let Some(ref main_engine) = *MAIN_ENGINE.load() else {
-                            cold_path();
-                            return Err(PyEnvironmentError::new_err(
-                                "could not get access to main engine.",
-                            ));
-                        };
-
-                        let Some(cvar_host) = main_engine.find_cvar("qlx_redisAddress") else {
-                            cold_path();
-                            return Err(PyValueError::new_err(
-                                "cvar qlx_redisAddress misconfigured",
-                            ));
-                        };
-                        let Some(redis_db_cvar) = main_engine
-                            .find_cvar("qlx_redisDatabase")
-                            .and_then(|cvar| cvar.get_string().parse::<i64>().ok())
-                        else {
-                            cold_path();
-                            return Err(PyValueError::new_err(
-                                "cvar qlx_redisDatabase misconfigured.",
-                            ));
-                        };
-                        let Some(unix_socket_cvar) =
-                            main_engine.find_cvar("qlx_redisUnixSocket").map(|cvar| {
-                                let cvar_string = cvar.get_string();
-                                !cvar_string.is_empty() && cvar_string != "0"
-                            })
-                        else {
-                            cold_path();
-                            return Err(PyValueError::new_err(
-                                "cvar qlx_redisUnixSocket misconfigured.",
-                            ));
-                        };
-                        let Some(password_cvar) = main_engine.find_cvar("qlx_redisPassword") else {
-                            cold_path();
-                            return Err(PyValueError::new_err(
-                                "cvar qlx_redisPassword misconfigured.",
-                            ));
-                        };
-
-                        let class_connection = if unix_socket_cvar {
-                            py_redis_client.call(
-                                PyTuple::empty(self.py()),
-                                Some(
-                                    &[
-                                        (
-                                            "unix_socket_path",
-                                            PyString::intern(self.py(), &cvar_host.get_string())
-                                                .into_any(),
-                                        ),
-                                        ("db", PyInt::new(self.py(), redis_db_cvar).into_any()),
-                                        (
-                                            "password",
-                                            PyString::intern(
-                                                self.py(),
-                                                &password_cvar.get_string(),
-                                            )
-                                            .into_any(),
-                                        ),
-                                        (
-                                            "decode_responses",
-                                            PyBool::new(self.py(), true).to_owned().into_any(),
-                                        ),
-                                        (
-                                            "socket_timeout",
-                                            PyNone::get(self.py()).to_owned().into_any(),
-                                        ),
-                                        ("protocol", PyInt::new(self.py(), 2).into_any()),
-                                    ]
-                                    .into_py_dict(self.py())?,
-                                ),
-                            )
-                        } else {
-                            let hostname = cvar_host.get_string();
-                            let (redis_hostname, port) = hostname
-                                .split_once(':')
-                                .unwrap_or((hostname.as_ref(), "6379"));
-                            let redis_port = if port.is_empty() { "6379" } else { port };
-                            let connection_pool =
-                                py_redis_module.getattr(intern!(self.py(), "ConnectionPool"))?;
-
-                            let redis_pool = connection_pool.call(
-                                PyTuple::empty(self.py()),
-                                Some(
-                                    &[
-                                        (
-                                            "host",
-                                            PyString::intern(self.py(), redis_hostname).into_any(),
-                                        ),
-                                        (
-                                            "port",
-                                            PyString::intern(self.py(), redis_port).into_any(),
-                                        ),
-                                        ("db", PyInt::new(self.py(), redis_db_cvar).into_any()),
-                                        (
-                                            "password",
-                                            PyString::intern(
-                                                self.py(),
-                                                &password_cvar.get_string(),
-                                            )
-                                            .into_any(),
-                                        ),
-                                        (
-                                            "decode_responses",
-                                            PyBool::new(self.py(), true).to_owned().into_any(),
-                                        ),
-                                    ]
-                                    .into_py_dict(self.py())?,
-                                ),
-                            )?;
-                            self.py()
-                                .get_type::<Redis>()
-                                .setattr(intern!(self.py(), "_pool"), &redis_pool)?;
-                            py_redis_client.call(
-                                PyTuple::empty(self.py()),
-                                Some(
-                                    &[
-                                        ("connection_pool", redis_pool),
-                                        (
-                                            "decode_responses",
-                                            PyBool::new(self.py(), true).to_owned().into_any(),
-                                        ),
-                                    ]
-                                    .into_py_dict(self.py())?,
-                                ),
-                            )
-                        }?;
-                        self.py()
-                            .get_type::<Redis>()
-                            .setattr(intern!(self.py(), "_conn"), &class_connection)?;
-                        self.setattr(intern!(self.py(), "_conn"), self.py().None())?;
-                        Ok(class_connection)
-                    }
-                }
-            }
+        let py = self.py();
+        if let Some(connection) = existing_connection(self) {
+            return Ok(connection);
         }
+
+        let py_redis_module = py.import(intern!(py, "redis"))?;
+        let py_redis_client = py_redis_module.getattr(intern!(py, "Redis"))?;
+        let settings = RedisSettings::from_cvars()?;
+
+        let class_connection = if settings.unix_socket {
+            unix_socket_connection(&py_redis_client, &settings)
+        } else {
+            pooled_connection(&py_redis_module, &py_redis_client, &settings)
+        }?;
+        py.get_type::<Redis>()
+            .setattr(intern!(py, "_conn"), &class_connection)?;
+        self.setattr(intern!(py, "_conn"), py.None())?;
+        Ok(class_connection)
     }
 
     fn close(&self) -> PyResult<()> {
@@ -1021,6 +889,160 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, Redis> {
         }
         Ok(())
     }
+}
+
+/// The connection of the instance, or else the one shared by the class, if either is open.
+fn existing_connection<'py>(redis: &Bound<'py, Redis>) -> Option<Bound<'py, PyAny>> {
+    let py = redis.py();
+    redis
+        .getattr(intern!(py, "_conn"))
+        .ok()
+        .filter(|connection| !connection.is_none())
+        .or_else(|| {
+            py.get_type::<Redis>()
+                .getattr(intern!(py, "_conn"))
+                .ok()
+                .filter(|connection| !connection.is_none())
+        })
+}
+
+/// Where and how to reach Redis, as the `qlx_redis*` cvars configure it.
+struct RedisSettings {
+    address: String,
+    database: i64,
+    unix_socket: bool,
+    password: String,
+}
+
+impl RedisSettings {
+    fn from_cvars() -> PyResult<Self> {
+        let Some(ref main_engine) = *MAIN_ENGINE.load() else {
+            cold_path();
+            return Err(PyEnvironmentError::new_err(
+                "could not get access to main engine.",
+            ));
+        };
+
+        let Some(address) = main_engine.find_cvar("qlx_redisAddress") else {
+            cold_path();
+            return Err(PyValueError::new_err("cvar qlx_redisAddress misconfigured"));
+        };
+        let Some(database) = main_engine
+            .find_cvar("qlx_redisDatabase")
+            .and_then(|cvar| cvar.get_string().parse::<i64>().ok())
+        else {
+            cold_path();
+            return Err(PyValueError::new_err(
+                "cvar qlx_redisDatabase misconfigured.",
+            ));
+        };
+        let Some(unix_socket) = main_engine.find_cvar("qlx_redisUnixSocket").map(|cvar| {
+            let cvar_string = cvar.get_string();
+            !cvar_string.is_empty() && cvar_string != "0"
+        }) else {
+            cold_path();
+            return Err(PyValueError::new_err(
+                "cvar qlx_redisUnixSocket misconfigured.",
+            ));
+        };
+        let Some(password) = main_engine.find_cvar("qlx_redisPassword") else {
+            cold_path();
+            return Err(PyValueError::new_err(
+                "cvar qlx_redisPassword misconfigured.",
+            ));
+        };
+
+        Ok(Self {
+            address: address.get_string(),
+            database,
+            unix_socket,
+            password: password.get_string(),
+        })
+    }
+
+    /// Host and port of the address, with the default port where it names none.
+    fn host_and_port(&self) -> (&str, &str) {
+        let (host, port) = self
+            .address
+            .split_once(':')
+            .unwrap_or((&self.address, "6379"));
+        (host, if port.is_empty() { "6379" } else { port })
+    }
+}
+
+fn unix_socket_connection<'py>(
+    redis_client: &Bound<'py, PyAny>,
+    settings: &RedisSettings,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = redis_client.py();
+    redis_client.call(
+        PyTuple::empty(py),
+        Some(
+            &[
+                (
+                    "unix_socket_path",
+                    PyString::intern(py, &settings.address).into_any(),
+                ),
+                ("db", PyInt::new(py, settings.database).into_any()),
+                (
+                    "password",
+                    PyString::intern(py, &settings.password).into_any(),
+                ),
+                (
+                    "decode_responses",
+                    PyBool::new(py, true).to_owned().into_any(),
+                ),
+                ("socket_timeout", PyNone::get(py).to_owned().into_any()),
+                ("protocol", PyInt::new(py, 2).into_any()),
+            ]
+            .into_py_dict(py)?,
+        ),
+    )
+}
+
+/// Connects through a connection pool, which the class keeps for closing it later.
+fn pooled_connection<'py>(
+    redis_module: &Bound<'py, PyModule>,
+    redis_client: &Bound<'py, PyAny>,
+    settings: &RedisSettings,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = redis_client.py();
+    let (host, port) = settings.host_and_port();
+    let connection_pool = redis_module.getattr(intern!(py, "ConnectionPool"))?;
+    let redis_pool = connection_pool.call(
+        PyTuple::empty(py),
+        Some(
+            &[
+                ("host", PyString::intern(py, host).into_any()),
+                ("port", PyString::intern(py, port).into_any()),
+                ("db", PyInt::new(py, settings.database).into_any()),
+                (
+                    "password",
+                    PyString::intern(py, &settings.password).into_any(),
+                ),
+                (
+                    "decode_responses",
+                    PyBool::new(py, true).to_owned().into_any(),
+                ),
+            ]
+            .into_py_dict(py)?,
+        ),
+    )?;
+    py.get_type::<Redis>()
+        .setattr(intern!(py, "_pool"), &redis_pool)?;
+    redis_client.call(
+        PyTuple::empty(py),
+        Some(
+            &[
+                ("connection_pool", redis_pool),
+                (
+                    "decode_responses",
+                    PyBool::new(py, true).to_owned().into_any(),
+                ),
+            ]
+            .into_py_dict(py)?,
+        ),
+    )
 }
 
 /// The key of a player, under which everything that is stored about them lives.

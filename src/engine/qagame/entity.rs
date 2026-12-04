@@ -5,7 +5,7 @@ use core::{
 };
 
 use arc_swap::ArcSwapOption;
-use detour::TypedDetour;
+use detour::{Function, TypedDetour};
 use log::error;
 use tap::{Conv, TapFallible, TapOptional};
 
@@ -661,28 +661,13 @@ impl EntityFunctions {
         let g_start_kamikaze_func =
             // SAFETY: the address was found in the engine and has the signature of the function type.
             unsafe { function_at::<extern "C" fn(*mut gentity_s)>(g_start_kamikaze_orig) };
-        // SAFETY: the original is a function of the engine and the replacement has the same signature.
-        let g_start_kamikaze_detour = unsafe {
-            GStartKamikazeDetourType::new(g_start_kamikaze_func, callbacks.g_startkamikaze)
-        }
-        .map_err(QuakeLiveEngineError::detour_not_created(
-            QuakeLiveFunction::G_StartKamikaze,
-        ))?;
-        // SAFETY: the detour was created from valid function addresses of the engine.
-        unsafe { g_start_kamikaze_detour.enable() }.map_err(
-            QuakeLiveEngineError::detour_not_enabled(QuakeLiveFunction::G_StartKamikaze),
-        )?;
-
-        self.g_start_kamikaze_detour
-            .swap(Some(g_start_kamikaze_detour.into()))
-            .filter(|detour| detour.is_enabled())
-            .tap_some(|detour| {
-                // SAFETY: the detour was created from a function address of the engine and is only disabled while it is enabled.
-                let _ = unsafe { detour.disable() }.tap_err(|e| {
-                    cold_path();
-                    error!(target: "shinqlx", func = "hook"; "error when disabling start_kamikaze detour: {e}");
-                });
-            });
+        let g_start_kamikaze_detour = QuakeLiveFunction::G_StartKamikaze
+            .create_and_enable_generic_detour(g_start_kamikaze_func, callbacks.g_startkamikaze)?;
+        replace_detour(
+            &self.g_start_kamikaze_detour,
+            g_start_kamikaze_detour,
+            "start_kamikaze",
+        );
 
         let g_damage_orig = self.g_damage_orig.load(Ordering::Acquire);
         // SAFETY: the address was found in the engine and has the signature of the function type.
@@ -700,105 +685,42 @@ impl EntityFunctions {
                 ),
             >(g_damage_orig)
         };
-        // SAFETY: the original and the replacement are functions with the same signature.
-        let g_damage_detour = unsafe { GDamageDetourType::new(g_damage_func, callbacks.g_damage) }
-            .map_err(QuakeLiveEngineError::detour_not_created(
-                QuakeLiveFunction::G_Damage,
-            ))?;
-        // SAFETY: the detour was created from valid function addresses of the engine.
-        unsafe { g_damage_detour.enable() }.map_err(QuakeLiveEngineError::detour_not_enabled(
-            QuakeLiveFunction::G_Damage,
-        ))?;
-
-        self.g_damage_detour
-            .swap(Some(g_damage_detour.into()))
-            .filter(|detour| detour.is_enabled())
-            .tap_some(|detour| {
-                // SAFETY: the detour was created from a function address of the engine and is only disabled while it is enabled.
-                let _ = unsafe { detour.disable() }.tap_err(|e| {
-                    cold_path();
-                    error!(target: "shinqlx", func = "hook"; "error when disabling damage detour: {e}");
-                });
-            });
+        let g_damage_detour = QuakeLiveFunction::G_Damage
+            .create_and_enable_generic_detour(g_damage_func, callbacks.g_damage)?;
+        replace_detour(&self.g_damage_detour, g_damage_detour, "damage");
 
         let fire_weapon_orig = self.fire_weapon_orig.load(Ordering::Acquire);
         // SAFETY: the address was found in the engine and has the signature of the function type.
         let fire_weapon_func =
             unsafe { function_at::<extern "C" fn(*mut gentity_t)>(fire_weapon_orig) };
-        // SAFETY: the original and the replacement are functions with the same signature.
-        let fire_weapon_detour =
-            unsafe { FireWeaponDetourType::new(fire_weapon_func, callbacks.fire_weapon) }.map_err(
-                QuakeLiveEngineError::detour_not_created(QuakeLiveFunction::FireWeapon),
-            )?;
-        // SAFETY: the detour was created from valid function addresses of the engine.
-        unsafe { fire_weapon_detour.enable() }.map_err(
-            QuakeLiveEngineError::detour_not_enabled(QuakeLiveFunction::FireWeapon),
-        )?;
-
-        self.fire_weapon_detour
-            .swap(Some(fire_weapon_detour.into()))
-            .filter(|detour| detour.is_enabled())
-            .tap_some(|detour| {
-                // SAFETY: the detour was created from a function address of the engine and is only disabled while it is enabled.
-                let _ = unsafe { detour.disable() }.tap_err(|e| {
-                    cold_path();
-                    error!(target: "shinqlx", func = "hook"; "error when disabling fire weapon detour: {e}");
-                });
-            });
+        let fire_weapon_detour = QuakeLiveFunction::FireWeapon
+            .create_and_enable_generic_detour(fire_weapon_func, callbacks.fire_weapon)?;
+        replace_detour(&self.fire_weapon_detour, fire_weapon_detour, "fire weapon");
 
         let stats_medal_orig = self.stats_medal_orig.load(Ordering::Acquire);
         // SAFETY: the address was found in the engine and has the signature of the function type.
         let stats_medal_func = unsafe {
             function_at::<extern "C" fn(*mut gentity_t, *const c_char, c_int)>(stats_medal_orig)
         };
-        // SAFETY: the original and the replacement are functions with the same signature.
-        let stats_medal_detour =
-            unsafe { StatsMedalDetourType::new(stats_medal_func, callbacks.stats_medal) }.map_err(
-                QuakeLiveEngineError::detour_not_created(QuakeLiveFunction::G_StatsMedal),
-            )?;
-        // SAFETY: the detour was created from valid function addresses of the engine.
-        unsafe { stats_medal_detour.enable() }.map_err(
-            QuakeLiveEngineError::detour_not_enabled(QuakeLiveFunction::G_StatsMedal),
-        )?;
-
-        self.stats_medal_detour
-            .swap(Some(stats_medal_detour.into()))
-            .filter(|detour| detour.is_enabled())
-            .tap_some(|detour| {
-                // SAFETY: the detour was created from a function address of the engine and is only disabled while it is enabled.
-                let _ = unsafe { detour.disable() }.tap_err(|e| {
-                    cold_path();
-                    error!(target: "shinqlx", func = "hook"; "error when disabling stats medal detour: {e}");
-                });
-            });
+        let stats_medal_detour = QuakeLiveFunction::G_StatsMedal
+            .create_and_enable_generic_detour(stats_medal_func, callbacks.stats_medal)?;
+        replace_detour(&self.stats_medal_detour, stats_medal_detour, "stats medal");
 
         let stats_flag_status_orig = self.stats_flag_status_orig.load(Ordering::Acquire);
         // SAFETY: the address was found in the engine and has the signature of the function type.
         let stats_flag_status_func = unsafe {
             function_at::<extern "C" fn(c_int, c_int, *mut gentity_t)>(stats_flag_status_orig)
         };
-        // SAFETY: the original and the replacement are functions with the same signature.
-        let stats_flag_status_detour = unsafe {
-            StatsFlagStatusDetourType::new(stats_flag_status_func, callbacks.stats_flag_status)
-        }
-        .map_err(QuakeLiveEngineError::detour_not_created(
-            QuakeLiveFunction::G_StatsFlagStatus,
-        ))?;
-        // SAFETY: the detour was created from valid function addresses of the engine.
-        unsafe { stats_flag_status_detour.enable() }.map_err(
-            QuakeLiveEngineError::detour_not_enabled(QuakeLiveFunction::G_StatsFlagStatus),
-        )?;
-
-        self.stats_flag_status_detour
-            .swap(Some(stats_flag_status_detour.into()))
-            .filter(|detour| detour.is_enabled())
-            .tap_some(|detour| {
-                // SAFETY: the detour was created from a function address of the engine and is only disabled while it is enabled.
-                let _ = unsafe { detour.disable() }.tap_err(|e| {
-                    cold_path();
-                    error!(target: "shinqlx", func = "hook"; "error when disabling stats flag status detour: {e}");
-                });
-            });
+        let stats_flag_status_detour = QuakeLiveFunction::G_StatsFlagStatus
+            .create_and_enable_generic_detour(
+                stats_flag_status_func,
+                callbacks.stats_flag_status,
+            )?;
+        replace_detour(
+            &self.stats_flag_status_detour,
+            stats_flag_status_detour,
+            "stats flag status",
+        );
 
         Ok(())
     }
@@ -1054,6 +976,23 @@ mod vm_accessor_tests {
         let result = quake_engine.g_free_entity_orig();
         assert!(result.is_ok_and(|func| func as *const () as usize == stored_address));
     }
+}
+
+/// Stores `detour` in `slot` and disables the detour it replaces.
+fn replace_detour<T: Function>(
+    slot: &ArcSwapOption<TypedDetour<T>>,
+    detour: TypedDetour<T>,
+    name: &str,
+) {
+    slot.swap(Some(detour.into()))
+        .filter(|previous| previous.is_enabled())
+        .tap_some(|previous| {
+            // SAFETY: the detour was created from a function address of the engine and is only disabled while it is enabled.
+            let _ = unsafe { previous.disable() }.tap_err(|e| {
+                cold_path();
+                error!(target: "shinqlx", func = "hook"; "error when disabling {name} detour: {e}");
+            });
+        });
 }
 
 pub(in crate::engine) type GStartKamikazeDetourType = TypedDetour<extern "C" fn(*mut gentity_t)>;
