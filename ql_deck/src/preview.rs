@@ -26,6 +26,7 @@ mod roster;
 mod screen;
 mod section;
 mod settings;
+mod sky;
 mod stage;
 #[cfg(test)]
 mod stage_tests;

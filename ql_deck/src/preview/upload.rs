@@ -35,6 +35,27 @@ fn extent(width: u32, height: u32, layers: u32) -> wgpu::Extent3d {
     }
 }
 
+fn picture_entries(dimension: wgpu::TextureViewDimension) -> [wgpu::BindGroupLayoutEntry; 2] {
+    [
+        wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: dimension,
+                multisampled: false,
+            },
+            count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+            binding: 1,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            count: None,
+        },
+    ]
+}
+
 /// What a shader sees of one picture and how it reads it.
 pub(super) fn picture_layout(
     device: &wgpu::Device,
@@ -42,21 +63,26 @@ pub(super) fn picture_layout(
 ) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("picture"),
+        entries: &picture_entries(dimension),
+    })
+}
+
+/// Like [`picture_layout`], with the numbers that move the picture as the third binding.
+pub(super) fn moving_picture_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let [picture, sampler] = picture_entries(wgpu::TextureViewDimension::D2);
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("moving picture"),
         entries: &[
+            picture,
+            sampler,
             wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: dimension,
-                    multisampled: false,
+                binding: 2,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
                 },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,
             },
         ],
@@ -135,23 +161,53 @@ impl Uploader<'_> {
         dimension: wgpu::TextureViewDimension,
         sampler: &wgpu::Sampler,
     ) -> wgpu::BindGroup {
+        self.bind_with(layout, texture, dimension, sampler, None)
+    }
+
+    /// Binds for a [`moving_picture_layout`].
+    pub(super) fn bind_moving(
+        &self,
+        layout: &wgpu::BindGroupLayout,
+        texture: &wgpu::Texture,
+        sampler: &wgpu::Sampler,
+        motion: &wgpu::Buffer,
+    ) -> wgpu::BindGroup {
+        let flat = wgpu::TextureViewDimension::D2;
+        self.bind_with(layout, texture, flat, sampler, Some(motion))
+    }
+
+    fn bind_with(
+        &self,
+        layout: &wgpu::BindGroupLayout,
+        texture: &wgpu::Texture,
+        dimension: wgpu::TextureViewDimension,
+        sampler: &wgpu::Sampler,
+        motion: Option<&wgpu::Buffer>,
+    ) -> wgpu::BindGroup {
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(dimension),
             ..wgpu::TextureViewDescriptor::default()
         });
+        let entries: Vec<wgpu::BindGroupEntry<'_>> = [
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ]
+        .into_iter()
+        .chain(motion.map(|motion| wgpu::BindGroupEntry {
+            binding: 2,
+            resource: motion.as_entire_binding(),
+        }))
+        .collect();
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("picture"),
             layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(sampler),
-                },
-            ],
+            entries: &entries,
         })
     }
 
@@ -167,6 +223,16 @@ impl Uploader<'_> {
             let (smaller, next) = halved(&pixels, size);
             pixels = Cow::Owned(smaller);
             size = next;
+        }
+        texture
+    }
+
+    /// Square pictures of `side` pixels as the layers of one texture.
+    pub(super) fn layers(&self, side: u32, layers: &[Vec<u8>]) -> wgpu::Texture {
+        let count = u32::try_from(layers.len()).unwrap_or(u32::MAX).max(1);
+        let texture = self.texture(extent(side, side, count), 1);
+        for (layer, pixels) in (0..count).zip(layers) {
+            self.write(&texture, (0, layer), [side, side], pixels);
         }
         texture
     }

@@ -11,6 +11,7 @@ use std::io::Cursor;
 use image::{ImageFormat, ImageReader, Limits};
 
 use crate::map::{
+    material::{Look, Sky},
     shader::{self, Choice, Script},
     source::MapError,
 };
@@ -40,19 +41,107 @@ pub enum Paint {
     Additive,
     /// What is behind shines through.
     Blended,
+    /// It darkens what is behind by its colour, like a stain.
+    Filter,
+    /// It darkens what is behind where it is bright, like a mark drawn white on black.
+    InvertedFilter,
 }
 
-/// The picture of a material.
+/// One picture.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Texture {
-    /// How it covers a surface.
-    pub paint: Paint,
+pub struct Frame {
     /// The width in pixels.
     pub width: u32,
     /// The height in pixels.
     pub height: u32,
     /// Four bytes for red, green, blue and opacity of every pixel, row by row.
     pub pixels: Vec<u8>,
+}
+
+/// A material with its pictures.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Texture {
+    /// The pictures of the material, each once.
+    pub pictures: Vec<Frame>,
+    /// The one of [`Texture::pictures`] that stands for the material where only one is shown.
+    pub shown: Option<usize>,
+    /// How [`Texture::picture`] covers a surface.
+    pub paint: Paint,
+    /// How the map draws it; its stages name their pictures by their place in
+    /// [`Texture::pictures`].
+    pub look: Look<usize>,
+}
+
+impl Texture {
+    /// The picture that stands for the material.
+    pub fn picture(&self) -> Option<&Frame> {
+        self.pictures.get(self.shown?)
+    }
+}
+
+/// The pictures of one material while they are found.
+struct Pool<'a> {
+    files: &'a BTreeMap<String, Vec<u8>>,
+    decoded: &'a mut BTreeMap<String, Option<Frame>>,
+    pictures: Vec<Frame>,
+    places: BTreeMap<String, usize>,
+}
+
+impl Pool<'_> {
+    /// The place of a picture in the pool, `None` if it cannot be read.
+    fn place(&mut self, image: &str) -> Option<usize> {
+        if let Some(&place) = self.places.get(image) {
+            return Some(place);
+        }
+        let files = self.files;
+        let frame = self
+            .decoded
+            .entry(image.into())
+            .or_insert_with(|| first_readable(&[image.into()], files))
+            .clone()?;
+        self.pictures.push(frame);
+        let place = self.pictures.len() - 1;
+        self.places.insert(image.into(), place);
+        Some(place)
+    }
+
+    /// The stages with the pictures that can be read; a stage without any is left out.
+    fn look(&mut self, look: Look<String>) -> Look<usize> {
+        let Look {
+            stages,
+            cull,
+            sort,
+            pulled_forward,
+            implicit,
+            sky,
+            deforms,
+        } = look;
+        let sky = sky.map(|sky| Sky {
+            sides: sky.sides.map(|side| self.place(side.as_deref()?)),
+            cloud_height: sky.cloud_height,
+        });
+        let stages = stages
+            .into_iter()
+            .filter_map(|stage| {
+                let named = !stage.frames.is_empty();
+                let frames: Vec<usize> = stage
+                    .frames
+                    .iter()
+                    .filter_map(|image| self.place(image))
+                    .collect();
+                (!named || !frames.is_empty()).then(|| stage.with_frames(frames))
+            })
+            .collect();
+        Look {
+            stages,
+            cull,
+            sort,
+            pulled_forward,
+            implicit,
+            sky,
+            deforms,
+        }
+    }
 }
 
 /// Whether a name that comes from a file can be asked of an [`AssetSource`]: it cannot leave the
@@ -75,7 +164,7 @@ fn candidates(image: &str) -> impl Iterator<Item = String> + '_ {
         .filter(|name| is_asset_name(name))
 }
 
-fn decode(name: &str, content: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+fn decode(name: &str, content: &[u8]) -> Option<Frame> {
     let format = ImageFormat::from_path(name).ok()?;
     let mut reader = ImageReader::with_format(Cursor::new(content), format);
     let mut limits = Limits::default();
@@ -83,7 +172,19 @@ fn decode(name: &str, content: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     limits.max_image_height = Some(LARGEST_SIDE);
     reader.limits(limits);
     let picture = reader.decode().ok()?.into_rgba8();
-    Some((picture.width(), picture.height(), picture.into_raw()))
+    Some(Frame {
+        width: picture.width(),
+        height: picture.height(),
+        pixels: picture.into_raw(),
+    })
+}
+
+/// The first picture of `images` that can be read.
+fn first_readable(images: &[String], files: &BTreeMap<String, Vec<u8>>) -> Option<Frame> {
+    images
+        .iter()
+        .flat_map(|image| candidates(image))
+        .find_map(|name| decode(&name, files.get(&name)?))
 }
 
 /// The picture of each of the materials, `None` for those without one that can be read.
@@ -95,37 +196,57 @@ pub fn textures(
     for script in source.shader_scripts()? {
         shader::read(&script, &mut shaders);
     }
-    let choices: Vec<Choice> = materials
+    let found: Vec<(Choice, Option<Look<String>>)> = materials
         .iter()
         .map(|material| {
             shaders.get(material).map_or_else(
-                || Choice {
-                    images: Vec::from([material.clone()]),
-                    paint: Paint::Opaque,
-                },
-                |script| script.choice(material),
+                || (Choice::plain(material), None),
+                |script| (script.choice(material), Some(script.look())),
             )
         })
         .collect();
-    let wanted: BTreeSet<String> = choices
+    let wanted: BTreeSet<String> = found
         .iter()
-        .flat_map(|choice| &choice.images)
+        .flat_map(|(choice, look)| {
+            let staged = look
+                .iter()
+                .flat_map(|look| &look.stages)
+                .flat_map(|stage| &stage.frames);
+            let sky = look
+                .iter()
+                .flat_map(|look| &look.sky)
+                .flat_map(|sky| sky.sides.iter().flatten());
+            choice.images.iter().chain(staged).chain(sky)
+        })
         .flat_map(|image| candidates(image))
         .collect();
     let files = source.files(&Vec::from_iter(wanted))?;
-    Ok(choices
+    let mut decoded = BTreeMap::new();
+    Ok(found
         .into_iter()
-        .map(|choice| {
-            let (width, height, pixels) = choice
-                .images
-                .iter()
-                .flat_map(|image| candidates(image))
-                .find_map(|name| decode(&name, files.get(&name)?))?;
+        .map(|(choice, look)| {
+            let mut pool = Pool {
+                files: &files,
+                decoded: &mut decoded,
+                pictures: Vec::new(),
+                places: BTreeMap::new(),
+            };
+            let shown = choice.images.iter().find_map(|image| pool.place(image));
+            let scripted = look.map(|look| {
+                let had_stages = !look.stages.is_empty();
+                (pool.look(look), had_stages)
+            });
+            let look = match scripted {
+                // Like the game, which shows nothing for a script without stages, like fog.
+                Some((look, false)) => look,
+                Some((look, true)) if !look.stages.is_empty() || look.sky.is_some() => look,
+                Some((_, true)) | None => Look::implicit(shown?),
+            };
             Some(Texture {
+                pictures: pool.pictures,
+                shown,
                 paint: choice.paint,
-                width,
-                height,
-                pixels,
+                look,
             })
         })
         .collect())
@@ -180,10 +301,15 @@ mod textures_tests {
         let seen: Vec<_> = found
             .iter()
             .map(|texture| {
-                texture
-                    .as_ref()
-                    .map(|texture| (texture.paint, texture.width, texture.pixels[0]))
+                let texture = texture.as_ref()?;
+                let picture = texture.picture()?;
+                Some((texture.paint, picture.width, picture.pixels[0]))
             })
+            .collect();
+        let looks: Vec<_> = found
+            .iter()
+            .flatten()
+            .map(|texture| (texture.look.implicit, texture.look.stages[0].frames.clone()))
             .collect();
         assert_eq!(
             seen,
@@ -194,6 +320,7 @@ mod textures_tests {
                 None
             ]
         );
+        assert_eq!(looks, [(true, Vec::from([0])), (false, Vec::from([0]))]);
     }
 
     #[rstest]

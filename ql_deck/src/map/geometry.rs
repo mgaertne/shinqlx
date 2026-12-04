@@ -80,7 +80,7 @@ pub struct Batch {
 }
 
 /// The triangles of one part of a map, as indices into [`Geometry::vertices`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Model {
     /// Walls, floors and everything else that cannot be looked through.
     pub solid: Vec<u32>,
@@ -90,9 +90,16 @@ pub struct Model {
     pub solid_batches: Vec<Batch>,
     /// The materials of [`Model::liquid`].
     pub liquid_batches: Vec<Batch>,
+    /// Where the sky is seen.
+    pub sky: Vec<u32>,
+    /// The materials of [`Model::sky`].
+    pub sky_batches: Vec<Batch>,
+    /// The box around the brushes of the mapper, as the lowest and highest corner, if the file
+    /// tells one. It leaves out the far surroundings q3map2 builds from a `_skybox`.
+    pub brushes: Option<([f32; 3], [f32; 3])>,
 }
 
-/// The surfaces of a map that the game draws, without sky and the invisible helpers of the mappers.
+/// The surfaces of a map that the game draws, without the invisible helpers of the mappers.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Geometry {
     /// The corners of all triangles.
@@ -133,6 +140,7 @@ fn batched(sorted: Sorted) -> (Vec<u32>, Vec<Batch>) {
 enum Look {
     Solid,
     Liquid,
+    Sky,
     Unseen,
 }
 
@@ -149,15 +157,22 @@ impl Geometry {
         Reader::new(bsp)?.geometry()
     }
 
-    /// The smallest box around the world, as its lowest and highest corner; `None` for an empty map.
+    /// The smallest box around the world within its brushes, as its lowest and highest corner;
+    /// `None` for an empty map.
     pub fn bounds(&self) -> Option<([f32; 3], [f32; 3])> {
         let world = self.models.first()?;
+        let within = |corner: &[f32; 3]| {
+            world.brushes.is_none_or(|(low, high)| {
+                (0..3).all(|axis| (low[axis]..=high[axis]).contains(&corner[axis]))
+            })
+        };
         let mut corners = world
             .solid
             .iter()
             .chain(&world.liquid)
             .filter_map(|&index| self.vertices.get(index as usize))
-            .map(|vertex| vertex.position);
+            .map(|vertex| vertex.position)
+            .filter(within);
         let first = corners.next()?;
         Some(corners.fold((first, first), |(low, high), corner| {
             (
@@ -279,16 +294,26 @@ impl<'a> Reader<'a> {
                 count(model, 24)?,
                 count(model, 28)?,
             )?;
-            let mut sorted = [Sorted::new(), Sorted::new()];
+            let mut sorted = [Sorted::new(), Sorted::new(), Sorted::new()];
             for surface in surfaces.as_chunks::<SURFACE_BYTES>().0 {
                 self.surface(surface, &mut geometry.vertices, &mut sorted)?;
             }
-            let [(solid, solid_batches), (liquid, liquid_batches)] = sorted.map(batched);
+            let [
+                (solid, solid_batches),
+                (liquid, liquid_batches),
+                (sky, sky_batches),
+            ] = sorted.map(batched);
             geometry.models.push(Model {
                 solid,
                 liquid,
                 solid_batches,
                 liquid_batches,
+                sky,
+                sky_batches,
+                brushes: triple(model, 0)
+                    .ok()
+                    .zip(triple(model, 12).ok())
+                    .filter(|(low, high)| low.iter().zip(high).all(|(low, high)| low < high)),
             });
         }
         Ok(geometry)
@@ -299,11 +324,13 @@ impl<'a> Reader<'a> {
         let name = shader_name(shader);
         let flags = number(shader, 64).ok_or(BspError::Damaged)?;
         let contents = number(shader, 68).ok_or(BspError::Damaged)?;
-        let helper = flags & (FLAG_SKY | FLAG_NO_DRAW | FLAG_HINT | FLAG_SKIP) != 0
+        let helper = flags & (FLAG_NO_DRAW | FLAG_HINT | FLAG_SKIP) != 0
             || name.starts_with(TOOL_SHADERS.as_bytes());
         Ok(
             if contents & CONTENT_LIQUIDS != 0 && flags & FLAG_NO_DRAW == 0 {
                 Look::Liquid
+            } else if flags & FLAG_SKY != 0 {
+                Look::Sky
             } else if helper {
                 Look::Unseen
             } else {
@@ -316,12 +343,13 @@ impl<'a> Reader<'a> {
         &self,
         surface: &[u8],
         vertices: &mut Vec<Vertex>,
-        [solid, liquid]: &mut [Sorted; 2],
+        [solid, liquid, sky]: &mut [Sorted; 3],
     ) -> Result<(), BspError> {
         let material = count(surface, 0)?;
         let sorted = match self.look(material)? {
             Look::Solid => solid,
             Look::Liquid => liquid,
+            Look::Sky => sky,
             Look::Unseen => return Ok(()),
         };
         let triangles = sorted.entry(material).or_default();
@@ -470,6 +498,35 @@ mod geometry_tests {
             [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]
         );
         assert_eq!(geometry.bounds(), Some(([0.0; 3], [64.0, 32.0, 0.0])));
+    }
+
+    #[test]
+    fn far_surroundings_outside_the_brushes_are_left_out_of_the_bounds() {
+        let far = FLOOR.map(|[x, y, z]| [x * 1000.0, y * 1000.0, z]);
+        let mut geometry = Geometry::parse(&map::bsp_of_quads(&[FLOOR, far])).expect("a map");
+        let everything = geometry.bounds();
+        geometry.models[0].brushes = Some(([-1.0; 3], [100.0; 3]));
+
+        assert_eq!(everything, Some(([0.0; 3], [64_000.0, 32_000.0, 0.0])));
+        assert_eq!(geometry.bounds(), Some(([0.0; 3], [64.0, 32.0, 0.0])));
+    }
+
+    #[test]
+    fn sky_surfaces_are_kept_apart() {
+        let geometry = Geometry::parse(&map::bsp_with_sky(&[FLOOR], &[FLOOR])).expect("a map");
+
+        let world = &geometry.models[0];
+        assert_eq!(
+            (world.solid.as_slice(), world.sky.as_slice()),
+            ([0, 1, 2, 0, 2, 3].as_slice(), [4, 5, 6, 4, 6, 7].as_slice())
+        );
+        assert_eq!(
+            world.sky_batches,
+            [Batch {
+                material: 1,
+                indices: 0..6
+            }]
+        );
     }
 
     #[rstest]

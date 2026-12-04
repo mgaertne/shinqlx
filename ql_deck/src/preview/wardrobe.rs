@@ -6,7 +6,7 @@ use bytemuck::{Pod, Zeroable};
 use eframe::wgpu::{self, util::DeviceExt};
 
 use super::{
-    renderer::{self, Layer, PipelineKind},
+    renderer::{self, Layer, Mix, PipelineKind},
     upload::{self, Uploader},
 };
 use crate::{map::Paint, model::Library};
@@ -66,7 +66,8 @@ impl Style {
         match paint {
             Paint::Opaque => Self::Opaque,
             Paint::Cutout => Self::CutOut,
-            Paint::Blended => Self::Blended,
+            // Models hardly darken what is behind them.
+            Paint::Blended | Paint::Filter | Paint::InvertedFilter => Self::Blended,
             Paint::Additive => Self::Glow,
         }
     }
@@ -95,7 +96,7 @@ impl Style {
             },
             Self::Glow => PipelineKind {
                 fragment: "glow",
-                adds: true,
+                mix: Mix::Add,
                 ..seen_through
             },
         }
@@ -137,8 +138,11 @@ impl Wardrobe {
             .textures()
             .iter()
             .map(|texture| {
-                let size = [texture.width, texture.height];
-                (Style::of(texture.paint), bound(size, &texture.pixels))
+                let picture = texture.picture().map_or_else(
+                    || bound([1, 1], &PLAIN),
+                    |picture| bound([picture.width, picture.height], &picture.pixels),
+                );
+                (Style::of(texture.paint), picture)
             })
             .collect();
         let plain = bound([1, 1], &PLAIN);

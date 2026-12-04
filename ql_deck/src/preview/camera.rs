@@ -10,7 +10,6 @@ use glam::{
 /// The horizontal field of view in degrees.
 const FIELD_OF_VIEW: f32 = 100.0;
 const NEAR: f32 = 4.0;
-const FAR: f32 = 100_000.0;
 /// Looking straight up or down leaves no direction to the side.
 const STEEPEST: f32 = 89.0;
 const CHASE_DISTANCE: f32 = 140.0;
@@ -64,12 +63,19 @@ impl View {
         }
     }
 
+    /// The directions ahead, to the left and up of the picture, like the axes of the game.
+    pub(super) fn axes(&self) -> [Vec3; 3] {
+        let ahead = direction(self.pitch.clamp(-STEEPEST, STEEPEST), self.yaw);
+        let left = direction(0.0, self.yaw + 90.0);
+        [ahead, left, ahead.cross(left)]
+    }
+
     /// What turns positions of the map into positions on a picture of this shape.
     pub(super) fn projection(&self, aspect: f32) -> Mat4 {
         let half = (FIELD_OF_VIEW.to_radians() / 2.0).tan();
         let vertical = 2.0 * (half / aspect).atan();
         let ahead = direction(self.pitch.clamp(-STEEPEST, STEEPEST), self.yaw);
-        proj::directx::perspective(vertical, aspect, NEAR, FAR)
+        proj::directx::perspective_infinite_reverse(vertical, aspect, NEAR)
             * view::look_to_mat4(self.eye, ahead, Vec3::Z)
     }
 
@@ -127,6 +133,9 @@ mod camera_tests {
         assert_eq!((view.yaw, view.pitch), (270.0, STEEPEST));
         let moved = View::default().moved(10.0, 5.0, 2.0);
         assert!(close(moved.eye, Vec3::new(10.0, -5.0, 2.0)));
+        let [ahead, left, up] = View::default().turned(0.0, 90.0).axes();
+        assert!(close(ahead, direction(STEEPEST, 0.0)) && close(left, Vec3::Y));
+        assert!(up.x > 0.9 && up.dot(ahead).abs() < 0.001);
         let chasing = View::chasing(Vec3::ZERO, 0.0, 0.0);
         assert!(close(
             chasing.eye,

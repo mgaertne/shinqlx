@@ -97,7 +97,16 @@ struct Everything;
 
 impl AssetSource for Everything {
     fn shader_scripts(&self) -> Result<Vec<Vec<u8>>, MapError> {
-        Ok(Vec::new())
+        let moving = "textures/test/wall\n{\ncull none\ndeformVertexes wave 100 sin 0 2 0 1\n{\nmap $$lightmap\nrgbGen identity\n}\n{\n\
+                      animMap 4 textures/test/a.png textures/test/b.png\nblendFunc filter\n\
+                      tcMod turb 0 0.1 0 0.5\ntcMod rotate 30\n}\n{\n\
+                      clampMap textures/test/glow.png\nblendFunc GL_SRC_ALPHA GL_ONE\n\
+                      tcMod stretch sin 1 0.5 0 1\nrgbGen wave sin 0.5 0.5 0 1\nalphaGen vertex\n}\n\
+                      {\nmap textures/test/shine.png\ntcGen environment\nblendFunc GL_ZERO GL_ONE_MINUS_SRC_COLOR\n\
+                      alphaFunc GE128\ndepthFunc equal\nrgbGen vertex\n}\n}";
+        let sky = "textures/test/sky\n{\nskyparms textures/test/space 256 -\n{\n\
+                   map textures/test/clouds.png\nblendFunc add\ntcMod scroll 0.1 0\n}\n}";
+        Ok(Vec::from([moving.into(), sky.into()]))
     }
 
     fn files(&self, names: &[String]) -> Result<BTreeMap<String, Vec<u8>>, MapError> {
@@ -132,7 +141,7 @@ impl MapSource for Everything {
             [400.0, 512.0, 256.0],
             [400.0, -512.0, 256.0],
         ];
-        Ok(map::bsp_of_quads(&[square(0.0), wall]))
+        Ok(map::bsp_with_sky(&[square(0.0), wall], &[square(1024.0)]))
     }
 }
 
@@ -477,7 +486,7 @@ fn a_camera_crew_takes_pictures_of_what_the_viewer_sees() {
         screen.draw(
             size,
             stage.viewer.view,
-            (&shapes, &scene.movers),
+            (&shapes, &scene),
             stage.viewer.look,
         )
     };

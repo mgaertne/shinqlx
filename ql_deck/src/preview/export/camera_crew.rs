@@ -178,7 +178,7 @@ impl CameraCrew {
                 world: &self.world,
                 shapes: &shapes,
                 look: viewer.look,
-                movers: &scene.movers,
+                scene: &scene,
             },
         );
 

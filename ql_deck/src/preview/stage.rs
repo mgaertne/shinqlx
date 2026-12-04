@@ -671,7 +671,7 @@ impl Stage {
             let shapes = portrait.shapes(screen.shows_textures(self.viewer.look));
             let pixels = area.size() * ui.ctx().pixels_per_point();
             let size = [pixels.x.round() as u32, pixels.y.round() as u32];
-            let drawn = (&shapes, scene.movers.as_slice());
+            let drawn = (&shapes, &scene);
             let texture = screen.draw(size, self.viewer.view, drawn, self.viewer.look);
             let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
             ui.painter()

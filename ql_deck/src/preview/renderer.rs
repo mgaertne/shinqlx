@@ -4,12 +4,13 @@ use alloc::vec::Vec;
 
 use eframe::wgpu::{self, util::DeviceExt};
 use glam::{Mat4, Vec3};
-use ql_sqx::scene::Mover;
+use ql_sqx::scene::Scene;
 
 use super::{
     camera::View,
     mesh::{self, Corner, LIQUID, Shapes, WALL},
     painted::Painted,
+    upload::Uploader,
     wardrobe::Wardrobe,
 };
 use crate::{
@@ -19,6 +20,8 @@ use crate::{
 
 /// The format egui shows pictures in.
 pub(super) const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// Depth runs from 1 at the eye to 0 infinitely far away, which keeps it exact from the next wall
+/// to the far surroundings some maps build at a hundred thousand units.
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const SAMPLES: u32 = 4;
 const BACKGROUND: wgpu::Color = wgpu::Color {
@@ -33,6 +36,11 @@ const BACKGROUND: wgpu::Color = wgpu::Color {
 struct CameraData {
     projection: [[f32; 4]; 4],
     eye: [f32; 4],
+    ahead: [f32; 4],
+    left: [f32; 4],
+    up: [f32; 4],
+    /// The seconds of the scene, for what moves by itself.
+    clock: [f32; 4],
 }
 
 /// Triangles on the graphics card.
@@ -92,8 +100,8 @@ pub(super) struct Picture<'a> {
     pub(super) world: &'a World,
     pub(super) shapes: &'a Shapes,
     pub(super) look: Look,
-    /// The moving parts of the map, for drawing them with their pictures.
-    pub(super) movers: &'a [Mover],
+    /// The moment of the recording, for the moving parts of the map and its moving pictures.
+    pub(super) scene: &'a Scene,
 }
 
 /// What a pass draws: first what hides what is behind it, then what is seen through.
@@ -103,14 +111,49 @@ pub(super) enum Layer {
     SeenThrough,
 }
 
+/// How the colour of a surface meets what is behind it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mix {
+    /// Covers it as far as the surface is opaque.
+    Over,
+    /// Adds its light to it.
+    Add,
+    /// The colour times the first factor plus what is there times the second.
+    Factors(wgpu::BlendFactor, wgpu::BlendFactor),
+}
+
+impl Mix {
+    fn color(self) -> wgpu::BlendComponent {
+        let with = |src_factor, dst_factor| wgpu::BlendComponent {
+            src_factor,
+            dst_factor,
+            operation: wgpu::BlendOperation::Add,
+        };
+        match self {
+            Self::Over => wgpu::BlendState::ALPHA_BLENDING.color,
+            Self::Add => with(wgpu::BlendFactor::One, wgpu::BlendFactor::One),
+            Self::Factors(source, destination) => with(source, destination),
+        }
+    }
+}
+
+/// How far the game pulls marks on walls towards the eye (`polygonOffset`), so that they do not
+/// flicker with the wall.
+const PULLED_FORWARD: wgpu::DepthBiasState = wgpu::DepthBiasState {
+    constant: 2,
+    slope_scale: 1.0,
+    clamp: 0.0,
+};
+
 #[derive(Clone, Copy)]
 pub(super) struct PipelineKind {
     pub(super) fragment: &'static str,
     pub(super) cull: Option<wgpu::Face>,
     pub(super) writes_depth: bool,
     pub(super) compare: wgpu::CompareFunction,
-    /// Adds its light to what is behind instead of covering it.
-    pub(super) adds: bool,
+    pub(super) mix: Mix,
+    /// Drawn a little in front of where it is, see [`PULLED_FORWARD`].
+    pub(super) pulled_forward: bool,
 }
 
 impl PipelineKind {
@@ -118,8 +161,9 @@ impl PipelineKind {
         fragment: "shaded",
         cull: None,
         writes_depth: true,
-        compare: wgpu::CompareFunction::LessEqual,
-        adds: false,
+        compare: wgpu::CompareFunction::GreaterEqual,
+        mix: Mix::Over,
+        pulled_forward: false,
     };
 }
 
@@ -132,15 +176,7 @@ pub(super) fn pipeline(
     buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
     kind: PipelineKind,
 ) -> wgpu::RenderPipeline {
-    let color = if kind.adds {
-        wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::One,
-            dst_factor: wgpu::BlendFactor::One,
-            operation: wgpu::BlendOperation::Add,
-        }
-    } else {
-        wgpu::BlendState::ALPHA_BLENDING.color
-    };
+    let color = kind.mix.color();
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(kind.fragment),
         layout: Some(layout),
@@ -161,7 +197,11 @@ pub(super) fn pipeline(
             depth_write_enabled: Some(kind.writes_depth),
             depth_compare: Some(kind.compare),
             stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
+            bias: if kind.pulled_forward {
+                PULLED_FORWARD
+            } else {
+                wgpu::DepthBiasState::default()
+            },
         }),
         multisample: wgpu::MultisampleState {
             count: SAMPLES,
@@ -348,7 +388,7 @@ impl Renderer {
             through_walls: pipeline(PipelineKind {
                 fragment: "through_walls",
                 writes_depth: false,
-                compare: wgpu::CompareFunction::Greater,
+                compare: wgpu::CompareFunction::Less,
                 ..OPAQUE
             }),
             glass: pipeline(PipelineKind {
@@ -371,12 +411,21 @@ impl Renderer {
             world,
             shapes,
             look,
-            movers,
+            scene,
         } = picture;
+        let uploader = Uploader {
+            device: &self.device,
+            queue: &self.queue,
+        };
         let projection: Mat4 = view.projection(canvas.aspect());
+        let [ahead, left, up] = view.axes().map(|axis| axis.extend(0.0).into());
         let camera = CameraData {
             projection: projection.to_cols_array_2d(),
             eye: view.eye.extend(1.0).into(),
+            ahead,
+            left,
+            up,
+            clock: [scene.at.as_secs_f32(), 0.0, 0.0, 0.0],
         };
         self.queue
             .write_buffer(&self.camera, 0, bytemuck::bytes_of(&camera));
@@ -388,7 +437,7 @@ impl Renderer {
             .painted
             .as_ref()
             .filter(|_| look.wants_textures())
-            .map(|painted| (painted, painted.places(&self.device, movers)));
+            .map(|painted| (painted, painted.places(&uploader, scene)));
         let walls = world.walls.as_ref();
         let (solid_walls, glass_walls) = if look.glass_walls {
             (None, walls)
@@ -420,7 +469,7 @@ impl Renderer {
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &canvas.depth,
                     depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
+                        load: wgpu::LoadOp::Clear(0.0),
                         store: wgpu::StoreOp::Discard,
                     }),
                     stencil_ops: None,

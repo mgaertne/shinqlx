@@ -1,7 +1,7 @@
 //! The picture of a preview inside the window.
 
 use eframe::{egui, egui_wgpu::RenderState, wgpu};
-use ql_sqx::scene::Mover;
+use ql_sqx::scene::Scene;
 
 use super::{
     camera::View,
@@ -52,7 +52,7 @@ impl Screen {
         &mut self,
         size: [u32; 2],
         view: View,
-        (shapes, movers): (&Shapes, &[Mover]),
+        (shapes, scene): (&Shapes, &Scene),
         look: Look,
     ) -> egui::TextureId {
         let shown = match self.shown.take() {
@@ -85,7 +85,7 @@ impl Screen {
             world: &self.world,
             shapes,
             look,
-            movers,
+            scene,
         };
         self.renderer.draw(&shown.canvas, &picture);
         let texture = shown.texture;
