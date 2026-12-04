@@ -31,7 +31,6 @@ create_exception!(
     "An exception raised when accessing properties on an invalid game."
 );
 
-/// The cvar value `"1"` or `"0"` for a `bool`, `1` or `0`; `name` is the attribute in the error message.
 /// The items of a sequence as text, joined with the separator. A string is not a sequence of items.
 fn joined_items(value: &Bound<'_, PyAny>, separator: &str) -> Option<String> {
     if value.is_instance_of::<PyString>() {
@@ -48,6 +47,7 @@ fn joined_items(value: &Bound<'_, PyAny>, separator: &str) -> Option<String> {
         .map(|items| items.join(separator))
 }
 
+/// The cvar value `"1"` or `"0"` for a `bool`, `1` or `0`; `name` is the attribute in the error message.
 fn flag_cvar_value(value: &Bound<'_, PyAny>, name: &str) -> PyResult<&'static str> {
     match value
         .extract::<bool>()
@@ -882,6 +882,8 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
 #[cfg(test)]
 mod pyshinqlx_game_tests {
+    use core::ffi::CStr;
+
     use mockall::predicate;
     use pretty_assertions::assert_eq;
     use pyo3::{
@@ -954,6 +956,23 @@ mod pyshinqlx_game_tests {
             valid: true.into(),
             cached: true.into(),
         }
+    }
+
+    #[rstest]
+    #[case(true, true, true)]
+    #[case(false, true, false)]
+    #[case(true, false, false)]
+    fn games_are_equal_when_cached_and_valid_agree(
+        #[case] cached: bool,
+        #[case] valid: bool,
+        #[case] equal: bool,
+    ) {
+        let other = Game {
+            cached: cached.into(),
+            valid: valid.into(),
+        };
+
+        assert_eq!(default_game() == other, equal);
     }
 
     #[rstest]
@@ -1590,12 +1609,17 @@ mod pyshinqlx_game_tests {
             });
 
         MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\mapname\elsewhere", 1)
+            .with_get_configstring(CS_SERVERINFO as u16, r"\mapname\elsewhere", 2)
             .run(|| {
                 Python::attach(|py| {
                     let game = Bound::new(py, default_game()).expect("this should not happen");
 
                     assert!(game.get_map_info().expect("result was not OK").is_none());
+                    assert!(
+                        game.getattr("map_info")
+                            .expect("result was not OK")
+                            .is_none()
+                    );
                 });
             });
     }
@@ -1824,6 +1848,12 @@ mod pyshinqlx_game_tests {
 
             assert_eq!(
                 game.get_round_state().expect("result was not OK"),
+                expected_return
+            );
+            assert_eq!(
+                game.getattr("round_state")
+                    .and_then(|state| state.extract::<String>())
+                    .expect("result was not OK"),
                 expected_return
             );
         });
@@ -2669,9 +2699,11 @@ mod pyshinqlx_game_tests {
     }
 
     #[rstest]
+    #[case::number(c"42")]
+    #[case::text(c"'1234 5678'")]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn set_workshop_items_with_invalid_value(_pyshinqlx_setup: ()) {
+    fn set_workshop_items_with_invalid_value(_pyshinqlx_setup: (), #[case] value: &CStr) {
         MockEngineBuilder::default()
             .configure(|mock_engine| {
                 mock_engine
@@ -2686,7 +2718,8 @@ mod pyshinqlx_game_tests {
                 Python::attach(|py| {
                     let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.set_workshop_items(PyInt::new(py, 42i32).as_any());
+                    let value = py.eval(value, None, None).expect("a Python expression");
+                    let result = game.set_workshop_items(&value);
                     assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
                 });
             });
