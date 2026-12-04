@@ -17,7 +17,7 @@ use crate::{
 };
 
 /// The names of a command as the plugin API takes them: a text, or a list or tuple of texts, in
-/// lower case. Other items and other objects name nothing.
+/// lower case. Other objects name nothing, as in minqlx.
 pub(crate) struct CommandNames(Vec<String>);
 
 impl<'a, 'py> FromPyObject<'a, 'py> for CommandNames {
@@ -34,13 +34,20 @@ impl<'a, 'py> FromPyObject<'a, 'py> for CommandNames {
         } else {
             vec![]
         };
-        Ok(Self(
-            items
-                .iter()
-                .filter_map(|item| item.extract::<String>().ok())
-                .map(|name| name.to_lowercase())
-                .collect(),
-        ))
+        items
+            .iter()
+            .map(|item| {
+                item.extract::<String>()
+                    .map(|name| name.to_lowercase())
+                    .map_err(|_| {
+                        cold_path();
+                        PyValueError::new_err(
+                            "The names of a command in a list or tuple must be strings.",
+                        )
+                    })
+            })
+            .collect::<PyResult<_>>()
+            .map(Self)
     }
 }
 

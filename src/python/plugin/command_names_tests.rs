@@ -47,7 +47,6 @@ fn run_with_plugin(code: &CStr) {
 #[case("'Foo'", "['foo']")]
 #[case("['Foo', 'BAR']", "['foo', 'bar']")]
 #[case("('A', 'b')", "['a', 'b']")]
-#[case("['ok', 3, None]", "['ok']")]
 #[case("[]", "[]")]
 #[case("42", "[]")]
 #[case("None", "[]")]
@@ -66,7 +65,6 @@ fn a_command_reads_its_names(_pyshinqlx_setup: (), #[case] name: &str, #[case] n
 
 #[rstest]
 #[case("'Foo'", "['foo']")]
-#[case("('Foo', 'bar', 7)", "['foo', 'bar']")]
 #[case("42", "[]")]
 #[cfg_attr(miri, ignore)]
 #[serial]
@@ -86,7 +84,6 @@ fn add_command_reads_the_names_like_command(
 #[rstest]
 #[case("['BAR', 'Foo']", 0)]
 #[case("('foo', 'bar')", 0)]
-#[case("['foo', 'bar', 3]", 0)]
 #[case("'foo'", 1)]
 #[case("['foo', 'bar', 'baz']", 1)]
 #[case("42", 1)]
@@ -102,6 +99,33 @@ fn remove_command_matches_all_names_in_any_order(
          plugin.remove_command({}, handler)\n\
          assert len(plugin.commands) == {left}",
         name
+    );
+    run_with_plugin(&CString::new(code).expect("the code has no NUL"));
+}
+
+#[rstest]
+#[case(
+    "",
+    "Command(plugin, ['ok', 3], handler, 0, None, None, False, 0, True, '')",
+    0
+)]
+#[case("", "plugin.add_command(('Foo', 'bar', 7), handler)", 0)]
+#[case(
+    "plugin.add_command(['foo', 'bar'], handler)",
+    "plugin.remove_command(['foo', 'bar', 3], handler)",
+    1
+)]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn a_name_in_a_list_or_tuple_that_is_no_text_is_refused(
+    _pyshinqlx_setup: (),
+    #[case] before: &str,
+    #[case] call: &str,
+    #[case] left: usize,
+) {
+    let code = format!(
+        "{before}\ntry:\n    {call}\nexcept ValueError:\n    pass\nelse:\n    \
+         raise AssertionError('accepted')\nassert len(plugin.commands) == {left}",
     );
     run_with_plugin(&CString::new(code).expect("the code has no NUL"));
 }
