@@ -21,7 +21,7 @@ const EXTENSION: &str = "dm_sqx";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Description {
     /// The recording is described.
-    Known(Sidecar),
+    Known(Box<Sidecar>),
     /// There is no such file.
     Missing,
     /// The file cannot be read, for this reason.
@@ -165,7 +165,7 @@ fn recording_at(path: &Path) -> Option<Recording> {
     }
     let metadata = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
     let description = match sidecar::read(path) {
-        Ok(Some(sidecar)) => Description::Known(sidecar),
+        Ok(Some(sidecar)) => Description::Known(Box::new(sidecar)),
         Ok(None) => Description::Missing,
         Err(error) => Description::Unreadable(error.to_string()),
     };

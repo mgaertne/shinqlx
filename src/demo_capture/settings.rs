@@ -2,7 +2,9 @@ use alloc::string::String;
 use core::time::Duration;
 use std::path::PathBuf;
 
-use super::{lifecycle::Rules, storage::Limits};
+use ql_sqx::findings::{Scope, Thresholds};
+
+use super::{lifecycle::Rules, review::ReviewSettings, storage::Limits};
 
 const MEBIBYTE: u64 = 1024 * 1024;
 
@@ -17,6 +19,8 @@ pub struct Settings {
     pub limits: Limits,
     /// Whether the commands of the clients are recorded.
     pub record_inputs: bool,
+    /// How finished recordings are looked through, `None` if they are not.
+    pub review: Option<ReviewSettings>,
 }
 
 impl Settings {
@@ -54,7 +58,37 @@ impl Settings {
                 min_free_bytes: limit("qlx_demoMinFreeMB", 1024, MEBIBYTE),
             },
             record_inputs: number("qlx_demoUsercmds", 1) != 0,
+            review: (number("qlx_demoReview", 1) != 0).then(|| review_settings(&number)),
         }
+    }
+}
+
+fn review_settings(number: &impl Fn(&str, u64) -> u64) -> ReviewSettings {
+    let defaults = Thresholds::default();
+    let count =
+        |name, default: u32| u32::try_from(number(name, default.into())).unwrap_or(u32::MAX);
+    let millis = |duration: Duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
+    ReviewSettings {
+        thresholds: Thresholds {
+            afk: Duration::from_secs(number("qlx_demoReviewAfkSeconds", defaults.afk.as_secs())),
+            team_damage: count("qlx_demoReviewTeamDamage", defaults.team_damage),
+            gap: Duration::from_millis(number("qlx_demoReviewGapMs", millis(defaults.gap))),
+            gaps: count("qlx_demoReviewGaps", defaults.gaps),
+            rail_first_command_hits: count(
+                "qlx_demoReviewRailHits",
+                defaults.rail_first_command_hits,
+            ),
+            rail_first_command_percent: count(
+                "qlx_demoReviewRailPercent",
+                defaults.rail_first_command_percent,
+            ),
+        },
+        scope: if number("qlx_demoReviewWarmup", 0) != 0 {
+            Scope::MatchAndWarmup
+        } else {
+            Scope::Match
+        },
+        auto_request: number("qlx_demoAutoRequest", 1) != 0,
     }
 }
 
@@ -91,8 +125,48 @@ mod settings_tests {
                     min_free_bytes: Some(1024 * MEBIBYTE),
                 },
                 record_inputs: true,
+                review: Some(ReviewSettings {
+                    thresholds: Thresholds::default(),
+                    scope: Scope::Match,
+                    auto_request: true,
+                }),
             }
         );
+    }
+
+    #[test]
+    fn cvars_set_the_review() {
+        let settings = settings(&[
+            ("qlx_demoReviewAfkSeconds", "30"),
+            ("qlx_demoReviewTeamDamage", "200"),
+            ("qlx_demoReviewGapMs", "150"),
+            ("qlx_demoReviewGaps", "8"),
+            ("qlx_demoReviewRailHits", "10"),
+            ("qlx_demoReviewRailPercent", "40"),
+            ("qlx_demoReviewWarmup", "1"),
+            ("qlx_demoAutoRequest", "0"),
+        ]);
+
+        assert_eq!(
+            settings.review,
+            Some(ReviewSettings {
+                thresholds: Thresholds {
+                    afk: Duration::from_secs(30),
+                    team_damage: 200,
+                    gap: Duration::from_millis(150),
+                    gaps: 8,
+                    rail_first_command_hits: 10,
+                    rail_first_command_percent: 40,
+                },
+                scope: Scope::MatchAndWarmup,
+                auto_request: false,
+            })
+        );
+    }
+
+    #[test]
+    fn the_review_can_be_switched_off() {
+        assert_eq!(settings(&[("qlx_demoReview", "0")]).review, None);
     }
 
     #[test]

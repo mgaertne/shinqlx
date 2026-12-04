@@ -175,7 +175,7 @@ mod order_tests {
         Recording {
             name: name.into(),
             bytes,
-            description: Description::Known(sidecar),
+            description: Description::Known(Box::new(sidecar)),
         }
     }
 
@@ -204,6 +204,7 @@ mod order_tests {
                         requested_by: None,
                         reason: "aim".into(),
                         time: 25,
+                        source: ql_sqx::sidecar::RequestSource::Manual,
                     }]),
                     ..Sidecar::default()
                 },

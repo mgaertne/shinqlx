@@ -109,9 +109,54 @@ cvar                             default                 description
 ``qlx_demoRequestPermission``    ``1``                   Permission level for ``!request demo`` of the plugin
                                                          ``demos``, read when the plugin is loaded. ``0`` lets
                                                          everyone ask.
+``qlx_demoReview``               ``1``                   Look through every finished recording of a match for
+                                                         moments worth a review, see below.
+``qlx_demoReviewWarmup``         ``0``                   ``1`` looks at the warmup too, and at recordings without a
+                                                         match.
+``qlx_demoAutoRequest``          ``1``                   Ask to keep a recording with a suspicious finding.
+``qlx_demoReviewAfkSeconds``     ``15``                  Seconds without any input that make a finding ``afk``.
+``qlx_demoReviewTeamDamage``     ``100``                 Damage to team mates that makes a finding ``team_damage``.
+``qlx_demoReviewGapMs``          ``100``                 A pause between two commands, in milliseconds, that counts
+                                                         as a gap.
+``qlx_demoReviewGaps``           ``5``                   Gaps of one player that make a finding ``connection``.
+``qlx_demoReviewRailHits``       ``6``                   Railgun hits in the first command on the target that make a
+                                                         finding ``rail_first_command``, together with:
+``qlx_demoReviewRailPercent``    ``25``                  their share of all railgun hits of the player in percent.
 ================================ ======================= ==============================================================
 
-For the times and sizes, ``0`` means no limit.
+For the times and sizes, ``0`` means no limit. The review cvars are read when a recording starts and apply to it.
+
+Review
+======
+
+When a recording of a match is complete, the thread that wrote it looks through it for moments worth a look by an admin
+and notes them in its ``.json`` file, before ``demo_finished`` tells the plugins about it. The findings are hints for a
+human, never a verdict: whether a rule was broken and what follows is up to the admins.
+
+====================== ====================================================================================
+finding                what it means
+====================== ====================================================================================
+``afk``                no input at all while alive in a running round
+``team_damage``        health and armor team mates lost through the player, telefrags aside
+``connection``         the commands of the player paused again and again
+``rail_first_command`` *suspicious:* railgun hits fired in the very first command that aimed at the target
+====================== ====================================================================================
+
+``connection`` and ``rail_first_command`` need the inputs of the players (``qlx_demoUsercmds 1``). The ``.json`` file
+holds every finding with the player, what was measured and the moments to look at in milliseconds since the begin of the
+recording (``findings``), and the thresholds that were used (``review``). The log names the findings of every review.
+
+A suspicious finding asks to keep the recording, like ``!request demo`` does, with the players and what was measured as
+the reason; the log warns about it. Such a request has ``"source": "auto"`` and is kept as long as the others. ``ql_deck``
+shows ``auto`` in the list of recordings when only the review asked to keep one. Nobody is told in the game.
+
+The defaults were found on 81 matches of human players, in which no finding was suspicious and the others were rare.
+Better players than these may reach a threshold without breaking a rule. ``ql_demo findings`` looks through recordings
+with other thresholds and counts the findings of each kind, to choose them for your server:
+
+.. code-block:: shell
+
+   ql_demo findings --rail-first-hits 8 --rail-first-percent 30 *.dm_sqx
 
 Keeping and deleting
 ====================

@@ -226,10 +226,7 @@ impl Catalog {
             return Ok(None);
         };
         let add = |sidecar: &mut Sidecar| {
-            sidecar
-                .requests
-                .retain(|earlier| earlier.requested_by != request.requested_by);
-            sidecar.requests.push(request.clone());
+            sidecar.add_request(request.clone());
             true
         };
         if self
@@ -239,13 +236,24 @@ impl Catalog {
         {
             self.update(add)?;
         } else {
-            // An unreadable sidecar is not replaced, it may hold other requests.
-            let mut sidecar =
-                sidecar::read(&target.path)?.unwrap_or_else(|| target.sidecar.clone());
-            add(&mut sidecar);
-            sidecar::write(&target.path, &sidecar)?;
+            self.change_finished(&target.path, |sidecar| {
+                add(sidecar);
+            })?;
         }
         Ok(self.describe(target.path))
+    }
+
+    /// Changes the sidecar of a recording that is not running any more. An unreadable sidecar is
+    /// not replaced, it may hold requests.
+    pub(crate) fn change_finished(
+        &self,
+        path: &Path,
+        change: impl FnOnce(&mut Sidecar),
+    ) -> io::Result<()> {
+        let name = name_of(path);
+        let mut sidecar = sidecar::read(path)?.unwrap_or_else(|| sidecar_from_name(&name));
+        change(&mut sidecar);
+        sidecar::write(path, &sidecar)
     }
 
     fn meant_by_default(&self) -> io::Result<Option<RecordingInfo>> {
@@ -378,7 +386,7 @@ fn listed<'a>(players: &'a [PlayerEntry], stay: &Stay) -> Option<&'a PlayerEntry
 #[cfg(test)]
 mod catalog_tests {
     use pretty_assertions::assert_eq;
-    use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState};
+    use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState, sidecar::RequestSource};
     use rstest::rstest;
     use tempfile::{
         TempDir, {self},
@@ -407,6 +415,7 @@ mod catalog_tests {
             requested_by: Some(requested_by),
             reason: reason.into(),
             time: 1,
+            source: RequestSource::Manual,
         }
     }
 

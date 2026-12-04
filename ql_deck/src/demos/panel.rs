@@ -635,7 +635,7 @@ mod panel_tests {
     };
 
     use egui_kittest::{Harness, kittest::Queryable};
-    use ql_sqx::sidecar::{self, PlayerEntry, Request, Sidecar};
+    use ql_sqx::sidecar::{self, PlayerEntry, Request, RequestSource, Sidecar};
     use rstest::rstest;
     use tempfile::TempDir;
 
@@ -677,6 +677,7 @@ mod panel_tests {
                     requested_by: Some(100),
                     reason: "strange aim".into(),
                     time: 120,
+                    source: RequestSource::Manual,
                 }]),
                 ..Sidecar::default()
             };

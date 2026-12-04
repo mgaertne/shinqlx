@@ -24,6 +24,11 @@ mod engine_state;
 mod lifecycle;
 #[cfg(not(test))]
 mod live;
+#[cfg_attr(
+    test,
+    allow(dead_code, reason = "only the writer thread of a recording reviews it")
+)]
+mod review;
 #[cfg(not(test))]
 mod session;
 mod settings;

@@ -259,11 +259,11 @@ mod browser_tests {
         Recording {
             name: name.into(),
             bytes: 1,
-            description: Description::Known(Sidecar {
+            description: Description::Known(Box::new(Sidecar {
                 ended,
                 players: (0..players).map(player).collect(),
                 ..Sidecar::default()
-            }),
+            })),
         }
     }
 

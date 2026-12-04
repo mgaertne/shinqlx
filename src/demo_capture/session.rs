@@ -15,7 +15,7 @@ use ql_sqx::{
     sidecar::{PlayerEntry, Sidecar},
 };
 
-use super::{catalog, disk, engine_state, settings::Settings, storage};
+use super::{catalog, disk, engine_state, review, settings::Settings, storage};
 use crate::QuakeLiveEngine;
 
 /// How long the end of a map waits for the rest of a recording to be written.
@@ -58,7 +58,16 @@ impl Session {
             &configstrings,
         )?;
         let name = path.clone();
+        let review_settings = settings.review;
         let writer = DemoWriter::start(archive, configstrings, move |outcome| {
+            // Reviewed before it counts as finished, so that `demo_finished` sees the findings.
+            if let (Ok(_), Some(review_settings)) = (&outcome, &review_settings) {
+                review::review(
+                    &name,
+                    review_settings,
+                    seconds_since_epoch(SystemTime::now()),
+                );
+            }
             catalog::catalog().finished(name.clone());
             match outcome {
                 Ok(stats) => log::info!(

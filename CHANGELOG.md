@@ -6,6 +6,16 @@ Changes since 0.9.1.
 
 ### shinqlx
 
+* **Review of recordings:** when a recording of a match is complete, the thread that wrote it looks through it for
+  moments worth a review by the admins, as `ql_demo findings` does: players without any input, damage to team mates,
+  repeated gaps in the commands and, as the only suspicious finding, railgun hits fired in the first command on the
+  target. The `.json` file of the recording notes the findings with the moments to look at (`findings`) and the
+  thresholds (`review`), and the log names them. A suspicious finding asks to keep the recording, with
+  `"source": "auto"` and the same retention as `!request demo`; nobody is told in the game. The cvars `qlx_demoReview`,
+  `qlx_demoReviewWarmup`, `qlx_demoAutoRequest` and `qlx_demoReviewAfkSeconds`, `…TeamDamage`, `…GapMs`, `…Gaps`,
+  `…RailHits`, `…RailPercent` switch it and set the thresholds. Findings are hints, never a verdict.
+* A request to keep a recording notes whether someone asked or the review (`source`); a request of the review never
+  replaces one of a player or plugin, nor the other way round.
 * New recordings note the ammunition players are armed with (the cvars `g_startingAmmo_…`). The format keeps its
   version; earlier readers pass over it.
 * **Fixed:** the scoreboard trim of 0.9.0 and 0.9.1 did not help with long scoreboards. The game module notices itself
@@ -100,6 +110,8 @@ Changes since 0.9.1.
   and is built from the source tree; on Linux this needs the headers of ALSA.
 * On macOS `ql_deck` comes as `QL Deck.app` with its icon, one program for Apple Silicon and Intel. The full CI run
   offers it for download, as well as the program for Windows and an archive for Linux.
+* The list of recordings shows `auto` instead of `yes` when only the review of the server asked to keep a recording,
+  and the details name the review as the one who asked.
 
 ### Internal
 

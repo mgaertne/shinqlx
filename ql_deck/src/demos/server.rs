@@ -149,7 +149,7 @@ fn description(field: &[u8]) -> Description {
     match field.strip_prefix(b"J") {
         None => Description::Missing,
         Some(json) => match ql_sqx::sidecar::parse(json) {
-            Ok(sidecar) => Description::Known(sidecar),
+            Ok(sidecar) => Description::Known(Box::new(sidecar)),
             Err(error) => Description::Unreadable(error.to_string()),
         },
     }

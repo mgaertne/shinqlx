@@ -406,7 +406,7 @@ mod library {
     };
     use ql_sqx::{
         PrivateMessages,
-        sidecar::{MatchResult, PlayerEntry, PlayerScore, Request},
+        sidecar::{MatchResult, PlayerEntry, PlayerScore, Request, RequestSource},
     };
 
     use super::{DemoPlayer, DemoRequest, DemoStates, DemoStatus, ExportedDemo, Recording};
@@ -484,6 +484,7 @@ mod library {
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_secs(),
+            source: RequestSource::Manual,
         };
         let recording = py
             .detach(|| {
@@ -739,7 +740,7 @@ else:
     )]
     #[serial]
     fn the_running_recording_and_its_people_are_described(_pyshinqlx_setup: ()) {
-        use ql_sqx::sidecar::{PlayerEntry, Request, Sidecar};
+        use ql_sqx::sidecar::{PlayerEntry, Request, RequestSource, Sidecar};
 
         use crate::demo_capture::catalog::{Recording, Space, catalog};
 
@@ -760,6 +761,7 @@ else:
                 requested_by: None,
                 reason: "check".into(),
                 time: 7,
+                source: RequestSource::Manual,
             }],
             ..Sidecar::default()
         };

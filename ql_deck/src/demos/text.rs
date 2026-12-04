@@ -7,7 +7,7 @@ use alloc::{
 };
 
 use chrono::{DateTime, Local, TimeZone};
-use ql_sqx::sidecar::{PlayerEntry, Request, Sidecar};
+use ql_sqx::sidecar::{PlayerEntry, Request, RequestSource, Sidecar};
 
 /// A time in seconds since the Unix epoch, in the time zone of the user.
 pub(crate) fn local_time(seconds: u64) -> String {
@@ -49,27 +49,39 @@ pub(crate) fn size(bytes: u64) -> String {
     format!("{}.{} MB", tenths / 10, tenths % 10)
 }
 
-/// Whether someone asked for the recording, with the reasons that were given.
+/// Whether someone asked for the recording, `auto` if only the review of the server did, with the
+/// reasons that were given.
 pub(crate) fn requested(requests: &[Request]) -> String {
     if requests.is_empty() {
         return String::new();
     }
+    let answer = if requests
+        .iter()
+        .all(|request| request.source == RequestSource::Auto)
+    {
+        "auto"
+    } else {
+        "yes"
+    };
     let reasons: Vec<_> = requests
         .iter()
         .map(|request| request.reason.as_str())
         .filter(|reason| !reason.is_empty())
         .collect();
     if reasons.is_empty() {
-        "yes".into()
+        answer.into()
     } else {
-        format!("yes: {}", reasons.join("; "))
+        format!("{answer}: {}", reasons.join("; "))
     }
 }
 
 /// Who asked when, and why.
 pub(crate) fn request(request: &Request, players: &[PlayerEntry]) -> String {
     let who = request.requested_by.map_or_else(
-        || "not by a player".to_string(),
+        || match request.source {
+            RequestSource::Auto => "the review of the server".to_string(),
+            RequestSource::Manual => "not by a player".to_string(),
+        },
         |steam_id| {
             players
                 .iter()
@@ -101,6 +113,14 @@ mod text_tests {
             requested_by,
             reason: reason.into(),
             time: 0,
+            source: RequestSource::Manual,
+        }
+    }
+
+    fn reviewed(reason: &str) -> Request {
+        Request {
+            source: RequestSource::Auto,
+            ..asked(None, reason)
         }
     }
 
@@ -137,6 +157,8 @@ mod text_tests {
     #[case::nobody(Vec::new(), "")]
     #[case::without_reason(Vec::from([asked(None, "")]), "yes")]
     #[case::with_reasons(Vec::from([asked(None, "aim"), asked(None, ""), asked(None, "walls")]), "yes: aim; walls")]
+    #[case::only_the_review(Vec::from([reviewed("Red: 7 of 9 hits")]), "auto: Red: 7 of 9 hits")]
+    #[case::review_and_player(Vec::from([reviewed("hits"), asked(Some(7), "aim")]), "yes: hits; aim")]
     fn the_list_shows_the_reasons(#[case] requests: Vec<Request>, #[case] written: &str) {
         assert_eq!(requested(&requests), written);
     }
@@ -145,6 +167,7 @@ mod text_tests {
     #[case::listed(asked(Some(7), "aim"), ", Red: aim")]
     #[case::gone(asked(Some(8), ""), ", SteamID 8: no reason given")]
     #[case::plugin(asked(None, "check"), ", not by a player: check")]
+    #[case::review(reviewed("hits"), ", the review of the server: hits")]
     fn a_request_names_who_asked(#[case] asked: Request, #[case] ending: &str) {
         let players = [PlayerEntry {
             steam_id: 7,

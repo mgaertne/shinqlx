@@ -300,7 +300,7 @@ mod storage_tests {
     use std::time::UNIX_EPOCH;
 
     use pretty_assertions::assert_eq;
-    use ql_sqx::sidecar::{Request, Sidecar};
+    use ql_sqx::sidecar::{Request, RequestSource, Sidecar};
     use rstest::rstest;
 
     use super::*;
@@ -489,6 +489,7 @@ mod storage_tests {
                 requested_by: Some(1),
                 reason: String::new(),
                 time: 0,
+                source: RequestSource::Manual,
             }],
             ..Sidecar::default()
         };

@@ -12,6 +12,8 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::findings::{Finding, Scope, Thresholds};
+
 const EXTENSION: &str = "json";
 
 /// The map and the start are required, so that other json files are not taken for sidecars.
@@ -52,6 +54,96 @@ pub struct Sidecar {
     /// The latest standing of everyone the game reported on.
     #[serde(default)]
     pub scores: Vec<PlayerScore>,
+    /// How the finished recording was looked through for moments worth a review; missing if it
+    /// was not.
+    #[serde(default)]
+    pub review: Option<Review>,
+    /// What the review found, see [`crate::findings`].
+    #[serde(default)]
+    pub findings: Vec<FindingEntry>,
+}
+
+/// The thresholds and the scope a review used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Review {
+    /// Whether the warmup was looked at, not only the match.
+    pub warmup: bool,
+    /// See [`Thresholds::afk`].
+    pub afk_seconds: u64,
+    /// See [`Thresholds::team_damage`].
+    pub team_damage: u32,
+    /// See [`Thresholds::gap`].
+    pub gap_milliseconds: u64,
+    /// See [`Thresholds::gaps`].
+    pub gaps: u32,
+    /// See [`Thresholds::rail_first_command_hits`].
+    pub rail_first_command_hits: u32,
+    /// See [`Thresholds::rail_first_command_percent`].
+    pub rail_first_command_percent: u32,
+}
+
+impl Review {
+    /// Notes how a recording was looked through.
+    #[must_use]
+    pub fn new(thresholds: &Thresholds, scope: Scope) -> Self {
+        Self {
+            warmup: scope == Scope::MatchAndWarmup,
+            afk_seconds: thresholds.afk.as_secs(),
+            team_damage: thresholds.team_damage,
+            gap_milliseconds: u64::try_from(thresholds.gap.as_millis()).unwrap_or(u64::MAX),
+            gaps: thresholds.gaps,
+            rail_first_command_hits: thresholds.rail_first_command_hits,
+            rail_first_command_percent: thresholds.rail_first_command_percent,
+        }
+    }
+}
+
+/// A finding of a review, as a hint for the admins.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FindingEntry {
+    /// The kind, like `afk`, see [`FindingKind::name`](crate::findings::FindingKind::name).
+    pub kind: String,
+    /// Whether it hints at a broken rule, see [`FindingKind::is_suspicion`](crate::findings::FindingKind::is_suspicion).
+    pub suspicious: bool,
+    /// The SteamID of the player; the game tells none for bots.
+    pub steam_id: Option<u64>,
+    /// The name of the player without color codes.
+    pub name: String,
+    /// The client number.
+    pub client_id: u8,
+    /// What was measured, like `no input, longest 16 s`.
+    pub text: String,
+    /// The moments to look at, in milliseconds since the begin of the recording.
+    pub moments: Vec<u64>,
+}
+
+impl From<&Finding> for FindingEntry {
+    fn from(finding: &Finding) -> Self {
+        Self {
+            kind: finding.kind.name().into(),
+            suspicious: finding.kind.is_suspicion(),
+            steam_id: finding.stay.steam_id,
+            name: finding.stay.name.clone().unwrap_or_default(),
+            client_id: finding.stay.client,
+            text: finding.kind.to_string(),
+            moments: finding
+                .moments
+                .iter()
+                .map(|moment| u64::try_from(moment.as_millis()).unwrap_or(u64::MAX))
+                .collect(),
+        }
+    }
+}
+
+/// Who asked to keep a recording.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RequestSource {
+    /// A player, an admin or a plugin.
+    #[default]
+    Manual,
+    /// The review of the finished recording, because a finding is suspicious.
+    Auto,
 }
 
 /// How the match ended.
@@ -106,6 +198,17 @@ pub struct Request {
     pub reason: String,
     /// When it was asked for.
     pub time: u64,
+    /// Whether someone asked or the review; missing in sidecars written before reviews existed.
+    #[serde(default)]
+    pub source: RequestSource,
+}
+
+impl Request {
+    /// Whether this replaces an earlier request: everyone asks only once for a recording.
+    #[must_use]
+    pub fn replaces(&self, earlier: &Self) -> bool {
+        self.requested_by == earlier.requested_by && self.source == earlier.source
+    }
 }
 
 impl Sidecar {
@@ -133,6 +236,12 @@ impl Sidecar {
     /// Returns whether this was news.
     pub fn note_match(&mut self) -> bool {
         !core::mem::replace(&mut self.match_played, true)
+    }
+
+    /// Adds a request to keep the recording, replacing an earlier one of the same requester.
+    pub fn add_request(&mut self, request: Request) {
+        self.requests.retain(|earlier| !request.replaces(earlier));
+        self.requests.push(request);
     }
 
     /// Whether someone asked to keep the recording.
@@ -271,6 +380,7 @@ mod sidecar_tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::findings::FindingKind;
 
     fn player(steam_id: u64, name: &str, client_id: u8) -> PlayerEntry {
         PlayerEntry {
@@ -328,6 +438,7 @@ mod sidecar_tests {
                 requested_by: None,
                 reason: "check".into(),
                 time: 15,
+                source: RequestSource::Auto,
             }],
             gametype: "duel".into(),
             format: Some(2),
@@ -343,6 +454,16 @@ mod sidecar_tests {
                 team: "red".into(),
                 score: 12,
             }],
+            review: Some(Review::new(&Thresholds::default(), Scope::Match)),
+            findings: vec![FindingEntry {
+                kind: "afk".into(),
+                suspicious: false,
+                steam_id: Some(76_561_198_000_000_001),
+                name: "Red".into(),
+                client_id: 2,
+                text: "no input, longest 16 s".into(),
+                moments: vec![61_000],
+            }],
         };
 
         assert_eq!(read(&recording).expect("readable"), None);
@@ -354,6 +475,74 @@ mod sidecar_tests {
 
     fn stats(kind: &str, data: &str) -> String {
         format!(r#"{{"DATA":{{{data}}},"TYPE":"{kind}"}}"#)
+    }
+
+    #[test]
+    fn a_sidecar_before_reviews_has_none_and_manual_requests() {
+        let sidecar: Sidecar = serde_json::from_str(
+            r#"{"map":"campgrounds","started":1,"requests":[{"requested_by":7,"reason":"","time":2}]}"#,
+        )
+        .expect("a sidecar");
+
+        assert_eq!(sidecar.review, None);
+        assert!(sidecar.findings.is_empty());
+        assert_eq!(sidecar.requests[0].source, RequestSource::Manual);
+    }
+
+    fn request(requested_by: Option<u64>, source: RequestSource) -> Request {
+        Request {
+            requested_by,
+            reason: String::new(),
+            time: 1,
+            source,
+        }
+    }
+
+    #[rstest]
+    #[case::same_player(Some(7), RequestSource::Manual, Some(7), RequestSource::Manual, true)]
+    #[case::other_player(Some(8), RequestSource::Manual, Some(7), RequestSource::Manual, false)]
+    #[case::review_again(None, RequestSource::Auto, None, RequestSource::Auto, true)]
+    #[case::plugin_after_review(None, RequestSource::Auto, None, RequestSource::Manual, false)]
+    fn a_request_replaces_only_the_one_of_the_same_requester(
+        #[case] earlier_by: Option<u64>,
+        #[case] earlier_source: RequestSource,
+        #[case] later_by: Option<u64>,
+        #[case] later_source: RequestSource,
+        #[case] replaced: bool,
+    ) {
+        let (earlier, later) = (
+            request(earlier_by, earlier_source),
+            request(later_by, later_source),
+        );
+
+        assert_eq!(later.replaces(&earlier), replaced);
+    }
+
+    #[test]
+    fn a_finding_is_noted_with_its_player_text_and_moments() {
+        let finding = Finding {
+            stay: crate::Stay {
+                client: 4,
+                number: 1,
+                name: Some("Bot".into()),
+                steam_id: None,
+            },
+            kind: FindingKind::RailFirstCommand { first: 7, hits: 9 },
+            moments: vec![core::time::Duration::from_millis(1500)],
+        };
+
+        assert_eq!(
+            FindingEntry::from(&finding),
+            FindingEntry {
+                kind: "rail_first_command".into(),
+                suspicious: true,
+                steam_id: None,
+                name: "Bot".into(),
+                client_id: 4,
+                text: "7 of 9 railgun hits in the first command on the target".into(),
+                moments: vec![1500],
+            }
+        );
     }
 
     #[test]

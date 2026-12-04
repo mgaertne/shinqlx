@@ -10,7 +10,7 @@ mod team_damage;
 mod test_recording;
 
 use alloc::vec::Vec;
-use core::time::Duration;
+use core::{fmt, time::Duration};
 use std::io::Read;
 
 use crate::{ArchiveError, ArchiveReader, Event, Record, Stay};
@@ -102,6 +102,25 @@ impl FindingKind {
     #[must_use]
     pub fn is_suspicion(&self) -> bool {
         matches!(self, Self::RailFirstCommand { .. })
+    }
+}
+
+impl fmt::Display for FindingKind {
+    /// What was measured, without the player, like `no input, longest 16 s`.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Afk { longest } => write!(formatter, "no input, longest {} s", longest.as_secs()),
+            Self::TeamDamage { damage } => write!(formatter, "hurt team mates by {damage}"),
+            Self::Connection { gaps, longest } => write!(
+                formatter,
+                "{gaps} gaps in the commands, longest {} ms",
+                longest.as_millis()
+            ),
+            Self::RailFirstCommand { first, hits } => write!(
+                formatter,
+                "{first} of {hits} railgun hits in the first command on the target"
+            ),
+        }
     }
 }
 

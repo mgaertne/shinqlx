@@ -10,7 +10,7 @@ use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use ql_sqx::{
     ArchiveReader, PrivateMessages, Stay, Summary,
-    findings::{self, Finding, FindingKind, Scope, Thresholds},
+    findings::{self, Finding, Scope, Thresholds},
 };
 
 /// Inspects recordings (`.dm_sqx`) of shinqlx and converts them to demos.
@@ -163,24 +163,6 @@ impl Args {
     }
 }
 
-/// What a finding says, without the player.
-fn describe(kind: &FindingKind) -> String {
-    match kind {
-        FindingKind::Afk { longest } => format!("no input, longest {} s", longest.as_secs()),
-        FindingKind::TeamDamage { damage } => format!("hurt team mates by {damage}"),
-        FindingKind::Connection { gaps, longest } => {
-            format!(
-                "{gaps} gaps in the commands, longest {} ms",
-                longest.as_millis()
-            )
-        }
-        FindingKind::RailFirstCommand { first, hits } => {
-            format!("{first} of {hits} railgun hits in the first command on the target")
-        }
-        other => other.name().to_owned(),
-    }
-}
-
 fn write_finding(report: &mut impl Write, recording: &Path, finding: &Finding) -> io::Result<()> {
     let moments: Vec<String> = finding.moments.iter().map(|&at| clock(at)).collect();
     writeln!(
@@ -194,7 +176,7 @@ fn write_finding(report: &mut impl Write, recording: &Path, finding: &Finding) -
         } else {
             ""
         },
-        describe(&finding.kind),
+        finding.kind,
         moments.join(", ")
     )
 }
@@ -357,7 +339,7 @@ fn export(recording: &Path, conversion: &Conversion) -> anyhow::Result<Vec<Strin
 #[cfg(test)]
 mod cli_tests {
     use pretty_assertions::assert_eq;
-    use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState};
+    use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState, findings::FindingKind};
     use rstest::rstest;
     use tempfile::TempDir;
 
