@@ -132,7 +132,7 @@ pub(crate) use player::{
     AbstractDummyPlayer, NonexistentPlayerError, Player, PlayerMethods, RconDummyPlayer,
 };
 pub(crate) use player_info::PlayerInfo;
-pub(crate) use player_ref::{PlayerList, PlayerRef, client_id};
+pub(crate) use player_ref::{PlayerList, PlayerRef};
 pub(crate) use player_state::PlayerState;
 pub(crate) use player_stats::PlayerStats;
 pub(crate) use plugin::Plugin;
@@ -1936,8 +1936,8 @@ pub(crate) mod pyshinqlx_test_support {
     use pyo3::intern;
 
     use super::{
-        AbstractChannel, Command, Flight, Holdable, Player, PlayerInfo, PlayerState, Powerups,
-        Vector3, Weapons,
+        AbstractChannel, Command, Flight, Holdable, Player, PlayerInfo, PlayerRef, PlayerState,
+        Powerups, Vector3, Weapons,
     };
     use crate::{
         engine::{
@@ -2179,6 +2179,11 @@ while not shinqlx.next_frame_tasks.empty():
             team: team_t::TEAM_SPECTATOR.0,
             privileges: privileges_t::PRIV_NONE.0,
         }
+    }
+
+    /// What the plugin API reads from `name` where it asks for a player.
+    pub(crate) fn player_ref<'py>(name: &Bound<'py, PyAny>) -> PlayerRef<'py> {
+        name.extract().expect("every object names a player")
     }
 
     pub(crate) fn default_test_player() -> Player {

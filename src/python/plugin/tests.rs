@@ -39,10 +39,6 @@ use crate::{
     test_prelude::*,
 };
 
-fn player_ref<'py>(name: &Bound<'py, PyAny>) -> PlayerRef<'py> {
-    name.extract().expect("every object names a player")
-}
-
 fn player_list(py: Python<'_>, players: Vec<Player>) -> Option<PlayerList<'_>> {
     let players = players
         .into_iter()
@@ -2261,7 +2257,11 @@ fn player_for_provided_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let given = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
-        let result = Plugin::player(&py.get_type::<Plugin>(), player_ref(given.as_any()), None);
+        let result = Plugin::player(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(given.as_any()),
+            None,
+        );
         assert!(
             result
                 .expect("result was not ok")
@@ -2298,7 +2298,7 @@ fn player_for_player_id(_pyshinqlx_setup: ()) {
             Python::attach(|py| {
                 let result = Plugin::player(
                     &py.get_type::<Plugin>(),
-                    player_ref(PyInt::new(py, 42i32).as_any()),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 42i32).as_any()),
                     None,
                 );
                 assert!(result.expect("result was not ok").is_some_and(|player| {
@@ -2341,7 +2341,7 @@ fn player_for_provided_steam_id_from_player_list(_pyshinqlx_setup: ()) {
         };
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
-            player_ref(PyInt::new(py, 1234i32).as_any()),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 1234i32).as_any()),
             player_list(py, vec![player.to_owned()]),
         );
         assert!(
@@ -2359,7 +2359,7 @@ fn player_for_provided_steam_id_not_in_provided_player_list(_pyshinqlx_setup: ()
     Python::attach(|py| {
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
-            player_ref(PyInt::new(py, 4321i32).as_any()),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 4321i32).as_any()),
             player_list(py, vec![pyshinqlx_test_support::default_test_player()]),
         );
         assert!(result.expect("result was not ok").is_none());
@@ -2382,7 +2382,7 @@ fn player_for_provided_name_from_player_list(_pyshinqlx_setup: ()) {
         };
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
-            player_ref(PyString::intern(py, "Mocked Player").as_any()),
+            pyshinqlx_test_support::player_ref(PyString::intern(py, "Mocked Player").as_any()),
             player_list(py, vec![player.to_owned()]),
         );
         assert!(
@@ -2400,7 +2400,7 @@ fn player_for_provided_name_not_in_provided_player_list(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::player(
             &py.get_type::<Plugin>(),
-            player_ref(PyString::intern(py, "disconnected").as_any()),
+            pyshinqlx_test_support::player_ref(PyString::intern(py, "disconnected").as_any()),
             player_list(py, vec![pyshinqlx_test_support::default_test_player()]),
         );
         assert!(result.expect("result was not ok").is_none());
@@ -2826,7 +2826,7 @@ fn colored_name_for_player_in_provided_playerlist(_pyshinqlx_setup: ()) {
         };
         let result = Plugin::colored_name(
             &py.get_type::<Plugin>(),
-            player_ref(PyString::intern(py, "Mocked Player").as_any()),
+            pyshinqlx_test_support::player_ref(PyString::intern(py, "Mocked Player").as_any()),
             player_list(py, vec![player]),
         );
         assert_eq!(result.expect("result was none"), "Mocked Player");
@@ -2850,7 +2850,7 @@ fn colored_name_for_player_with_colored_name_in_provided_playerlist(_pyshinqlx_s
     Python::attach(|py| {
         let result = Plugin::colored_name(
             &py.get_type::<Plugin>(),
-            player_ref(PyString::intern(py, "Mocked Player").as_any()),
+            pyshinqlx_test_support::player_ref(PyString::intern(py, "Mocked Player").as_any()),
             player_list(py, vec![player]),
         );
         assert_eq!(result.expect("result was none"), "^1Mocked ^4Player");
@@ -2874,7 +2874,9 @@ fn colored_name_for_unavailable_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::colored_name(
             &py.get_type::<Plugin>(),
-            player_ref(PyString::intern(py, "disconnected Player").as_any()),
+            pyshinqlx_test_support::player_ref(
+                PyString::intern(py, "disconnected Player").as_any(),
+            ),
             player_list(py, vec![player]),
         );
         assert!(result.is_none());
@@ -2888,7 +2890,7 @@ fn client_id_for_integer_in_client_id_range(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            player_ref(PyInt::new(py, 42i32).as_any()),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 42i32).as_any()),
             None,
         );
         assert!(result.is_some_and(|value| value == 42));
@@ -2938,7 +2940,7 @@ fn client_id_for_steam_id(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            player_ref(PyInt::new(py, 1234i64).as_any()),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 1234i64).as_any()),
             player_list(py, vec![player]),
         );
         assert!(result.is_some_and(|value| value == 21));
@@ -2962,7 +2964,7 @@ fn client_id_for_steam_id_not_in_player_list(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            player_ref(PyInt::new(py, 4321i64).as_any()),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 4321i64).as_any()),
             player_list(py, vec![player]),
         );
         assert!(result.is_none());
@@ -2988,7 +2990,7 @@ fn client_id_for_player_name(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            player_ref(PyString::intern(py, "Mocked Player").as_any()),
+            pyshinqlx_test_support::player_ref(PyString::intern(py, "Mocked Player").as_any()),
             player_list(py, vec![player]),
         );
         assert!(result.is_some_and(|value| value == 21));
@@ -3012,7 +3014,7 @@ fn client_id_for_player_name_not_in_player_list(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            player_ref(PyString::intern(py, "UnknownPlayer").as_any()),
+            pyshinqlx_test_support::player_ref(PyString::intern(py, "UnknownPlayer").as_any()),
             player_list(py, vec![player]),
         );
         assert!(result.is_none());
@@ -3026,7 +3028,7 @@ fn client_id_for_unsupported_search_criteria(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::client_id(
             &py.get_type::<Plugin>(),
-            player_ref(PyFloat::new(py, 3.42f64).as_any()),
+            pyshinqlx_test_support::player_ref(PyFloat::new(py, 3.42f64).as_any()),
             player_list(py, vec![pyshinqlx_test_support::default_test_player()]),
         );
         assert!(result.is_none());
@@ -3349,7 +3351,7 @@ fn center_print_to_paetticular_player_sends_center_print_server_command(_pyshinq
             Plugin::center_print(
                 &py.get_type::<Plugin>(),
                 "asdf",
-                Some(Bound::new(py, player)?.into_any()),
+                Some(PlayerRef::Player(Bound::new(py, player)?)),
             )
         });
         assert!(result.is_ok());
@@ -3391,9 +3393,10 @@ fn tell_sends_msg_to_player(_pyshinqlx_setup: ()) {
                     let result = Plugin::tell(
                         &py.get_type::<Plugin>(),
                         "asdf",
-                        Bound::new(py, pyshinqlx_test_support::default_test_player())
-                            .expect("this should not happen")
-                            .as_any(),
+                        PlayerRef::Player(
+                            Bound::new(py, pyshinqlx_test_support::default_test_player())
+                                .expect("this should not happen"),
+                        ),
                         None,
                     );
                     assert!(result.is_ok());
@@ -3739,7 +3742,7 @@ fn kick_for_unknown_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::kick(
             &py.get_type::<Plugin>(),
-            PyFloat::new(py, 1.23f64).as_any(),
+            pyshinqlx_test_support::player_ref(PyFloat::new(py, 1.23f64).as_any()),
             "",
         );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
@@ -3772,9 +3775,10 @@ fn kick_for_existing_player_without_reason(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
             let result = Plugin::kick(
                 &py.get_type::<Plugin>(),
-                Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen")
-                    .as_any(),
+                PlayerRef::Player(
+                    Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen"),
+                ),
                 "",
             );
             assert!(result.is_ok());
@@ -3808,9 +3812,10 @@ fn kick_for_existing_player_with_reason(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
             let result = Plugin::kick(
                 &py.get_type::<Plugin>(),
-                Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen")
-                    .as_any(),
+                PlayerRef::Player(
+                    Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen"),
+                ),
                 "All your base are belong to us!",
             );
             assert!(result.is_ok());
@@ -3876,7 +3881,7 @@ fn switch_with_invalid_player1(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::switch(
             &py.get_type::<Plugin>(),
-            player_ref(PyFloat::new(py, 1.23f64).as_any()),
+            pyshinqlx_test_support::player_ref(PyFloat::new(py, 1.23f64).as_any()),
             PlayerRef::Player(
                 Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen"),
@@ -3897,7 +3902,7 @@ fn switch_with_invalid_player2(_pyshinqlx_setup: ()) {
                 Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen"),
             ),
-            player_ref(PyFloat::new(py, 1.23f64).as_any()),
+            pyshinqlx_test_support::player_ref(PyFloat::new(py, 1.23f64).as_any()),
         );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
@@ -4023,7 +4028,7 @@ fn play_sound_to_a_specific_player(_pyshinqlx_setup: ()) {
             let result = Plugin::play_sound(
                 &py.get_type::<Plugin>(),
                 "sound/vo/midair.ogg",
-                Some(player),
+                Some(Bound::new(py, player).expect("could not create the player")),
             );
             assert!(result.is_ok_and(|value| value),);
         });
@@ -4092,8 +4097,11 @@ fn play_music_to_a_specific_player(_pyshinqlx_setup: ()) {
 
     MockEngineBuilder::default().with_max_clients(16).run(|| {
         Python::attach(|py| {
-            let result =
-                Plugin::play_music(&py.get_type::<Plugin>(), "music/sonic1.ogg", Some(player));
+            let result = Plugin::play_music(
+                &py.get_type::<Plugin>(),
+                "music/sonic1.ogg",
+                Some(Bound::new(py, player).expect("could not create the player")),
+            );
             assert!(result.is_ok_and(|value| value),);
         });
     });
@@ -4161,7 +4169,10 @@ fn stop_sound_for_a_specific_player(_pyshinqlx_setup: ()) {
 
     MockEngineBuilder::default().with_max_clients(16).run(|| {
         Python::attach(|py| {
-            let result = Plugin::stop_sound(&py.get_type::<Plugin>(), Some(player));
+            let result = Plugin::stop_sound(
+                &py.get_type::<Plugin>(),
+                Some(Bound::new(py, player).expect("could not create the player")),
+            );
             assert!(result.is_ok());
         });
     });
@@ -4209,7 +4220,10 @@ fn stop_music_for_a_specific_player(_pyshinqlx_setup: ()) {
 
     MockEngineBuilder::default().with_max_clients(16).run(|| {
         Python::attach(|py| {
-            let result = Plugin::stop_music(&py.get_type::<Plugin>(), Some(player));
+            let result = Plugin::stop_music(
+                &py.get_type::<Plugin>(),
+                Some(Bound::new(py, player).expect("could not create the player")),
+            );
             assert!(result.is_ok());
         });
     });
@@ -4220,7 +4234,11 @@ fn stop_music_for_a_specific_player(_pyshinqlx_setup: ()) {
 #[serial]
 fn slap_for_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::slap(&py.get_type::<Plugin>(), py.None().bind(py), 42);
+        let result = Plugin::slap(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(py.None().bind(py)),
+            42,
+        );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
 }
@@ -4233,8 +4251,11 @@ fn slap_for_player(_pyshinqlx_setup: ()) {
         .with_execute_console_command("slap 21 42", 1)
         .run(|| {
             Python::attach(|py| {
-                let result =
-                    Plugin::slap(&py.get_type::<Plugin>(), PyInt::new(py, 21i32).as_any(), 42);
+                let result = Plugin::slap(
+                    &py.get_type::<Plugin>(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 21i32).as_any()),
+                    42,
+                );
                 assert!(result.is_ok());
             });
         });
@@ -4245,7 +4266,10 @@ fn slap_for_player(_pyshinqlx_setup: ()) {
 #[serial]
 fn slay_for_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::slay(&py.get_type::<Plugin>(), py.None().bind(py));
+        let result = Plugin::slay(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(py.None().bind(py)),
+        );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
 }
@@ -4258,7 +4282,10 @@ fn slay_for_player(_pyshinqlx_setup: ()) {
         .with_execute_console_command("slay 21", 1)
         .run(|| {
             Python::attach(|py| {
-                let result = Plugin::slay(&py.get_type::<Plugin>(), PyInt::new(py, 21i32).as_any());
+                let result = Plugin::slay(
+                    &py.get_type::<Plugin>(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 21i32).as_any()),
+                );
                 assert!(result.is_ok());
             });
         });
@@ -4433,7 +4460,7 @@ fn put_with_invalid_team(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::put(
             &py.get_type::<Plugin>(),
-            PyInt::new(py, 2i32).as_any(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
             PyString::new(py, "invalid team").as_any(),
         );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
@@ -4447,7 +4474,7 @@ fn put_with_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::put(
             &py.get_type::<Plugin>(),
-            PyInt::new(py, 2048i32).as_any(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
             PyString::new(py, "red").as_any(),
         );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
@@ -4469,7 +4496,7 @@ fn put_put_player_on_a_specific_team(_pyshinqlx_setup: (), #[case] new_team: &st
             let result = Python::attach(|py| {
                 Plugin::put(
                     &py.get_type::<Plugin>(),
-                    PyInt::new(py, 2i32).as_any(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
                     PyString::new(py, new_team).as_any(),
                 )
             });
@@ -4482,7 +4509,10 @@ fn put_put_player_on_a_specific_team(_pyshinqlx_setup: (), #[case] new_team: &st
 #[serial]
 fn mute_with_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::mute(&py.get_type::<Plugin>(), PyInt::new(py, 2048i32).as_any());
+        let result = Plugin::mute(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+        );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
 }
@@ -4495,7 +4525,10 @@ fn mute_mutes_player(_pyshinqlx_setup: ()) {
         .with_execute_console_command("mute 2", 1)
         .run(|| {
             let result = Python::attach(|py| {
-                Plugin::mute(&py.get_type::<Plugin>(), PyInt::new(py, 2i32).as_any())
+                Plugin::mute(
+                    &py.get_type::<Plugin>(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                )
             });
             assert!(result.is_ok());
         });
@@ -4506,7 +4539,10 @@ fn mute_mutes_player(_pyshinqlx_setup: ()) {
 #[serial]
 fn unmute_with_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::unmute(&py.get_type::<Plugin>(), PyInt::new(py, 2048i32).as_any());
+        let result = Plugin::unmute(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+        );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
 }
@@ -4519,7 +4555,10 @@ fn unmute_unmutes_player(_pyshinqlx_setup: ()) {
         .with_execute_console_command("unmute 2", 1)
         .run(|| {
             let result = Python::attach(|py| {
-                Plugin::unmute(&py.get_type::<Plugin>(), PyInt::new(py, 2i32).as_any())
+                Plugin::unmute(
+                    &py.get_type::<Plugin>(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                )
             });
             assert!(result.is_ok());
         });
@@ -4530,7 +4569,10 @@ fn unmute_unmutes_player(_pyshinqlx_setup: ()) {
 #[serial]
 fn tempban_with_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::tempban(&py.get_type::<Plugin>(), PyInt::new(py, 2048i32).as_any());
+        let result = Plugin::tempban(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+        );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
 }
@@ -4543,7 +4585,10 @@ fn tempban_tempbans_player(_pyshinqlx_setup: ()) {
         .with_execute_console_command("tempban 2", 1)
         .run(|| {
             let result = Python::attach(|py| {
-                Plugin::tempban(&py.get_type::<Plugin>(), PyInt::new(py, 2i32).as_any())
+                Plugin::tempban(
+                    &py.get_type::<Plugin>(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                )
             });
             assert!(result.is_ok());
         });
@@ -4554,7 +4599,10 @@ fn tempban_tempbans_player(_pyshinqlx_setup: ()) {
 #[serial]
 fn ban_with_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::ban(&py.get_type::<Plugin>(), PyInt::new(py, 2048i32).as_any());
+        let result = Plugin::ban(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+        );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
 }
@@ -4567,7 +4615,10 @@ fn ban_bans_player(_pyshinqlx_setup: ()) {
         .with_execute_console_command("ban 2", 1)
         .run(|| {
             let result = Python::attach(|py| {
-                Plugin::ban(&py.get_type::<Plugin>(), PyInt::new(py, 2i32).as_any())
+                Plugin::ban(
+                    &py.get_type::<Plugin>(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                )
             });
             assert!(result.is_ok());
         });
@@ -4578,7 +4629,10 @@ fn ban_bans_player(_pyshinqlx_setup: ()) {
 #[serial]
 fn unban_with_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::unban(&py.get_type::<Plugin>(), PyInt::new(py, 2048i32).as_any());
+        let result = Plugin::unban(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+        );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
 }
@@ -4591,7 +4645,10 @@ fn unban_unbans_player(_pyshinqlx_setup: ()) {
         .with_execute_console_command("unban 2", 1)
         .run(|| {
             let result = Python::attach(|py| {
-                Plugin::unban(&py.get_type::<Plugin>(), PyInt::new(py, 2i32).as_any())
+                Plugin::unban(
+                    &py.get_type::<Plugin>(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                )
             });
             assert!(result.is_ok());
         });
@@ -4614,7 +4671,10 @@ fn opsay_sends_op_message(_pyshinqlx_setup: ()) {
 #[serial]
 fn addadmin_with_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::addadmin(&py.get_type::<Plugin>(), PyInt::new(py, 2048i32).as_any());
+        let result = Plugin::addadmin(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+        );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
 }
@@ -4627,7 +4687,10 @@ fn addadmin_adds_player_to_admins(_pyshinqlx_setup: ()) {
         .with_execute_console_command("addadmin 2", 1)
         .run(|| {
             let result = Python::attach(|py| {
-                Plugin::addadmin(&py.get_type::<Plugin>(), PyInt::new(py, 2i32).as_any())
+                Plugin::addadmin(
+                    &py.get_type::<Plugin>(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                )
             });
             assert!(result.is_ok());
         });
@@ -4638,7 +4701,10 @@ fn addadmin_adds_player_to_admins(_pyshinqlx_setup: ()) {
 #[serial]
 fn addmod_with_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::addmod(&py.get_type::<Plugin>(), PyInt::new(py, 2048i32).as_any());
+        let result = Plugin::addmod(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+        );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
 }
@@ -4651,7 +4717,10 @@ fn addmod_adds_player_to_moderators(_pyshinqlx_setup: ()) {
         .with_execute_console_command("addmod 2", 1)
         .run(|| {
             let result = Python::attach(|py| {
-                Plugin::addmod(&py.get_type::<Plugin>(), PyInt::new(py, 2i32).as_any())
+                Plugin::addmod(
+                    &py.get_type::<Plugin>(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                )
             });
             assert!(result.is_ok());
         });
@@ -4662,7 +4731,10 @@ fn addmod_adds_player_to_moderators(_pyshinqlx_setup: ()) {
 #[serial]
 fn demote_with_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
-        let result = Plugin::demote(&py.get_type::<Plugin>(), PyInt::new(py, 2048i32).as_any());
+        let result = Plugin::demote(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+        );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
 }
@@ -4675,7 +4747,10 @@ fn demote_demotes_player(_pyshinqlx_setup: ()) {
         .with_execute_console_command("demote 2", 1)
         .run(|| {
             let result = Python::attach(|py| {
-                Plugin::demote(&py.get_type::<Plugin>(), PyInt::new(py, 2i32).as_any())
+                Plugin::demote(
+                    &py.get_type::<Plugin>(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                )
             });
             assert!(result.is_ok());
         });
@@ -4700,7 +4775,7 @@ fn addscore_with_invalid_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::addscore(
             &py.get_type::<Plugin>(),
-            PyInt::new(py, 2048i32).as_any(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
             42,
         );
         assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
@@ -4715,7 +4790,11 @@ fn addscore_adds_score_to_player(_pyshinqlx_setup: ()) {
         .with_execute_console_command("addscore 2 42", 1)
         .run(|| {
             let result = Python::attach(|py| {
-                Plugin::addscore(&py.get_type::<Plugin>(), PyInt::new(py, 2i32).as_any(), 42)
+                Plugin::addscore(
+                    &py.get_type::<Plugin>(),
+                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                    42,
+                )
             });
             assert!(result.is_ok());
         });
@@ -4904,7 +4983,12 @@ fn remove_command_without_command_invoker_fails(_pyshinqlx_setup: ()) {
 fn tell_with_an_unknown_recipient_fails(_pyshinqlx_setup: ()) {
     MockEngineBuilder::default().with_max_clients(16).run(|| {
         Python::attach(|py| {
-            let result = Plugin::tell(&py.get_type::<Plugin>(), "asdf", py.None().bind(py), None);
+            let result = Plugin::tell(
+                &py.get_type::<Plugin>(),
+                "asdf",
+                pyshinqlx_test_support::player_ref(py.None().bind(py)),
+                None,
+            );
 
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });

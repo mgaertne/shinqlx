@@ -31,8 +31,9 @@ mod sounds;
 
 use self::{lookup::Lookup, mappool::Mappool, sounds::SOUNDS_FLAG};
 
-type PlaySound = fn(&Bound<'_, pyo3::types::PyType>, &str, Option<Player>) -> PyResult<bool>;
-type StopSound = fn(&Bound<'_, pyo3::types::PyType>, Option<Player>) -> PyResult<()>;
+type PlaySound =
+    fn(&Bound<'_, pyo3::types::PyType>, &str, Option<Bound<'_, Player>>) -> PyResult<bool>;
+type StopSound = fn(&Bound<'_, pyo3::types::PyType>, Option<Bound<'_, Player>>) -> PyResult<()>;
 
 const DATETIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 const TIME_FORMAT: &str = "%H:%M:%S";
@@ -104,14 +105,14 @@ impl Essentials {
         }
 
         let class = plugin_class(slf.py());
-        if !play(&class, path, Some(player.get().clone()))? {
+        if !play(&class, path, Some(player.clone()))? {
             tell(player, "Invalid sound.")?;
             return target::stop_all();
         }
 
         for other in connected_players(slf.py())? {
             if !other.as_any().eq(player)? && sounds::sounds_enabled(&database, &other)? {
-                play(&class, path, Some(other.get().clone()))?;
+                play(&class, path, Some(other))?;
             }
         }
         target::stop_all()

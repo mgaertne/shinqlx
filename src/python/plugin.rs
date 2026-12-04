@@ -28,8 +28,8 @@ pub(super) use self::lookup::{TargetLookup, lookup_target};
 use super::{
     BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvokerMethods,
     EVENT_DISPATCHERS, RED_TEAM_CHAT_CHANNEL, Teams, abort, addadmin, addmod, addscore,
-    addteamscore, allready, ban, change_map, client_id, commands::CommandPriorities, console_word,
-    demote, event_dispatcher, is_vote_active, lock, mute, opsay, pause, put, pyshinqlx_get_logger,
+    addteamscore, allready, ban, change_map, commands::CommandPriorities, console_word, demote,
+    event_dispatcher, is_vote_active, lock, mute, opsay, pause, put, pyshinqlx_get_logger,
     quoted_text, set_teamsize, shuffle, tempban, unban, unlock, unmute, unpause,
 };
 #[cfg(test)]
@@ -769,9 +769,9 @@ impl Plugin {
     fn center_print(
         cls: &Bound<'_, PyType>,
         msg: &str,
-        recipient: Option<Bound<'_, PyAny>>,
+        recipient: Option<PlayerRef<'_>>,
     ) -> PyResult<()> {
-        let client_id = recipient.and_then(|recipient| client_id(&recipient));
+        let client_id = recipient.and_then(|recipient| recipient.connected_client_id(cls.py()));
 
         let center_printed_cmd = format!(r#"cp "{}""#, quoted_text(msg));
         embed::pyshinqlx_send_server_command(cls.py(), client_id, &center_printed_cmd).map(|_| ())
@@ -783,10 +783,10 @@ impl Plugin {
     fn tell(
         cls: &Bound<'_, PyType>,
         msg: &str,
-        recipient: &Bound<'_, PyAny>,
+        recipient: PlayerRef<'_>,
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
-        let Some(recipient_client_id) = client_id(recipient) else {
+        let Some(recipient_client_id) = recipient.connected_client_id(cls.py()) else {
             cold_path();
             return Err(PyValueError::new_err("could not find recipient"));
         };
@@ -895,11 +895,8 @@ impl Plugin {
     /// Kicks the given player with the given reason.
     #[classmethod]
     #[pyo3(signature = (player, reason = ""), text_signature = "(player, reason = \"\")")]
-    fn kick(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>, reason: &str) -> PyResult<()> {
-        let Some(client_id) = client_id(player) else {
-            cold_path();
-            return Err(PyValueError::new_err("Invalid player."));
-        };
+    fn kick(cls: &Bound<'_, PyType>, player: PlayerRef<'_>, reason: &str) -> PyResult<()> {
+        let client_id = player.valid_client_id(cls.py())?;
 
         let forwarded_reason = if reason.is_empty() {
             None
@@ -948,7 +945,7 @@ impl Plugin {
     pub(crate) fn play_sound(
         cls: &Bound<'_, PyType>,
         sound_path: &str,
-        player: Option<Player>,
+        player: Option<Bound<'_, Player>>,
     ) -> PyResult<bool> {
         if sound_path.is_empty() || sound_path.contains("music/") {
             return Ok(false);
@@ -957,7 +954,7 @@ impl Plugin {
         let play_sound_cmd = format!("playSound {}", console_word("sound_path", sound_path)?);
         embed::pyshinqlx_send_server_command(
             cls.py(),
-            player.map(|player| player.id),
+            player.map(|player| player.get().id),
             &play_sound_cmd,
         )
         .map(|_| true)
@@ -969,7 +966,7 @@ impl Plugin {
     pub(crate) fn play_music(
         cls: &Bound<'_, PyType>,
         music_path: &str,
-        player: Option<Player>,
+        player: Option<Bound<'_, Player>>,
     ) -> PyResult<bool> {
         if music_path.is_empty() || music_path.contains("sound/") {
             return Ok(false);
@@ -978,7 +975,7 @@ impl Plugin {
         let play_music_cmd = format!("playMusic {}", console_word("music_path", music_path)?);
         embed::pyshinqlx_send_server_command(
             cls.py(),
-            player.map(|player| player.id),
+            player.map(|player| player.get().id),
             &play_music_cmd,
         )
         .map(|_| true)
@@ -987,10 +984,13 @@ impl Plugin {
     /// Stop sounds playing for one or all players.
     #[classmethod]
     #[pyo3(signature = (player = None), text_signature = "(player = None)")]
-    pub(crate) fn stop_sound(cls: &Bound<'_, PyType>, player: Option<Player>) -> PyResult<()> {
+    pub(crate) fn stop_sound(
+        cls: &Bound<'_, PyType>,
+        player: Option<Bound<'_, Player>>,
+    ) -> PyResult<()> {
         embed::pyshinqlx_send_server_command(
             cls.py(),
-            player.map(|player| player.id),
+            player.map(|player| player.get().id),
             "clearSounds",
         )
         .map(|_| ())
@@ -999,32 +999,33 @@ impl Plugin {
     /// Stop music playing for one or all players.
     #[classmethod]
     #[pyo3(signature = (player = None), text_signature = "(player = None)")]
-    pub(crate) fn stop_music(cls: &Bound<'_, PyType>, player: Option<Player>) -> PyResult<()> {
-        embed::pyshinqlx_send_server_command(cls.py(), player.map(|player| player.id), "stopMusic")
-            .map(|_| ())
+    pub(crate) fn stop_music(
+        cls: &Bound<'_, PyType>,
+        player: Option<Bound<'_, Player>>,
+    ) -> PyResult<()> {
+        embed::pyshinqlx_send_server_command(
+            cls.py(),
+            player.map(|player| player.get().id),
+            "stopMusic",
+        )
+        .map(|_| ())
     }
 
     /// Slap a player and deal the provided amount of damage.
     #[classmethod]
     #[pyo3(signature = (player, damage = 0), text_signature = "(player, damage = 0)")]
-    fn slap(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>, damage: i32) -> PyResult<()> {
-        client_id(player).map_or(Err(PyValueError::new_err("Invalid player.")), |client_id| {
-            cls.py().detach(|| {
-                let slap_cmd = format!("slap {client_id} {damage}");
-                python::console_command(&slap_cmd)
-            })
-        })
+    fn slap(cls: &Bound<'_, PyType>, player: PlayerRef<'_>, damage: i32) -> PyResult<()> {
+        let client_id = player.valid_client_id(cls.py())?;
+        cls.py()
+            .detach(|| python::console_command(&format!("slap {client_id} {damage}")))
     }
 
     /// Slay (kill) a player instantly.
     #[classmethod]
-    fn slay(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        client_id(player).map_or(Err(PyValueError::new_err("Invalid player.")), |client_id| {
-            cls.py().detach(|| {
-                let slay_cmd = format!("slay {client_id}");
-                python::console_command(&slay_cmd)
-            })
-        })
+    fn slay(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        let client_id = player.valid_client_id(cls.py())?;
+        cls.py()
+            .detach(|| python::console_command(&format!("slay {client_id}")))
     }
 
     /// Time-out the game.
@@ -1079,40 +1080,40 @@ impl Plugin {
     #[classmethod]
     fn put(
         cls: &Bound<'_, PyType>,
-        player: &Bound<'_, PyAny>,
+        player: PlayerRef<'_>,
         team: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        put(cls.py(), player, &python::name_of(team)?)
+        put(cls.py(), &player, &python::name_of(team)?)
     }
 
     /// Mute the given player.
     #[classmethod]
-    fn mute(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        mute(cls.py(), player)
+    fn mute(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        mute(cls.py(), &player)
     }
 
     /// Unmute a `mute` ed player.
     #[classmethod]
-    fn unmute(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        unmute(cls.py(), player)
+    fn unmute(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        unmute(cls.py(), &player)
     }
 
     /// Temporarily ban a player from the server.
     #[classmethod]
-    fn tempban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        tempban(cls.py(), player)
+    fn tempban(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        tempban(cls.py(), &player)
     }
 
     /// Ban a player (permanently) from the server.
     #[classmethod]
-    fn ban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        ban(cls.py(), player)
+    fn ban(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        ban(cls.py(), &player)
     }
 
     /// Unban a player from the server that was `ban` ed before.
     #[classmethod]
-    fn unban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        unban(cls.py(), player)
+    fn unban(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        unban(cls.py(), &player)
     }
 
     /// Send a message as an operator of the server.
@@ -1123,20 +1124,20 @@ impl Plugin {
 
     /// Grant the given player admin permissions.
     #[classmethod]
-    fn addadmin(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        addadmin(cls.py(), player)
+    fn addadmin(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        addadmin(cls.py(), &player)
     }
 
     /// Grant the given player moderation permissions.
     #[classmethod]
-    fn addmod(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        addmod(cls.py(), player)
+    fn addmod(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        addmod(cls.py(), &player)
     }
 
     /// Demote a player, i.e. stripping away all their permissions.
     #[classmethod]
-    fn demote(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        demote(cls.py(), player)
+    fn demote(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        demote(cls.py(), &player)
     }
 
     /// Abort the current game, setting it back to warm-up.
@@ -1147,8 +1148,8 @@ impl Plugin {
 
     /// Add the given score to the given player.
     #[classmethod]
-    fn addscore(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
-        addscore(cls.py(), player, score)
+    fn addscore(cls: &Bound<'_, PyType>, player: PlayerRef<'_>, score: i32) -> PyResult<()> {
+        addscore(cls.py(), &player, score)
     }
 
     /// Add the given score to the given team.

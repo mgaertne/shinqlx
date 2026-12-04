@@ -18,7 +18,7 @@ use crate::{
         types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
     },
     prelude::QuakeLiveEngine,
-    python::{client_id, prelude::*},
+    python::{PlayerRef, prelude::*},
 };
 
 /// Runs the action with the main engine or raises an `EnvironmentError` if it is not set.
@@ -173,103 +173,43 @@ pub(crate) fn unlock(team: Option<&str>) -> PyResult<()> {
     )
 }
 
-pub(crate) fn put(py: Python<'_>, player: &Bound<'_, PyAny>, team: &str) -> PyResult<()> {
-    client_id(player).map_or_else(
-        || {
-            cold_path();
-            Err(PyValueError::new_err("Invalid player."))
-        },
-        |player_id| {
-            py.detach(|| {
-                let team_lower = team.to_lowercase();
-                match Teams::from(team_lower.as_str()) {
-                    Teams::Invalid => {
-                        cold_path();
-                        Err(PyValueError::new_err("Invalid team."))
-                    }
-                    team => {
-                        let team_change_cmd = format!("put {player_id} {team}");
-                        console_command(&team_change_cmd)
-                    }
-                }
-            })
-        },
-    )
+pub(crate) fn put(py: Python<'_>, player: &PlayerRef<'_>, team: &str) -> PyResult<()> {
+    let player_id = player.valid_client_id(py)?;
+    py.detach(|| {
+        let team_lower = team.to_lowercase();
+        match Teams::from(team_lower.as_str()) {
+            Teams::Invalid => {
+                cold_path();
+                Err(PyValueError::new_err("Invalid team."))
+            }
+            team => console_command(&format!("put {player_id} {team}")),
+        }
+    })
 }
 
-pub(crate) fn mute(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(player).map_or_else(
-        || {
-            cold_path();
-            Err(PyValueError::new_err("Invalid player."))
-        },
-        |player_id| {
-            py.detach(|| {
-                let mute_cmd = format!("mute {player_id}");
-                console_command(&mute_cmd)
-            })
-        },
-    )
+pub(crate) fn mute(py: Python<'_>, player: &PlayerRef<'_>) -> PyResult<()> {
+    let player_id = player.valid_client_id(py)?;
+    py.detach(|| console_command(&format!("mute {player_id}")))
 }
 
-pub(crate) fn unmute(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(player).map_or_else(
-        || {
-            cold_path();
-            Err(PyValueError::new_err("Invalid player."))
-        },
-        |player_id| {
-            py.detach(|| {
-                let unmute_cmd = format!("unmute {player_id}");
-                console_command(&unmute_cmd)
-            })
-        },
-    )
+pub(crate) fn unmute(py: Python<'_>, player: &PlayerRef<'_>) -> PyResult<()> {
+    let player_id = player.valid_client_id(py)?;
+    py.detach(|| console_command(&format!("unmute {player_id}")))
 }
 
-pub(crate) fn tempban(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(player).map_or_else(
-        || {
-            cold_path();
-            Err(PyValueError::new_err("Invalid player."))
-        },
-        |player_id| {
-            py.detach(|| {
-                let tempban_cmd = format!("tempban {player_id}");
-                console_command(&tempban_cmd)
-            })
-        },
-    )
+pub(crate) fn tempban(py: Python<'_>, player: &PlayerRef<'_>) -> PyResult<()> {
+    let player_id = player.valid_client_id(py)?;
+    py.detach(|| console_command(&format!("tempban {player_id}")))
 }
 
-pub(crate) fn ban(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(player).map_or_else(
-        || {
-            cold_path();
-            Err(PyValueError::new_err("Invalid player."))
-        },
-        |player_id| {
-            py.detach(|| {
-                let ban_cmd = format!("ban {player_id}");
-                console_command(&ban_cmd)
-            })
-        },
-    )
+pub(crate) fn ban(py: Python<'_>, player: &PlayerRef<'_>) -> PyResult<()> {
+    let player_id = player.valid_client_id(py)?;
+    py.detach(|| console_command(&format!("ban {player_id}")))
 }
 
-pub(crate) fn unban(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(player).map_or_else(
-        || {
-            cold_path();
-            Err(PyValueError::new_err("Invalid player."))
-        },
-        |player_id| {
-            py.detach(|| {
-                let unban_cmd = format!("unban {player_id}");
-                console_command(&unban_cmd)
-            })
-        },
-    )
+pub(crate) fn unban(py: Python<'_>, player: &PlayerRef<'_>) -> PyResult<()> {
+    let player_id = player.valid_client_id(py)?;
+    py.detach(|| console_command(&format!("unban {player_id}")))
 }
 
 /// The text for a console command, where a `;` or a line break would end the command and start the next one.
@@ -351,64 +291,24 @@ pub(crate) fn opsay(msg: &str) -> PyResult<()> {
     console_command(&opsay_cmd)
 }
 
-pub(crate) fn addadmin(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(player).map_or_else(
-        || {
-            cold_path();
-            Err(PyValueError::new_err("Invalid player."))
-        },
-        |player_id| {
-            py.detach(|| {
-                let addadmin_cmd = format!("addadmin {player_id}");
-                console_command(&addadmin_cmd)
-            })
-        },
-    )
+pub(crate) fn addadmin(py: Python<'_>, player: &PlayerRef<'_>) -> PyResult<()> {
+    let player_id = player.valid_client_id(py)?;
+    py.detach(|| console_command(&format!("addadmin {player_id}")))
 }
 
-pub(crate) fn addmod(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(player).map_or_else(
-        || {
-            cold_path();
-            Err(PyValueError::new_err("Invalid player."))
-        },
-        |player_id| {
-            py.detach(|| {
-                let addmod_cmd = format!("addmod {player_id}");
-                console_command(&addmod_cmd)
-            })
-        },
-    )
+pub(crate) fn addmod(py: Python<'_>, player: &PlayerRef<'_>) -> PyResult<()> {
+    let player_id = player.valid_client_id(py)?;
+    py.detach(|| console_command(&format!("addmod {player_id}")))
 }
 
-pub(crate) fn demote(py: Python<'_>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-    client_id(player).map_or_else(
-        || {
-            cold_path();
-            Err(PyValueError::new_err("Invalid player."))
-        },
-        |player_id| {
-            py.detach(|| {
-                let demote_cmd = format!("demote {player_id}");
-                console_command(&demote_cmd)
-            })
-        },
-    )
+pub(crate) fn demote(py: Python<'_>, player: &PlayerRef<'_>) -> PyResult<()> {
+    let player_id = player.valid_client_id(py)?;
+    py.detach(|| console_command(&format!("demote {player_id}")))
 }
 
-pub(crate) fn addscore(py: Python<'_>, player: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
-    client_id(player).map_or_else(
-        || {
-            cold_path();
-            Err(PyValueError::new_err("Invalid player."))
-        },
-        |player_id| {
-            py.detach(|| {
-                let addscore_cmd = format!("addscore {player_id} {score}");
-                console_command(&addscore_cmd)
-            })
-        },
-    )
+pub(crate) fn addscore(py: Python<'_>, player: &PlayerRef<'_>, score: i32) -> PyResult<()> {
+    let player_id = player.valid_client_id(py)?;
+    py.detach(|| console_command(&format!("addscore {player_id} {score}")))
 }
 
 pub(crate) fn addteamscore(team: &str, score: i32) -> PyResult<()> {

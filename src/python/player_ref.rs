@@ -1,8 +1,9 @@
 //! What the plugin API accepts where it asks for a player or for a list of players.
 
 use alloc::borrow::Cow;
+use core::hint::cold_path;
 
-use pyo3::types::PyString;
+use pyo3::{exceptions::PyValueError, types::PyString};
 
 use super::{clean_text, prelude::*};
 
@@ -70,6 +71,19 @@ impl<'py> PlayerRef<'py> {
             Self::Name(text) | Self::Other(text) => text.to_owned(),
         }
     }
+
+    /// The client ID, with Steam IDs and names looked up among the connected players.
+    pub(crate) fn connected_client_id(&self, py: Python<'py>) -> Option<i32> {
+        self.client_id(|| Cow::Owned(connected_players(py)))
+    }
+
+    /// Like [`Self::connected_client_id`], but a `ValueError` if nobody connected is meant.
+    pub(crate) fn valid_client_id(&self, py: Python<'py>) -> PyResult<i32> {
+        self.connected_client_id(py).ok_or_else(|| {
+            cold_path();
+            PyValueError::new_err("Invalid player.")
+        })
+    }
 }
 
 fn client_or_steam_id<'a, 'py: 'a>(
@@ -130,13 +144,4 @@ pub(crate) fn connected_players(py: Python<'_>) -> Vec<Bound<'_, Player>> {
         .into_iter()
         .filter_map(|player| Bound::new(py, player).ok())
         .collect()
-}
-
-/// The client ID of a player given as `Player`, client ID, Steam ID or name, looked up among the
-/// connected players.
-pub(crate) fn client_id(name: &Bound<'_, PyAny>) -> Option<i32> {
-    let py = name.py();
-    name.extract::<PlayerRef<'_>>()
-        .ok()?
-        .client_id(|| Cow::Owned(connected_players(py)))
 }

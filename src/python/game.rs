@@ -21,7 +21,7 @@ use crate::{
     },
     prelude::CurrentLevel,
     python,
-    python::{MapInfo, embed, game_enums::RoundState, prelude::*},
+    python::{MapInfo, PlayerRef, embed, game_enums::RoundState, prelude::*},
 };
 
 create_exception!(
@@ -458,40 +458,40 @@ impl Game {
     /// Put a player on a specific team.
     fn put(
         cls: &Bound<'_, PyType>,
-        player: &Bound<'_, PyAny>,
+        player: PlayerRef<'_>,
         team: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        put(cls.py(), player, &python::name_of(team)?)
+        put(cls.py(), &player, &python::name_of(team)?)
     }
 
     #[classmethod]
     /// Mute the given player.
-    fn mute(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        mute(cls.py(), player)
+    fn mute(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        mute(cls.py(), &player)
     }
 
     #[classmethod]
     /// Unmute a mute ed player.
-    fn unmute(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        unmute(cls.py(), player)
+    fn unmute(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        unmute(cls.py(), &player)
     }
 
     #[classmethod]
     /// Temporarily ban a player from the server.
-    fn tempban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        tempban(cls.py(), player)
+    fn tempban(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        tempban(cls.py(), &player)
     }
 
     #[classmethod]
     /// Ban a player (permanently) from the server.
-    fn ban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        ban(cls.py(), player)
+    fn ban(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        ban(cls.py(), &player)
     }
 
     #[classmethod]
     /// Unban a player from the server that was ban ed before.
-    fn unban(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        unban(cls.py(), player)
+    fn unban(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        unban(cls.py(), &player)
     }
 
     #[classmethod]
@@ -502,20 +502,20 @@ impl Game {
 
     #[classmethod]
     /// Grant the given player admin permissions.
-    fn addadmin(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        addadmin(cls.py(), player)
+    fn addadmin(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        addadmin(cls.py(), &player)
     }
 
     #[classmethod]
     /// Grant the given player moderation permissions.
-    fn addmod(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        addmod(cls.py(), player)
+    fn addmod(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        addmod(cls.py(), &player)
     }
 
     #[classmethod]
     /// Demote a player, i.e. stripping away all their permissions.
-    fn demote(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>) -> PyResult<()> {
-        demote(cls.py(), player)
+    fn demote(cls: &Bound<'_, PyType>, player: PlayerRef<'_>) -> PyResult<()> {
+        demote(cls.py(), &player)
     }
 
     #[classmethod]
@@ -526,8 +526,8 @@ impl Game {
 
     #[classmethod]
     /// Add the given score to the given player.
-    fn addscore(cls: &Bound<'_, PyType>, player: &Bound<'_, PyAny>, score: i32) -> PyResult<()> {
-        addscore(cls.py(), player, score)
+    fn addscore(cls: &Bound<'_, PyType>, player: PlayerRef<'_>, score: i32) -> PyResult<()> {
+        addscore(cls.py(), &player, score)
     }
 
     #[classmethod]
@@ -904,7 +904,7 @@ mod pyshinqlx_game_tests {
             CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, roundStateState_t,
         },
         prelude::*,
-        python::{engine_api, engine_api::MapTitles, prelude::*},
+        python::{engine_api, engine_api::MapTitles, prelude::*, pyshinqlx_test_support},
         test_prelude::{MockCurrentLevel, *},
     };
 
@@ -2878,7 +2878,7 @@ mod pyshinqlx_game_tests {
         Python::attach(|py| {
             let result = Game::put(
                 &py.get_type::<Game>(),
-                PyInt::new(py, 2i32).as_any(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
                 PyString::new(py, "invalid team").as_any(),
             );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
@@ -2892,7 +2892,7 @@ mod pyshinqlx_game_tests {
         Python::attach(|py| {
             let result = Game::put(
                 &py.get_type::<Game>(),
-                PyInt::new(py, 2048i32).as_any(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
                 PyString::new(py, "red").as_any(),
             );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
@@ -2914,7 +2914,7 @@ mod pyshinqlx_game_tests {
                 let result = Python::attach(|py| {
                     Game::put(
                         &py.get_type::<Game>(),
-                        PyInt::new(py, 2i32).as_any(),
+                        pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
                         PyString::new(py, new_team).as_any(),
                     )
                 });
@@ -2927,7 +2927,10 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn mute_with_invalid_player(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let result = Game::mute(&py.get_type::<Game>(), PyInt::new(py, 2048i32).as_any());
+            let result = Game::mute(
+                &py.get_type::<Game>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+            );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
@@ -2940,7 +2943,10 @@ mod pyshinqlx_game_tests {
             .with_execute_console_command("mute 2", 1)
             .run(|| {
                 let result = Python::attach(|py| {
-                    Game::mute(&py.get_type::<Game>(), PyInt::new(py, 2i32).as_any())
+                    Game::mute(
+                        &py.get_type::<Game>(),
+                        pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                    )
                 });
                 assert!(result.is_ok());
             });
@@ -2951,7 +2957,10 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn unmute_with_invalid_player(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let result = Game::unmute(&py.get_type::<Game>(), PyInt::new(py, 2048i32).as_any());
+            let result = Game::unmute(
+                &py.get_type::<Game>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+            );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
@@ -2964,7 +2973,10 @@ mod pyshinqlx_game_tests {
             .with_execute_console_command("unmute 2", 1)
             .run(|| {
                 let result = Python::attach(|py| {
-                    Game::unmute(&py.get_type::<Game>(), PyInt::new(py, 2i32).as_any())
+                    Game::unmute(
+                        &py.get_type::<Game>(),
+                        pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                    )
                 });
                 assert!(result.is_ok());
             });
@@ -2975,7 +2987,10 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn tempban_with_invalid_player(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let result = Game::tempban(&py.get_type::<Game>(), PyInt::new(py, 2048i32).as_any());
+            let result = Game::tempban(
+                &py.get_type::<Game>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+            );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
@@ -2988,7 +3003,10 @@ mod pyshinqlx_game_tests {
             .with_execute_console_command("tempban 2", 1)
             .run(|| {
                 let result = Python::attach(|py| {
-                    Game::tempban(&py.get_type::<Game>(), PyInt::new(py, 2i32).as_any())
+                    Game::tempban(
+                        &py.get_type::<Game>(),
+                        pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                    )
                 });
                 assert!(result.is_ok());
             });
@@ -2999,7 +3017,10 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn ban_with_invalid_player(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let result = Game::ban(&py.get_type::<Game>(), PyInt::new(py, 2048i32).as_any());
+            let result = Game::ban(
+                &py.get_type::<Game>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+            );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
@@ -3012,7 +3033,10 @@ mod pyshinqlx_game_tests {
             .with_execute_console_command("ban 2", 1)
             .run(|| {
                 let result = Python::attach(|py| {
-                    Game::ban(&py.get_type::<Game>(), PyInt::new(py, 2i32).as_any())
+                    Game::ban(
+                        &py.get_type::<Game>(),
+                        pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                    )
                 });
                 assert!(result.is_ok());
             });
@@ -3023,7 +3047,10 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn unban_with_invalid_player(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let result = Game::unban(&py.get_type::<Game>(), PyInt::new(py, 2048i32).as_any());
+            let result = Game::unban(
+                &py.get_type::<Game>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+            );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
@@ -3036,7 +3063,10 @@ mod pyshinqlx_game_tests {
             .with_execute_console_command("unban 2", 1)
             .run(|| {
                 let result = Python::attach(|py| {
-                    Game::unban(&py.get_type::<Game>(), PyInt::new(py, 2i32).as_any())
+                    Game::unban(
+                        &py.get_type::<Game>(),
+                        pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                    )
                 });
                 assert!(result.is_ok());
             });
@@ -3059,7 +3089,10 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn addadmin_with_invalid_player(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let result = Game::addadmin(&py.get_type::<Game>(), PyInt::new(py, 2048i32).as_any());
+            let result = Game::addadmin(
+                &py.get_type::<Game>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+            );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
@@ -3072,7 +3105,10 @@ mod pyshinqlx_game_tests {
             .with_execute_console_command("addadmin 2", 1)
             .run(|| {
                 let result = Python::attach(|py| {
-                    Game::addadmin(&py.get_type::<Game>(), PyInt::new(py, 2i32).as_any())
+                    Game::addadmin(
+                        &py.get_type::<Game>(),
+                        pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                    )
                 });
                 assert!(result.is_ok());
             });
@@ -3083,7 +3119,10 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn addmod_with_invalid_player(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let result = Game::addmod(&py.get_type::<Game>(), PyInt::new(py, 2048i32).as_any());
+            let result = Game::addmod(
+                &py.get_type::<Game>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+            );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
@@ -3096,7 +3135,10 @@ mod pyshinqlx_game_tests {
             .with_execute_console_command("addmod 2", 1)
             .run(|| {
                 let result = Python::attach(|py| {
-                    Game::addmod(&py.get_type::<Game>(), PyInt::new(py, 2i32).as_any())
+                    Game::addmod(
+                        &py.get_type::<Game>(),
+                        pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                    )
                 });
                 assert!(result.is_ok());
             });
@@ -3107,7 +3149,10 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn demote_with_invalid_player(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let result = Game::demote(&py.get_type::<Game>(), PyInt::new(py, 2048i32).as_any());
+            let result = Game::demote(
+                &py.get_type::<Game>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+            );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
@@ -3120,7 +3165,10 @@ mod pyshinqlx_game_tests {
             .with_execute_console_command("demote 2", 1)
             .run(|| {
                 let result = Python::attach(|py| {
-                    Game::demote(&py.get_type::<Game>(), PyInt::new(py, 2i32).as_any())
+                    Game::demote(
+                        &py.get_type::<Game>(),
+                        pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                    )
                 });
                 assert!(result.is_ok());
             });
@@ -3143,8 +3191,11 @@ mod pyshinqlx_game_tests {
     #[serial]
     fn addscore_with_invalid_player(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let result =
-                Game::addscore(&py.get_type::<Game>(), PyInt::new(py, 2048i32).as_any(), 42);
+            let result = Game::addscore(
+                &py.get_type::<Game>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2048i32).as_any()),
+                42,
+            );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
@@ -3157,7 +3208,11 @@ mod pyshinqlx_game_tests {
             .with_execute_console_command("addscore 2 42", 1)
             .run(|| {
                 let result = Python::attach(|py| {
-                    Game::addscore(&py.get_type::<Game>(), PyInt::new(py, 2i32).as_any(), 42)
+                    Game::addscore(
+                        &py.get_type::<Game>(),
+                        pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                        42,
+                    )
                 });
                 assert!(result.is_ok());
             });

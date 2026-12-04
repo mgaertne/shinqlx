@@ -18,8 +18,8 @@ use pyo3::{
 use tap::{TapOptional, TryConv};
 
 use super::{
-    ConnectionStates, Teams, addadmin, addmod, addscore, ban, demote, mute, put, quoted_text,
-    tempban, unmute,
+    ConnectionStates, PlayerRef, Teams, addadmin, addmod, addscore, ban, demote, mute, put,
+    quoted_text, tempban, unmute,
 };
 use crate::{
     MAIN_ENGINE,
@@ -1793,39 +1793,39 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn ban(&self) -> PyResult<()> {
-        ban(self.py(), self.as_any())
+        ban(self.py(), &PlayerRef::Player(self.clone()))
     }
 
     fn tempban(&self) -> PyResult<()> {
-        tempban(self.py(), self.as_any())
+        tempban(self.py(), &PlayerRef::Player(self.clone()))
     }
 
     fn addadmin(&self) -> PyResult<()> {
-        addadmin(self.py(), self.as_any())
+        addadmin(self.py(), &PlayerRef::Player(self.clone()))
     }
 
     fn addmod(&self) -> PyResult<()> {
-        addmod(self.py(), self.as_any())
+        addmod(self.py(), &PlayerRef::Player(self.clone()))
     }
 
     fn demote(&self) -> PyResult<()> {
-        demote(self.py(), self.as_any())
+        demote(self.py(), &PlayerRef::Player(self.clone()))
     }
 
     fn mute(&self) -> PyResult<()> {
-        mute(self.py(), self.as_any())
+        mute(self.py(), &PlayerRef::Player(self.clone()))
     }
 
     fn unmute(&self) -> PyResult<()> {
-        unmute(self.py(), self.as_any())
+        unmute(self.py(), &PlayerRef::Player(self.clone()))
     }
 
     fn put(&self, team: &str) -> PyResult<()> {
-        put(self.py(), self.as_any(), team)
+        put(self.py(), &PlayerRef::Player(self.clone()), team)
     }
 
     fn addscore(&self, score: i32) -> PyResult<()> {
-        addscore(self.py(), self.as_any(), score)
+        addscore(self.py(), &PlayerRef::Player(self.clone()), score)
     }
 
     fn switch(&self, other_player: &Bound<'_, Player>) -> PyResult<()> {

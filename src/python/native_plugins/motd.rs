@@ -90,7 +90,7 @@ impl Motd {
             Plugin::play_sound(
                 &py.get_type::<Plugin>(),
                 &welcome_sound,
-                Some(player.get().clone()),
+                Some(player.clone()),
             )?;
         }
 
