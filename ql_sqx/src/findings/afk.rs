@@ -115,6 +115,10 @@ mod afk_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn a_player_without_input_for_long_is_found() {
         let found = find_in(&idle_for(16), Scope::Match);
 
@@ -129,11 +133,19 @@ mod afk_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn a_short_pause_is_not_found() {
         assert_eq!(kinds(&find_in(&idle_for(14), Scope::Match)), []);
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn moving_the_mouse_is_input() {
         let mut script = Script::match_with(&[(0, 1)]);
         script.play(0, 1000, 20_000, |time, mut input| {
@@ -145,6 +157,10 @@ mod afk_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn the_dead_are_not_afk() {
         let mut script = idle_for(16);
         script.kill(0, 500);
@@ -155,6 +171,10 @@ mod afk_tests {
     #[rstest]
     #[case::match_only(Scope::Match, 0)]
     #[case::with_warmup(Scope::MatchAndWarmup, 1)]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn the_warmup_counts_only_when_asked(#[case] scope: Scope, #[case] expected: usize) {
         let mut script = idle_for(16);
         script.warmup();

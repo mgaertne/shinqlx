@@ -221,6 +221,10 @@ mod rail_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn hits_in_the_first_command_on_target_are_found() {
         let found = find_in(&hits(6, 0, true), Scope::Match);
 
@@ -235,6 +239,10 @@ mod rail_tests {
     #[case::too_few_hits(5, 0, true)]
     #[case::aimed_before(6, 3, true)]
     #[case::firing_off_target_in_the_model(6, 0, false)]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn other_hits_are_not_found(
         #[case] count: i32,
         #[case] aimed: i32,
@@ -250,6 +258,10 @@ mod rail_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn a_small_share_among_many_hits_is_not_found() {
         let mut script = hits(6, 0, true);
         script.extend(hits(20, 3, true), 10_000);

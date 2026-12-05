@@ -86,6 +86,10 @@ mod team_damage_tests {
     #[case::team_mate(1, MeansOfDeath::Rocket, vec![FindingKind::TeamDamage { damage: 120 }])]
     #[case::enemy(2, MeansOfDeath::Rocket, vec![])]
     #[case::telefrag(1, MeansOfDeath::Telefrag, vec![])]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn damage_to_team_mates_is_found(
         #[case] target_team: u8,
         #[case] means: MeansOfDeath,
@@ -102,6 +106,10 @@ mod team_damage_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn little_damage_is_not_found() {
         let mut script = Script::match_with(&[(0, 1), (1, 1)]);
         script.frames_until(2000);

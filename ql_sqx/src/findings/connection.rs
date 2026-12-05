@@ -98,6 +98,10 @@ mod connection_tests {
     #[case::enough(5, 150, 1)]
     #[case::too_few(4, 150, 0)]
     #[case::too_short(5, 90, 0)]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn repeated_pauses_are_found(#[case] pauses: i32, #[case] pause: i32, #[case] expected: usize) {
         assert_eq!(
             find_in(&pausing(pauses, pause), Scope::Match).len(),
@@ -106,6 +110,10 @@ mod connection_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn the_finding_tells_the_count_and_the_longest_pause() {
         let found = find_in(&pausing(5, 150), Scope::Match);
 
@@ -120,6 +128,10 @@ mod connection_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "plays a made-up match frame by frame, which takes minutes in Miri"
+    )]
     fn pauses_while_dead_do_not_count() {
         let mut script = pausing(5, 150);
         script.kill(0, 500);
