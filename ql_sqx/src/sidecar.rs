@@ -80,6 +80,27 @@ pub struct Review {
     pub rail_first_command_hits: u32,
     /// See [`Thresholds::rail_first_command_percent`].
     pub rail_first_command_percent: u32,
+    /// See [`Thresholds::tracking_frames`].
+    #[serde(default = "default_tracking_frames")]
+    pub tracking_frames: u32,
+    /// See [`Thresholds::tracking_percent`].
+    #[serde(default = "default_tracking_percent")]
+    pub tracking_percent: u32,
+    /// See [`Thresholds::tracking_factor`].
+    #[serde(default = "default_tracking_factor")]
+    pub tracking_factor: u32,
+}
+
+fn default_tracking_frames() -> u32 {
+    Thresholds::default().tracking_frames
+}
+
+fn default_tracking_percent() -> u32 {
+    Thresholds::default().tracking_percent
+}
+
+fn default_tracking_factor() -> u32 {
+    Thresholds::default().tracking_factor
 }
 
 impl Review {
@@ -94,6 +115,9 @@ impl Review {
             gaps: thresholds.gaps,
             rail_first_command_hits: thresholds.rail_first_command_hits,
             rail_first_command_percent: thresholds.rail_first_command_percent,
+            tracking_frames: thresholds.tracking_frames,
+            tracking_percent: thresholds.tracking_percent,
+            tracking_factor: thresholds.tracking_factor,
         }
     }
 }

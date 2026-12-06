@@ -152,6 +152,13 @@ impl Game {
         }
     }
 
+    /// Whether the client is a player, not a bot: the game tells no SteamID of bots.
+    pub(super) fn is_human(&self, client: u8) -> bool {
+        self.stay_of(client)
+            .and_then(|index| self.stay(index))
+            .is_some_and(|stay| stay.steam_id.is_some())
+    }
+
     /// The stay a client number belongs to now.
     pub(super) fn stay_of(&self, client: u8) -> Option<usize> {
         self.current.get(&client).copied()

@@ -1308,7 +1308,7 @@ class DemoFinding:
 
     @property
     def kind(self) -> str:
-        """The kind: ``afk``, ``team_damage``, ``connection`` or ``rail_first_command``."""
+        """The kind: ``afk``, ``team_damage``, ``connection``, ``rail_first_command`` or ``tracking``."""
     @property
     def suspicious(self) -> bool:
         """Whether it hints at a broken rule; such a finding asks to keep the recording."""

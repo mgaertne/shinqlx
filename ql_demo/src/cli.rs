@@ -76,6 +76,15 @@ struct ThresholdArgs {
     /// The share of these hits among all railgun hits of the player.
     #[arg(long, value_name = "PERCENT", default_value_t = Thresholds::default().rail_first_command_percent)]
     rail_first_percent: u32,
+    /// Firing frames with a hitscan weapon a player needs to be compared with the others.
+    #[arg(long, value_name = "COUNT", default_value_t = Thresholds::default().tracking_frames)]
+    tracking_frames: u32,
+    /// The share of these frames with the view on an enemy.
+    #[arg(long, value_name = "PERCENT", default_value_t = Thresholds::default().tracking_percent)]
+    tracking_percent: u32,
+    /// How many times the average share of the other players that share has to be.
+    #[arg(long, value_name = "FACTOR", default_value_t = Thresholds::default().tracking_factor)]
+    tracking_factor: u32,
 }
 
 impl From<&ThresholdArgs> for Thresholds {
@@ -87,6 +96,9 @@ impl From<&ThresholdArgs> for Thresholds {
             gaps: arguments.gaps,
             rail_first_command_hits: arguments.rail_first_hits,
             rail_first_command_percent: arguments.rail_first_percent,
+            tracking_frames: arguments.tracking_frames,
+            tracking_percent: arguments.tracking_percent,
+            tracking_factor: arguments.tracking_factor,
         }
     }
 }
@@ -559,7 +571,8 @@ mod cli_tests {
     fn the_thresholds_of_findings_can_be_changed() {
         let parsed = Args::try_parse_from(
             "ql_demo findings a --afk 20 --team-damage 50 --gap 150 --gaps 3 \
-             --rail-first-hits 4 --rail-first-percent 10 --warmup"
+             --rail-first-hits 4 --rail-first-percent 10 --tracking-frames 500 \
+             --tracking-percent 20 --tracking-factor 4 --warmup"
                 .split_whitespace(),
         );
 
@@ -583,6 +596,9 @@ mod cli_tests {
                 gaps: 3,
                 rail_first_command_hits: 4,
                 rail_first_command_percent: 10,
+                tracking_frames: 500,
+                tracking_percent: 20,
+                tracking_factor: 4,
             }
         );
     }
@@ -609,6 +625,11 @@ mod cli_tests {
         FindingKind::RailFirstCommand { first: 7, hits: 9 },
         "a.dm_sqx: Someone (client 3): suspicious, 7 of 9 railgun hits in the first command on \
          the target: at 1:05, 2:10\n"
+    )]
+    #[case::tracking(
+        FindingKind::Tracking { on_target: 200, firing: 400, others_percent: 5 },
+        "a.dm_sqx: Someone (client 3): suspicious, view on an enemy in 200 of 400 firing frames \
+         (50 %), the others 5 %: at 1:05, 2:10\n"
     )]
     fn a_finding_names_the_player_what_was_measured_and_when(
         #[case] kind: FindingKind,

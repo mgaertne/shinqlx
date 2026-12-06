@@ -17,12 +17,13 @@ Changes since 0.9.1.
   the bots stay as they were. Until then `set bot_predictobstacles 0` avoids the crash.
 * **Review of recordings:** when a recording of a match is complete, the thread that wrote it looks through it for
   moments worth a review by the admins, as `ql_demo findings` does: players without any input, damage to team mates,
-  repeated gaps in the commands and, as the only suspicious finding, railgun hits fired in the first command on the
-  target. The `.json` file of the recording notes the findings with the moments to look at (`findings`) and the
+  repeated gaps in the commands and, as suspicious findings, railgun hits fired in the first command on the target
+  and a view that stays on an enemy while firing far more often than that of the other players (`tracking`, bots and
+  spectators left out). The `.json` file of the recording notes the findings with the moments to look at (`findings`) and the
   thresholds (`review`), and the log names them. A suspicious finding asks to keep the recording, with
   `"source": "auto"` and the same retention as `!request demo`; nobody is told in the game. The cvars `qlx_demoReview`,
   `qlx_demoReviewWarmup`, `qlx_demoAutoRequest` and `qlx_demoReviewAfkSeconds`, `…TeamDamage`, `…GapMs`, `…Gaps`,
-  `…RailHits`, `…RailPercent` switch it and set the thresholds. Findings are hints, never a verdict.
+  `…RailHits`, `…RailPercent`, `…TrackFrames`, `…TrackPercent`, `…TrackFactor` switch it and set the thresholds. Findings are hints, never a verdict.
 * A request to keep a recording notes whether someone asked or the review (`source`); a request of the review never
   replaces one of a player or plugin, nor the other way round.
 * Python: `Recording.findings` with the new class `DemoFinding` (kind, suspicious, player, text, moments in

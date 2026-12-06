@@ -122,6 +122,13 @@ cvar                             default                 description
 ``qlx_demoReviewRailHits``       ``6``                   Railgun hits in the first command on the target that make a
                                                          finding ``rail_first_command``, together with:
 ``qlx_demoReviewRailPercent``    ``25``                  their share of all railgun hits of the player in percent.
+``qlx_demoReviewTrackFrames``    ``300``                 Firing frames with a hitscan weapon (machinegun, shotgun,
+                                                         lightning gun, railgun) that a player needs to be compared
+                                                         with the others, for a finding ``tracking``.
+``qlx_demoReviewTrackPercent``   ``15``                  The share of these frames with the view on an enemy, in
+                                                         percent, and
+``qlx_demoReviewTrackFactor``    ``3``                   how many times the average share of the other players it has
+                                                         to be.
 ================================ ======================= ==============================================================
 
 For the times and sizes, ``0`` means no limit. The review cvars are read when a recording starts and apply to it.
@@ -140,7 +147,13 @@ finding                what it means
 ``team_damage``        health and armor team mates lost through the player, telefrags aside
 ``connection``         the commands of the player paused again and again
 ``rail_first_command`` *suspicious:* railgun hits fired in the very first command that aimed at the target
+``tracking``           *suspicious:* the view stayed on an enemy while firing a hitscan weapon far more often than that of
+                       the other players
 ====================== ====================================================================================
+
+``tracking`` compares the players of one recording with each other, so it needs at least two players who fire enough.
+Bots, whom the game gives no SteamID, are neither judged nor part of the average, and spectators do not count. On a
+server with a single strong player it can still find nothing, because there is nobody to compare with.
 
 ``connection`` and ``rail_first_command`` need the inputs of the players (``qlx_demoUsercmds 1``). The ``.json`` file
 holds every finding with the player, what was measured and the moments to look at in milliseconds since the begin of the

@@ -82,6 +82,9 @@ fn review_settings(number: &impl Fn(&str, u64) -> u64) -> ReviewSettings {
                 "qlx_demoReviewRailPercent",
                 defaults.rail_first_command_percent,
             ),
+            tracking_frames: count("qlx_demoReviewTrackFrames", defaults.tracking_frames),
+            tracking_percent: count("qlx_demoReviewTrackPercent", defaults.tracking_percent),
+            tracking_factor: count("qlx_demoReviewTrackFactor", defaults.tracking_factor),
         },
         scope: if number("qlx_demoReviewWarmup", 0) != 0 {
             Scope::MatchAndWarmup
@@ -143,6 +146,9 @@ mod settings_tests {
             ("qlx_demoReviewGaps", "8"),
             ("qlx_demoReviewRailHits", "10"),
             ("qlx_demoReviewRailPercent", "40"),
+            ("qlx_demoReviewTrackFrames", "500"),
+            ("qlx_demoReviewTrackPercent", "20"),
+            ("qlx_demoReviewTrackFactor", "4"),
             ("qlx_demoReviewWarmup", "1"),
             ("qlx_demoAutoRequest", "0"),
         ]);
@@ -157,6 +163,9 @@ mod settings_tests {
                     gaps: 8,
                     rail_first_command_hits: 10,
                     rail_first_command_percent: 40,
+                    tracking_frames: 500,
+                    tracking_percent: 20,
+                    tracking_factor: 4,
                 },
                 scope: Scope::MatchAndWarmup,
                 auto_request: false,

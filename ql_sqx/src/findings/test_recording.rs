@@ -1,6 +1,6 @@
 //! Made-up recordings for the tests of the detectors.
 
-use alloc::{collections::BTreeMap, format, vec::Vec};
+use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
 
 use super::{Finding, FindingKind, Scope, Thresholds, find};
 use crate::{
@@ -29,6 +29,8 @@ pub(super) struct Script {
     deaths: BTreeMap<u8, i32>,
     items: Vec<(i32, Item)>,
     last_inputs: BTreeMap<u8, Input>,
+    fires: Vec<(u8, i32, i32, f32)>,
+    bots: Vec<u8>,
     now: i32,
 }
 
@@ -42,6 +44,8 @@ impl Script {
             deaths: BTreeMap::new(),
             items: Vec::new(),
             last_inputs: BTreeMap::new(),
+            fires: Vec::new(),
+            bots: Vec::new(),
             now: 0,
         }
     }
@@ -52,6 +56,16 @@ impl Script {
 
     pub(super) fn place(&mut self, client: u8, origin: [f32; 3]) {
         self.places.insert(client, origin);
+    }
+
+    /// The client fires a hitscan weapon with the view at a yaw, from one time up to another.
+    pub(super) fn fire(&mut self, client: u8, from: i32, to: i32, yaw: f32) {
+        self.fires.push((client, from, to, yaw));
+    }
+
+    /// The game tells no SteamID of the client.
+    pub(super) fn bot(&mut self, client: u8) {
+        self.bots.push(client);
     }
 
     pub(super) fn kill(&mut self, client: u8, time: i32) {
@@ -155,6 +169,15 @@ impl Script {
         }
         let dead = self.deaths.get(&client).is_some_and(|&death| time >= death);
         state.stats[0] = if dead { 0 } else { 100 };
+        if let Some(&(_, _, _, yaw)) = self
+            .fires
+            .iter()
+            .find(|&&(who, from, to, _)| who == client && (from..to).contains(&time))
+        {
+            state.fields[fields::player_field("weapon")] = Weapon::LightningGun.number();
+            state.fields[fields::player_field("eFlags")] = 0x100;
+            state.fields[fields::player_field("viewangles[1]")] = float_bits(yaw);
+        }
         state
     }
 
@@ -166,9 +189,14 @@ impl Script {
         };
         let mut configstrings = Vec::from([(WARMUP, warmup.as_bytes().to_vec())]);
         configstrings.extend(self.teams.iter().map(|&(client, team)| {
+            let steam = if self.bots.contains(&client) {
+                String::new()
+            } else {
+                format!("\\st\\7656119800000000{client}")
+            };
             (
                 FIRST_PLAYER + u16::from(client),
-                format!("n\\Player{client}\\t\\{team}\\st\\7656119800000000{client}").into_bytes(),
+                format!("n\\Player{client}\\t\\{team}{steam}").into_bytes(),
             )
         }));
         configstrings

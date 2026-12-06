@@ -71,8 +71,9 @@ The findings are hints for a human, never a verdict. Whether a rule was broken a
 | `team_damage` | health and armor team mates lost through the player, telefrags aside | `--team-damage` points (100) |
 | `connection` | the commands of the player paused again and again | `--gap` milliseconds (100), `--gaps` count (5) |
 | `rail_first_command` | railgun hits fired in the very first command that aimed at the target | `--rail-first-hits` count (6) and `--rail-first-percent` share of all railgun hits (25) |
+| `tracking` | the view stayed on an enemy while firing a hitscan weapon far more often than that of the other human players (bots are left out) | `--tracking-frames` firing frames needed (300), `--tracking-percent` share with the view on an enemy (15) and `--tracking-factor` times the average of the others (3) |
 
-Only `rail_first_command` is marked as *suspicious*; the others tell what happened. Only the match is looked at,
+Only `rail_first_command` and `tracking` are marked as *suspicious*; the others tell what happened. Only the match is looked at,
 `--warmup` adds the warmup. `connection` and `rail_first_command` need recordings with the inputs of the players
 (`qlx_demoUsercmds 1`).
 

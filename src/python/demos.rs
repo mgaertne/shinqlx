@@ -81,7 +81,7 @@ pub(crate) struct DemoFinding {
 
 #[pymethods]
 impl DemoFinding {
-    /// The kind: `afk`, `team_damage`, `connection` or `rail_first_command`.
+    /// The kind: `afk`, `team_damage`, `connection`, `rail_first_command` or `tracking`.
     #[getter]
     fn kind(&self) -> &str {
         &self.kind
