@@ -27,8 +27,12 @@
 //!   `qlx_steamQueryRate`, `qlx_steamQueryBurst` and `qlx_steamQueryGlobalRate`; the rules query has its own limits
 //!   in `qlx_steamQueryRulesRate`, `qlx_steamQueryRulesBurst` and `qlx_steamQueryRulesGlobalRate`, and
 //!   `qlx_steamQueryDropRules` drops it.
-//! * `patches`: enables `clientkick-fix`, `zmq-rcon-fix` and `steam-query-limit`. Disabled by
-//!   default as a group, the last two are part of the default features on their own.
+//! * `patches`: enables `clientkick-fix`, `zmq-rcon-fix`, `steam-query-limit` and `botlib-route-fix`. Disabled by
+//!   default as a group, `zmq-rcon-fix` and `steam-query-limit` are part of the default features on their own.
+//! * `botlib-route-fix`: keeps the bots from crashing the server in the botlib of the engine. A route to an area
+//!   without a cluster leaves a cache without data in the slot of the first area of cluster 1, and `AAS_PredictRoute`
+//!   (`bot_predictobstacles`) reads reachabilities behind its end. The replacement of `AAS_AreaRouteToGoalArea` reports
+//!   no route for such areas. Disabled by default.
 //! * `zmq-rcon-fix` (default): protects the server from dead ZMQ RCON clients. It drops the engine's report
 //!   `zmq RCON client disconnected: ...` before it reaches `Com_Printf`, because the engine reports each deletion of a
 //!   dead client through `Com_Printf`, which enters its client loop again and can leave the outer loop with a freed

@@ -160,8 +160,10 @@ zmq-rcon-fix = []
 zmq-stats = ["dep:arzmq", "dep:async-io", "dep:futures"]
 # race maps: keep the run time on repeated touches and let target_init triggers honour their KEEP* spawnflags, experimental
 race-hooks = []
-# clientkick-fix, zmq-rcon-fix and steam-query-limit
-patches = ["clientkick-fix", "zmq-rcon-fix", "steam-query-limit"]
+# keep the bots from routing into the cache slot of areas without a cluster, which crashes the server in the botlib of the engine
+botlib-route-fix = []
+# clientkick-fix, zmq-rcon-fix, steam-query-limit and botlib-route-fix
+patches = ["clientkick-fix", "zmq-rcon-fix", "steam-query-limit", "botlib-route-fix"]
 # server side recording of demos, experimental
 demo-recording = ["dep:ql_sqx"]
 # expose internals to the benchmarks, not meant for production builds

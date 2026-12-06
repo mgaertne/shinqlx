@@ -27,6 +27,8 @@ use {
     procfs::process::MemoryMap,
 };
 
+#[cfg(any(target_os = "linux", test))]
+use super::relative_target;
 use crate::engine::FindCVar;
 
 const DISCONNECT_NOTICE_PREFIX: &str = "zmq RCON client disconnected: ";
@@ -97,24 +99,6 @@ pub(crate) struct RconSocket {
 unsafe impl Send for RconSocket {}
 // SAFETY: see `Send`; sharing the reference gives no access beyond reading the slot.
 unsafe impl Sync for RconSocket {}
-
-/// What an instruction with a 32-bit displacement relative to its end refers to.
-///
-/// # Safety
-///
-/// `code + disp_offset` must be readable for four bytes.
-#[cfg(any(target_os = "linux", test))]
-unsafe fn relative_target(
-    code: *const u8,
-    disp_offset: usize,
-    instruction_end: usize,
-) -> *const u8 {
-    // SAFETY: guaranteed by the caller.
-    let displacement = unsafe { code.add(disp_offset).cast::<i32>().read_unaligned() };
-    let displacement = isize::try_from(displacement).unwrap_or_default();
-    code.wrapping_add(instruction_end)
-        .wrapping_offset(displacement)
-}
 
 impl RconSocket {
     /// Finds the socket pointer and the option setter of the ZMQ library in the engine.

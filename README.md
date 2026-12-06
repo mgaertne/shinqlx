@@ -126,7 +126,8 @@ exec $basepath/run_server_shinqlx.sh \
 |---------------------|---------|-----------------------------------------------------------------------------------|
 | `alloc`             | yes     | jemalloc (mimalloc on Windows) as global allocator                                |
 | `steam-query-limit` | yes     | rate limit for server queries against reflection and floods                       |
-| `patches`           | no      | enables `clientkick-fix`, `zmq-rcon-fix` and `steam-query-limit`                |
+| `patches`           | no      | enables `clientkick-fix`, `zmq-rcon-fix`, `steam-query-limit` and `botlib-route-fix` |
+| `botlib-route-fix`  | no      | keeps the bots from routing into a cache slot of the botlib that crashes the server (routes to areas without a cluster) |
 | `race-hooks`        | no      | race maps: touching a start point again keeps the run time, `target_init` triggers honour their KEEP* spawnflags, experimental |
 | `clientkick-fix`    | no      | patch for the callvote clientkick lookup in `qagame`, experimental                |
 | `fps-patch`         | no      | `sv_fps` can be set from 10 to 250, default 125, see [Server frame rate](#server-frame-rate), experimental |

@@ -118,6 +118,8 @@ pub enum QuakeLiveFunction {
     Zsock_SetRouterMandatory,
     #[cfg(any(all(target_os = "linux", feature = "zmq-rcon-fix"), test))]
     Rcon_SocketInit,
+    #[cfg(any(all(target_os = "linux", feature = "botlib-route-fix"), test))]
+    AAS_AreaRouteToGoalArea,
     #[cfg(any(target_os = "linux", test))]
     FS_ReadFile,
     #[cfg(any(target_os = "linux", test))]
@@ -213,6 +215,8 @@ impl QuakeLiveFunction {
             QuakeLiveFunction::Zsock_SetRouterMandatory => b"\x53\x48\x89\xfb\x48\x83\xec\x10\x48\x85\xff\x89\x74\x24\x0c\x0f\x84\x00\x00\x00\x00\xe8\x00\x00\x00\x00\x83\xf8\x06\x48\x89\xdf\x75\x00\xe8\x00\x00\x00\x00\x48\x8d\x54\x24\x0c\xb9\x04\x00\x00\x00\xbe\x21\x00\x00\x00\x48\x89\xc7\xe8\x00\x00\x00\x00\x85",
             #[cfg(any(all(target_os = "linux", feature = "zmq-rcon-fix"), test))]
             QuakeLiveFunction::Rcon_SocketInit => b"\xbf\xe5\x20\x51\x00\x31\xc0\xe8\x00\x00\x00\x00\x48\x8b\x3d\x00\x00\x00\x00\xe8\x00\x00\x00\x00\x48\x89\x05\x00\x00\x00\x00\x5b\xc3",
+            #[cfg(any(all(target_os = "linux", feature = "botlib-route-fix"), test))]
+            QuakeLiveFunction::AAS_AreaRouteToGoalArea => b"\x8b\x05\x00\x00\x00\x00\x85\xc0\x74\x00\x41\x57\x41\x56\x4d\x89\xc6\x41\x55\x4d\x89\xcd\x41\x54\x55\x89\xd5\x53\x89\xfb\x48\x83\xec\x00\x39\xd7\x0f\x84\x00\x00\x00\x00\x85\xff\x7e\x00\x8b\x05\x00\x00\x00\x00\x39\xc7\x7d\x00\x85\xd2\x7e\x00\x39\xc2\x49\x89\xf7\x41\x89\xcc\x7c\x00",
             #[cfg(any(target_os = "linux", test))]
             QuakeLiveFunction::FS_ReadFile => b"\x41\x55\x41\x54\x55\x48\x89\xf5\x53\x48\x89\xfb\x48\x83\xec\x18\x48\x83\x3d\x00\x00\x00\x00\x00\x0f\x84\x00\x00\x00\x00\x48\x85\xdb\x0f\x84\x00\x00\x00\x00",
             #[cfg(any(target_os = "linux", test))]
@@ -327,6 +331,10 @@ impl QuakeLiveFunction {
             }
             #[cfg(any(all(target_os = "linux", feature = "zmq-rcon-fix"), test))]
             QuakeLiveFunction::Rcon_SocketInit => b"XXXXXXXX----XXX----X----XXX----XX",
+            #[cfg(any(all(target_os = "linux", feature = "botlib-route-fix"), test))]
+            QuakeLiveFunction::AAS_AreaRouteToGoalArea => {
+                b"XX----XXX-XXXXXXXXXXXXXXXXXXXXXXX-XXXX----XXX-XX----XXX-XXX-XXXXXXXXX-"
+            }
             #[cfg(any(target_os = "linux", test))]
             QuakeLiveFunction::FS_ReadFile => b"XXXXXXXXXXXXXXXXXXX----XXX----XXXXX----",
             #[cfg(any(target_os = "linux", test))]
@@ -492,6 +500,7 @@ mod quake_live_function_tests {
         "Zsock_SetRouterMandatory"
     )]
     #[case(QuakeLiveFunction::Rcon_SocketInit, "Rcon_SocketInit")]
+    #[case(QuakeLiveFunction::AAS_AreaRouteToGoalArea, "AAS_AreaRouteToGoalArea")]
     #[case(QuakeLiveFunction::FS_ReadFile, "FS_ReadFile")]
     #[case(QuakeLiveFunction::FS_FreeFile, "FS_FreeFile")]
     #[case(QuakeLiveFunction::FS_ListFilteredFiles, "FS_ListFilteredFiles")]
@@ -558,6 +567,7 @@ mod quake_live_function_tests {
     #[case(QuakeLiveFunction::SV_HandleSteamPacket, b"\x8b\x15\x00\x00\x00\x00\x31\xc0\x85\xd2\x75\x00\xc3\x0f\x1f\x00\x41\x54\x55\x48\x89\xf5\x53\x0f\xb6\x57\x04\x48\x89\xfb\x0f\xb6\x47\x05\x0f\xb6\x4f\x07\xc1\xe2\x18\xc1\xe0\x10\x01\xc2\x0f\xb6\x47\x06")]
     #[case(QuakeLiveFunction::Zsock_SetRouterMandatory, b"\x53\x48\x89\xfb\x48\x83\xec\x10\x48\x85\xff\x89\x74\x24\x0c\x0f\x84\x00\x00\x00\x00\xe8\x00\x00\x00\x00\x83\xf8\x06\x48\x89\xdf\x75\x00\xe8\x00\x00\x00\x00\x48\x8d\x54\x24\x0c\xb9\x04\x00\x00\x00\xbe\x21\x00\x00\x00\x48\x89\xc7\xe8\x00\x00\x00\x00\x85")]
     #[case(QuakeLiveFunction::Rcon_SocketInit, b"\xbf\xe5\x20\x51\x00\x31\xc0\xe8\x00\x00\x00\x00\x48\x8b\x3d\x00\x00\x00\x00\xe8\x00\x00\x00\x00\x48\x89\x05\x00\x00\x00\x00\x5b\xc3")]
+    #[case(QuakeLiveFunction::AAS_AreaRouteToGoalArea, b"\x8b\x05\x00\x00\x00\x00\x85\xc0\x74\x00\x41\x57\x41\x56\x4d\x89\xc6\x41\x55\x4d\x89\xcd\x41\x54\x55\x89\xd5\x53\x89\xfb\x48\x83\xec\x00\x39\xd7\x0f\x84\x00\x00\x00\x00\x85\xff\x7e\x00\x8b\x05\x00\x00\x00\x00\x39\xc7\x7d\x00\x85\xd2\x7e\x00\x39\xc2\x49\x89\xf7\x41\x89\xcc\x7c\x00")]
     #[case(QuakeLiveFunction::FS_ReadFile, b"\x41\x55\x41\x54\x55\x48\x89\xf5\x53\x48\x89\xfb\x48\x83\xec\x18\x48\x83\x3d\x00\x00\x00\x00\x00\x0f\x84\x00\x00\x00\x00\x48\x85\xdb\x0f\x84\x00\x00\x00\x00")]
     #[case(QuakeLiveFunction::FS_FreeFile, b"\x48\x83\x3d\x00\x00\x00\x00\x00\x53\x48\x89\xfb\x74\x00\x48\x85\xdb\x74\x00\x48\x89\xdf\x83\x2d\x00\x00\x00\x00\x01\xe8\x00\x00\x00\x00\x8b\x05\x00\x00\x00\x00\x85\xc0")]
     #[case(QuakeLiveFunction::FS_ListFilteredFiles, b"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x48\x89\xd5\x53\x48\x81\xec\x68\x81\x00\x00\x64\x48\x8b\x04\x25\x28\x00\x00\x00\x48\x89\x84\x24\x58\x81\x00\x00\x31\xc0\x48\x83\x3d\x00\x00\x00\x00\x00")]
@@ -750,6 +760,10 @@ mod quake_live_function_tests {
         b"XXXXXXXX----XXX----X----XXX----XX"
     )]
     #[case(
+        QuakeLiveFunction::AAS_AreaRouteToGoalArea,
+        b"XX----XXX-XXXXXXXXXXXXXXXXXXXXXXX-XXXX----XXX-XX----XXX-XXX-XXXXXXXXX-"
+    )]
+    #[case(
         QuakeLiveFunction::FS_ReadFile,
         b"XXXXXXXXXXXXXXXXXXX----XXX----XXXXX----"
     )]
@@ -775,6 +789,27 @@ mod quake_live_function_tests {
 
     fn replacement_test_func() -> String {
         "replacement".into()
+    }
+
+    #[rstest]
+    #[case(QuakeLiveFunction::AAS_AreaRouteToGoalArea)]
+    #[case(QuakeLiveFunction::SV_HandleSteamPacket)]
+    #[case(QuakeLiveFunction::Rcon_SocketInit)]
+    fn pattern_and_mask_have_the_same_length_and_match_any_byte_at_wildcards(
+        #[case] func: QuakeLiveFunction,
+    ) {
+        let (pattern, mask) = (func.pattern(), func.mask());
+        assert_eq!(pattern.len(), mask.len());
+        let code: Vec<u8> = pattern
+            .iter()
+            .zip(mask)
+            .map(|(byte, mask)| if *mask == b'X' { *byte } else { 0xaa })
+            .collect();
+
+        // SAFETY: the vector is readable for its whole length.
+        let found = unsafe { pattern_search(code.as_ptr(), code.len(), func) };
+
+        assert_eq!(found, Some(0));
     }
 
     #[test]

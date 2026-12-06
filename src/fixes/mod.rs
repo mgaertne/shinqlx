@@ -4,6 +4,8 @@ use core::fmt;
 #[cfg(target_os = "linux")]
 use procfs::process::MemoryMap;
 
+#[cfg(any(all(target_os = "linux", feature = "botlib-route-fix"), test))]
+pub(crate) mod botlib_route_fix;
 #[cfg(feature = "clientkick-fix")]
 pub(crate) mod clientkick_fix;
 #[cfg(unix)]
@@ -19,12 +21,38 @@ pub(crate) mod sv_fps_patch;
 #[cfg(feature = "zmq-rcon-fix")]
 pub(crate) mod zmq_rcon;
 
+/// What an instruction with a 32-bit displacement relative to its end refers to.
+///
+/// # Safety
+///
+/// `code + disp_offset` must be readable for four bytes.
+#[cfg(any(
+    all(
+        target_os = "linux",
+        any(feature = "zmq-rcon-fix", feature = "botlib-route-fix")
+    ),
+    test
+))]
+unsafe fn relative_target(
+    code: *const u8,
+    disp_offset: usize,
+    instruction_end: usize,
+) -> *const u8 {
+    // SAFETY: guaranteed by the caller.
+    let displacement = unsafe { code.add(disp_offset).cast::<i32>().read_unaligned() };
+    let displacement = isize::try_from(displacement).unwrap_or_default();
+    code.wrapping_add(instruction_end)
+        .wrapping_offset(displacement)
+}
+
 /// Looks up what the fixes need in the code of the engine.
 #[cfg(target_os = "linux")]
 pub(crate) fn engine_functions_found(maps: &[&MemoryMap]) {
     #[cfg(feature = "zmq-rcon-fix")]
     zmq_rcon::register_socket_of(maps);
-    #[cfg(not(feature = "zmq-rcon-fix"))]
+    #[cfg(feature = "botlib-route-fix")]
+    botlib_route_fix::install(maps);
+    #[cfg(not(any(feature = "zmq-rcon-fix", feature = "botlib-route-fix")))]
     let _ = maps;
 }
 

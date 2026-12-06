@@ -6,6 +6,15 @@ Changes since 0.9.1.
 
 ### shinqlx
 
+* **New feature `botlib-route-fix` (not in the default features, part of `patches`):** the server could crash while
+  bots played, on every map with bots, most often with bots only. The botlib of the engine keeps its routing caches
+  in `clusterareacache[cluster][area]`; cluster 0 holds the areas outside of every cluster and has no areas, so its
+  list starts where the list of cluster 1 does. A route to an area without a cluster put a cache without data in that
+  slot, a later route to the first area of cluster 1 was served from it, and `AAS_PredictRoute` (called by the bots with
+  `bot_predictobstacles 1`) read reachabilities behind its end. The feature replaces `AAS_AreaRouteToGoalArea` and
+  reports no route whenever the start or goal area has no cluster. The engine found no route from such a start area
+  before, and the caches of such goal areas carried no data. If the engine function is not found, the log says so and
+  the bots stay as they were. Until then `set bot_predictobstacles 0` avoids the crash.
 * **Review of recordings:** when a recording of a match is complete, the thread that wrote it looks through it for
   moments worth a review by the admins, as `ql_demo findings` does: players without any input, damage to team mates,
   repeated gaps in the commands and, as the only suspicious finding, railgun hits fired in the first command on the

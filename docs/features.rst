@@ -25,8 +25,10 @@ feature                         default what it does
 :ref:`feature-fps-patch`        no      higher server frame rates
 :ref:`feature-zmq-stats`        no      reads the stats from the ZMQ socket of the server
 :ref:`feature-clientkick-fix`   no      patch for the callvote clientkick lookup of the game
-``patches``                     no      ``clientkick-fix``, ``zmq-rcon-fix`` and
-                                        ``steam-query-limit``
+``botlib-route-fix``            no      keeps the bots from crashing the server with a route to
+                                        an area without a cluster
+``patches``                     no      ``clientkick-fix``, ``zmq-rcon-fix``,
+                                        ``steam-query-limit`` and ``botlib-route-fix``
 =============================== ======= ===========================================================
 
 .. _features-install:
