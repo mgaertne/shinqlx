@@ -37,6 +37,8 @@ pub(crate) enum Action {
     Faster,
     PreviousRequest,
     NextRequest,
+    PreviousFinding,
+    NextFinding,
     PreviousPlayer,
     NextPlayer,
     NextCamera,
@@ -128,6 +130,8 @@ impl Action {
             | Self::Faster
             | Self::PreviousRequest
             | Self::NextRequest
+            | Self::PreviousFinding
+            | Self::NextFinding
             | Self::PreviousPlayer
             | Self::NextPlayer
             | Self::NextCamera
@@ -287,6 +291,8 @@ pub(crate) const SHORTCUTS: &[(Action, KeyboardShortcut, &str)] = &[
     (Action::Faster, plain(Key::Equals), "Faster"),
     (Action::PreviousRequest, shifted(Key::R), "Previous request"),
     (Action::NextRequest, plain(Key::R), "Next request"),
+    (Action::PreviousFinding, shifted(Key::F), "Previous finding"),
+    (Action::NextFinding, plain(Key::F), "Next finding"),
     (
         Action::PreviousPlayer,
         plain(Key::ArrowUp),

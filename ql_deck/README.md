@@ -326,6 +326,7 @@ In a preview:
 | `,`, `.`           | One frame back or ahead                     |
 | `-`, `+`           | Slower or faster                            |
 | `Shift+R`, `R`     | Previous or next request                    |
+| `Shift+F`, `F`     | Previous or next finding                    |
 | `↑`, `↓`           | Follow the player above or below            |
 | `C`                | Change the camera                           |
 | `W`, `A`, `S`, `D` | Fly the camera, faster with `Shift`         |

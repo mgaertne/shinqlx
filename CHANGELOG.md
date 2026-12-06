@@ -125,7 +125,7 @@ Changes since 0.9.1.
 * The list of recordings shows `auto` instead of `yes` when only the review of the server asked to keep a recording,
   and the details name the review as the one who asked.
 * The preview lists the findings of the review as moments and marks them on the time line, suspicious ones in magenta
-  and the others in cyan; the check mark "Findings" hides them.
+  and the others in cyan; the check mark "Findings" hides them. `F` and `Shift+F` jump to the next and previous finding.
 
 ### Internal
 

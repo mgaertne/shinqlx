@@ -316,6 +316,20 @@ impl Stage {
                 viewer.jump(places, way);
             }
         }
+        for (action, way) in [
+            (Action::PreviousFinding, Way::Back),
+            (Action::NextFinding, Way::Ahead),
+        ] {
+            if pressed(action) {
+                let places = self
+                    .loaded
+                    .notes
+                    .iter()
+                    .filter(|note| note.noted != Noted::Request)
+                    .map(|note| note.at.saturating_sub(LEAD));
+                viewer.jump(places, way);
+            }
+        }
         if free {
             for (action, way) in [
                 (Action::PreviousPlayer, Way::Back),
