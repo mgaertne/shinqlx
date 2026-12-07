@@ -129,7 +129,7 @@ mod linux {
         EVENT_SLOT, MATCH_REPORT, REPORT_SLOT, locate_import, queue_message, socket_message,
     };
     #[cfg(feature = "zmq-stats")]
-    use crate::{MAIN_ENGINE, engine::FindCVar};
+    use crate::composition;
 
     type ImportFn = extern "C" fn(*mut c_void, c_int, *const c_char, *const c_void);
     type ImportDetour = TypedDetour<ImportFn>;
@@ -252,11 +252,10 @@ mod linux {
     /// With the `zmq-stats` feature the messages come from the socket while `zmq_stats_enable` is set.
     #[cfg(feature = "zmq-stats")]
     fn feed_wanted() -> bool {
-        MAIN_ENGINE.load().as_ref().is_some_and(|main_engine| {
-            main_engine
-                .find_cvar("zmq_stats_enable")
-                .is_none_or(|cvar| cvar.get_integer() == 0)
-        })
+        matches!(
+            composition::cvars().get_integer("zmq_stats_enable"),
+            Ok(None | Some(0))
+        )
     }
 
     #[cfg(not(feature = "zmq-stats"))]
