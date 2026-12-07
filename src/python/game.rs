@@ -15,8 +15,10 @@ use super::{
     opsay, put, set_teamsize, tempban, unban, unlock, unmute,
 };
 use crate::{
-    engine::types::{CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS},
-    prelude::CurrentLevel,
+    composition,
+    engine::types::{
+        CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, roundStateState_t,
+    },
     python,
     python::{MapInfo, MemberName, PlayerRef, embed, game_enums::RoundState, prelude::*},
 };
@@ -701,9 +703,10 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
     }
 
     fn get_round_state(&self) -> PyResult<String> {
-        let current_level = CurrentLevel::try_get()
-            .map_err(|_| PyEnvironmentError::new_err("could not access the current level"))?;
-        RoundState::try_from(current_level.get_round_state())
+        let round_state = composition::level()
+            .round_state()
+            .ok_or_else(|| PyEnvironmentError::new_err("could not access the current level"))?;
+        RoundState::try_from(roundStateState_t(round_state))
             .map(|round_state| round_state.to_string())
             .map_err(PyValueError::new_err)
     }
@@ -896,9 +899,8 @@ mod pyshinqlx_game_tests {
         engine::types::{
             CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, roundStateState_t,
         },
-        prelude::*,
         python::{engine_api, engine_api::MapTitles, prelude::*, pyshinqlx_test_support},
-        test_prelude::{MockCurrentLevel, *},
+        test_prelude::*,
     };
 
     #[rstest]
@@ -1833,12 +1835,7 @@ mod pyshinqlx_game_tests {
         #[case] state: roundStateState_t,
         #[case] expected_return: &str,
     ) {
-        let current_level_try_get_ctx = MockCurrentLevel::try_get_context();
-        current_level_try_get_ctx.expect().returning(move || {
-            let mut mock_level = MockCurrentLevel::new();
-            mock_level.expect_get_round_state().return_const(state);
-            Ok(mock_level)
-        });
+        let _level = replace_level(MemoryLevel::running().with_round_state(state.0));
 
         Python::attach(|py| {
             let game = Bound::new(py, default_game()).expect("this should not happen");
@@ -1860,14 +1857,7 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_round_state_for_a_value_unknown_to_shinqlx(_pyshinqlx_setup: ()) {
-        let current_level_try_get_ctx = MockCurrentLevel::try_get_context();
-        current_level_try_get_ctx.expect().returning(|| {
-            let mut mock_level = MockCurrentLevel::new();
-            mock_level
-                .expect_get_round_state()
-                .return_const(roundStateState_t(42));
-            Ok(mock_level)
-        });
+        let _level = replace_level(MemoryLevel::running().with_round_state(42));
 
         Python::attach(|py| {
             let game = Bound::new(py, default_game()).expect("this should not happen");
@@ -1881,10 +1871,7 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_round_state_without_a_level(_pyshinqlx_setup: ()) {
-        let current_level_try_get_ctx = MockCurrentLevel::try_get_context();
-        current_level_try_get_ctx
-            .expect()
-            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+        let _level = replace_level(MemoryLevel::default());
 
         Python::attach(|py| {
             let game = Bound::new(py, default_game()).expect("this should not happen");

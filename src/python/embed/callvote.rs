@@ -1,4 +1,4 @@
-use crate::{prelude::*, python::prelude::*};
+use crate::{composition, python::prelude::*};
 
 /// Calls a vote as if started by the server and not a player.
 #[pyfunction(name = "callvote", signature = (vote, vote_disp, vote_time=None), text_signature = "(vote, vote_disp, vote_time=None)")]
@@ -9,19 +9,16 @@ pub(crate) fn pyshinqlx_callvote(
     vote_time: Option<i32>,
 ) {
     py.detach(|| {
-        if let Ok(mut current_level) = CurrentLevel::try_get() {
-            current_level.callvote(vote, vote_disp, vote_time);
-        }
+        composition::level().call_vote(vote, vote_disp, vote_time);
     })
 }
 
 #[cfg(test)]
 mod callvote_tests {
-    use mockall::predicate;
+    use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use crate::{
-        prelude::*,
         python::{embed::pyshinqlx_callvote, prelude::*},
         test_prelude::*,
     };
@@ -30,34 +27,32 @@ mod callvote_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn callvote_with_no_current_level(_pyshinqlx_setup: ()) {
-        let level_ctx = MockCurrentLevel::try_get_context();
-        level_ctx
-            .expect()
-            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+        let level = MemoryLevel::default();
+        let _level = replace_level(level.clone());
 
         Python::attach(|py| pyshinqlx_callvote(py, "map thunderstruck", "map thunderstruck", None));
+
+        assert_eq!(level.calls(), []);
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn callvote_with_current_level_calls_vote(_pyshinqlx_setup: ()) {
-        let level_ctx = MockCurrentLevel::try_get_context();
-        level_ctx.expect().returning(|| {
-            let mut mock_level = MockCurrentLevel::new();
-            mock_level
-                .expect_callvote()
-                .with(
-                    predicate::eq("map theatreofpain"),
-                    predicate::eq("map Theatre of Pain"),
-                    predicate::eq(Some(10)),
-                )
-                .times(1);
-            Ok(mock_level)
-        });
+        let level = MemoryLevel::running();
+        let _level = replace_level(level.clone());
 
         Python::attach(|py| {
             pyshinqlx_callvote(py, "map theatreofpain", "map Theatre of Pain", Some(10))
         });
+
+        assert_eq!(
+            level.calls(),
+            [LevelCall::CallVote {
+                vote: "map theatreofpain".to_owned(),
+                display: "map Theatre of Pain".to_owned(),
+                vote_time: Some(10),
+            }]
+        );
     }
 }

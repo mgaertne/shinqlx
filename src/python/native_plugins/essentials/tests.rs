@@ -23,7 +23,7 @@ use crate::{
             RECORDED_VOTE_STATES, ReplacedGlobal, RestoredAttribute, default_test_player_info,
         },
     },
-    test_prelude::{MockCurrentLevel, *},
+    test_prelude::*,
 };
 
 const STOP_ALL: i32 = PythonReturnCodes::RET_STOP_ALL as i32;
@@ -165,12 +165,7 @@ fn with_essentials_players<F>(
     let _configstrings =
         replace_configstrings(PENDING_CONFIGSTRINGS.lock().take().unwrap_or_default());
     pyshinqlx_test_support::with_connected_teamed_players(engine, players, || {
-        let vote_time = MockCurrentLevel::try_get_context();
-        vote_time.expect().returning(|| {
-            let mut level = MockCurrentLevel::new();
-            level.expect_get_vote_time().return_const(21);
-            Ok(level)
-        });
+        let _level = replace_level(MemoryLevel::running().with_vote_time(21));
         RECORDED_VOTE_STATES.lock().clear();
         let commands = ServerCommands::capture();
         Python::attach(|py| {

@@ -16,7 +16,7 @@ use crate::{
     composition,
     engine::types::{
         CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, clientState_t, cvar_flags,
-        privileges_t, team_t, voteState_t,
+        privileges_t, team_t,
     },
     hooks::mock_hooks,
     python::{
@@ -3324,19 +3324,8 @@ fn callvote_when_vote_is_active(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn callvote_calls_vote(_pyshinqlx_setup: ()) {
-    let current_level_ctx = MockCurrentLevel::try_get_context();
-    current_level_ctx.expect().returning(|| {
-        let mut mock_level = MockCurrentLevel::new();
-        mock_level
-            .expect_callvote()
-            .withf(|vote_str, vote_disp_str, opt_time| {
-                vote_str == "map thunderstruck ca"
-                    && vote_disp_str == "map thunderstruck ca"
-                    && opt_time.is_some_and(|value| value == 30)
-            })
-            .times(1);
-        Ok(mock_level)
-    });
+    let level = MemoryLevel::running();
+    let _level = replace_level(level.clone());
 
     let _configstrings =
         replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
@@ -3358,6 +3347,15 @@ fn callvote_calls_vote(_pyshinqlx_setup: ()) {
             assert!(result.is_ok_and(|value| value),);
         });
     });
+
+    assert_eq!(
+        level.calls(),
+        [LevelCall::CallVote {
+            vote: "map thunderstruck ca".to_owned(),
+            display: "map thunderstruck ca".to_owned(),
+            vote_time: Some(30),
+        }]
+    );
 }
 
 #[rstest]
@@ -3398,90 +3396,42 @@ fn force_vote_with_unparseable_value(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn force_vote_forces_vote_passed(_pyshinqlx_setup: ()) {
-    let current_level_try_get_ctx = MockCurrentLevel::try_get_context();
-    current_level_try_get_ctx.expect().returning(|| {
-        let mut mock_level = MockCurrentLevel::new();
-        mock_level.expect_get_vote_time().return_const(21);
-        Ok(mock_level)
+    let _level = replace_level(MemoryLevel::running().with_vote_time(21));
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(1)
+            .with_client(0, 4, "", 0),
+    );
+    let control = MemoryPlayerControl::default().with_player(0);
+    let _control = replace_player_control(control.clone());
+
+    Python::attach(|py| {
+        let result = Plugin::force_vote(&py.get_type::<Plugin>(), PyBool::new(py, true).as_any());
+        assert!(result.is_ok_and(|value| value));
     });
 
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx
-        .expect()
-        .with(predicate::eq(0))
-        .returning(move |_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .return_const(clientState_t::CS_ACTIVE);
-            mock_client
-        });
-
-    MockGameEntityBuilder::default()
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_vote_state()
-                .with(predicate::eq(voteState_t::VOTE_YES))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::eq(0), || {
-            MockEngineBuilder::default().with_max_clients(1).run(|| {
-                Python::attach(|py| {
-                    let result = Plugin::force_vote(
-                        &py.get_type::<Plugin>(),
-                        PyBool::new(py, true).as_any(),
-                    );
-                    assert!(result.is_ok_and(|value| value),);
-                });
-            });
-        });
+    assert_eq!(control.applied(), [(0, PlayerChange::Vote(true))]);
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn force_vote_forces_vote_fail(_pyshinqlx_setup: ()) {
-    let current_level_try_get_ctx = MockCurrentLevel::try_get_context();
-    current_level_try_get_ctx.expect().returning(|| {
-        let mut mock_level = MockCurrentLevel::new();
-        mock_level.expect_get_vote_time().return_const(21);
-        Ok(mock_level)
+    let _level = replace_level(MemoryLevel::running().with_vote_time(21));
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(1)
+            .with_client(0, 4, "", 0),
+    );
+    let control = MemoryPlayerControl::default().with_player(0);
+    let _control = replace_player_control(control.clone());
+
+    Python::attach(|py| {
+        let result = Plugin::force_vote(&py.get_type::<Plugin>(), PyBool::new(py, false).as_any());
+        assert!(result.is_ok_and(|value| value));
     });
 
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx
-        .expect()
-        .with(predicate::eq(0))
-        .returning(move |_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .return_const(clientState_t::CS_ACTIVE);
-            mock_client
-        });
-
-    MockGameEntityBuilder::default()
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_vote_state()
-                .with(predicate::eq(voteState_t::VOTE_NO))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::eq(0), || {
-            MockEngineBuilder::default().with_max_clients(1).run(|| {
-                Python::attach(|py| {
-                    let result = Plugin::force_vote(
-                        &py.get_type::<Plugin>(),
-                        PyBool::new(py, false).as_any(),
-                    );
-                    assert!(result.is_ok_and(|value| value),);
-                });
-            });
-        });
+    assert_eq!(control.applied(), [(0, PlayerChange::Vote(false))]);
 }
 
 #[rstest]

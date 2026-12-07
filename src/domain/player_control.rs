@@ -21,6 +21,8 @@ pub(crate) enum PlayerChange {
     /// Drops the holdable item the player carries, if any.
     DropHoldable,
     Spawn,
+    /// Votes yes (`true`) or no (`false`) in the running vote.
+    Vote(bool),
 }
 
 /// Changes the players of the server.

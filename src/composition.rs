@@ -26,11 +26,12 @@ use crate::{
         cmd_slap, cmd_slay,
     },
     domain::{
-        configstring::ConfigstringStore, console::Console, cvar::CvarStore,
+        configstring::ConfigstringStore, console::Console, cvar::CvarStore, level::Level,
         player_control::PlayerControl, players::Players,
     },
     engine::{
-        EngineConfigstrings, EngineConsole, EngineCvars, EnginePlayerControl, EnginePlayers,
+        EngineConfigstrings, EngineConsole, EngineCvars, EngineLevel, EnginePlayerControl,
+        EnginePlayers,
         callbacks::{
             ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
             ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
@@ -174,6 +175,31 @@ pub(crate) struct ConfigstringsReset;
 impl Drop for ConfigstringsReset {
     fn drop(&mut self) {
         CONFIGSTRINGS.store(Arc::new(Arc::new(EngineConfigstrings)));
+    }
+}
+
+static LEVEL: LazyLock<ArcSwap<Arc<dyn Level>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineLevel)));
+
+/// The running level; the adapter of the running engine unless a test replaced it.
+pub(crate) fn level() -> Arc<dyn Level> {
+    Arc::clone(&**LEVEL.load())
+}
+
+/// Puts `level` in place of the level of the engine until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_level(level: impl Level + 'static) -> LevelReset {
+    LEVEL.store(Arc::new(Arc::new(level)));
+    LevelReset
+}
+
+#[cfg(test)]
+pub(crate) struct LevelReset;
+
+#[cfg(test)]
+impl Drop for LevelReset {
+    fn drop(&mut self) {
+        LEVEL.store(Arc::new(Arc::new(EngineLevel)));
     }
 }
 

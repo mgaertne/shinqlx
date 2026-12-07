@@ -118,13 +118,14 @@ pub(crate) mod test_prelude {
 
     pub(crate) use crate::{
         composition::{
-            replace_configstrings, replace_console, replace_cvars, replace_player_control,
-            replace_players,
+            replace_configstrings, replace_console, replace_cvars, replace_level,
+            replace_player_control, replace_players,
         },
         domain::{
             configstring::{ConfigstringStore, memory::MemoryConfigstrings},
             console::memory::MemoryConsole,
             cvar::memory::MemoryCvars,
+            level::{LevelCall, memory::MemoryLevel},
             player_control::{PlayerChange, memory::MemoryPlayerControl},
             players::memory::MemoryPlayers,
         },

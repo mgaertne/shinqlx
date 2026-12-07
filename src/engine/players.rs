@@ -53,7 +53,11 @@ mod engine_players_tests {
     use pretty_assertions::assert_eq;
 
     use super::{EnginePlayers, Players, PlayersError};
-    use crate::{domain::players::CLIENT_FREE, engine::types::clientState_t, test_prelude::*};
+    use crate::{
+        domain::players::{CLIENT_ACTIVE, CLIENT_FREE},
+        engine::types::clientState_t,
+        test_prelude::*,
+    };
 
     #[test]
     #[serial]
@@ -75,5 +79,6 @@ mod engine_players_tests {
     #[test]
     fn the_free_state_matches_the_engine() {
         assert_eq!(CLIENT_FREE, clientState_t::CS_FREE.0);
+        assert_eq!(CLIENT_ACTIVE, clientState_t::CS_ACTIVE.0);
     }
 }

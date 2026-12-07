@@ -1,23 +1,20 @@
-use crate::{prelude::*, python::prelude::*};
+use crate::{composition, python::prelude::*};
 
 /// Allows or disallows a game with a single player to go on without forfeiting, e.g. for race.
 #[pyfunction]
 #[pyo3(name = "allow_single_player")]
 pub(crate) fn pyshinqlx_allow_single_player(py: Python<'_>, allow: bool) {
     py.detach(|| {
-        if let Ok(mut current_level) = CurrentLevel::try_get() {
-            current_level.set_training_map(allow);
-        }
+        composition::level().set_training_map(allow);
     });
 }
 
 #[cfg(test)]
 mod allow_single_player_tests {
-    use mockall::predicate;
+    use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use crate::{
-        prelude::*,
         python::{embed::pyshinqlx_allow_single_player, prelude::*},
         test_prelude::*,
     };
@@ -26,28 +23,23 @@ mod allow_single_player_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn allow_single_player_with_no_current_level(_pyshinqlx_setup: ()) {
-        let level_ctx = MockCurrentLevel::try_get_context();
-        level_ctx
-            .expect()
-            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+        let level = MemoryLevel::default();
+        let _level = replace_level(level.clone());
 
         Python::attach(|py| pyshinqlx_allow_single_player(py, true));
+
+        assert_eq!(level.calls(), []);
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn allow_single_player_sets_training_map(_pyshinqlx_setup: ()) {
-        let level_ctx = MockCurrentLevel::try_get_context();
-        level_ctx.expect().returning(|| {
-            let mut mock_level = MockCurrentLevel::new();
-            mock_level
-                .expect_set_training_map()
-                .with(predicate::eq(true))
-                .times(1);
-            Ok(mock_level)
-        });
+        let level = MemoryLevel::running();
+        let _level = replace_level(level.clone());
 
         Python::attach(|py| pyshinqlx_allow_single_player(py, true));
+
+        assert_eq!(level.calls(), [LevelCall::SetTrainingMap(true)]);
     }
 }

@@ -6,7 +6,7 @@ use crate::hooks::mock_hooks::shinqlx_client_spawn;
 use crate::hooks::shinqlx_client_spawn;
 use crate::{
     domain::player_control::{PlayerChange, PlayerControl},
-    engine::{GameClient, GameEntity},
+    engine::{GameClient, GameEntity, types::voteState_t},
 };
 
 /// Adapter of the player control port: changes the entities and game clients of the running
@@ -23,6 +23,14 @@ impl PlayerControl for EnginePlayerControl {
             }),
             PlayerChange::DropHoldable => drop_holdable(client_id),
             PlayerChange::Spawn => spawn(client_id),
+            PlayerChange::Vote(pass) => with_game_client(client_id, |game_client| {
+                game_client.set_vote_state(if pass {
+                    voteState_t::VOTE_YES
+                } else {
+                    voteState_t::VOTE_NO
+                });
+                true
+            }),
             PlayerChange::Noclip(activate) => with_game_client(client_id, |game_client| {
                 let differs = game_client.get_noclip() != activate;
                 if differs {
@@ -74,7 +82,8 @@ fn change_game_client(game_client: &mut GameClient, change: PlayerChange) {
         PlayerChange::Health(_)
         | PlayerChange::Noclip(_)
         | PlayerChange::DropHoldable
-        | PlayerChange::Spawn => {}
+        | PlayerChange::Spawn
+        | PlayerChange::Vote(_) => {}
     }
 }
 

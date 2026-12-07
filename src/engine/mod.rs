@@ -6,6 +6,7 @@ pub(crate) mod callbacks;
 mod engine_layout_tests;
 mod error;
 mod instance;
+mod level;
 #[cfg(test)]
 mod mock;
 #[allow(
@@ -24,6 +25,7 @@ pub(crate) mod types;
 
 pub use error::{PythonInitializationError, QuakeLiveEngineError};
 pub(crate) use instance::QuakeLiveEngine;
+pub(crate) use level::EngineLevel;
 pub(crate) use player_control::EnginePlayerControl;
 pub(crate) use players::EnginePlayers;
 #[cfg(feature = "demo-recording")]
