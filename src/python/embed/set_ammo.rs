@@ -22,13 +22,12 @@ pub(crate) fn pyshinqlx_set_ammo(
 
 #[cfg(test)]
 mod set_ammo_tests {
-    use mockall::predicate;
+
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
     use crate::{
-        prelude::*,
         python::{Weapons, embed::pyshinqlx_set_ammo, prelude::*},
         test_prelude::*,
     };
@@ -79,23 +78,21 @@ mod set_ammo_tests {
     fn set_ammo_for_existing_game_client(_pyshinqlx_setup: ()) {
         let weapons = Weapons(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
 
-        MockGameEntityBuilder::default()
-            .with_game_client(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_ammos()
-                    .with(predicate::eq([
-                        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-                    ]))
-                    .times(1);
-                Ok(mock_game_client)
-            })
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_set_ammo(py, 2, &weapons));
-                    assert_eq!(result.expect("result was not OK"), true);
-                });
-            });
+        let control = MemoryPlayerControl::default().with_player(2);
+        let _control = replace_player_control(control.clone());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| pyshinqlx_set_ammo(py, 2, &weapons));
+            assert_eq!(result.expect("result was not OK"), true);
+        });
+
+        assert_eq!(
+            control.applied(),
+            [(
+                2,
+                PlayerChange::Ammos([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,])
+            )]
+        );
     }
 
     #[rstest]
@@ -104,13 +101,14 @@ mod set_ammo_tests {
     fn set_ammo_for_entity_with_no_game_client(_pyshinqlx_setup: ()) {
         let weapons = Weapons(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
-        MockGameEntityBuilder::default()
-            .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_set_ammo(py, 2, &weapons));
-                    assert_eq!(result.expect("result was not OK"), false);
-                });
-            });
+        let control = MemoryPlayerControl::default();
+        let _control = replace_player_control(control.clone());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| pyshinqlx_set_ammo(py, 2, &weapons));
+            assert_eq!(result.expect("result was not OK"), false);
+        });
+
+        assert_eq!(control.applied(), []);
     }
 }

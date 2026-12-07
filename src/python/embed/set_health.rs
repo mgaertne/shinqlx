@@ -14,7 +14,7 @@ pub(crate) fn pyshinqlx_set_health(py: Python<'_>, client_id: i32, health: i32) 
 
 #[cfg(test)]
 mod set_health_tests {
-    use mockall::predicate;
+
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
@@ -62,13 +62,14 @@ mod set_health_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_health_for_existing_game_client(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_set_health(predicate::eq(666), 1)
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_set_health(py, 2, 666));
-                    assert_eq!(result.expect("result was not OK"), true);
-                });
-            });
+        let control = MemoryPlayerControl::default().with_player(2);
+        let _control = replace_player_control(control.clone());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| pyshinqlx_set_health(py, 2, 666));
+            assert_eq!(result.expect("result was not OK"), true);
+        });
+
+        assert_eq!(control.applied(), [(2, PlayerChange::Health(666))]);
     }
 }

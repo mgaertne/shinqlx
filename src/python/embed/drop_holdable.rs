@@ -14,16 +14,13 @@ pub(crate) fn pyshinqlx_drop_holdable(py: Python<'_>, client_id: i32) -> PyResul
 
 #[cfg(test)]
 mod drop_holdable_tests {
-    use core::borrow::BorrowMut;
 
-    use mockall::Sequence;
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
     use crate::{
-        prelude::*,
-        python::{Holdable, embed::pyshinqlx_drop_holdable, prelude::*},
+        python::{embed::pyshinqlx_drop_holdable, prelude::*},
         test_prelude::*,
     };
 
@@ -65,114 +62,29 @@ mod drop_holdable_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn drop_holdable_for_entity_with_no_game_client(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx.expect().returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity
-                .expect_get_game_client()
-                .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
-            mock_game_entity
-        });
+        let control = MemoryPlayerControl::default();
+        let _control = replace_player_control(control.clone());
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {
             let result = Python::attach(|py| pyshinqlx_drop_holdable(py, 2));
             assert_eq!(result.expect("result was not OK"), false);
         });
+
+        assert_eq!(control.applied(), []);
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn drop_holdable_for_entity_with_no_holdable(_pyshinqlx_setup: ()) {
-        let mut seq = Sequence::new();
-
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .times(1)
-            .in_sequence(seq.borrow_mut())
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_get_game_client().returning(|| {
-                    let mut mock_game_client = MockGameClient::new();
-                    mock_game_client.expect_remove_kamikaze_flag().times(1);
-                    Ok(mock_game_client)
-                });
-                mock_game_entity.expect_drop_holdable().times(0);
-                mock_game_entity
-            });
-
-        game_entity_from_ctx
-            .expect()
-            .times(1)
-            .in_sequence(seq.borrow_mut())
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_get_game_client().returning(|| {
-                    let mut mock_game_client = MockGameClient::new();
-                    mock_game_client.expect_get_holdable().returning(|| 0);
-                    Ok(mock_game_client)
-                });
-                mock_game_entity.expect_drop_holdable().times(0);
-                mock_game_entity
-            });
-
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_drop_holdable(py, 2));
-            assert_eq!(result.expect("result was not OK"), false);
-        });
-    }
-
-    #[rstest]
-    #[case(&Holdable::Teleporter)]
-    #[case(&Holdable::MedKit)]
-    #[case(&Holdable::Kamikaze)]
-    #[case(&Holdable::Portal)]
-    #[case(&Holdable::Invulnerability)]
-    #[case(&Holdable::Flight)]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn drop_holdable_for_entity_with_holdable_dropped(
-        #[case] holdable: &'static Holdable,
-        _pyshinqlx_setup: (),
-    ) {
-        let mut seq = Sequence::new();
-
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .times(1)
-            .in_sequence(seq.borrow_mut())
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_get_game_client().returning(|| {
-                    let mut mock_game_client = MockGameClient::new();
-                    mock_game_client.expect_remove_kamikaze_flag().times(1);
-                    Ok(mock_game_client)
-                });
-                mock_game_entity
-            });
-
-        game_entity_from_ctx
-            .expect()
-            .times(1)
-            .in_sequence(seq.borrow_mut())
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_get_game_client().returning(|| {
-                    let mut mock_game_client = MockGameClient::new();
-                    mock_game_client
-                        .expect_get_holdable()
-                        .returning(|| *holdable as i32);
-                    Ok(mock_game_client)
-                });
-                mock_game_entity.expect_drop_holdable().times(1);
-                mock_game_entity
-            });
+    fn drop_holdable_for_existing_player(_pyshinqlx_setup: ()) {
+        let control = MemoryPlayerControl::default().with_player(2);
+        let _control = replace_player_control(control.clone());
 
         MockEngineBuilder::default().with_max_clients(16).run(|| {
             let result = Python::attach(|py| pyshinqlx_drop_holdable(py, 2));
             assert_eq!(result.expect("result was not OK"), true);
         });
+
+        assert_eq!(control.applied(), [(2, PlayerChange::DropHoldable)]);
     }
 }

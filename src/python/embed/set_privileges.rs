@@ -18,14 +18,13 @@ pub(crate) fn pyshinqlx_set_privileges(
 
 #[cfg(test)]
 mod set_privileges_tests {
-    use mockall::predicate;
+
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
     use crate::{
         engine::types::privileges_t,
-        prelude::*,
         python::{embed::pyshinqlx_set_privileges, prelude::*},
         test_prelude::*,
     };
@@ -76,36 +75,33 @@ mod set_privileges_tests {
         #[case] privileges: &'static privileges_t,
         _pyshinqlx_setup: (),
     ) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_privileges()
-                    .with(predicate::eq(privileges.0))
-                    .times(1);
-                Ok(mock_game_client)
-            })
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_set_privileges(py, 2, privileges.0));
-                    assert_eq!(result.expect("result was not OK"), true);
-                });
-            });
+        let control = MemoryPlayerControl::default().with_player(2);
+        let _control = replace_player_control(control.clone());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| pyshinqlx_set_privileges(py, 2, privileges.0));
+            assert_eq!(result.expect("result was not OK"), true);
+        });
+
+        assert_eq!(
+            control.applied(),
+            [(2, PlayerChange::Privileges(privileges.0))]
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_privileges_for_entity_with_no_game_client(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| {
-                        pyshinqlx_set_privileges(py, 2, privileges_t::PRIV_NONE.0)
-                    });
-                    assert_eq!(result.expect("result was not OK"), false);
-                });
-            });
+        let control = MemoryPlayerControl::default();
+        let _control = replace_player_control(control.clone());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result =
+                Python::attach(|py| pyshinqlx_set_privileges(py, 2, privileges_t::PRIV_NONE.0));
+            assert_eq!(result.expect("result was not OK"), false);
+        });
+
+        assert_eq!(control.applied(), []);
     }
 }

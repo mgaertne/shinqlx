@@ -25,13 +25,12 @@ pub(crate) fn pyshinqlx_set_holdable(
 
 #[cfg(test)]
 mod set_holdable_tests {
-    use mockall::predicate;
+
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
     use crate::{
-        prelude::*,
         python::{Holdable, embed::pyshinqlx_set_holdable, prelude::*},
         test_prelude::*,
     };
@@ -108,15 +107,16 @@ mod set_holdable_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_holdable_for_entity_with_no_game_client(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| {
-                        pyshinqlx_set_holdable(py, 2, Holdable::Invulnerability as i32)
-                    });
-                    assert_eq!(result.expect("result was not OK"), false);
-                });
+        let control = MemoryPlayerControl::default();
+        let _control = replace_player_control(control.clone());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| {
+                pyshinqlx_set_holdable(py, 2, Holdable::Invulnerability as i32)
             });
+            assert_eq!(result.expect("result was not OK"), false);
+        });
+
+        assert_eq!(control.applied(), []);
     }
 }

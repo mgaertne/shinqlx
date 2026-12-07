@@ -14,13 +14,12 @@ pub(crate) fn pyshinqlx_set_armor(py: Python<'_>, client_id: i32, armor: i32) ->
 
 #[cfg(test)]
 mod set_armor_tests {
-    use mockall::predicate;
+
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
     use crate::{
-        prelude::*,
         python::{embed::pyshinqlx_set_armor, prelude::*},
         test_prelude::*,
     };
@@ -63,34 +62,29 @@ mod set_armor_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_armor_for_existing_game_client(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_armor()
-                    .with(predicate::eq(456))
-                    .times(1);
-                Ok(mock_game_client)
-            })
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_set_armor(py, 2, 456));
-                    assert_eq!(result.expect("result was not OK"), true);
-                });
-            });
+        let control = MemoryPlayerControl::default().with_player(2);
+        let _control = replace_player_control(control.clone());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| pyshinqlx_set_armor(py, 2, 456));
+            assert_eq!(result.expect("result was not OK"), true);
+        });
+
+        assert_eq!(control.applied(), [(2, PlayerChange::Armor(456))]);
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_armor_for_entity_with_no_game_client(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_set_armor(py, 2, 123));
-                    assert_eq!(result.expect("result was not OK"), false);
-                });
-            });
+        let control = MemoryPlayerControl::default();
+        let _control = replace_player_control(control.clone());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| pyshinqlx_set_armor(py, 2, 123));
+            assert_eq!(result.expect("result was not OK"), false);
+        });
+
+        assert_eq!(control.applied(), []);
     }
 }

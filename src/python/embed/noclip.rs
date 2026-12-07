@@ -14,13 +14,12 @@ pub(crate) fn pyshinqlx_noclip(py: Python<'_>, client_id: i32, activate: bool) -
 
 #[cfg(test)]
 mod noclip_tests {
-    use mockall::predicate;
+
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
     use crate::{
-        prelude::*,
         python::{embed::pyshinqlx_noclip, prelude::*},
         test_prelude::*,
     };
@@ -63,54 +62,29 @@ mod noclip_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn noclip_for_entity_with_no_game_client(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_noclip(py, 2, true));
-                    assert_eq!(result.expect("result was not OK"), false);
-                });
-            });
-    }
+        let control = MemoryPlayerControl::default();
+        let _control = replace_player_control(control.clone());
 
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn noclip_for_entity_with_noclip_already_set_properly(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client.expect_get_noclip().returning(|| true);
-                mock_game_client.expect_set_noclip::<bool>().times(0);
-                Ok(mock_game_client)
-            })
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_noclip(py, 2, true));
-                    assert_eq!(result.expect("result was not OK"), false);
-                });
-            });
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| pyshinqlx_noclip(py, 2, true));
+            assert_eq!(result.expect("result was not OK"), false);
+        });
+
+        assert_eq!(control.applied(), []);
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn noclip_for_entity_with_change_applied(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client.expect_get_noclip().returning(|| true);
-                mock_game_client
-                    .expect_set_noclip::<bool>()
-                    .with(predicate::eq(false))
-                    .times(1);
-                Ok(mock_game_client)
-            })
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_noclip(py, 2, false));
-                    assert_eq!(result.expect("result was not OK"), true);
-                });
-            });
+        let control = MemoryPlayerControl::default().with_player(2);
+        let _control = replace_player_control(control.clone());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| pyshinqlx_noclip(py, 2, false));
+            assert_eq!(result.expect("result was not OK"), true);
+        });
+
+        assert_eq!(control.applied(), [(2, PlayerChange::Noclip(false))]);
     }
 }

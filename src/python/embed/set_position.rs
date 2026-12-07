@@ -25,13 +25,12 @@ pub(crate) fn pyshinqlx_set_position(
 
 #[cfg(test)]
 mod set_position_tests {
-    use mockall::predicate;
+
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
     use crate::{
-        prelude::*,
         python::{Vector3, embed::pyshinqlx_set_position, prelude::*},
         test_prelude::*,
     };
@@ -81,22 +80,18 @@ mod set_position_tests {
     #[serial]
     fn set_position_for_existing_game_client(_pyshinqlx_setup: ()) {
         let vector = Vector3(1, 2, 3);
+        let control = MemoryPlayerControl::default().with_player(2);
+        let _control = replace_player_control(control.clone());
 
-        MockGameEntityBuilder::default()
-            .with_game_client(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_position()
-                    .with(predicate::eq((1.0, 2.0, 3.0)))
-                    .times(1);
-                Ok(mock_game_client)
-            })
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_set_position(py, 2, &vector));
-                    assert_eq!(result.expect("result was not OK"), true);
-                });
-            });
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| pyshinqlx_set_position(py, 2, &vector));
+            assert_eq!(result.expect("result was not OK"), true);
+        });
+
+        assert_eq!(
+            control.applied(),
+            [(2, PlayerChange::Position([1.0, 2.0, 3.0]))]
+        );
     }
 
     #[rstest]
@@ -104,14 +99,14 @@ mod set_position_tests {
     #[serial]
     fn set_position_for_entity_with_no_game_client(_pyshinqlx_setup: ()) {
         let vector = Vector3(1, 2, 3);
+        let control = MemoryPlayerControl::default();
+        let _control = replace_player_control(control.clone());
 
-        MockGameEntityBuilder::default()
-            .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_set_position(py, 2, &vector));
-                    assert_eq!(result.expect("result was not OK"), false);
-                });
-            });
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| pyshinqlx_set_position(py, 2, &vector));
+            assert_eq!(result.expect("result was not OK"), false);
+        });
+
+        assert_eq!(control.applied(), []);
     }
 }

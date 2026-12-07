@@ -115,12 +115,14 @@ const HOLDABLE_NONE: i32 = 0;
 
 #[cfg(test)]
 mod engine_player_control_tests {
-    use mockall::predicate;
+    use mockall::{Sequence, predicate};
+    use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use super::{EnginePlayerControl, PlayerChange, PlayerControl};
     use crate::{
         engine::{MockGameClient, QuakeLiveEngineError},
+        hooks::mock_hooks,
         test_prelude::*,
     };
 
@@ -132,6 +134,73 @@ mod engine_player_control_tests {
             .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
             .run(predicate::always(), || {
                 assert!(!EnginePlayerControl.apply(2, PlayerChange::Score(5)));
+            });
+    }
+
+    #[rstest]
+    #[case(0, false)]
+    #[case(27, true)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn drop_holdable_removes_the_kamikaze_flag_and_drops_a_carried_item(
+        #[case] carried: i32,
+        #[case] dropped: bool,
+    ) {
+        let mut seq = Sequence::new();
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx
+            .expect()
+            .times(1)
+            .in_sequence(&mut seq)
+            .returning(|_| {
+                let mut mock_game_entity = MockGameEntity::new();
+                mock_game_entity.expect_get_game_client().returning(|| {
+                    let mut mock_game_client = MockGameClient::new();
+                    mock_game_client.expect_remove_kamikaze_flag().times(1);
+                    Ok(mock_game_client)
+                });
+                mock_game_entity
+            });
+        game_entity_from_ctx
+            .expect()
+            .times(1)
+            .in_sequence(&mut seq)
+            .returning(move |_| {
+                let mut mock_game_entity = MockGameEntity::new();
+                mock_game_entity
+                    .expect_get_game_client()
+                    .returning(move || {
+                        let mut mock_game_client = MockGameClient::new();
+                        mock_game_client.expect_get_holdable().return_const(carried);
+                        Ok(mock_game_client)
+                    });
+                mock_game_entity
+                    .expect_drop_holdable()
+                    .times(usize::from(dropped));
+                mock_game_entity
+            });
+
+        assert_eq!(
+            EnginePlayerControl.apply(2, PlayerChange::DropHoldable),
+            dropped
+        );
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn spawn_resets_the_game_client_and_calls_the_spawn_hook() {
+        let client_spawn_ctx = mock_hooks::shinqlx_client_spawn_context();
+        client_spawn_ctx.expect().returning_st(|_| ()).times(1);
+
+        MockGameEntityBuilder::default()
+            .with_game_client(|| {
+                let mut mock_game_client = MockGameClient::new();
+                mock_game_client.expect_spawn().times(..=1);
+                Ok(mock_game_client)
+            })
+            .run(predicate::always(), || {
+                assert!(EnginePlayerControl.apply(2, PlayerChange::Spawn));
             });
     }
 
