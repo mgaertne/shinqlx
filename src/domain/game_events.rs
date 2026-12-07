@@ -1,0 +1,506 @@
+//! Port for the events the game raises and the plugins react to.
+
+use alloc::borrow::Cow;
+
+/// Tells the plugins what happens in the game.
+///
+/// Events that the plugins may veto or change return what the game is to do with the original:
+/// `None` stops the original, `Some` is what goes on instead.
+pub(crate) trait GameEvents: Send + Sync {
+    /// A command was typed in the console by an administrator.
+    fn rcon(&self, command: &str);
+
+    /// A client sent a command to the server.
+    fn client_command<'a>(&self, client_id: i32, command: &'a str) -> Option<Cow<'a, str>>;
+
+    /// The server is about to send a command to a client, or to all of them without client id.
+    fn server_command<'a>(&self, client_id: Option<i32>, command: &'a str) -> Option<Cow<'a, str>>;
+
+    /// A client finished loading the map.
+    fn client_loaded(&self, client_id: i32);
+
+    /// The game is about to change a configstring.
+    fn set_configstring<'a>(&self, index: u32, value: &'a str) -> Option<Cow<'a, str>>;
+
+    /// A client left the server.
+    fn client_disconnect(&self, client_id: i32, reason: &str);
+
+    /// The server is about to print the text on its console.
+    fn console_print<'a>(&self, text: &'a str) -> Option<Cow<'a, str>>;
+
+    /// A game starts, `restart` tells a restart of the running map from a new map.
+    fn new_game(&self, restart: bool);
+
+    /// A server frame starts.
+    fn frame(&self);
+
+    /// A client wants to connect; `Some` is the reason to reject the connection.
+    fn client_connect(&self, client_id: i32, is_bot: bool) -> Option<String>;
+
+    /// A client spawned.
+    fn client_spawn(&self, client_id: i32);
+
+    /// A client used a kamikaze.
+    fn kamikaze_use(&self, client_id: i32);
+
+    /// A client fired a weapon.
+    fn weapon_fired(&self, client_id: i32, weapon: i32);
+
+    /// A client got closer to an objective.
+    fn objective(&self, client_id: i32, kind: &str, count: i32);
+
+    /// A client earned a medal, `total` is how many of them the client has now.
+    fn medal(&self, client_id: i32, medal: &str, total: i32);
+
+    /// The stats of the game are ready to be read.
+    fn stats_feed(&self);
+
+    /// The status of a flag changed.
+    fn flag_status(&self, team: i32, status: i32, carrier_id: Option<i32>);
+
+    /// A cvar changed its value.
+    fn cvar_changed(&self, name: &str, old_value: &str, new_value: &str);
+
+    /// A client picked an item up.
+    fn item_pickup(&self, client_id: i32, entity_id: i32, classname: &str);
+
+    /// A client touches an item; `false` keeps the client from picking it up.
+    fn item_touch(&self, client_id: i32, entity_id: i32, classname: &str) -> bool;
+
+    /// A kamikaze explodes.
+    fn kamikaze_explode(&self, client_id: i32, is_used_on_demand: bool);
+
+    /// A client was damaged, the attacker is unknown for damage from the world.
+    fn damage(
+        &self,
+        target_client_id: i32,
+        attacker_client_id: Option<i32>,
+        damage: i32,
+        dflags: i32,
+        means_of_death: i32,
+    );
+}
+
+#[cfg(test)]
+pub(crate) mod memory {
+    use alloc::{borrow::Cow, sync::Arc};
+
+    use parking_lot::Mutex;
+
+    use super::GameEvents;
+
+    /// An event a `MemoryGameEvents` was told about.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) enum GameEvent {
+        Rcon(String),
+        ClientCommand {
+            client_id: i32,
+            command: String,
+        },
+        ServerCommand {
+            client_id: Option<i32>,
+            command: String,
+        },
+        ClientLoaded(i32),
+        SetConfigstring {
+            index: u32,
+            value: String,
+        },
+        ClientDisconnect {
+            client_id: i32,
+            reason: String,
+        },
+        ConsolePrint(String),
+        NewGame {
+            restart: bool,
+        },
+        Frame,
+        ClientConnect {
+            client_id: i32,
+            is_bot: bool,
+        },
+        ClientSpawn(i32),
+        KamikazeUse(i32),
+        WeaponFired {
+            client_id: i32,
+            weapon: i32,
+        },
+        Objective {
+            client_id: i32,
+            kind: String,
+            count: i32,
+        },
+        Medal {
+            client_id: i32,
+            medal: String,
+            total: i32,
+        },
+        StatsFeed,
+        FlagStatus {
+            team: i32,
+            status: i32,
+            carrier_id: Option<i32>,
+        },
+        CvarChanged {
+            name: String,
+            old_value: String,
+            new_value: String,
+        },
+        ItemPickup {
+            client_id: i32,
+            entity_id: i32,
+            classname: String,
+        },
+        ItemTouch {
+            client_id: i32,
+            entity_id: i32,
+            classname: String,
+        },
+        KamikazeExplode {
+            client_id: i32,
+            is_used_on_demand: bool,
+        },
+        Damage {
+            target_client_id: i32,
+            attacker_client_id: Option<i32>,
+            damage: i32,
+            dflags: i32,
+            means_of_death: i32,
+        },
+    }
+
+    /// What the plugins do with an event they may veto or change.
+    #[derive(Debug, Default, Clone, PartialEq, Eq)]
+    enum Answer {
+        #[default]
+        PassThrough,
+        Replace(Option<String>),
+    }
+
+    impl Answer {
+        fn apply<'a>(&self, original: &'a str) -> Option<Cow<'a, str>> {
+            match self {
+                Self::PassThrough => Some(Cow::Borrowed(original)),
+                Self::Replace(replacement) => replacement.clone().map(Cow::Owned),
+            }
+        }
+    }
+
+    #[derive(Debug)]
+    struct State {
+        events: Vec<GameEvent>,
+        client_command: Answer,
+        server_command: Answer,
+        set_configstring: Answer,
+        console_print: Answer,
+        connection_refusal: Option<String>,
+        item_touch_allowed: bool,
+    }
+
+    impl Default for State {
+        fn default() -> Self {
+            Self {
+                events: Vec::new(),
+                client_command: Answer::default(),
+                server_command: Answer::default(),
+                set_configstring: Answer::default(),
+                console_print: Answer::default(),
+                connection_refusal: None,
+                item_touch_allowed: true,
+            }
+        }
+    }
+
+    /// Game events that are only remembered, so tests need no Python. Without further setup the
+    /// plugins let everything pass.
+    ///
+    /// Clones share their state: keep one clone for the assertions and hand the other to
+    /// `replace_game_events`.
+    #[derive(Debug, Default, Clone)]
+    pub(crate) struct MemoryGameEvents {
+        state: Arc<Mutex<State>>,
+    }
+
+    impl MemoryGameEvents {
+        /// The plugins swallow every client command.
+        pub(crate) fn swallowing_client_commands(self) -> Self {
+            self.state.lock().client_command = Answer::Replace(None);
+            self
+        }
+
+        /// The plugins replace every client command by `command`.
+        pub(crate) fn rewriting_client_commands(self, command: &str) -> Self {
+            self.state.lock().client_command = Answer::Replace(Some(command.to_owned()));
+            self
+        }
+
+        /// The plugins swallow every server command.
+        pub(crate) fn swallowing_server_commands(self) -> Self {
+            self.state.lock().server_command = Answer::Replace(None);
+            self
+        }
+
+        /// The plugins replace every server command by `command`.
+        pub(crate) fn rewriting_server_commands(self, command: &str) -> Self {
+            self.state.lock().server_command = Answer::Replace(Some(command.to_owned()));
+            self
+        }
+
+        /// The plugins swallow every configstring change.
+        pub(crate) fn swallowing_configstrings(self) -> Self {
+            self.state.lock().set_configstring = Answer::Replace(None);
+            self
+        }
+
+        /// The plugins replace the value of every configstring change by `value`.
+        pub(crate) fn rewriting_configstrings(self, value: &str) -> Self {
+            self.state.lock().set_configstring = Answer::Replace(Some(value.to_owned()));
+            self
+        }
+
+        /// The plugins swallow everything the console is to print.
+        pub(crate) fn swallowing_console_prints(self) -> Self {
+            self.state.lock().console_print = Answer::Replace(None);
+            self
+        }
+
+        /// The plugins refuse every connection with `reason`.
+        pub(crate) fn refusing_connections(self, reason: &str) -> Self {
+            self.state.lock().connection_refusal = Some(reason.to_owned());
+            self
+        }
+
+        /// The plugins keep every client from picking items up.
+        pub(crate) fn refusing_item_touches(self) -> Self {
+            self.state.lock().item_touch_allowed = false;
+            self
+        }
+
+        /// The events in the order they were raised.
+        pub(crate) fn events(&self) -> Vec<GameEvent> {
+            self.state.lock().events.clone()
+        }
+
+        fn record(&self, event: GameEvent) {
+            self.state.lock().events.push(event);
+        }
+    }
+
+    impl GameEvents for MemoryGameEvents {
+        fn rcon(&self, command: &str) {
+            self.record(GameEvent::Rcon(command.to_owned()));
+        }
+
+        fn client_command<'a>(&self, client_id: i32, command: &'a str) -> Option<Cow<'a, str>> {
+            self.record(GameEvent::ClientCommand {
+                client_id,
+                command: command.to_owned(),
+            });
+            self.state.lock().client_command.apply(command)
+        }
+
+        fn server_command<'a>(
+            &self,
+            client_id: Option<i32>,
+            command: &'a str,
+        ) -> Option<Cow<'a, str>> {
+            self.record(GameEvent::ServerCommand {
+                client_id,
+                command: command.to_owned(),
+            });
+            self.state.lock().server_command.apply(command)
+        }
+
+        fn client_loaded(&self, client_id: i32) {
+            self.record(GameEvent::ClientLoaded(client_id));
+        }
+
+        fn set_configstring<'a>(&self, index: u32, value: &'a str) -> Option<Cow<'a, str>> {
+            self.record(GameEvent::SetConfigstring {
+                index,
+                value: value.to_owned(),
+            });
+            self.state.lock().set_configstring.apply(value)
+        }
+
+        fn client_disconnect(&self, client_id: i32, reason: &str) {
+            self.record(GameEvent::ClientDisconnect {
+                client_id,
+                reason: reason.to_owned(),
+            });
+        }
+
+        fn console_print<'a>(&self, text: &'a str) -> Option<Cow<'a, str>> {
+            self.record(GameEvent::ConsolePrint(text.to_owned()));
+            self.state.lock().console_print.apply(text)
+        }
+
+        fn new_game(&self, restart: bool) {
+            self.record(GameEvent::NewGame { restart });
+        }
+
+        fn frame(&self) {
+            self.record(GameEvent::Frame);
+        }
+
+        fn client_connect(&self, client_id: i32, is_bot: bool) -> Option<String> {
+            self.record(GameEvent::ClientConnect { client_id, is_bot });
+            self.state.lock().connection_refusal.clone()
+        }
+
+        fn client_spawn(&self, client_id: i32) {
+            self.record(GameEvent::ClientSpawn(client_id));
+        }
+
+        fn kamikaze_use(&self, client_id: i32) {
+            self.record(GameEvent::KamikazeUse(client_id));
+        }
+
+        fn weapon_fired(&self, client_id: i32, weapon: i32) {
+            self.record(GameEvent::WeaponFired { client_id, weapon });
+        }
+
+        fn objective(&self, client_id: i32, kind: &str, count: i32) {
+            self.record(GameEvent::Objective {
+                client_id,
+                kind: kind.to_owned(),
+                count,
+            });
+        }
+
+        fn medal(&self, client_id: i32, medal: &str, total: i32) {
+            self.record(GameEvent::Medal {
+                client_id,
+                medal: medal.to_owned(),
+                total,
+            });
+        }
+
+        fn stats_feed(&self) {
+            self.record(GameEvent::StatsFeed);
+        }
+
+        fn flag_status(&self, team: i32, status: i32, carrier_id: Option<i32>) {
+            self.record(GameEvent::FlagStatus {
+                team,
+                status,
+                carrier_id,
+            });
+        }
+
+        fn cvar_changed(&self, name: &str, old_value: &str, new_value: &str) {
+            self.record(GameEvent::CvarChanged {
+                name: name.to_owned(),
+                old_value: old_value.to_owned(),
+                new_value: new_value.to_owned(),
+            });
+        }
+
+        fn item_pickup(&self, client_id: i32, entity_id: i32, classname: &str) {
+            self.record(GameEvent::ItemPickup {
+                client_id,
+                entity_id,
+                classname: classname.to_owned(),
+            });
+        }
+
+        fn item_touch(&self, client_id: i32, entity_id: i32, classname: &str) -> bool {
+            self.record(GameEvent::ItemTouch {
+                client_id,
+                entity_id,
+                classname: classname.to_owned(),
+            });
+            self.state.lock().item_touch_allowed
+        }
+
+        fn kamikaze_explode(&self, client_id: i32, is_used_on_demand: bool) {
+            self.record(GameEvent::KamikazeExplode {
+                client_id,
+                is_used_on_demand,
+            });
+        }
+
+        fn damage(
+            &self,
+            target_client_id: i32,
+            attacker_client_id: Option<i32>,
+            damage: i32,
+            dflags: i32,
+            means_of_death: i32,
+        ) {
+            self.record(GameEvent::Damage {
+                target_client_id,
+                attacker_client_id,
+                damage,
+                dflags,
+                means_of_death,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod memory_game_events_tests {
+    use alloc::borrow::Cow;
+
+    use pretty_assertions::assert_eq;
+
+    use super::{
+        GameEvents,
+        memory::{GameEvent, MemoryGameEvents},
+    };
+
+    #[test]
+    fn events_are_remembered_in_order() {
+        let events = MemoryGameEvents::default();
+
+        events.new_game(true);
+        events.client_loaded(3);
+        events.frame();
+
+        assert_eq!(
+            events.events(),
+            [
+                GameEvent::NewGame { restart: true },
+                GameEvent::ClientLoaded(3),
+                GameEvent::Frame
+            ]
+        );
+    }
+
+    #[test]
+    fn the_plugins_let_everything_pass_by_default() {
+        let events = MemoryGameEvents::default();
+
+        assert_eq!(
+            events.client_command(2, "say hi"),
+            Some(Cow::Borrowed("say hi"))
+        );
+        assert_eq!(events.client_connect(2, false), None);
+        assert!(events.item_touch(2, 7, "item_armor_body"));
+    }
+
+    #[test]
+    fn commands_can_be_swallowed_or_rewritten() {
+        let swallowing = MemoryGameEvents::default().swallowing_server_commands();
+        let swallowing_client = MemoryGameEvents::default().swallowing_client_commands();
+        let rewriting = MemoryGameEvents::default().rewriting_client_commands("say bye");
+
+        assert_eq!(swallowing.server_command(None, "cp hi"), None);
+        assert_eq!(swallowing_client.client_command(2, "say hi"), None);
+        assert_eq!(
+            rewriting.client_command(2, "say hi"),
+            Some(Cow::Owned("say bye".to_owned()))
+        );
+    }
+
+    #[test]
+    fn connections_and_item_touches_can_be_refused() {
+        let events = MemoryGameEvents::default()
+            .refusing_connections("banned")
+            .refusing_item_touches();
+
+        assert_eq!(events.client_connect(2, false), Some("banned".to_owned()));
+        assert!(!events.item_touch(2, 7, "item_armor_body"));
+    }
+}

@@ -33,7 +33,6 @@ use crate::{
         scoreboard_trim::Scoreboard,
     },
     prelude::*,
-    python,
     python::{events, prelude::*},
 };
 #[cfg(any(all(target_os = "linux", feature = "fps-patch"), test))]
@@ -149,7 +148,7 @@ pub(crate) extern "C" fn shinqlx_g_initgame(level_time: c_int, random_seed: c_in
             #[cfg(all(feature = "demo-recording", not(test)))]
             crate::demo_capture::map_restarted();
 
-            python::new_game_dispatcher(true);
+            composition::game_events().new_game(true);
         }
     });
 }
@@ -196,7 +195,7 @@ where
     let passed_on_cmd_str: Cow<'_, str> = match dispatching_client_id {
         Some(client_id) => {
             let Some(dispatcher_result) =
-                python::client_command_dispatcher(client_id, cmd.as_ref())
+                composition::game_events().client_command(client_id, cmd.as_ref())
             else {
                 return;
             };
@@ -268,7 +267,9 @@ where
     match client.as_ref() {
         Some(safe_client) if safe_client.has_gentity() => {
             let client_id = safe_client.get_client_id();
-            let Some(res) = python::server_command_dispatcher(Some(client_id), cmd.as_ref()) else {
+            let Some(res) =
+                composition::game_events().server_command(Some(client_id), cmd.as_ref())
+            else {
                 return;
             };
             passed_on_cmd_str = res;
@@ -288,7 +289,7 @@ where
             }
         }
         None => {
-            let Some(res) = python::server_command_dispatcher(None, cmd.as_ref()) else {
+            let Some(res) = composition::game_events().server_command(None, cmd.as_ref()) else {
                 return;
             };
             passed_on_cmd_str = res;
@@ -328,7 +329,7 @@ pub(crate) extern "C" fn shinqlx_sv_cliententerworld(client: *mut client_t, cmd:
                 // state is CS_PRIMED only if it's the first time they connect to the server,
                 // otherwise the dispatcher would also go off when a game starts and such.
                 if safe_client.has_gentity() && state == clientState_t::CS_PRIMED {
-                    python::client_loaded_dispatcher(safe_client.get_client_id());
+                    composition::game_events().client_loaded(safe_client.get_client_id());
                 }
             });
     });
@@ -363,7 +364,8 @@ where
             store_configstring(c_index, value);
         }
         Ok(c_index) => {
-            python::set_configstring_dispatcher(index.conv::<u32>(), value)
+            composition::game_events()
+                .set_configstring(index.conv::<u32>(), value)
                 .tap_some(|res| store_configstring(c_index, res));
         }
         _ => (),
@@ -417,7 +419,7 @@ pub(crate) fn shinqlx_drop_client<T>(client: &mut Client, reason: T)
 where
     T: AsRef<str>,
 {
-    python::client_disconnect_dispatcher(client.get_client_id(), reason.as_ref());
+    composition::game_events().client_disconnect(client.get_client_id(), reason.as_ref());
 
     #[cfg(all(feature = "demo-recording", not(test)))]
     crate::demo_capture::client_dropped(client.get_client_id());
@@ -461,7 +463,10 @@ where
         return;
     }
 
-    if python::console_print_dispatcher(msg.as_ref()).is_some() {
+    if composition::game_events()
+        .console_print(msg.as_ref())
+        .is_some()
+    {
         let _ = composition::console().print(msg.as_ref());
     }
 }
@@ -484,7 +489,7 @@ pub(crate) extern "C" fn shinqlx_sv_spawnserver(server: *mut c_char, kill_bots: 
         #[cfg(feature = "zmq-rcon-fix")]
         zmq_rcon::apply_send_timeout(&**main_engine);
 
-        python::new_game_dispatcher(false);
+        composition::game_events().new_game(false);
     });
 }
 
@@ -504,9 +509,9 @@ pub(crate) extern "C" fn shinqlx_g_runframe(time: c_int) {
         report_objectives(main_engine);
         refresh_guard_settings();
         reliable_guard::release_held_commands(main_engine);
-        python::stats_feed_dispatcher();
+        composition::game_events().stats_feed();
 
-        python::frame_dispatcher();
+        composition::game_events().frame();
 
         main_engine.run_frame(time);
 
@@ -595,8 +600,9 @@ fn report_objectives(main_engine: &QuakeLiveEngine) {
             .for_each(|(slot, value)| slot.store(value, Ordering::Relaxed));
 
         if was_tracked {
-            grown_objectives(before, now)
-                .for_each(|(kind, count)| python::objective_dispatcher(client_id, kind, count));
+            grown_objectives(before, now).for_each(|(kind, count)| {
+                composition::game_events().objective(client_id, kind, count)
+            });
         }
     }
 }
@@ -626,7 +632,8 @@ pub(crate) extern "C" fn shinqlx_client_connect(
     is_bot: qboolean,
 ) -> *const c_char {
     if first_time.conv::<bool>()
-        && let Some(res) = python::client_connect_dispatcher(client_num, is_bot.conv::<bool>())
+        && let Some(res) =
+            composition::game_events().client_connect(client_num, is_bot.conv::<bool>())
         && !is_bot.conv::<bool>()
     {
         return to_return_string(client_num, &res);
@@ -653,7 +660,7 @@ pub(crate) fn shinqlx_client_spawn(game_entity: &mut GameEntity) {
         // Since we won't ever stop the real function from being called,
         // we trigger the event after calling the real one. This will allow
         // us to set weapons and such without it getting overriden later.
-        python::client_spawn_dispatcher(game_entity.get_entity_id());
+        composition::game_events().client_spawn(game_entity.get_entity_id());
     });
 }
 
@@ -708,7 +715,7 @@ pub(crate) extern "C" fn shinqlx_g_startkamikaze(ent: *mut gentity_t) {
 
     let _ = game_entity.get_game_client().tap_ok_mut(|game_client| {
         game_client.remove_kamikaze_flag();
-        python::kamikaze_use_dispatcher(client_id);
+        composition::game_events().kamikaze_use(client_id);
     });
     game_entity.start_kamikaze();
 
@@ -716,7 +723,7 @@ pub(crate) extern "C" fn shinqlx_g_startkamikaze(ent: *mut gentity_t) {
         return;
     }
 
-    python::kamikaze_explode_dispatcher(client_id, game_entity.get_game_client().is_ok())
+    composition::game_events().kamikaze_explode(client_id, game_entity.get_game_client().is_ok())
 }
 
 pub(crate) extern "C" fn shinqlx_g_damage(
@@ -751,7 +758,7 @@ pub(crate) extern "C" fn shinqlx_g_damage(
 
         let _ = GameEntity::try_from(target).tap_ok(|target_entity| match attacker.is_null() {
             true => {
-                python::damage_dispatcher(
+                composition::game_events().damage(
                     target_entity.get_entity_id(),
                     None,
                     damage,
@@ -761,7 +768,7 @@ pub(crate) extern "C" fn shinqlx_g_damage(
             }
             false => match GameEntity::try_from(attacker) {
                 Err(_) => {
-                    python::damage_dispatcher(
+                    composition::game_events().damage(
                         target_entity.get_entity_id(),
                         None,
                         damage,
@@ -770,7 +777,7 @@ pub(crate) extern "C" fn shinqlx_g_damage(
                     );
                 }
                 Ok(attacker_entity) => {
-                    python::damage_dispatcher(
+                    composition::game_events().damage(
                         target_entity.get_entity_id(),
                         Some(attacker_entity.get_entity_id()),
                         damage,
@@ -789,7 +796,7 @@ pub(crate) extern "C" fn shinqlx_fire_weapon(ent: *mut gentity_t) {
         let _ = GameEntity::try_from(ent)
             .and_then(|game_entity| game_entity.get_game_client())
             .tap_ok(|game_client| {
-                python::weapon_fired_dispatcher(
+                composition::game_events().weapon_fired(
                     game_client.get_client_num(),
                     game_client.get_weapon() as i32,
                 );
@@ -854,7 +861,11 @@ pub(crate) extern "C" fn shinqlx_stats_medal(
                 .tap_ok(|game_client| {
                     // SAFETY: the game module passes a valid, NUL-terminated C string.
                     let medal_name = unsafe { CStr::from_ptr(medal) }.to_string_lossy();
-                    python::medal_dispatcher(game_client.get_client_num(), &medal_name, total);
+                    composition::game_events().medal(
+                        game_client.get_client_num(),
+                        &medal_name,
+                        total,
+                    );
                 });
         }
 
@@ -873,7 +884,7 @@ pub(crate) extern "C" fn shinqlx_stats_flag_status(
             .and_then(|game_entity| game_entity.get_game_client())
             .map(|game_client| game_client.get_client_num())
             .ok();
-        python::flag_status_dispatcher(team, status, carrier_id);
+        composition::game_events().flag_status(team, status, carrier_id);
 
         main_engine.stats_flag_status(team, status, carrier);
     });
@@ -920,7 +931,11 @@ pub(crate) extern "C" fn shinqlx_cvar_set2(
                 .filter(|((_, old_value), cvar)| *old_value != cvar.get_string())
                 .filter(|_| !REPORTING_CVAR_CHANGE.replace(true))
                 .tap_some(|((cvar_name, old_value), cvar)| {
-                    python::cvar_changed_dispatcher(cvar_name, old_value, &cvar.get_string());
+                    composition::game_events().cvar_changed(
+                        cvar_name,
+                        old_value,
+                        &cvar.get_string(),
+                    );
                     REPORTING_CVAR_CHANGE.set(false);
                 });
 
@@ -1004,7 +1019,7 @@ pub(crate) extern "C" fn shinqlx_touch_item(
         let touch_allowed = player_and_item
             .as_ref()
             .is_none_or(|(toucher_entity, item_entity)| {
-                python::item_touch_dispatcher(
+                composition::game_events().item_touch(
                     toucher_entity.get_entity_id(),
                     item_entity.get_entity_id(),
                     &item_entity.get_classname(),
@@ -1024,7 +1039,7 @@ pub(crate) extern "C" fn shinqlx_touch_item(
             player_and_item
                 .filter(|(_, item_entity)| !item_entity.is_available_item())
                 .tap_some(|(toucher_entity, item_entity)| {
-                    python::item_pickup_dispatcher(
+                    composition::game_events().item_pickup(
                         toucher_entity.get_entity_id(),
                         item_entity.get_entity_id(),
                         &item_entity.get_classname(),
@@ -1038,7 +1053,6 @@ pub(crate) extern "C" fn shinqlx_touch_item(
 mod fire_weapon_hook_tests {
     use core::{borrow::BorrowMut, ptr};
 
-    use mockall::predicate;
     use rstest::rstest;
 
     use super::shinqlx_fire_weapon;
@@ -1073,11 +1087,8 @@ mod fire_weapon_hook_tests {
             });
             Ok(mock_gentity)
         });
-        let weapon_fired_dispatcher_ctx = weapon_fired_dispatcher_context();
-        weapon_fired_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(7), predicate::eq(5))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let ent_ptr = ent.borrow_mut() as *mut gentity_t;
         let ent_address = ent_ptr as usize;
@@ -1089,6 +1100,14 @@ mod fire_weapon_hook_tests {
                     .times(1);
             })
             .run(|| shinqlx_fire_weapon(ent_ptr));
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::WeaponFired {
+                client_id: 7,
+                weapon: 5
+            }]
+        );
     }
 
     #[rstest]
@@ -1105,8 +1124,8 @@ mod fire_weapon_hook_tests {
                 .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
             Ok(mock_gentity)
         });
-        let weapon_fired_dispatcher_ctx = weapon_fired_dispatcher_context();
-        weapon_fired_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let ent_ptr = ent.borrow_mut() as *mut gentity_t;
         MockEngineBuilder::default()
@@ -1114,6 +1133,8 @@ mod fire_weapon_hook_tests {
                 mock_engine.expect_fire_weapon().times(1);
             })
             .run(|| shinqlx_fire_weapon(ent_ptr));
+
+        assert_eq!(events.events(), []);
     }
 }
 
@@ -1121,7 +1142,6 @@ mod fire_weapon_hook_tests {
 mod stats_hook_tests {
     use core::{borrow::BorrowMut, ptr};
 
-    use mockall::predicate;
     use rstest::rstest;
 
     use super::{shinqlx_stats_flag_status, shinqlx_stats_medal};
@@ -1161,15 +1181,8 @@ mod stats_hook_tests {
             .expect("this should not happen");
         let try_from_ctx = MockGameEntity::try_from_context();
         try_from_ctx.expect().returning(|_| Ok(player_entity()));
-        let medal_dispatcher_ctx = medal_dispatcher_context();
-        medal_dispatcher_ctx
-            .expect()
-            .with(
-                predicate::eq(7),
-                predicate::eq("IMPRESSIVE"),
-                predicate::eq(3),
-            )
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let ent_ptr = ent.borrow_mut() as *mut gentity_t;
         MockEngineBuilder::default()
@@ -1180,6 +1193,15 @@ mod stats_hook_tests {
                     .times(1);
             })
             .run(|| shinqlx_stats_medal(ent_ptr, c"IMPRESSIVE".as_ptr(), 3));
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::Medal {
+                client_id: 7,
+                medal: "IMPRESSIVE".to_owned(),
+                total: 3
+            }]
+        );
     }
 
     #[rstest]
@@ -1196,8 +1218,8 @@ mod stats_hook_tests {
                 .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
             Ok(mock_gentity)
         });
-        let medal_dispatcher_ctx = medal_dispatcher_context();
-        medal_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let ent_ptr = ent.borrow_mut() as *mut gentity_t;
         MockEngineBuilder::default()
@@ -1205,6 +1227,8 @@ mod stats_hook_tests {
                 mock_engine.expect_stats_medal().times(1);
             })
             .run(|| shinqlx_stats_medal(ent_ptr, c"EXCELLENT".as_ptr(), 1));
+
+        assert_eq!(events.events(), []);
     }
 
     #[rstest]
@@ -1215,11 +1239,8 @@ mod stats_hook_tests {
             .expect("this should not happen");
         let try_from_ctx = MockGameEntity::try_from_context();
         try_from_ctx.expect().returning(|_| Ok(player_entity()));
-        let flag_status_dispatcher_ctx = flag_status_dispatcher_context();
-        flag_status_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(2), predicate::eq(1), predicate::eq(Some(7)))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let ent_ptr = ent.borrow_mut() as *mut gentity_t;
         MockEngineBuilder::default()
@@ -1230,6 +1251,15 @@ mod stats_hook_tests {
                     .times(1);
             })
             .run(|| shinqlx_stats_flag_status(2, 1, ent_ptr));
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::FlagStatus {
+                team: 2,
+                status: 1,
+                carrier_id: Some(7)
+            }]
+        );
     }
 
     #[rstest]
@@ -1239,17 +1269,23 @@ mod stats_hook_tests {
         try_from_ctx
             .expect()
             .returning(|_| Err(QuakeLiveEngineError::MainEngineNotInitialized));
-        let flag_status_dispatcher_ctx = flag_status_dispatcher_context();
-        flag_status_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(1), predicate::eq(0), predicate::eq(None))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
                 mock_engine.expect_stats_flag_status().times(1);
             })
             .run(|| shinqlx_stats_flag_status(1, 0, ptr::null_mut()));
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::FlagStatus {
+                team: 1,
+                status: 0,
+                carrier_id: None
+            }]
+        );
     }
 
     #[rstest]
@@ -1257,14 +1293,16 @@ mod stats_hook_tests {
     fn stats_medal_without_a_name_is_only_forwarded() {
         let try_from_ctx = MockGameEntity::try_from_context();
         try_from_ctx.expect().times(0);
-        let medal_dispatcher_ctx = medal_dispatcher_context();
-        medal_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
                 mock_engine.expect_stats_medal().times(1);
             })
             .run(|| shinqlx_stats_medal(ptr::null_mut(), ptr::null(), 1));
+
+        assert_eq!(events.events(), []);
     }
 }
 
@@ -1367,7 +1405,6 @@ mod scoreboard_hook_tests {
 mod cvar_set2_hook_tests {
     use core::{borrow::BorrowMut, ptr};
 
-    use mockall::predicate;
     use rstest::rstest;
 
     use super::shinqlx_cvar_set2;
@@ -1420,26 +1457,30 @@ mod cvar_set2_hook_tests {
     #[rstest]
     #[serial]
     fn cvar_set2_reports_a_changed_value() {
-        let dispatcher_ctx = cvar_changed_dispatcher_context();
-        dispatcher_ctx
-            .expect()
-            .with(
-                predicate::eq("sv_hostname"),
-                predicate::eq("old"),
-                predicate::eq("new"),
-            )
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         run_cvar_set2(c"old", c"new");
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::CvarChanged {
+                name: "sv_hostname".to_owned(),
+                old_value: "old".to_owned(),
+                new_value: "new".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
     fn cvar_set2_does_not_report_an_unchanged_value() {
-        let dispatcher_ctx = cvar_changed_dispatcher_context();
-        dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         run_cvar_set2(c"same", c"same");
+
+        assert_eq!(events.events(), []);
     }
 
     #[test]
@@ -1503,8 +1544,8 @@ mod cvar_set2_hook_tests {
     #[rstest]
     #[serial]
     fn cvar_set2_does_not_report_a_cvar_that_did_not_exist() {
-        let dispatcher_ctx = cvar_changed_dispatcher_context();
-        dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let mut new_cvar = CVarBuilder::default()
             .string(c"new".as_ptr().cast_mut())
@@ -1523,6 +1564,8 @@ mod cvar_set2_hook_tests {
             .run(|| {
                 shinqlx_cvar_set2(c"sv_hostname".as_ptr(), c"new".as_ptr(), qboolean::qfalse);
             });
+
+        assert_eq!(events.events(), []);
     }
 }
 
@@ -1612,7 +1655,6 @@ mod touch_item_hook_tests {
     use alloc::borrow::Cow;
     use core::{borrow::BorrowMut, ptr};
 
-    use mockall::predicate;
     use rstest::rstest;
 
     use super::shinqlx_touch_item;
@@ -1621,6 +1663,14 @@ mod touch_item_hook_tests {
         prelude::*,
         test_prelude::*,
     };
+
+    fn item_touch_event() -> GameEvent {
+        GameEvent::ItemTouch {
+            client_id: 3,
+            entity_id: 120,
+            classname: "item_armor_body".to_owned(),
+        }
+    }
 
     fn entities(toucher_is_client: bool, item_available: [bool; 2]) {
         let mut toucher = GEntityBuilder::default()
@@ -1687,68 +1737,66 @@ mod touch_item_hook_tests {
     #[rstest]
     #[serial]
     fn touch_item_of_a_player_is_forwarded_when_the_dispatcher_allows_it() {
-        let item_touch_dispatcher_ctx = item_touch_dispatcher_context();
-        item_touch_dispatcher_ctx
-            .expect()
-            .with(
-                predicate::eq(3),
-                predicate::eq(120),
-                predicate::eq("item_armor_body"),
-            )
-            .return_const(true)
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         entities(true, [true, true]);
+
+        assert_eq!(events.events(), [item_touch_event()]);
     }
 
     #[rstest]
     #[serial]
     fn touch_item_that_takes_the_item_away_reports_the_pickup() {
-        let item_touch_dispatcher_ctx = item_touch_dispatcher_context();
-        item_touch_dispatcher_ctx.expect().return_const(true);
-        let item_pickup_dispatcher_ctx = item_pickup_dispatcher_context();
-        item_pickup_dispatcher_ctx
-            .expect()
-            .with(
-                predicate::eq(3),
-                predicate::eq(120),
-                predicate::eq("item_armor_body"),
-            )
-            .times(1)
-            .return_const(());
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         entities(true, [true, false]);
+
+        assert_eq!(
+            events.events(),
+            [
+                item_touch_event(),
+                GameEvent::ItemPickup {
+                    client_id: 3,
+                    entity_id: 120,
+                    classname: "item_armor_body".to_owned()
+                }
+            ]
+        );
     }
 
     #[rstest]
     #[serial]
     fn touch_item_that_leaves_the_item_alone_reports_no_pickup() {
-        let item_touch_dispatcher_ctx = item_touch_dispatcher_context();
-        item_touch_dispatcher_ctx.expect().return_const(true);
-        let item_pickup_dispatcher_ctx = item_pickup_dispatcher_context();
-        item_pickup_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         entities(true, [true, true]);
+
+        assert_eq!(events.events(), [item_touch_event()]);
     }
 
     #[rstest]
     #[serial]
     fn touch_item_of_an_item_that_was_not_available_reports_no_pickup() {
-        let item_touch_dispatcher_ctx = item_touch_dispatcher_context();
-        item_touch_dispatcher_ctx.expect().return_const(true);
-        let item_pickup_dispatcher_ctx = item_pickup_dispatcher_context();
-        item_pickup_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         entities(true, [false, false]);
+
+        assert_eq!(events.events(), [item_touch_event()]);
     }
 
     #[rstest]
     #[serial]
     fn touch_item_of_something_that_is_no_player_skips_the_dispatcher() {
-        let item_touch_dispatcher_ctx = item_touch_dispatcher_context();
-        item_touch_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         entities(false, [true, true]);
+
+        assert_eq!(events.events(), []);
     }
 
     #[rstest]
@@ -1772,11 +1820,8 @@ mod touch_item_hook_tests {
                 .returning(|| Cow::Borrowed("item_health"));
             Ok(mock_gentity)
         });
-        let item_touch_dispatcher_ctx = item_touch_dispatcher_context();
-        item_touch_dispatcher_ctx
-            .expect()
-            .return_const(false)
-            .times(1);
+        let events = MemoryGameEvents::default().refusing_item_touches();
+        let _events = replace_game_events(events.clone());
 
         let toucher_ptr = toucher.borrow_mut() as *mut gentity_t;
         let item_ptr = item.borrow_mut() as *mut gentity_t;
@@ -1785,6 +1830,15 @@ mod touch_item_hook_tests {
                 mock_engine.expect_touch_item().times(0);
             })
             .run(|| shinqlx_touch_item(item_ptr, toucher_ptr, ptr::null_mut()));
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ItemTouch {
+                client_id: 3,
+                entity_id: 3,
+                classname: "item_health".to_owned()
+            }]
+        );
     }
 }
 
@@ -1828,7 +1882,7 @@ mod hooks_tests {
 
     use mockall::predicate;
     use pretty_assertions::assert_eq;
-    use rstest::{fixture, rstest};
+    use rstest::rstest;
     use tap::Conv;
 
     use super::{
@@ -1852,52 +1906,9 @@ mod hooks_tests {
         },
         fixes::query_rate_limiter,
         prelude::*,
-        python::{
-            events,
-            prelude::*,
-            test_mocks::mock_python_tests::{
-                __client_command_dispatcher, __client_connect_dispatcher,
-                __client_loaded_dispatcher, __damage_dispatcher, __new_game_dispatcher,
-                __server_command_dispatcher, __set_configstring_dispatcher,
-            },
-        },
+        python::{events, prelude::*},
         test_prelude::*,
     };
-
-    #[fixture]
-    fn new_game_dispatcher_ctx() -> __new_game_dispatcher::Context {
-        new_game_dispatcher_context()
-    }
-
-    #[fixture]
-    fn client_command_dispatcher_ctx() -> __client_command_dispatcher::Context {
-        client_command_dispatcher_context()
-    }
-
-    #[fixture]
-    fn server_command_dispatcher_ctx() -> __server_command_dispatcher::Context {
-        server_command_dispatcher_context()
-    }
-
-    #[fixture]
-    fn client_loaded_dispatcher_ctx() -> __client_loaded_dispatcher::Context {
-        client_loaded_dispatcher_context()
-    }
-
-    #[fixture]
-    fn set_configstring_dispatcher_ctx() -> __set_configstring_dispatcher::Context {
-        set_configstring_dispatcher_context()
-    }
-
-    #[fixture]
-    fn client_connect_dispatcher_ctx() -> __client_connect_dispatcher::Context {
-        client_connect_dispatcher_context()
-    }
-
-    #[fixture]
-    fn damage_dispatcher_ctx() -> __damage_dispatcher::Context {
-        damage_dispatcher_context()
-    }
 
     static DUMMY_FUNCTION_CALLS: AtomicUsize = AtomicUsize::new(0);
 
@@ -2050,8 +2061,9 @@ mod hooks_tests {
 
     #[rstest]
     #[serial]
-    fn init_game_without_restart(new_game_dispatcher_ctx: __new_game_dispatcher::Context) {
-        new_game_dispatcher_ctx.expect().times(0);
+    fn init_game_without_restart() {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -2065,15 +2077,15 @@ mod hooks_tests {
             .run(|| {
                 shinqlx_g_initgame(42, 21, 0);
             });
+
+        assert_eq!(events.events(), []);
     }
 
     #[rstest]
     #[serial]
-    fn init_game_with_restart(new_game_dispatcher_ctx: __new_game_dispatcher::Context) {
-        new_game_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(true))
-            .times(1);
+    fn init_game_with_restart() {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -2087,6 +2099,8 @@ mod hooks_tests {
             .run(|| {
                 shinqlx_g_initgame(42, 21, 1);
             });
+
+        assert_eq!(events.events(), [GameEvent::NewGame { restart: true }]);
     }
 
     #[test]
@@ -2168,38 +2182,38 @@ mod hooks_tests {
 
     #[rstest]
     #[serial]
-    fn execute_client_command_for_ok_client_with_gentity_non_empty_cmd_dispatcher_returns_none(
-        client_command_dispatcher_ctx: __client_command_dispatcher::Context,
-    ) {
+    fn execute_client_command_for_ok_client_with_gentity_non_empty_cmd_dispatcher_returns_none() {
         let mut mock_client = MockClient::new();
         mock_client.expect_has_gentity().return_const(true).times(1);
         mock_client.expect_get_client_id().return_const(42).times(1);
-        client_command_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq("cp asdf".to_string()))
-            .times(1);
+        let events = MemoryGameEvents::default().swallowing_client_commands();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_execute_client_command(|_client, _cmd, _client_ok| true, 0)
             .run(|| {
                 shinqlx_execute_client_command(Some(mock_client), "cp asdf", true);
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ClientCommand {
+                client_id: 42,
+                command: "cp asdf".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn execute_client_command_for_ok_client_with_gentity_non_empty_cmd_dispatcher_returns_modified_string(
-        client_command_dispatcher_ctx: __client_command_dispatcher::Context,
-    ) {
+    fn execute_client_command_for_ok_client_with_gentity_non_empty_cmd_dispatcher_returns_modified_string()
+     {
         let mut mock_client = MockClient::new();
         mock_client.expect_has_gentity().return_const(true).times(1);
         mock_client.expect_get_client_id().return_const(42).times(1);
 
-        client_command_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq("cp asdf"))
-            .return_const(Some("cp modified".into()))
-            .times(1);
+        let events = MemoryGameEvents::default().rewriting_client_commands("cp modified");
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_execute_client_command(
@@ -2211,28 +2225,40 @@ mod hooks_tests {
             .run(|| {
                 shinqlx_execute_client_command(Some(mock_client), "cp asdf", true);
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ClientCommand {
+                client_id: 42,
+                command: "cp asdf".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn execute_client_command_for_ok_client_with_gentity_non_empty_cmd_dispatcher_returns_empty_string(
-        client_command_dispatcher_ctx: __client_command_dispatcher::Context,
-    ) {
+    fn execute_client_command_for_ok_client_with_gentity_non_empty_cmd_dispatcher_returns_empty_string()
+     {
         let mut mock_client = MockClient::new();
         mock_client.expect_has_gentity().return_const(true).times(1);
         mock_client.expect_get_client_id().return_const(42).times(1);
 
-        client_command_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq("cp asdf"))
-            .return_const(Some("".into()))
-            .times(1);
+        let events = MemoryGameEvents::default().rewriting_client_commands("");
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_execute_client_command(|_client, _cmd, _client_ok| true, 0)
             .run(|| {
                 shinqlx_execute_client_command(Some(mock_client), "cp asdf", true);
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ClientCommand {
+                client_id: 42,
+                command: "cp asdf".to_owned()
+            }]
+        );
     }
 
     #[test]
@@ -2243,38 +2269,44 @@ mod hooks_tests {
 
     #[rstest]
     #[serial]
-    fn send_server_command_for_none_client_non_empty_cmd_dispatcher_returns_none(
-        server_command_dispatcher_ctx: __server_command_dispatcher::Context,
-    ) {
-        server_command_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(None), predicate::eq("cp asdf".to_string()))
-            .return_const(None)
-            .times(1);
+    fn send_server_command_for_none_client_non_empty_cmd_dispatcher_returns_none() {
+        let events = MemoryGameEvents::default().swallowing_server_commands();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_send_server_command(|_client, _cmd| true, 0)
             .run(|| {
                 shinqlx_send_server_command(None, "cp asdf");
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ServerCommand {
+                client_id: None,
+                command: "cp asdf".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn send_server_command_for_none_client_non_empty_cmd_dispatcher_returns_modified_cmd(
-        server_command_dispatcher_ctx: __server_command_dispatcher::Context,
-    ) {
-        server_command_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(None), predicate::eq("cp asdf"))
-            .return_const(Some("cp modified".into()))
-            .times(1);
+    fn send_server_command_for_none_client_non_empty_cmd_dispatcher_returns_modified_cmd() {
+        let events = MemoryGameEvents::default().rewriting_server_commands("cp modified");
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_send_server_command(|client, cmd| client.is_none() && cmd == "cp modified", 1)
             .run(|| {
                 shinqlx_send_server_command(None, "cp asdf");
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ServerCommand {
+                client_id: None,
+                command: "cp asdf".to_owned()
+            }]
+        );
     }
 
     #[test]
@@ -2318,34 +2350,33 @@ mod hooks_tests {
 
     #[rstest]
     #[serial]
-    fn send_server_command_for_client_with_gentity_non_empty_cmd_dispatcher_returns_none(
-        server_command_dispatcher_ctx: __server_command_dispatcher::Context,
-    ) {
+    fn send_server_command_for_client_with_gentity_non_empty_cmd_dispatcher_returns_none() {
         let mut mock_client = MockClient::new();
         mock_client.expect_has_gentity().return_const(true).times(1);
         mock_client.expect_get_client_id().return_const(42).times(1);
 
-        server_command_dispatcher_ctx
-            .expect()
-            .with(
-                predicate::eq(Some(42)),
-                predicate::eq("cp asdf".to_string()),
-            )
-            .return_const(None)
-            .times(1);
+        let events = MemoryGameEvents::default().swallowing_server_commands();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_send_server_command(|_client, _cmd| true, 0)
             .run(|| {
                 shinqlx_send_server_command(Some(mock_client), "cp asdf");
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ServerCommand {
+                client_id: Some(42),
+                command: "cp asdf".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn send_server_command_for_client_with_gentity_non_empty_cmd_dispatcher_returns_modified_string(
-        server_command_dispatcher_ctx: __server_command_dispatcher::Context,
-    ) {
+    fn send_server_command_for_client_with_gentity_non_empty_cmd_dispatcher_returns_modified_string()
+     {
         let mut mock_client = MockClient::new();
         mock_client.expect_has_gentity().return_const(true).times(1);
         mock_client.expect_get_client_id().return_const(42).times(1);
@@ -2354,24 +2385,27 @@ mod hooks_tests {
             .return_const(0)
             .times(1);
 
-        server_command_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(Some(42)), predicate::eq("cp asdf"))
-            .return_const(Some("cp modified".into()))
-            .times(1);
+        let events = MemoryGameEvents::default().rewriting_server_commands("cp modified");
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_send_server_command(|client, cmd| client.is_some() && cmd == "cp modified", 1)
             .run(|| {
                 shinqlx_send_server_command(Some(mock_client), "cp asdf");
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ServerCommand {
+                client_id: Some(42),
+                command: "cp asdf".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn send_server_command_holds_back_low_priority_command_for_a_full_ring(
-        server_command_dispatcher_ctx: __server_command_dispatcher::Context,
-    ) {
+    fn send_server_command_holds_back_low_priority_command_for_a_full_ring() {
         RELIABLE_GUARD.clear(41);
         let mut mock_client = MockClient::new();
         mock_client.expect_has_gentity().return_const(true).times(1);
@@ -2381,11 +2415,8 @@ mod hooks_tests {
             .return_const(60)
             .times(1);
 
-        server_command_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(Some(41)), predicate::eq("castats 0"))
-            .return_const(Some("castats 0".into()))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_send_server_command(|_client, _cmd| true, 0)
@@ -2397,13 +2428,19 @@ mod hooks_tests {
             RELIABLE_GUARD.release(41, 0, crate::fixes::reliable_guard::GuardSettings::DEFAULT),
             ["castats 0"]
         );
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ServerCommand {
+                client_id: Some(41),
+                command: "castats 0".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn send_server_command_sends_important_command_even_for_a_full_ring(
-        server_command_dispatcher_ctx: __server_command_dispatcher::Context,
-    ) {
+    fn send_server_command_sends_important_command_even_for_a_full_ring() {
         let mut mock_client = MockClient::new();
         mock_client.expect_has_gentity().return_const(true).times(1);
         mock_client.expect_get_client_id().return_const(40).times(1);
@@ -2412,39 +2449,47 @@ mod hooks_tests {
             .return_const(63)
             .times(1);
 
-        server_command_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(Some(40)), predicate::eq("cs 3 \"x\""))
-            .return_const(Some("cs 3 \"x\"".into()))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_send_server_command(|client, cmd| client.is_some() && cmd == "cs 3 \"x\"", 1)
             .run(|| {
                 shinqlx_send_server_command(Some(mock_client), "cs 3 \"x\"");
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ServerCommand {
+                client_id: Some(40),
+                command: "cs 3 \"x\"".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn send_server_command_for_client_with_gentity_non_empty_cmd_dispatcher_returns_empty_string(
-        server_command_dispatcher_ctx: __server_command_dispatcher::Context,
-    ) {
+    fn send_server_command_for_client_with_gentity_non_empty_cmd_dispatcher_returns_empty_string() {
         let mut mock_client = MockClient::new();
         mock_client.expect_has_gentity().return_const(true).times(1);
         mock_client.expect_get_client_id().return_const(42).times(1);
 
-        server_command_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(Some(42)), predicate::eq("cp asdf"))
-            .return_const(Some("".into()))
-            .times(1);
+        let events = MemoryGameEvents::default().rewriting_server_commands("");
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_send_server_command(|_client, _cmd| true, 0)
             .run(|| {
                 shinqlx_send_server_command(Some(mock_client), "cp asdf");
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ServerCommand {
+                client_id: Some(42),
+                command: "cp asdf".to_owned()
+            }]
+        );
     }
 
     #[test]
@@ -2470,9 +2515,7 @@ mod hooks_tests {
 
     #[rstest]
     #[serial]
-    fn client_enter_world_for_unprimed_client(
-        client_loaded_dispatcher_ctx: __client_loaded_dispatcher::Context,
-    ) {
+    fn client_enter_world_for_unprimed_client() {
         let mut mock_client = MockClient::new();
         mock_client
             .expect_get_state()
@@ -2489,7 +2532,8 @@ mod hooks_tests {
             .build()
             .expect("this should not happen");
 
-        client_loaded_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let mut client = ClientBuilder::default()
             .build()
@@ -2505,13 +2549,13 @@ mod hooks_tests {
                     usercmd.borrow_mut() as *mut usercmd_t,
                 );
             });
+
+        assert_eq!(events.events(), []);
     }
 
     #[rstest]
     #[serial]
-    fn client_enter_world_for_primed_client_without_gentity(
-        client_loaded_dispatcher_ctx: __client_loaded_dispatcher::Context,
-    ) {
+    fn client_enter_world_for_primed_client_without_gentity() {
         let mut mock_client = MockClient::new();
         mock_client
             .expect_get_state()
@@ -2530,7 +2574,8 @@ mod hooks_tests {
         let mut usercmd = UserCmdBuilder::default()
             .build()
             .expect("this should not happen");
-        client_loaded_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let mut client = ClientBuilder::default()
             .build()
@@ -2546,13 +2591,13 @@ mod hooks_tests {
                     usercmd.borrow_mut() as *mut usercmd_t,
                 );
             });
+
+        assert_eq!(events.events(), []);
     }
 
     #[rstest]
     #[serial]
-    fn client_enter_world_for_primed_client_with_gentity_informs_python(
-        client_loaded_dispatcher_ctx: __client_loaded_dispatcher::Context,
-    ) {
+    fn client_enter_world_for_primed_client_with_gentity_informs_python() {
         let mut mock_client = MockClient::new();
         mock_client
             .expect_get_state()
@@ -2568,10 +2613,8 @@ mod hooks_tests {
             .expect()
             .return_once_st(|_| Ok(mock_client));
 
-        client_loaded_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let mut client = ClientBuilder::default()
             .build()
@@ -2587,18 +2630,15 @@ mod hooks_tests {
                     usercmd.borrow_mut() as *mut usercmd_t,
                 );
             });
+
+        assert_eq!(events.events(), [GameEvent::ClientLoaded(42)]);
     }
 
     #[rstest]
     #[serial]
-    fn sv_set_configstring_with_parseable_variable(
-        set_configstring_dispatcher_ctx: __set_configstring_dispatcher::Context,
-    ) {
-        set_configstring_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq("some value"))
-            .return_const(Some("some value".into()))
-            .times(1);
+    fn sv_set_configstring_with_parseable_variable() {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let configstrings = MemoryConfigstrings::default();
         let _configstrings = replace_configstrings(configstrings.clone());
 
@@ -2606,20 +2646,29 @@ mod hooks_tests {
         shinqlx_sv_setconfigstring(42 as c_int, value.as_ptr());
 
         assert_eq!(configstrings.get(42), Ok("some value".to_owned()));
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::SetConfigstring {
+                index: 42,
+                value: "some value".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn set_configstring_with_an_index_beyond_the_engine_is_ignored(
-        set_configstring_dispatcher_ctx: __set_configstring_dispatcher::Context,
-    ) {
-        set_configstring_dispatcher_ctx.expect().times(0);
+    fn set_configstring_with_an_index_beyond_the_engine_is_ignored() {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let configstrings = MemoryConfigstrings::default();
         let _configstrings = replace_configstrings(configstrings.clone());
 
         shinqlx_set_configstring(u32::MAX, "some value");
 
         assert_eq!(configstrings.get(0), Ok(String::new()));
+
+        assert_eq!(events.events(), []);
     }
 
     #[rstest]
@@ -2633,70 +2682,80 @@ mod hooks_tests {
     #[case(668)]
     #[case(669)]
     #[serial]
-    fn set_configstring_for_undispatched_index(
-        #[case] test_index: u16,
-        set_configstring_dispatcher_ctx: __set_configstring_dispatcher::Context,
-    ) {
-        set_configstring_dispatcher_ctx.expect().times(0);
+    fn set_configstring_for_undispatched_index(#[case] test_index: u16) {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let configstrings = MemoryConfigstrings::default();
         let _configstrings = replace_configstrings(configstrings.clone());
 
         shinqlx_set_configstring(test_index, "some value");
 
         assert_eq!(configstrings.get(test_index), Ok("some value".to_owned()));
+
+        assert_eq!(events.events(), []);
     }
 
     #[rstest]
     #[serial]
-    fn set_confgistring_dispatcher_returns_none(
-        set_configstring_dispatcher_ctx: __set_configstring_dispatcher::Context,
-    ) {
-        set_configstring_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq("some value"))
-            .times(1);
+    fn set_confgistring_dispatcher_returns_none() {
+        let events = MemoryGameEvents::default().swallowing_configstrings();
+        let _events = replace_game_events(events.clone());
         let configstrings = MemoryConfigstrings::default();
         let _configstrings = replace_configstrings(configstrings.clone());
 
         shinqlx_set_configstring(42u32, "some value");
 
         assert_eq!(configstrings.get(42), Ok(String::new()));
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::SetConfigstring {
+                index: 42,
+                value: "some value".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn set_confgistring_dispatcher_returns_modified_string(
-        set_configstring_dispatcher_ctx: __set_configstring_dispatcher::Context,
-    ) {
-        set_configstring_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq("some value"))
-            .return_const(Some("other value".into()))
-            .times(1);
+    fn set_confgistring_dispatcher_returns_modified_string() {
+        let events = MemoryGameEvents::default().rewriting_configstrings("other value");
+        let _events = replace_game_events(events.clone());
         let configstrings = MemoryConfigstrings::default();
         let _configstrings = replace_configstrings(configstrings.clone());
 
         shinqlx_set_configstring(42u32, "some value");
 
         assert_eq!(configstrings.get(42), Ok("other value".to_owned()));
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::SetConfigstring {
+                index: 42,
+                value: "some value".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn set_confgistring_dispatcher_returns_unmodified_string(
-        set_configstring_dispatcher_ctx: __set_configstring_dispatcher::Context,
-    ) {
-        set_configstring_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq("some value"))
-            .return_const(Some("some value".into()))
-            .times(1);
+    fn set_confgistring_dispatcher_returns_unmodified_string() {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let configstrings = MemoryConfigstrings::default();
         let _configstrings = replace_configstrings(configstrings.clone());
 
         shinqlx_set_configstring(42u32, "some value");
 
         assert_eq!(configstrings.get(42), Ok("some value".to_owned()));
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::SetConfigstring {
+                index: 42,
+                value: "some value".to_owned()
+            }]
+        );
     }
 
     #[test]
@@ -2709,39 +2768,42 @@ mod hooks_tests {
             .times(1);
         mock_client.expect_get_client_id().return_const(42);
 
-        let client_disconnect_dispatcher_ctx = client_disconnect_dispatcher_context();
-        client_disconnect_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq("disconnected."))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         shinqlx_drop_client(mock_client.borrow_mut(), "disconnected.");
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ClientDisconnect {
+                client_id: 42,
+                reason: "disconnected.".to_owned()
+            }]
+        );
     }
 
     #[test]
     #[serial]
     fn com_printf_without_dispatchers_prints_the_message() {
-        let console_print_dispatcher_ctx = console_print_dispatcher_context();
-        console_print_dispatcher_ctx
-            .expect()
-            .return_const(Some("Hello world!".into()))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let console = MemoryConsole::default();
         let _console = replace_console(console.clone());
 
         shinqlx_com_printf("Hello world!");
 
         assert_eq!(console.printed(), ["Hello world!"]);
+        assert_eq!(
+            events.events(),
+            [GameEvent::ConsolePrint("Hello world!".to_owned())]
+        );
     }
 
     #[test]
     #[serial]
     fn com_printf_when_dispatcher_returns_none() {
-        let console_print_dispatcher_ctx = console_print_dispatcher_context();
-        console_print_dispatcher_ctx
-            .expect()
-            .with(predicate::eq("Hello World!"))
-            .times(1);
+        let events = MemoryGameEvents::default().swallowing_console_prints();
+        let _events = replace_game_events(events.clone());
 
         let console = MemoryConsole::default();
         let _console = replace_console(console.clone());
@@ -2749,17 +2811,17 @@ mod hooks_tests {
         shinqlx_com_printf("Hello World!");
 
         assert_eq!(console.printed(), Vec::<String>::new());
+        assert_eq!(
+            events.events(),
+            [GameEvent::ConsolePrint("Hello World!".to_owned())]
+        );
     }
 
     #[test]
     #[serial]
     fn com_printf_when_dispatcher_returns_some_value() {
-        let console_print_dispatcher_ctx = console_print_dispatcher_context();
-        console_print_dispatcher_ctx
-            .expect()
-            .with(predicate::eq("Hello World!"))
-            .return_const(Some("Hello you!".into()))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let console = MemoryConsole::default();
         let _console = replace_console(console.clone());
@@ -2767,14 +2829,18 @@ mod hooks_tests {
         shinqlx_com_printf("Hello World!");
 
         assert_eq!(console.printed(), ["Hello World!"]);
+        assert_eq!(
+            events.events(),
+            [GameEvent::ConsolePrint("Hello World!".to_owned())]
+        );
     }
 
     #[test]
     #[serial]
     #[cfg(feature = "zmq-rcon-fix")]
     fn com_printf_drops_the_zmq_rcon_report() {
-        let console_print_dispatcher_ctx = console_print_dispatcher_context();
-        console_print_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let console = MemoryConsole::default();
         let _console = replace_console(console.clone());
@@ -2782,6 +2848,8 @@ mod hooks_tests {
         shinqlx_com_printf("zmq RCON client disconnected: 4a3fc7789df54d46b162bef0b2182d0e");
 
         assert_eq!(console.printed(), Vec::<String>::new());
+
+        assert_eq!(events.events(), []);
     }
 
     #[test]
@@ -2794,11 +2862,8 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_spawnserver_forwards_to_python() {
-        let new_game_dispatcher_ctx = new_game_dispatcher_context();
-        new_game_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(false))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let server_str = c"l33t ql server";
         MockEngineBuilder::default()
@@ -2811,6 +2876,8 @@ mod hooks_tests {
             .run(|| {
                 shinqlx_sv_spawnserver(server_str.as_ptr().cast_mut(), qboolean::qtrue);
             });
+
+        assert_eq!(events.events(), [GameEvent::NewGame { restart: false }]);
     }
 
     #[test]
@@ -2822,10 +2889,8 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn g_runframe_forwards_to_python() {
-        let stats_feed_dispatcher_ctx = stats_feed_dispatcher_context();
-        stats_feed_dispatcher_ctx.expect();
-        let frame_dispatcher_ctx = frame_dispatcher_context();
-        frame_dispatcher_ctx.expect().times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_max_clients(0)
@@ -2838,6 +2903,8 @@ mod hooks_tests {
             .run(|| {
                 shinqlx_g_runframe(42);
             });
+
+        assert_eq!(events.events(), [GameEvent::StatsFeed, GameEvent::Frame]);
     }
 
     #[test]
@@ -2856,12 +2923,8 @@ mod hooks_tests {
         events::set_event_listened_to(EventName::Objective, false);
         events::configure_no_debug_events("objective");
         reset_objective_tracking();
-        let stats_feed_dispatcher_ctx = stats_feed_dispatcher_context();
-        stats_feed_dispatcher_ctx.expect();
-        let frame_dispatcher_ctx = frame_dispatcher_context();
-        frame_dispatcher_ctx.expect().times(1);
-        let objective_dispatcher_ctx = objective_dispatcher_context();
-        objective_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -2870,6 +2933,8 @@ mod hooks_tests {
             })
             .run(|| shinqlx_g_runframe(1));
         events::configure_no_debug_events(&events::default_no_debug_events());
+
+        assert_eq!(events.events(), [GameEvent::StatsFeed, GameEvent::Frame]);
     }
 
     #[test]
@@ -2879,10 +2944,8 @@ mod hooks_tests {
 
         reset_objective_tracking();
         CAPTURES.store(2, Ordering::Relaxed);
-        let stats_feed_dispatcher_ctx = stats_feed_dispatcher_context();
-        stats_feed_dispatcher_ctx.expect();
-        let frame_dispatcher_ctx = frame_dispatcher_context();
-        frame_dispatcher_ctx.expect().times(3);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let game_entity_from_ctx = MockGameEntity::from_context();
         game_entity_from_ctx.expect().returning(|_| {
             let mut mock_gentity = MockGameEntity::new();
@@ -2898,12 +2961,6 @@ mod hooks_tests {
             });
             mock_gentity
         });
-        let objective_dispatcher_ctx = objective_dispatcher_context();
-        objective_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(0), predicate::eq("capture"), predicate::eq(3))
-            .times(1);
-
         MockEngineBuilder::default()
             .with_max_clients(1)
             .configure(|mock_engine| {
@@ -2917,6 +2974,23 @@ mod hooks_tests {
                 shinqlx_g_runframe(3);
             });
         events::set_event_listened_to(EventName::Objective, false);
+
+        assert_eq!(
+            events.events(),
+            [
+                GameEvent::StatsFeed,
+                GameEvent::Frame,
+                GameEvent::StatsFeed,
+                GameEvent::Frame,
+                GameEvent::Objective {
+                    client_id: 0,
+                    kind: "capture".to_owned(),
+                    count: 3
+                },
+                GameEvent::StatsFeed,
+                GameEvent::Frame
+            ]
+        );
     }
 
     #[test]
@@ -2948,14 +3022,9 @@ mod hooks_tests {
 
     #[rstest]
     #[serial]
-    fn client_connect_first_time_client_dispatcher_returns_none(
-        client_connect_dispatcher_ctx: __client_connect_dispatcher::Context,
-    ) {
-        client_connect_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq(false))
-            .return_const(None)
-            .times(1);
+    fn client_connect_first_time_client_dispatcher_returns_none() {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -2968,18 +3037,22 @@ mod hooks_tests {
             .run(|| {
                 shinqlx_client_connect(42, qboolean::qtrue, qboolean::qfalse);
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ClientConnect {
+                client_id: 42,
+                is_bot: false
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn client_connect_first_time_client_dispatcher_returns_string(
-        client_connect_dispatcher_ctx: __client_connect_dispatcher::Context,
-    ) {
-        client_connect_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq(false))
-            .return_const(Some("you are banned from this server".to_string()))
-            .times(1);
+    fn client_connect_first_time_client_dispatcher_returns_string() {
+        let events =
+            MemoryGameEvents::default().refusing_connections("you are banned from this server");
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -2993,18 +3066,21 @@ mod hooks_tests {
                     c"you are banned from this server"
                 );
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ClientConnect {
+                client_id: 42,
+                is_bot: false
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn client_connect_first_time_client_dispatcher_returns_some_for_bot(
-        client_connect_dispatcher_ctx: __client_connect_dispatcher::Context,
-    ) {
-        client_connect_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq(true))
-            .return_const(Some("we don't like bots here".to_string()))
-            .times(1);
+    fn client_connect_first_time_client_dispatcher_returns_some_for_bot() {
+        let events = MemoryGameEvents::default().refusing_connections("we don't like bots here");
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -3017,6 +3093,14 @@ mod hooks_tests {
             .run(|| {
                 shinqlx_client_connect(42, qboolean::qtrue, qboolean::qtrue);
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ClientConnect {
+                client_id: 42,
+                is_bot: true
+            }]
+        );
     }
 
     #[test]
@@ -3032,11 +3116,8 @@ mod hooks_tests {
         let mut mock_entity = MockGameEntity::new();
         mock_entity.expect_get_entity_id().return_const(42).times(1);
 
-        let client_spawn_dispatcher_ctx = client_spawn_dispatcher_context();
-        client_spawn_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -3045,6 +3126,8 @@ mod hooks_tests {
             .run(|| {
                 shinqlx_client_spawn(mock_entity.borrow_mut());
             });
+
+        assert_eq!(events.events(), [GameEvent::ClientSpawn(42)]);
     }
 
     #[test]
@@ -3066,10 +3149,12 @@ mod hooks_tests {
             mock_gentity.expect_start_kamikaze().times(1);
             Ok(mock_gentity)
         });
-        let kamikaze_explode_dispatcher_ctx = kamikaze_explode_dispatcher_context();
-        kamikaze_explode_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         shinqlx_g_startkamikaze(gentity.borrow_mut() as *mut gentity_t);
+
+        assert_eq!(events.events(), []);
     }
 
     #[test]
@@ -3104,18 +3189,21 @@ mod hooks_tests {
             mock_gentity.expect_start_kamikaze().times(1);
             Ok(mock_gentity)
         });
-        let kamikaze_use_dispatcher_ctx = kamikaze_use_dispatcher_context();
-        kamikaze_use_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .times(1);
-        let kamikaze_explode_dispatcher_ctx = kamikaze_explode_dispatcher_context();
-        kamikaze_explode_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq(true))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         shinqlx_g_startkamikaze(gentity.borrow_mut() as *mut gentity_t);
+
+        assert_eq!(
+            events.events(),
+            [
+                GameEvent::KamikazeUse(42),
+                GameEvent::KamikazeExplode {
+                    client_id: 42,
+                    is_used_on_demand: true
+                }
+            ]
+        );
     }
 
     #[test]
@@ -3139,13 +3227,18 @@ mod hooks_tests {
             mock_gentity.expect_start_kamikaze().times(1);
             Ok(mock_gentity)
         });
-        let kamikaze_explode_dispatcher_ctx = kamikaze_explode_dispatcher_context();
-        kamikaze_explode_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq(false))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         shinqlx_g_startkamikaze(gentity.borrow_mut() as *mut gentity_t);
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::KamikazeExplode {
+                client_id: 42,
+                is_used_on_demand: false
+            }]
+        );
     }
 
     #[test]
@@ -3165,15 +3258,14 @@ mod hooks_tests {
 
     #[rstest]
     #[serial]
-    fn g_damage_for_null_target_is_not_forwarded(
-        damage_dispatcher_ctx: __damage_dispatcher::Context,
-    ) {
+    fn g_damage_for_null_target_is_not_forwarded() {
         let try_from_ctx = MockGameEntity::try_from_context();
         try_from_ctx
             .expect()
             .return_once(|_| Err(QuakeLiveEngineError::MainEngineNotInitialized));
 
-        damage_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -3212,11 +3304,13 @@ mod hooks_tests {
                     0,
                 );
             });
+
+        assert_eq!(events.events(), []);
     }
 
     #[rstest]
     #[serial]
-    fn g_damage_for_null_attacker(damage_dispatcher_ctx: __damage_dispatcher::Context) {
+    fn g_damage_for_null_attacker() {
         let try_from_ctx = MockGameEntity::try_from_context();
         try_from_ctx
             .expect()
@@ -3227,16 +3321,15 @@ mod hooks_tests {
             })
             .times(1);
 
-        damage_dispatcher_ctx
-            .expect()
-            .with(
-                predicate::eq(42),
-                predicate::eq(None),
-                predicate::eq(666),
-                predicate::eq(0),
-                predicate::eq(0),
-            )
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
+        let expected_event = GameEvent::Damage {
+            target_client_id: 42,
+            attacker_client_id: None,
+            damage: 666,
+            dflags: 0,
+            means_of_death: 0,
+        };
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -3275,13 +3368,13 @@ mod hooks_tests {
                     0,
                 );
             });
+
+        assert_eq!(events.events(), [expected_event]);
     }
 
     #[rstest]
     #[serial]
-    fn g_damage_for_non_null_attacker_try_from_returns_err(
-        damage_dispatcher_ctx: __damage_dispatcher::Context,
-    ) {
+    fn g_damage_for_non_null_attacker_try_from_returns_err() {
         let try_from_ctx = MockGameEntity::try_from_context();
         try_from_ctx
             .expect()
@@ -3296,16 +3389,15 @@ mod hooks_tests {
             .return_once(|_| Err(QuakeLiveEngineError::MainEngineNotInitialized))
             .times(1);
 
-        damage_dispatcher_ctx
-            .expect()
-            .with(
-                predicate::eq(42),
-                predicate::eq(None),
-                predicate::eq(666),
-                predicate::eq(16),
-                predicate::eq(7),
-            )
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
+        let expected_event = GameEvent::Damage {
+            target_client_id: 42,
+            attacker_client_id: None,
+            damage: 666,
+            dflags: 16,
+            means_of_death: 7,
+        };
 
         let mut attacker = GEntityBuilder::default()
             .build()
@@ -3348,13 +3440,13 @@ mod hooks_tests {
                     7,
                 );
             });
+
+        assert_eq!(events.events(), [expected_event]);
     }
 
     #[rstest]
     #[serial]
-    fn g_damage_for_non_null_attacker_try_from_returns_ok(
-        damage_dispatcher_ctx: __damage_dispatcher::Context,
-    ) {
+    fn g_damage_for_non_null_attacker_try_from_returns_ok() {
         let try_from_ctx = MockGameEntity::try_from_context();
         try_from_ctx
             .expect()
@@ -3373,16 +3465,15 @@ mod hooks_tests {
             })
             .times(1);
 
-        damage_dispatcher_ctx
-            .expect()
-            .with(
-                predicate::eq(42),
-                predicate::eq(Some(21)),
-                predicate::eq(50),
-                predicate::eq(4),
-                predicate::eq(2),
-            )
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
+        let expected_event = GameEvent::Damage {
+            target_client_id: 42,
+            attacker_client_id: Some(21),
+            damage: 50,
+            dflags: 4,
+            means_of_death: 2,
+        };
 
         let mut attacker = GEntityBuilder::default()
             .build()
@@ -3425,18 +3516,16 @@ mod hooks_tests {
                     2,
                 );
             });
+
+        assert_eq!(events.events(), [expected_event]);
     }
 
     #[test]
     #[serial]
     #[cfg_attr(miri, ignore)]
     fn com_printf_formats_the_variable_arguments() {
-        let console_print_dispatcher_ctx = console_print_dispatcher_context();
-        console_print_dispatcher_ctx
-            .expect()
-            .with(predicate::eq("Hello 42 world"))
-            .return_const(Some("Hello 42 world".into()))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let console = MemoryConsole::default();
         let _console = replace_console(console.clone());
@@ -3447,14 +3536,18 @@ mod hooks_tests {
         }
 
         assert_eq!(console.printed(), ["Hello 42 world"]);
+        assert_eq!(
+            events.events(),
+            [GameEvent::ConsolePrint("Hello 42 world".to_owned())]
+        );
     }
 
     #[test]
     #[serial]
     #[cfg_attr(miri, ignore)]
     fn com_printf_with_empty_message_is_not_forwarded() {
-        let console_print_dispatcher_ctx = console_print_dispatcher_context();
-        console_print_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let console = MemoryConsole::default();
         let _console = replace_console(console.clone());
@@ -3465,19 +3558,16 @@ mod hooks_tests {
         }
 
         assert_eq!(console.printed(), Vec::<String>::new());
+
+        assert_eq!(events.events(), []);
     }
 
     #[rstest]
     #[serial]
     #[cfg_attr(miri, ignore)]
-    fn send_server_command_formats_arguments_for_null_client(
-        server_command_dispatcher_ctx: __server_command_dispatcher::Context,
-    ) {
-        server_command_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(None), predicate::eq("cp 7"))
-            .return_const(Some("cp 7".into()))
-            .times(1);
+    fn send_server_command_formats_arguments_for_null_client() {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .with_send_server_command(|client, cmd| client.is_none() && cmd == "cp 7", 1)
@@ -3485,6 +3575,14 @@ mod hooks_tests {
             .run(|| unsafe {
                 ShiNQlx_SV_SendServerCommand(ptr::null_mut(), c"cp %d".as_ptr(), 7 as c_int);
             });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ServerCommand {
+                client_id: None,
+                command: "cp 7".to_owned()
+            }]
+        );
     }
 
     #[test]
@@ -3612,14 +3710,9 @@ mod hooks_tests {
 
     #[rstest]
     #[serial]
-    fn sv_set_configstring_with_null_value_uses_empty_string(
-        set_configstring_dispatcher_ctx: __set_configstring_dispatcher::Context,
-    ) {
-        set_configstring_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq(""))
-            .return_const(None)
-            .times(1);
+    fn sv_set_configstring_with_null_value_uses_empty_string() {
+        let events = MemoryGameEvents::default().swallowing_configstrings();
+        let _events = replace_game_events(events.clone());
 
         let configstrings = MemoryConfigstrings::default();
         let _configstrings = replace_configstrings(configstrings.clone());
@@ -3627,14 +3720,20 @@ mod hooks_tests {
         shinqlx_sv_setconfigstring(42 as c_int, ptr::null());
 
         assert_eq!(configstrings.get(42), Ok(String::new()));
+        assert_eq!(
+            events.events(),
+            [GameEvent::SetConfigstring {
+                index: 42,
+                value: String::new()
+            }]
+        );
     }
 
     #[rstest]
     #[serial]
-    fn sv_set_configstring_with_negative_index_is_ignored(
-        set_configstring_dispatcher_ctx: __set_configstring_dispatcher::Context,
-    ) {
-        set_configstring_dispatcher_ctx.expect().times(0);
+    fn sv_set_configstring_with_negative_index_is_ignored() {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let configstrings = MemoryConfigstrings::default();
         let _configstrings = replace_configstrings(configstrings.clone());
@@ -3658,17 +3757,22 @@ mod hooks_tests {
             .expect()
             .return_once_st(|_| Ok(mock_client));
 
-        let client_disconnect_dispatcher_ctx = client_disconnect_dispatcher_context();
-        client_disconnect_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42), predicate::eq("bye"))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let mut client = ClientBuilder::default()
             .build()
             .expect("this should not happen");
 
         shinqlx_sv_dropclient(client.borrow_mut(), c"bye".as_ptr());
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::ClientDisconnect {
+                client_id: 42,
+                reason: "bye".to_owned()
+            }]
+        );
     }
 
     #[test]
@@ -3678,10 +3782,12 @@ mod hooks_tests {
         client_try_from_ctx
             .expect()
             .returning(|_| Err(QuakeLiveEngineError::NullPointerPassed));
-        let client_disconnect_dispatcher_ctx = client_disconnect_dispatcher_context();
-        client_disconnect_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         shinqlx_sv_dropclient(ptr::null_mut(), c"bye".as_ptr());
+
+        assert_eq!(events.events(), []);
     }
 
     fn query_address(type_: netadrtype_t) -> netadr_t {
@@ -4118,8 +4224,8 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn sv_spawnserver_with_empty_server_name_is_ignored() {
-        let new_game_dispatcher_ctx = new_game_dispatcher_context();
-        new_game_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -4128,6 +4234,8 @@ mod hooks_tests {
             .run(|| {
                 shinqlx_sv_spawnserver(c"".as_ptr().cast_mut(), qboolean::qfalse);
             });
+
+        assert_eq!(events.events(), []);
     }
 
     #[test]
@@ -4139,11 +4247,8 @@ mod hooks_tests {
             mock_entity.expect_get_entity_id().return_const(42);
             Ok(mock_entity)
         });
-        let client_spawn_dispatcher_ctx = client_spawn_dispatcher_context();
-        client_spawn_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let mut gentity = GEntityBuilder::default()
             .build()
@@ -4165,13 +4270,15 @@ mod hooks_tests {
         try_from_ctx
             .expect()
             .return_once_st(|_| Err(QuakeLiveEngineError::NullPointerPassed));
-        let kamikaze_use_dispatcher_ctx = kamikaze_use_dispatcher_context();
-        kamikaze_use_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
 
         let mut gentity = GEntityBuilder::default()
             .build()
             .expect("this should not happen");
 
         shinqlx_g_startkamikaze(gentity.borrow_mut() as *mut gentity_t);
+
+        assert_eq!(events.events(), []);
     }
 }

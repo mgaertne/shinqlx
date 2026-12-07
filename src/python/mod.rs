@@ -70,6 +70,7 @@ pub(crate) mod prelude {
     };
 }
 
+use alloc::borrow::Cow;
 use core::{
     hint::cold_path,
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
@@ -114,6 +115,15 @@ pub(crate) use game::{Game, GameMethods, NonexistentGameError};
 pub(crate) use game_enums::{
     ConnectionState, GameState, MemberName, Priority, Privileges, ReturnCode, RoundState, Team,
     VoteState, Weapon,
+};
+#[cfg(not(test))]
+pub(crate) use handlers::{
+    handle_client_command_outcome, handle_console_print_outcome, handle_cvar_changed,
+    handle_damage, handle_flag_status, handle_frame, handle_item_pickup, handle_item_touch,
+    handle_kamikaze_explode, handle_kamikaze_use, handle_medal, handle_new_game, handle_objective,
+    handle_player_connect, handle_player_disconnect, handle_player_loaded, handle_player_spawn,
+    handle_rcon, handle_server_command_outcome, handle_set_configstring_outcome,
+    handle_weapon_fired, register_handlers,
 };
 pub(crate) use holdable::Holdable;
 use log::{debug, error};
@@ -174,44 +184,6 @@ pub(crate) use {
         handle_server_command_outcome, handle_server_command_outcome_context,
         handle_set_configstring_outcome, handle_set_configstring_outcome_context,
         handle_weapon_fired, handle_weapon_fired_context, register_handlers,
-    },
-    test_mocks::mock_python_tests::{
-        client_command_dispatcher, client_command_dispatcher_context, client_connect_dispatcher,
-        client_connect_dispatcher_context, client_disconnect_dispatcher,
-        client_disconnect_dispatcher_context, client_loaded_dispatcher,
-        client_loaded_dispatcher_context, client_spawn_dispatcher, client_spawn_dispatcher_context,
-        console_print_dispatcher, console_print_dispatcher_context, cvar_changed_dispatcher,
-        cvar_changed_dispatcher_context, damage_dispatcher, damage_dispatcher_context,
-        flag_status_dispatcher, flag_status_dispatcher_context, frame_dispatcher,
-        frame_dispatcher_context, item_pickup_dispatcher, item_pickup_dispatcher_context,
-        item_touch_dispatcher, item_touch_dispatcher_context, kamikaze_explode_dispatcher,
-        kamikaze_explode_dispatcher_context, kamikaze_use_dispatcher,
-        kamikaze_use_dispatcher_context, medal_dispatcher, medal_dispatcher_context,
-        new_game_dispatcher, new_game_dispatcher_context, objective_dispatcher,
-        objective_dispatcher_context, rcon_dispatcher, rcon_dispatcher_context,
-        server_command_dispatcher, server_command_dispatcher_context, set_configstring_dispatcher,
-        set_configstring_dispatcher_context, stats_feed_dispatcher, stats_feed_dispatcher_context,
-        weapon_fired_dispatcher, weapon_fired_dispatcher_context,
-    },
-};
-#[cfg(not(test))]
-pub(crate) use {
-    dispatchers::{
-        client_command_dispatcher, client_connect_dispatcher, client_disconnect_dispatcher,
-        client_loaded_dispatcher, client_spawn_dispatcher, console_print_dispatcher,
-        cvar_changed_dispatcher, damage_dispatcher, flag_status_dispatcher, frame_dispatcher,
-        item_pickup_dispatcher, item_touch_dispatcher, kamikaze_explode_dispatcher,
-        kamikaze_use_dispatcher, medal_dispatcher, new_game_dispatcher, objective_dispatcher,
-        rcon_dispatcher, server_command_dispatcher, set_configstring_dispatcher,
-        stats_feed_dispatcher, weapon_fired_dispatcher,
-    },
-    handlers::{
-        handle_client_command_outcome, handle_console_print_outcome, handle_cvar_changed,
-        handle_damage, handle_flag_status, handle_frame, handle_item_pickup, handle_item_touch,
-        handle_kamikaze_explode, handle_kamikaze_use, handle_medal, handle_new_game,
-        handle_objective, handle_player_connect, handle_player_disconnect, handle_player_loaded,
-        handle_player_spawn, handle_rcon, handle_server_command_outcome,
-        handle_set_configstring_outcome, handle_weapon_fired, register_handlers,
     },
 };
 
@@ -1589,7 +1561,7 @@ impl Drop for InitializedReset {
 }
 
 pub(crate) use crate::domain::scripting::PythonInitializationError;
-use crate::domain::scripting::Scripting;
+use crate::domain::{game_events::GameEvents, scripting::Scripting};
 
 pub(crate) fn pyshinqlx_initialize() -> Result<(), PythonInitializationError> {
     if pyshinqlx_is_initialized() {
@@ -1656,6 +1628,113 @@ pub(crate) fn pyshinqlx_reload() -> Result<(), PythonInitializationError> {
                 },
             )
     })
+}
+
+/// Adapter of the game events port: the Python plugins of this process.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct PythonGameEvents;
+
+impl GameEvents for PythonGameEvents {
+    fn rcon(&self, command: &str) {
+        dispatchers::rcon_dispatcher(command);
+    }
+
+    fn client_command<'a>(&self, client_id: i32, command: &'a str) -> Option<Cow<'a, str>> {
+        dispatchers::client_command_dispatcher(client_id, command)
+    }
+
+    fn server_command<'a>(&self, client_id: Option<i32>, command: &'a str) -> Option<Cow<'a, str>> {
+        dispatchers::server_command_dispatcher(client_id, command)
+    }
+
+    fn client_loaded(&self, client_id: i32) {
+        dispatchers::client_loaded_dispatcher(client_id);
+    }
+
+    fn set_configstring<'a>(&self, index: u32, value: &'a str) -> Option<Cow<'a, str>> {
+        dispatchers::set_configstring_dispatcher(index, value)
+    }
+
+    fn client_disconnect(&self, client_id: i32, reason: &str) {
+        dispatchers::client_disconnect_dispatcher(client_id, reason);
+    }
+
+    fn console_print<'a>(&self, text: &'a str) -> Option<Cow<'a, str>> {
+        dispatchers::console_print_dispatcher(text)
+    }
+
+    fn new_game(&self, restart: bool) {
+        dispatchers::new_game_dispatcher(restart);
+    }
+
+    fn frame(&self) {
+        dispatchers::frame_dispatcher();
+    }
+
+    fn client_connect(&self, client_id: i32, is_bot: bool) -> Option<String> {
+        dispatchers::client_connect_dispatcher(client_id, is_bot)
+    }
+
+    fn client_spawn(&self, client_id: i32) {
+        dispatchers::client_spawn_dispatcher(client_id);
+    }
+
+    fn kamikaze_use(&self, client_id: i32) {
+        dispatchers::kamikaze_use_dispatcher(client_id);
+    }
+
+    fn weapon_fired(&self, client_id: i32, weapon: i32) {
+        dispatchers::weapon_fired_dispatcher(client_id, weapon);
+    }
+
+    fn objective(&self, client_id: i32, kind: &str, count: i32) {
+        dispatchers::objective_dispatcher(client_id, kind, count);
+    }
+
+    fn medal(&self, client_id: i32, medal: &str, total: i32) {
+        dispatchers::medal_dispatcher(client_id, medal, total);
+    }
+
+    fn stats_feed(&self) {
+        dispatchers::stats_feed_dispatcher();
+    }
+
+    fn flag_status(&self, team: i32, status: i32, carrier_id: Option<i32>) {
+        dispatchers::flag_status_dispatcher(team, status, carrier_id);
+    }
+
+    fn cvar_changed(&self, name: &str, old_value: &str, new_value: &str) {
+        dispatchers::cvar_changed_dispatcher(name, old_value, new_value);
+    }
+
+    fn item_pickup(&self, client_id: i32, entity_id: i32, classname: &str) {
+        dispatchers::item_pickup_dispatcher(client_id, entity_id, classname);
+    }
+
+    fn item_touch(&self, client_id: i32, entity_id: i32, classname: &str) -> bool {
+        dispatchers::item_touch_dispatcher(client_id, entity_id, classname)
+    }
+
+    fn kamikaze_explode(&self, client_id: i32, is_used_on_demand: bool) {
+        dispatchers::kamikaze_explode_dispatcher(client_id, is_used_on_demand);
+    }
+
+    fn damage(
+        &self,
+        target_client_id: i32,
+        attacker_client_id: Option<i32>,
+        damage: i32,
+        dflags: i32,
+        means_of_death: i32,
+    ) {
+        dispatchers::damage_dispatcher(
+            target_client_id,
+            attacker_client_id,
+            damage,
+            dflags,
+            means_of_death,
+        );
+    }
 }
 
 /// Adapter of the scripting port: the Python interpreter of this process.

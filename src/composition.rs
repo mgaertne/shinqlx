@@ -33,6 +33,7 @@ use crate::{
         cvar::CvarStore,
         entities::Entities,
         entity_control::EntityControl,
+        game_events::GameEvents,
         level::Level,
         player_control::PlayerControl,
         players::Players,
@@ -56,7 +57,7 @@ use crate::{
         shinqlx_sv_executeclientcommand, shinqlx_sv_setconfigstring, shinqlx_sv_spawnserver,
         shinqlx_sys_setmoduleoffset, shinqlx_touch_item,
     },
-    python::PythonScripting,
+    python::{PythonGameEvents, PythonScripting},
 };
 
 pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
@@ -211,6 +212,31 @@ pub(crate) struct ConfigstringsReset;
 impl Drop for ConfigstringsReset {
     fn drop(&mut self) {
         CONFIGSTRINGS.store(Arc::new(Arc::new(EngineConfigstrings)));
+    }
+}
+
+static GAME_EVENTS: LazyLock<ArcSwap<Arc<dyn GameEvents>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(PythonGameEvents)));
+
+/// The events of the game; the Python plugins unless a test replaced them.
+pub(crate) fn game_events() -> Arc<dyn GameEvents> {
+    Arc::clone(&**GAME_EVENTS.load())
+}
+
+/// Puts `events` in place of the Python plugins until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_game_events(events: impl GameEvents + 'static) -> GameEventsReset {
+    GAME_EVENTS.store(Arc::new(Arc::new(events)));
+    GameEventsReset
+}
+
+#[cfg(test)]
+pub(crate) struct GameEventsReset;
+
+#[cfg(test)]
+impl Drop for GameEventsReset {
+    fn drop(&mut self) {
+        GAME_EVENTS.store(Arc::new(Arc::new(PythonGameEvents)));
     }
 }
 

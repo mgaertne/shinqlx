@@ -187,7 +187,7 @@ pub extern "C" fn cmd_py_rcon() {
         return;
     };
 
-    python::rcon_dispatcher(commands);
+    composition::game_events().rcon(&commands);
 }
 
 #[unsafe(no_mangle)]
@@ -226,12 +226,12 @@ pub extern "C" fn cmd_restart_python() {
         true if scripting.reload().is_ok() => {
             // shinqlx initializes after the first new game starts, but since the game already
             // start, we manually trigger the event to make it initialize properly.
-            python::new_game_dispatcher(false);
+            composition::game_events().new_game(false);
         }
         false if scripting.initialize().is_ok() => {
             // shinqlx initializes after the first new game starts, but since the game already
             // start, we manually trigger the event to make it initialize properly.
-            python::new_game_dispatcher(false);
+            composition::game_events().new_game(false);
         }
         _ => (),
     }
@@ -866,24 +866,25 @@ mod commands_tests {
     #[test]
     #[serial]
     fn cmd_py_rcon_with_no_args() {
-        let rcon_dispatcher_ctx = rcon_dispatcher_context();
-        rcon_dispatcher_ctx.expect::<&str>().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let (_console, _guards) = typed("qlx");
 
         cmd_py_rcon();
+
+        assert_eq!(events.events(), []);
     }
 
     #[test]
     #[serial]
     fn cmd_py_rcon_forwards_args() {
-        let rcon_dispatcher_ctx = rcon_dispatcher_context();
-        rcon_dispatcher_ctx
-            .expect::<String>()
-            .with(predicate::eq("!version".to_string()))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let (_console, _guards) = typed("qlx !version");
 
         cmd_py_rcon();
+
+        assert_eq!(events.events(), [GameEvent::Rcon("!version".to_owned())]);
     }
 
     #[rstest]
@@ -976,17 +977,15 @@ def handler(params):
     fn cmd_restart_python_already_initialized() {
         let scripting = MemoryScripting::default().initialized();
         let _scripting = replace_scripting(scripting.clone());
-        let new_game_dispatcher_ctx = new_game_dispatcher_context();
-        new_game_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(false))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let (console, _guards) = typed("pyrestart");
 
         cmd_restart_python();
 
         assert_eq!(console.printed(), ["Restarting Python...\n"]);
         assert_eq!(scripting.calls(), [ScriptingCall::Reload]);
+        assert_eq!(events.events(), [GameEvent::NewGame { restart: false }]);
     }
 
     #[test]
@@ -996,14 +995,15 @@ def handler(params):
             .initialized()
             .failing_reload(PythonInitializationError::NotInitializedError);
         let _scripting = replace_scripting(scripting.clone());
-        let new_game_dispatcher_ctx = new_game_dispatcher_context();
-        new_game_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let (console, _guards) = typed("pyrestart");
 
         cmd_restart_python();
 
         assert_eq!(console.printed(), ["Restarting Python...\n"]);
         assert_eq!(scripting.calls(), [ScriptingCall::Reload]);
+        assert_eq!(events.events(), []);
     }
 
     #[test]
@@ -1011,17 +1011,15 @@ def handler(params):
     fn cmd_restart_python_not_previously_initialized() {
         let scripting = MemoryScripting::default();
         let _scripting = replace_scripting(scripting.clone());
-        let new_game_dispatcher_ctx = new_game_dispatcher_context();
-        new_game_dispatcher_ctx
-            .expect()
-            .with(predicate::eq(false))
-            .times(1);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let (console, _guards) = typed("pyrestart");
 
         cmd_restart_python();
 
         assert_eq!(console.printed(), ["Restarting Python...\n"]);
         assert_eq!(scripting.calls(), [ScriptingCall::Initialize]);
+        assert_eq!(events.events(), [GameEvent::NewGame { restart: false }]);
     }
 
     #[test]
@@ -1030,13 +1028,14 @@ def handler(params):
         let scripting = MemoryScripting::default()
             .failing_initialize(PythonInitializationError::MainScriptError);
         let _scripting = replace_scripting(scripting.clone());
-        let new_game_dispatcher_ctx = new_game_dispatcher_context();
-        new_game_dispatcher_ctx.expect().times(0);
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
         let (console, _guards) = typed("pyrestart");
 
         cmd_restart_python();
 
         assert_eq!(console.printed(), ["Restarting Python...\n"]);
         assert_eq!(scripting.calls(), [ScriptingCall::Initialize]);
+        assert_eq!(events.events(), []);
     }
 }

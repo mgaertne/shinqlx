@@ -121,8 +121,8 @@ pub(crate) mod test_prelude {
     pub(crate) use crate::{
         composition::{
             replace_client_commands, replace_command_line, replace_configstrings, replace_console,
-            replace_cvars, replace_entities, replace_entity_control, replace_level,
-            replace_player_control, replace_players, replace_scripting,
+            replace_cvars, replace_entities, replace_entity_control, replace_game_events,
+            replace_level, replace_player_control, replace_players, replace_scripting,
         },
         domain::{
             client_commands::memory::MemoryClientCommands,
@@ -135,6 +135,7 @@ pub(crate) mod test_prelude {
                 EntityChange,
                 memory::{EntityCall, MemoryEntityControl},
             },
+            game_events::memory::{GameEvent, MemoryGameEvents},
             level::{LevelCall, memory::MemoryLevel},
             player_control::{PlayerChange, PlayerEvent, memory::MemoryPlayerControl},
             players::memory::MemoryPlayers,
@@ -145,11 +146,6 @@ pub(crate) mod test_prelude {
             MockGameEntity, MockGameEntityBuilder, MockGameItem, MockServerStatic,
         },
         python::{
-            client_command_dispatcher_context, client_connect_dispatcher_context,
-            client_disconnect_dispatcher_context, client_loaded_dispatcher_context,
-            client_spawn_dispatcher_context, console_print_dispatcher_context,
-            cvar_changed_dispatcher_context, damage_dispatcher_context,
-            flag_status_dispatcher_context, frame_dispatcher_context,
             handle_client_command_outcome_context, handle_console_print_outcome_context,
             handle_cvar_changed_context, handle_damage_context, handle_flag_status_context,
             handle_frame_context, handle_item_pickup_context, handle_item_touch_context,
@@ -158,13 +154,8 @@ pub(crate) mod test_prelude {
             handle_player_disconnect_context, handle_player_loaded_context,
             handle_player_spawn_context, handle_rcon_context,
             handle_server_command_outcome_context, handle_set_configstring_outcome_context,
-            handle_weapon_fired_context, item_pickup_dispatcher_context,
-            item_touch_dispatcher_context, kamikaze_explode_dispatcher_context,
-            kamikaze_use_dispatcher_context, medal_dispatcher_context, new_game_dispatcher_context,
-            objective_dispatcher_context, pyshinqlx_setup_fixture::pyshinqlx_setup,
-            python_initialized, rcon_dispatcher_context, server_command_dispatcher_context,
-            set_configstring_dispatcher_context, stats_feed_dispatcher_context,
-            weapon_fired_dispatcher_context,
+            handle_weapon_fired_context, pyshinqlx_setup_fixture::pyshinqlx_setup,
+            python_initialized,
         },
     };
 }
