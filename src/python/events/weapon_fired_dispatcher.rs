@@ -93,46 +93,44 @@ mod weapon_fired_dispatcher_tests {
     #[serial]
     fn dispatch_hands_the_weapon_to_the_handlers(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let dispatcher = Bound::new(py, WeaponFiredDispatcher::py_new(py))
-                    .expect("this should not happen");
-                let hook = PyModule::from_code(
-                    py,
-                    c"
+        Python::attach(|py| {
+            let dispatcher =
+                Bound::new(py, WeaponFiredDispatcher::py_new(py)).expect("this should not happen");
+            let hook = PyModule::from_code(
+                py,
+                c"
 seen = []
 
 def hook(player, weapon):
     seen.append(weapon)
 ",
-                    c"",
-                    c"",
+                c"",
+                c"",
+            )
+            .expect("this should not happen");
+            dispatcher
+                .as_super()
+                .add_hook(
+                    "test_plugin",
+                    &hook.getattr("hook").expect("this should not happen"),
+                    CommandPriorities::PRI_NORMAL as i32,
                 )
                 .expect("this should not happen");
-                dispatcher
-                    .as_super()
-                    .add_hook(
-                        "test_plugin",
-                        &hook.getattr("hook").expect("this should not happen"),
-                        CommandPriorities::PRI_NORMAL as i32,
-                    )
-                    .expect("this should not happen");
 
-                dispatcher
-                    .dispatch(
-                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
-                            .expect("this should not happen"),
-                        5,
-                    )
-                    .expect("this should not happen");
+            dispatcher
+                .dispatch(
+                    &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen"),
+                    5,
+                )
+                .expect("this should not happen");
 
-                assert_eq!(
-                    hook.getattr("seen")
-                        .expect("this should not happen")
-                        .to_string(),
-                    "[5]"
-                );
-            });
+            assert_eq!(
+                hook.getattr("seen")
+                    .expect("this should not happen")
+                    .to_string(),
+                "[5]"
+            );
         });
     }
 }

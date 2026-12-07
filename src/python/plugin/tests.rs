@@ -3831,10 +3831,8 @@ fn slay_for_player(_pyshinqlx_setup: ()) {
 #[serial]
 fn timeout_pauses_game(_pyshinqlx_setup: ()) {
     let _console = replace_console(MemoryConsole::default().expecting("timeout", 1));
-    MockEngineBuilder::default().run(|| {
-        let result = Python::attach(|py| Plugin::timeout(&py.get_type::<Plugin>()));
-        assert!(result.is_ok());
-    })
+    let result = Python::attach(|py| Plugin::timeout(&py.get_type::<Plugin>()));
+    assert!(result.is_ok());
 }
 
 #[rstest]

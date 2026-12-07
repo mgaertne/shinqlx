@@ -112,42 +112,40 @@ mod medal_dispatcher_tests {
     #[serial]
     fn dispatch_hands_medal_and_total_to_the_handler(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let dispatcher =
-                    Bound::new(py, MedalDispatcher::py_new(py)).expect("this should not happen");
-                let hook = PyModule::from_code(
-                    py,
-                    c_str!(
-                        "
+        Python::attach(|py| {
+            let dispatcher =
+                Bound::new(py, MedalDispatcher::py_new(py)).expect("this should not happen");
+            let hook = PyModule::from_code(
+                py,
+                c_str!(
+                    "
 def handler(player, medal, total):
     assert medal == 'EXCELLENT'
     assert total == 3
     return None
 "
-                    ),
-                    c"",
-                    c"",
-                )
-                .and_then(|module| module.getattr("handler"))
+                ),
+                c"",
+                c"",
+            )
+            .and_then(|module| module.getattr("handler"))
+            .expect("this should not happen");
+            dispatcher
+                .as_super()
+                .add_hook("test_plugin", &hook, CommandPriorities::PRI_NORMAL as i32)
                 .expect("this should not happen");
-                dispatcher
-                    .as_super()
-                    .add_hook("test_plugin", &hook, CommandPriorities::PRI_NORMAL as i32)
-                    .expect("this should not happen");
 
-                let result = dispatcher.dispatch(
-                    &Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen"),
-                    "EXCELLENT",
-                    3,
-                );
-                assert!(result.is_ok_and(|value| {
-                    value
-                        .extract::<Bound<'_, PyBool>>()
-                        .is_ok_and(|value| value.is_true())
-                }));
-            });
+            let result = dispatcher.dispatch(
+                &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen"),
+                "EXCELLENT",
+                3,
+            );
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<Bound<'_, PyBool>>()
+                    .is_ok_and(|value| value.is_true())
+            }));
         });
     }
 }

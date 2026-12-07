@@ -480,15 +480,13 @@ assert(rcon_player.name == "RconDummyPlayer^7")
     #[serial]
     fn steam_id_return_owner_id(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "1234567890"));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let rcon_dummy_player =
-                    Bound::new(py, RconDummyPlayer::py_new(py, py.None().bind(py), None))
-                        .expect("this should not happen");
+        Python::attach(|py| {
+            let rcon_dummy_player =
+                Bound::new(py, RconDummyPlayer::py_new(py, py.None().bind(py), None))
+                    .expect("this should not happen");
 
-                let result = rcon_dummy_player.get_steam_id();
-                assert!(result.is_ok_and(|value| value == 1234567890));
-            });
+            let result = rcon_dummy_player.get_steam_id();
+            assert!(result.is_ok_and(|value| value == 1234567890));
         });
     }
 
@@ -497,16 +495,14 @@ assert(rcon_player.name == "RconDummyPlayer^7")
     #[serial]
     fn the_console_player_seen_as_a_player_has_the_owners_steam_id(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "1234567890"));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, RconDummyPlayer::py_new(py, py.None().bind(py), None))
-                    .expect("this should not happen")
-                    .into_super()
-                    .into_super();
+        Python::attach(|py| {
+            let player = Bound::new(py, RconDummyPlayer::py_new(py, py.None().bind(py), None))
+                .expect("this should not happen")
+                .into_super()
+                .into_super();
 
-                assert_eq!(PlayerMethods::get_steam_id(&player), 1234567890);
-                assert_eq!(player.get().steam_id, 1234567890);
-            });
+            assert_eq!(PlayerMethods::get_steam_id(&player), 1234567890);
+            assert_eq!(player.get().steam_id, 1234567890);
         });
     }
 
@@ -625,15 +621,14 @@ assert(rcon_player.name == "RconDummyPlayer^7")
             .times(1);
 
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", raw_cvar));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let console_channel =
-                    Bound::new(py, ConsoleChannel::py_new(py, py.None().bind(py), None))
-                        .expect("this should not happen");
-                CONSOLE_CHANNEL.store(Some(console_channel.unbind().into()));
+        Python::attach(|py| {
+            let console_channel =
+                Bound::new(py, ConsoleChannel::py_new(py, py.None().bind(py), None))
+                    .expect("this should not happen");
+            CONSOLE_CHANNEL.store(Some(console_channel.unbind().into()));
 
-                let result = py.run(
-                    cr#"
+            let result = py.run(
+                cr#"
 import shinqlx
 
 player = shinqlx.RconDummyPlayer()
@@ -642,11 +637,10 @@ assert player.steam_id == 1234567890
 assert player.channel is not None
 assert player.tell("asdf") is None
                         "#,
-                    None,
-                    None,
-                );
-                assert!(result.is_ok(), "{result:?}");
-            });
+                None,
+                None,
+            );
+            assert!(result.is_ok(), "{result:?}");
         });
     }
 }

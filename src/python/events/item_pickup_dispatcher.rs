@@ -81,7 +81,7 @@ mod item_pickup_dispatcher_tests {
 
     fn with_zmq_stats_engine(test: impl FnOnce()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default().run(test);
+        test();
     }
 
     #[rstest]

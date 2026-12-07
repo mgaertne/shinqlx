@@ -1199,12 +1199,10 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
     #[serial]
     fn load_plugin_with_misconfigured_plugin_path_cvar(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default());
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let result = load_plugin(py, "not_existing_plugin");
-                assert!(result.is_err_and(|err| err.is_instance_of::<PluginLoadError>(py)));
-            });
-        })
+        Python::attach(|py| {
+            let result = load_plugin(py, "not_existing_plugin");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PluginLoadError>(py)));
+        });
     }
 
     #[rstest]
