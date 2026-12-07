@@ -144,6 +144,14 @@ Changes since 0.9.1.
   (`PlayerList`), a team, privilege level or holdable (`MemberName`), the names of a command (`CommandNames`) and a
   player of a database (`DatabasePlayer`). Each rule of minqlx for these arguments now lives in one place; tests
   through Python pin what the methods accept.
+* shinqlx separates its core from the engine (ports and adapters): `src/domain` defines small ports for the console,
+  the command line, the cvars, the configstrings, the players, the changes to a player, the level, the entities, the
+  changes to an entity, and the commands to and from the clients. The adapters in `src/engine` implement them on the
+  running server, and `composition.rs` hands them out. The commands, the hooks that only read or write cvars,
+  configstrings or the console, the Python functions `kick`, `send_server_command` and `client_command`, the stats
+  feed and the recording of demos use the ports; the core code, `maps` and `workshop` know no engine type, which a test
+  checks. The tests run on in-memory fakes instead of engine mocks. Hooks that call the original functions of the
+  engine and the capture of raw engine memory stay with the engine on purpose. No change for plugins or operators.
 
 ## 0.9.1 (2026-11-29)
 
