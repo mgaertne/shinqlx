@@ -158,7 +158,7 @@ mod pyshinqlx_abstract_dummy_player_tests {
     use super::{AbstractDummyPlayer, AbstractDummyPlayerMethods};
     use crate::{
         python::prelude::*,
-        test_prelude::{MockEngineBuilder, serial, *},
+        test_prelude::{serial, *},
     };
 
     #[rstest]
@@ -182,10 +182,10 @@ assert(isinstance(shinqlx.AbstractDummyPlayer(), shinqlx.Player))
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dummy_player_can_be_subclassed(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| {
-                py.run(
-                    cr#"
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| {
+            py.run(
+                cr#"
 from shinqlx import AbstractDummyPlayer
 
 class ConcreteDummyPlayer(AbstractDummyPlayer):
@@ -193,13 +193,12 @@ class ConcreteDummyPlayer(AbstractDummyPlayer):
         super().__init__(name)
 
 player = ConcreteDummyPlayer("asdf")
-            "#,
-                    None,
-                    None,
-                )
-            });
-            assert!(result.is_ok());
+"#,
+                None,
+                None,
+            )
         });
+        assert!(result.is_ok());
     }
 
     #[rstest]

@@ -929,6 +929,27 @@ mod handle_zmq_msg_tests {
         test_prelude::{MockClient, MockGameEntity, *},
     };
 
+    fn players_around(specials: &[(i32, &str, u64, team_t)], other_team: team_t) -> MemoryPlayers {
+        (0..16).fold(
+            MemoryPlayers::default().with_max_clients(16),
+            |players, client_id| {
+                let (name, steam_id, team) =
+                    specials.iter().find(|(id, ..)| *id == client_id).map_or(
+                        ("Mocked Player", 1235, other_team),
+                        |&(_, name, steam_id, team)| (name, steam_id, team),
+                    );
+                players
+                    .with_client(
+                        client_id,
+                        crate::domain::players::CLIENT_ACTIVE,
+                        format!(r"\name\{name}"),
+                        steam_id,
+                    )
+                    .with_entity(client_id, name, team.0, 0)
+            },
+        )
+    }
+
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
@@ -1440,143 +1461,82 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<DeathDispatcher>())
-                    .expect("could not add death dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                event_dispatcher
-                    .get_item(intern!(py, "death"))
-                    .and_then(|death_dispatcher| {
-                        death_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to death dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(players_around(
+            &[(2, "player1", 1234, team_t::TEAM_RED)],
+            team_t::TEAM_RED,
+        ));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<DeathDispatcher>())
+                .expect("could not add death dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "death"))
+                .and_then(|death_dispatcher| {
+                    death_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to death dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_death_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_death_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_death_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            (expected_json_data.to_owned(),)
+            let expected_json_data =
+                to_py_json_data(py, player_death_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (expected_json_data.to_owned(),)
+                    )
+                    .is_ok()
+            );
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (
+                            "_",
+                            py.None(),
+                            expected_json_data
+                                .get_item(intern!(py, "DATA"))
+                                .expect("this should not happen"),
                         )
-                        .is_ok()
-                );
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            (
-                                "_",
-                                py.None(),
-                                expected_json_data
-                                    .get_item(intern!(py, "DATA"))
-                                    .expect("this should not happen"),
-                            )
-                        )
-                        .is_ok()
-                );
-            });
+                    )
+                    .is_ok()
+            );
         });
     }
 
@@ -1588,143 +1548,82 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<DeathDispatcher>())
-                    .expect("could not add death dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                event_dispatcher
-                    .get_item(intern!(py, "death"))
-                    .and_then(|death_dispatcher| {
-                        death_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to death dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(players_around(
+            &[(2, "player1", 1234, team_t::TEAM_RED)],
+            team_t::TEAM_RED,
+        ));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<DeathDispatcher>())
+                .expect("could not add death dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "death"))
+                .and_then(|death_dispatcher| {
+                    death_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to death dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_death_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_death_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_death_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            (expected_json_data.to_owned(),)
+            let expected_json_data =
+                to_py_json_data(py, player_death_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (expected_json_data.to_owned(),)
+                    )
+                    .is_ok()
+            );
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (
+                            "_",
+                            py.None(),
+                            expected_json_data
+                                .get_item(intern!(py, "DATA"))
+                                .expect("this should not happen"),
                         )
-                        .is_ok()
-                );
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            (
-                                "_",
-                                py.None(),
-                                expected_json_data
-                                    .get_item(intern!(py, "DATA"))
-                                    .expect("this should not happen"),
-                            )
-                        )
-                        .is_ok()
-                );
-            });
+                    )
+                    .is_ok()
+            );
         });
     }
 
@@ -1772,44 +1671,43 @@ mod handle_zmq_msg_tests {
             });
 
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_death_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_death_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_death_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
-                        .is_ok()
-                );
-            });
+            let expected_json_data =
+                to_py_json_data(py, player_death_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
+                    .is_ok()
+            );
         });
     }
 
@@ -1821,83 +1719,22 @@ mod handle_zmq_msg_tests {
     ) {
         let player_death_data = r#"{"DATA": {"KILLER": null, "MOD": "HURT", "VICTIM": {"NAME": "player1", "STEAM_ID": "1234"}}, "TYPE": "PLAYER_DEATH"}"#;
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
+        let _players = replace_players(players_around(
+            &[(2, "player1", 1234, team_t::TEAM_RED)],
+            team_t::TEAM_RED,
+        ));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+            let result = try_handle_zmq_msg(py, player_death_data);
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let result = try_handle_zmq_msg(py, player_death_data);
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
-
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-            });
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
         });
     }
 
@@ -1909,205 +1746,117 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(4))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player2".into());
-                mock_client.expect_get_steam_id().returning(|| 5678);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .withf(|client_id| ![2, 4].contains(client_id))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(4))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player2".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_BLUE);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .withf(|client_id| ![2, 4].contains(client_id))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<DeathDispatcher>())
-                    .expect("could not add death dispatcher");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<KillDispatcher>())
-                    .expect("could not add kill dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                event_dispatcher
-                    .get_item(intern!(py, "death"))
-                    .and_then(|death_dispatcher| {
-                        death_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to death dispatcher");
-                event_dispatcher
-                    .get_item(intern!(py, "kill"))
-                    .and_then(|death_dispatcher| {
-                        death_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to kill dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(players_around(
+            &[
+                (2, "player1", 1234, team_t::TEAM_RED),
+                (4, "player2", 5678, team_t::TEAM_BLUE),
+            ],
+            team_t::TEAM_RED,
+        ));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<DeathDispatcher>())
+                .expect("could not add death dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<KillDispatcher>())
+                .expect("could not add kill dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "death"))
+                .and_then(|death_dispatcher| {
+                    death_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to death dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "kill"))
+                .and_then(|death_dispatcher| {
+                    death_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to kill dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_death_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_death_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_death_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            (expected_json_data.to_owned(),)
+            let expected_json_data =
+                to_py_json_data(py, player_death_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (expected_json_data.to_owned(),)
+                    )
+                    .is_ok()
+            );
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (
+                            "_",
+                            "_",
+                            expected_json_data
+                                .get_item(intern!(py, "DATA"))
+                                .expect("this should not happen"),
                         )
-                        .is_ok()
-                );
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            (
-                                "_",
-                                "_",
-                                expected_json_data
-                                    .get_item(intern!(py, "DATA"))
-                                    .expect("this should not happen"),
-                            )
+                    )
+                    .is_ok()
+            );
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (
+                            "_",
+                            "_",
+                            expected_json_data
+                                .get_item(intern!(py, "DATA"))
+                                .expect("this should not happen"),
                         )
-                        .is_ok()
-                );
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            (
-                                "_",
-                                "_",
-                                expected_json_data
-                                    .get_item(intern!(py, "DATA"))
-                                    .expect("this should not happen"),
-                            )
-                        )
-                        .is_ok()
-                );
-            });
+                    )
+                    .is_ok()
+            );
         });
     }
 
@@ -2119,205 +1868,117 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(4))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player2".into());
-                mock_client.expect_get_steam_id().returning(|| 5678);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .withf(|client_id| ![2, 4].contains(client_id))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(4))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player2".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_BLUE);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .withf(|client_id| ![2, 4].contains(client_id))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<DeathDispatcher>())
-                    .expect("could not add death dispatcher");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<KillDispatcher>())
-                    .expect("could not add kill dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                event_dispatcher
-                    .get_item(intern!(py, "death"))
-                    .and_then(|death_dispatcher| {
-                        death_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to death dispatcher");
-                event_dispatcher
-                    .get_item(intern!(py, "kill"))
-                    .and_then(|death_dispatcher| {
-                        death_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to kill dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(players_around(
+            &[
+                (2, "player1", 1234, team_t::TEAM_RED),
+                (4, "player2", 5678, team_t::TEAM_BLUE),
+            ],
+            team_t::TEAM_RED,
+        ));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<DeathDispatcher>())
+                .expect("could not add death dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<KillDispatcher>())
+                .expect("could not add kill dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "death"))
+                .and_then(|death_dispatcher| {
+                    death_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to death dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "kill"))
+                .and_then(|death_dispatcher| {
+                    death_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to kill dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_death_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_death_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_death_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            (expected_json_data.to_owned(),)
+            let expected_json_data =
+                to_py_json_data(py, player_death_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (expected_json_data.to_owned(),)
+                    )
+                    .is_ok()
+            );
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (
+                            "_",
+                            "_",
+                            expected_json_data
+                                .get_item(intern!(py, "DATA"))
+                                .expect("this should not happen"),
                         )
-                        .is_ok()
-                );
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            (
-                                "_",
-                                "_",
-                                expected_json_data
-                                    .get_item(intern!(py, "DATA"))
-                                    .expect("this should not happen"),
-                            )
+                    )
+                    .is_ok()
+            );
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (
+                            "_",
+                            "_",
+                            expected_json_data
+                                .get_item(intern!(py, "DATA"))
+                                .expect("this should not happen"),
                         )
-                        .is_ok()
-                );
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            (
-                                "_",
-                                "_",
-                                expected_json_data
-                                    .get_item(intern!(py, "DATA"))
-                                    .expect("this should not happen"),
-                            )
-                        )
-                        .is_ok()
-                );
-            });
+                    )
+                    .is_ok()
+            );
         });
     }
 
@@ -2327,116 +1988,28 @@ mod handle_zmq_msg_tests {
     fn try_handle_player_death_msg_from_other_player_with_no_dispatcher(_pyshinqlx_setup: ()) {
         let player_death_data = r#"{"DATA": {"KILLER": {"NAME": "player2", "STEAM_ID": "5678"}, "MOD": "HURT", "VICTIM": {"NAME": "player1", "STEAM_ID": "1234"}}, "TYPE": "PLAYER_DEATH"}"#;
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(4))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player2".into());
-                mock_client.expect_get_steam_id().returning(|| 5678);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .withf(|client_id| ![2, 4].contains(client_id))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(4))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player2".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_BLUE);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .withf(|client_id| ![2, 4].contains(client_id))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
+        let _players = replace_players(players_around(
+            &[
+                (2, "player1", 1234, team_t::TEAM_RED),
+                (4, "player2", 5678, team_t::TEAM_BLUE),
+            ],
+            team_t::TEAM_RED,
+        ));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<DeathDispatcher>())
+                .expect("could not add death dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<DeathDispatcher>())
-                    .expect("could not add death dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+            let result = try_handle_zmq_msg(py, player_death_data);
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let result = try_handle_zmq_msg(py, player_death_data);
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
-
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-            });
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
         });
     }
 
@@ -2448,134 +2021,73 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_BLUE);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_SPECTATOR);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<TeamSwitchDispatcher>())
-                    .expect("could not add team_switch dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                event_dispatcher
-                    .get_item(intern!(py, "team_switch"))
-                    .and_then(|team_switch_dispatcher| {
-                        team_switch_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to team_switch dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(players_around(
+            &[(2, "player1", 1234, team_t::TEAM_BLUE)],
+            team_t::TEAM_SPECTATOR,
+        ));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchDispatcher>())
+                .expect("could not add team_switch dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "team_switch"))
+                .and_then(|team_switch_dispatcher| {
+                    team_switch_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to team_switch dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_teamswitch_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_teamswitch_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
-                        .is_ok()
-                );
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            ("_", "spectator", "blue")
-                        )
-                        .is_ok()
-                );
-            });
+            let expected_json_data =
+                to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
+                    .is_ok()
+            );
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        ("_", "spectator", "blue")
+                    )
+                    .is_ok()
+            );
         });
     }
 
@@ -2587,134 +2099,73 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_BLUE);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_SPECTATOR);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<TeamSwitchDispatcher>())
-                    .expect("could not add team_switch dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                event_dispatcher
-                    .get_item(intern!(py, "team_switch"))
-                    .and_then(|team_switch_dispatcher| {
-                        team_switch_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to team_switch dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(players_around(
+            &[(2, "player1", 1234, team_t::TEAM_BLUE)],
+            team_t::TEAM_SPECTATOR,
+        ));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchDispatcher>())
+                .expect("could not add team_switch dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "team_switch"))
+                .and_then(|team_switch_dispatcher| {
+                    team_switch_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to team_switch dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_teamswitch_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_teamswitch_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
-                        .is_ok()
-                );
-                assert!(
-                    capturing_hook
-                        .call_method1(
-                            intern!(py, "assert_called_with"),
-                            ("_", "spectator", "blue")
-                        )
-                        .is_ok()
-                );
-            });
+            let expected_json_data =
+                to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
+                    .is_ok()
+            );
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        ("_", "spectator", "blue")
+                    )
+                    .is_ok()
+            );
         });
     }
 
@@ -2792,44 +2243,43 @@ mod handle_zmq_msg_tests {
             });
 
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_teamswitch_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_teamswitch_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
-                        .is_ok()
-                );
-            });
+            let expected_json_data =
+                to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
+                    .is_ok()
+            );
         });
     }
 
@@ -2905,44 +2355,43 @@ mod handle_zmq_msg_tests {
             });
 
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_teamswitch_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_teamswitch_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
-                        .is_ok()
-                );
-            });
+            let expected_json_data =
+                to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
+                    .is_ok()
+            );
         });
     }
 
@@ -3018,44 +2467,43 @@ mod handle_zmq_msg_tests {
             });
 
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_teamswitch_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_teamswitch_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
-                        .is_ok()
-                );
-            });
+            let expected_json_data =
+                to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
+                    .is_ok()
+            );
         });
     }
 
@@ -3131,44 +2579,43 @@ mod handle_zmq_msg_tests {
             });
 
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_teamswitch_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_teamswitch_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
-                        .is_ok()
-                );
-            });
+            let expected_json_data =
+                to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
+                    .is_ok()
+            );
         });
     }
 
@@ -3214,44 +2661,43 @@ mod handle_zmq_msg_tests {
             });
 
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                let capturing_hook = capturing_hook(py);
-                event_dispatcher
-                    .get_item(intern!(py, "stats"))
-                    .and_then(|stats_dispatcher| {
-                        stats_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                capturing_hook
-                                    .getattr(intern!(py, "hook"))
-                                    .expect("could not get capturing hook"),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to stats dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "stats"))
+                .and_then(|stats_dispatcher| {
+                    stats_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to stats dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_teamswitch_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_teamswitch_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let expected_json_data =
-                    to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
-                assert!(
-                    capturing_hook
-                        .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
-                        .is_ok()
-                );
-            });
+            let expected_json_data =
+                to_py_json_data(py, player_teamswitch_data).expect("this should not happen");
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), (expected_json_data,))
+                    .is_ok()
+            );
         });
     }
 
@@ -3261,83 +2707,22 @@ mod handle_zmq_msg_tests {
     fn try_handle_team_switch_msg_matching_with_no_dispatcher(_pyshinqlx_setup: ()) {
         let player_teamswitch_data = r#"{"DATA": {"KILLER": {"NAME": "player1", "OLD_TEAM": "SPECTATOR", "STEAM_ID": "1234", "TEAM": "BLUE"}}, "TYPE": "PLAYER_SWITCHTEAM"}"#;
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_BLUE);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_SPECTATOR);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
+        let _players = replace_players(players_around(
+            &[(2, "player1", 1234, team_t::TEAM_BLUE)],
+            team_t::TEAM_SPECTATOR,
+        ));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+            let result = try_handle_zmq_msg(py, player_teamswitch_data);
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
-                let result = try_handle_zmq_msg(py, player_teamswitch_data);
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
-
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-            });
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
         });
     }
 
@@ -3349,101 +2734,40 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_BLUE);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_SPECTATOR);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
         let _console = replace_console(MemoryConsole::default().expecting("put 2 spectator", 1));
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                    .expect("could not add stats dispatcher");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<TeamSwitchDispatcher>())
-                    .expect("could not add team_switch dispatcher");
-                event_dispatcher
-                    .get_item(intern!(py, "team_switch"))
-                    .and_then(|team_switch_dispatcher| {
-                        team_switch_dispatcher.call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "asdf",
-                                python_function_returning(py, &(RET_STOP_EVENT as i32)),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                    })
-                    .expect("could not add hook to team_switch dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _players = replace_players(players_around(
+            &[(2, "player1", 1234, team_t::TEAM_BLUE)],
+            team_t::TEAM_SPECTATOR,
+        ));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                .expect("could not add stats dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchDispatcher>())
+                .expect("could not add team_switch dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "team_switch"))
+                .and_then(|team_switch_dispatcher| {
+                    team_switch_dispatcher.call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "asdf",
+                            python_function_returning(py, &(RET_STOP_EVENT as i32)),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                })
+                .expect("could not add hook to team_switch dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = try_handle_zmq_msg(py, player_teamswitch_data);
-                assert!(result.is_ok());
+            let result = try_handle_zmq_msg(py, player_teamswitch_data);
+            assert!(result.is_ok());
 
-                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
-            });
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
         });
     }
 }

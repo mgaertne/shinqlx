@@ -48,12 +48,12 @@ pub(crate) fn pyshinqlx_player_info(
 mod get_player_info_tests {
     use core::sync::atomic::Ordering;
 
-    use mockall::predicate;
     use pyo3::exceptions::PyValueError;
     use rstest::rstest;
 
     use crate::{
-        engine::types::{clientState_t, privileges_t, team_t},
+        domain::players::{CLIENT_ACTIVE, CLIENT_FREE},
+        engine::types::{privileges_t, team_t},
         python::{ALLOW_FREE_CLIENT, PlayerInfo, embed::pyshinqlx_player_info, prelude::*},
         test_prelude::*,
     };
@@ -62,11 +62,10 @@ mod get_player_info_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_player_info_for_client_id_below_zero(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_player_info(py, -1);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_player_info(py, -1);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -84,40 +83,27 @@ mod get_player_info_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_player_info_for_existing_client(_pyshinqlx_setup: ()) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx.expect().returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(16)
+                .with_client(2, CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(2, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let player_info = Python::attach(|py| pyshinqlx_player_info(py, 2));
-                    assert_eq!(
-                        player_info.expect("result was not OK"),
-                        Some(PlayerInfo {
-                            client_id: 2,
-                            name: "Mocked Player".to_string(),
-                            connection_state: clientState_t::CS_ACTIVE.0,
-                            userinfo: "asdf".to_string(),
-                            steam_id: 1234,
-                            team: team_t::TEAM_RED.0,
-                            privileges: privileges_t::PRIV_NONE.0
-                        })
-                    );
-                });
-            });
+        let player_info = Python::attach(|py| pyshinqlx_player_info(py, 2));
+
+        assert_eq!(
+            player_info.expect("result was not OK"),
+            Some(PlayerInfo {
+                client_id: 2,
+                name: "Mocked Player".to_string(),
+                connection_state: CLIENT_ACTIVE,
+                userinfo: "asdf".to_string(),
+                steam_id: 1234,
+                team: team_t::TEAM_RED.0,
+                privileges: privileges_t::PRIV_NONE.0
+            })
+        );
     }
 
     #[rstest]
@@ -125,24 +111,16 @@ mod get_player_info_tests {
     #[serial]
     fn get_player_info_for_non_allowed_free_client(_pyshinqlx_setup: ()) {
         ALLOW_FREE_CLIENT.store(0, Ordering::Release);
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+            2,
+            CLIENT_FREE,
+            "asdf",
+            1234,
+        ));
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx.expect().returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_FREE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
+        let player_info = Python::attach(|py| pyshinqlx_player_info(py, 2));
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let player_info = Python::attach(|py| pyshinqlx_player_info(py, 2));
-            assert_eq!(player_info.expect("result was not OK"), None);
-        });
+        assert_eq!(player_info.expect("result was not OK"), None);
     }
 
     #[rstest]
@@ -150,40 +128,26 @@ mod get_player_info_tests {
     #[serial]
     fn get_player_info_for_allowed_free_client(_pyshinqlx_setup: ()) {
         ALLOW_FREE_CLIENT.store(1 << 2, Ordering::Release);
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(16)
+                .with_client(2, CLIENT_FREE, "asdf", 1234)
+                .with_entity(2, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx.expect().returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_FREE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
+        let player_info = Python::attach(|py| pyshinqlx_player_info(py, 2));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let player_info = Python::attach(|py| pyshinqlx_player_info(py, 2));
-                    assert_eq!(
-                        player_info.expect("result was not OK"),
-                        Some(PlayerInfo {
-                            client_id: 2,
-                            name: "Mocked Player".to_string(),
-                            connection_state: clientState_t::CS_FREE.0,
-                            userinfo: "asdf".to_string(),
-                            steam_id: 1234,
-                            team: team_t::TEAM_RED.0,
-                            privileges: privileges_t::PRIV_NONE.0
-                        })
-                    );
-                });
-            });
+        assert_eq!(
+            player_info.expect("result was not OK"),
+            Some(PlayerInfo {
+                client_id: 2,
+                name: "Mocked Player".to_string(),
+                connection_state: CLIENT_FREE,
+                userinfo: "asdf".to_string(),
+                steam_id: 1234,
+                team: team_t::TEAM_RED.0,
+                privileges: privileges_t::PRIV_NONE.0
+            })
+        );
     }
 }
