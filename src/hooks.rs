@@ -15,13 +15,12 @@ use crate::engine::ClientThinkOriginal;
 #[cfg(feature = "zmq-rcon-fix")]
 use crate::fixes::zmq_rcon;
 use crate::{
-    MAIN_ENGINE,
+    MAIN_ENGINE, composition,
     engine::{
-        AddCommand, BuildScoreboard, CVar, ClientConnect, ClientEnterWorld, ClientSpawn, ComPrintf,
-        ConsoleCommand, ExecuteClientCommand, FindCVar, FireWeaponOriginal, InitGame,
-        RegisterDamage, RunFrame, SendServerCommand, SetConfigstring, SetCvarUndetected,
-        SetModuleOffset, ShutdownGame, SpawnServer, StatsFlagStatusOriginal, StatsMedalOriginal,
-        TouchItem,
+        AddCommand, BuildScoreboard, CVar, ClientConnect, ClientEnterWorld, ClientSpawn,
+        ExecuteClientCommand, FindCVar, FireWeaponOriginal, InitGame, RegisterDamage, RunFrame,
+        SendServerCommand, SetCvarUndetected, SetModuleOffset, ShutdownGame, SpawnServer,
+        StatsFlagStatusOriginal, StatsMedalOriginal, TouchItem,
         types::{
             MAX_CLIENTS, MAX_MSGLEN, MAX_STRING_CHARS, client_t, clientConnected_t, clientState_t,
             cvar_t, gentity_t, qboolean, trace_t, usercmd_t, vec3_t,
@@ -355,29 +354,32 @@ pub(crate) fn shinqlx_set_configstring<T>(index: T, value: &str)
 where
     T: TryInto<c_int> + Into<u32> + Copy,
 {
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        match index.try_conv::<c_int>() {
-            // Indices 16 and 66X are spammed a ton every frame for some reason,
-            // so we add some exceptions for those. I don't think we should have any
-            // use for those particular ones anyway. If we don't do this, we get
-            // like a 25% increase in CPU usage on an empty server.
-            Ok(c_index) if c_index == 16 || (662..670).contains(&c_index) => {
-                main_engine.set_configstring(c_index, value.as_ref());
-
-                #[cfg(all(feature = "demo-recording", not(test)))]
-                crate::demo_capture::configstring(c_index, value);
-            }
-            Ok(c_index) => {
-                python::set_configstring_dispatcher(index.conv::<u32>(), value).tap_some(|res| {
-                    main_engine.set_configstring(c_index, res);
-
-                    #[cfg(all(feature = "demo-recording", not(test)))]
-                    crate::demo_capture::configstring(c_index, res);
-                });
-            }
-            _ => (),
+    match index.try_conv::<c_int>() {
+        // Indices 16 and 66X are spammed a ton every frame for some reason,
+        // so we add some exceptions for those. I don't think we should have any
+        // use for those particular ones anyway. If we don't do this, we get
+        // like a 25% increase in CPU usage on an empty server.
+        Ok(c_index) if c_index == 16 || (662..670).contains(&c_index) => {
+            store_configstring(c_index, value);
         }
-    });
+        Ok(c_index) => {
+            python::set_configstring_dispatcher(index.conv::<u32>(), value)
+                .tap_some(|res| store_configstring(c_index, res));
+        }
+        _ => (),
+    }
+}
+
+fn store_configstring(index: c_int, value: &str) {
+    let Ok(configstring_index) = u16::try_from(index) else {
+        cold_path();
+        return;
+    };
+
+    let _ = composition::configstrings().set(configstring_index, value);
+
+    #[cfg(all(feature = "demo-recording", not(test)))]
+    crate::demo_capture::configstring(index, value);
 }
 
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
@@ -459,13 +461,9 @@ where
         return;
     }
 
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        let Some(_) = python::console_print_dispatcher(msg.as_ref()) else {
-            return;
-        };
-
-        main_engine.com_printf(msg.as_ref());
-    });
+    if python::console_print_dispatcher(msg.as_ref()).is_some() {
+        let _ = composition::console().print(msg.as_ref());
+    }
 }
 
 pub(crate) extern "C" fn shinqlx_sv_spawnserver(server: *mut c_char, kill_bots: qboolean) {
@@ -494,7 +492,7 @@ pub(crate) extern "C" fn shinqlx_g_runframe(time: c_int) {
     MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
         if terminate_requested() {
             log::info!(target: "shinqlx", "Received a termination signal, quitting the server.");
-            main_engine.execute_console_command("quit");
+            let _ = composition::console().execute("quit");
         }
 
         #[cfg(all(target_os = "linux", not(test)))]
@@ -948,7 +946,7 @@ fn allowed_value(
         return Ok(value);
     };
 
-    main_engine.com_printf(&message);
+    let _ = composition::console().print(&message);
     main_engine
         .find_cvar("sv_fps")
         .map_or(Ok(sv_fps_patch::DEFAULT_SV_FPS.as_ptr()), |cvar| {
@@ -1453,8 +1451,10 @@ mod cvar_set2_hook_tests {
             .expect("this should not happen");
         let pointer = ptr::from_mut(cvar.borrow_mut());
 
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
         MockEngineBuilder::default()
-            .with_com_printf(predicate::str::contains("\"0\" is rejected"), 1)
             .with_find_cvar(
                 |name| name == "sv_fps",
                 move |_| CVar::try_from(pointer).ok(),
@@ -1467,13 +1467,21 @@ mod cvar_set2_hook_tests {
                 let result = shinqlx_cvar_set2(c"sv_fps".as_ptr(), c"0".as_ptr(), qboolean::qtrue);
                 assert_eq!(result, pointer);
             });
+        assert!(
+            console
+                .printed()
+                .iter()
+                .any(|text| text.contains("\"0\" is rejected"))
+        );
     }
 
     #[test]
     #[serial]
     fn cvar_set2_starts_sv_fps_with_the_default_instead_of_a_rejected_value() {
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
         MockEngineBuilder::default()
-            .with_com_printf(predicate::always(), 1)
             .with_find_cvar(|name| name == "sv_fps", |_| None, 2)
             .configure(|mock_engine| {
                 mock_engine
@@ -1489,6 +1497,7 @@ mod cvar_set2_hook_tests {
             .run(|| {
                 shinqlx_cvar_set2(c"sv_fps".as_ptr(), c"1000".as_ptr(), qboolean::qfalse);
             });
+        assert_eq!(console.printed().len(), 1);
     }
 
     #[rstest]
@@ -2587,27 +2596,16 @@ mod hooks_tests {
     ) {
         set_configstring_dispatcher_ctx
             .expect()
-            .with(predicate::eq(42), predicate::eq(r"\some\value"))
-            .return_const(Some(r"\some\value".into()))
+            .with(predicate::eq(42), predicate::eq("some value"))
+            .return_const(Some("some value".into()))
             .times(1);
+        let configstrings = MemoryConfigstrings::default();
+        let _configstrings = replace_configstrings(configstrings.clone());
 
-        let value = cr"\some\value";
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_configstring()
-                    .with(predicate::eq(42), predicate::eq(r"\some\value"))
-                    .times(1);
-            })
-            .run(|| {
-                shinqlx_sv_setconfigstring(42 as c_int, value.as_ptr());
-            });
-    }
+        let value = c"some value";
+        shinqlx_sv_setconfigstring(42 as c_int, value.as_ptr());
 
-    #[test]
-    #[serial]
-    fn set_configstring_with_no_main_engine() {
-        shinqlx_set_configstring(42u32, "some value");
+        assert_eq!(configstrings.get(42), Ok("some value".to_owned()));
     }
 
     #[rstest]
@@ -2616,14 +2614,12 @@ mod hooks_tests {
         set_configstring_dispatcher_ctx: __set_configstring_dispatcher::Context,
     ) {
         set_configstring_dispatcher_ctx.expect().times(0);
+        let configstrings = MemoryConfigstrings::default();
+        let _configstrings = replace_configstrings(configstrings.clone());
 
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine.expect_set_configstring().times(0);
-            })
-            .run(|| {
-                shinqlx_set_configstring(u32::MAX, "some value");
-            });
+        shinqlx_set_configstring(u32::MAX, "some value");
+
+        assert_eq!(configstrings.get(0), Ok(String::new()));
     }
 
     #[rstest]
@@ -2642,20 +2638,12 @@ mod hooks_tests {
         set_configstring_dispatcher_ctx: __set_configstring_dispatcher::Context,
     ) {
         set_configstring_dispatcher_ctx.expect().times(0);
+        let configstrings = MemoryConfigstrings::default();
+        let _configstrings = replace_configstrings(configstrings.clone());
 
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_configstring()
-                    .with(
-                        predicate::eq::<i32>(test_index.into()),
-                        predicate::eq("some value"),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                shinqlx_set_configstring(test_index, "some value");
-            });
+        shinqlx_set_configstring(test_index, "some value");
+
+        assert_eq!(configstrings.get(test_index), Ok("some value".to_owned()));
     }
 
     #[rstest]
@@ -2667,14 +2655,12 @@ mod hooks_tests {
             .expect()
             .with(predicate::eq(42), predicate::eq("some value"))
             .times(1);
+        let configstrings = MemoryConfigstrings::default();
+        let _configstrings = replace_configstrings(configstrings.clone());
 
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine.expect_set_configstring().times(0);
-            })
-            .run(|| {
-                shinqlx_set_configstring(42u32, "some value");
-            });
+        shinqlx_set_configstring(42u32, "some value");
+
+        assert_eq!(configstrings.get(42), Ok(String::new()));
     }
 
     #[rstest]
@@ -2687,17 +2673,12 @@ mod hooks_tests {
             .with(predicate::eq(42), predicate::eq("some value"))
             .return_const(Some("other value".into()))
             .times(1);
+        let configstrings = MemoryConfigstrings::default();
+        let _configstrings = replace_configstrings(configstrings.clone());
 
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_configstring()
-                    .with(predicate::eq(42), predicate::eq("other value"))
-                    .times(1);
-            })
-            .run(|| {
-                shinqlx_set_configstring(42u32, "some value");
-            });
+        shinqlx_set_configstring(42u32, "some value");
+
+        assert_eq!(configstrings.get(42), Ok("other value".to_owned()));
     }
 
     #[rstest]
@@ -2710,17 +2691,12 @@ mod hooks_tests {
             .with(predicate::eq(42), predicate::eq("some value"))
             .return_const(Some("some value".into()))
             .times(1);
+        let configstrings = MemoryConfigstrings::default();
+        let _configstrings = replace_configstrings(configstrings.clone());
 
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_configstring()
-                    .with(predicate::eq(42), predicate::eq("some value"))
-                    .times(1);
-            })
-            .run(|| {
-                shinqlx_set_configstring(42u32, "some value");
-            });
+        shinqlx_set_configstring(42u32, "some value");
+
+        assert_eq!(configstrings.get(42), Ok("some value".to_owned()));
     }
 
     #[test]
@@ -2744,8 +2720,18 @@ mod hooks_tests {
 
     #[test]
     #[serial]
-    fn com_printf_with_no_main_engine() {
+    fn com_printf_without_dispatchers_prints_the_message() {
+        let console_print_dispatcher_ctx = console_print_dispatcher_context();
+        console_print_dispatcher_ctx
+            .expect()
+            .return_const(Some("Hello world!".into()))
+            .times(1);
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
         shinqlx_com_printf("Hello world!");
+
+        assert_eq!(console.printed(), ["Hello world!"]);
     }
 
     #[test]
@@ -2757,11 +2743,12 @@ mod hooks_tests {
             .with(predicate::eq("Hello World!"))
             .times(1);
 
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::always(), 0)
-            .run(|| {
-                shinqlx_com_printf("Hello World!");
-            });
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
+        shinqlx_com_printf("Hello World!");
+
+        assert_eq!(console.printed(), Vec::<String>::new());
     }
 
     #[test]
@@ -2774,11 +2761,12 @@ mod hooks_tests {
             .return_const(Some("Hello you!".into()))
             .times(1);
 
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::eq("Hello World!"), 1)
-            .run(|| {
-                shinqlx_com_printf("Hello World!");
-            });
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
+        shinqlx_com_printf("Hello World!");
+
+        assert_eq!(console.printed(), ["Hello World!"]);
     }
 
     #[test]
@@ -2788,13 +2776,12 @@ mod hooks_tests {
         let console_print_dispatcher_ctx = console_print_dispatcher_context();
         console_print_dispatcher_ctx.expect().times(0);
 
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::always(), 0)
-            .run(|| {
-                shinqlx_com_printf(
-                    "zmq RCON client disconnected: 4a3fc7789df54d46b162bef0b2182d0e",
-                );
-            });
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
+        shinqlx_com_printf("zmq RCON client disconnected: 4a3fc7789df54d46b162bef0b2182d0e");
+
+        assert_eq!(console.printed(), Vec::<String>::new());
     }
 
     #[test]
@@ -3451,12 +3438,15 @@ mod hooks_tests {
             .return_const(Some("Hello 42 world".into()))
             .times(1);
 
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::eq("Hello 42 world"), 1)
-            // SAFETY: the format and its variadic arguments match, the strings are NUL-terminated.
-            .run(|| unsafe {
-                ShiNQlx_Com_Printf(c"Hello %d %s".as_ptr(), 42 as c_int, c"world".as_ptr());
-            });
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
+        // SAFETY: the format and its variadic arguments match, the strings are NUL-terminated.
+        unsafe {
+            ShiNQlx_Com_Printf(c"Hello %d %s".as_ptr(), 42 as c_int, c"world".as_ptr());
+        }
+
+        assert_eq!(console.printed(), ["Hello 42 world"]);
     }
 
     #[test]
@@ -3466,12 +3456,15 @@ mod hooks_tests {
         let console_print_dispatcher_ctx = console_print_dispatcher_context();
         console_print_dispatcher_ctx.expect().times(0);
 
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::always(), 0)
-            // SAFETY: the format is a NUL-terminated string without conversions.
-            .run(|| unsafe {
-                ShiNQlx_Com_Printf(c"".as_ptr());
-            });
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
+        // SAFETY: the format is a NUL-terminated string without conversions.
+        unsafe {
+            ShiNQlx_Com_Printf(c"".as_ptr());
+        }
+
+        assert_eq!(console.printed(), Vec::<String>::new());
     }
 
     #[rstest]
@@ -3628,13 +3621,12 @@ mod hooks_tests {
             .return_const(None)
             .times(1);
 
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine.expect_set_configstring().times(0);
-            })
-            .run(|| {
-                shinqlx_sv_setconfigstring(42 as c_int, ptr::null());
-            });
+        let configstrings = MemoryConfigstrings::default();
+        let _configstrings = replace_configstrings(configstrings.clone());
+
+        shinqlx_sv_setconfigstring(42 as c_int, ptr::null());
+
+        assert_eq!(configstrings.get(42), Ok(String::new()));
     }
 
     #[rstest]
@@ -3644,13 +3636,12 @@ mod hooks_tests {
     ) {
         set_configstring_dispatcher_ctx.expect().times(0);
 
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine.expect_set_configstring().times(0);
-            })
-            .run(|| {
-                shinqlx_sv_setconfigstring(-1 as c_int, c"value".as_ptr());
-            });
+        let configstrings = MemoryConfigstrings::default();
+        let _configstrings = replace_configstrings(configstrings.clone());
+
+        shinqlx_sv_setconfigstring(-1 as c_int, c"value".as_ptr());
+
+        assert_eq!(configstrings.get(0), Ok(String::new()));
     }
 
     #[test]

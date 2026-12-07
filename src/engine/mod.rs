@@ -46,17 +46,21 @@ pub(crate) use qagame::{
 };
 #[cfg(any(all(target_os = "linux", feature = "fps-patch"), test))]
 pub(crate) use qzeroded::cvar::GetCvarUndetected;
-#[cfg(test)]
-pub(crate) use qzeroded::cvar::{GetCVar, SetCVarLimit};
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
 pub(crate) use qzeroded::server::HandleSteamPacket;
 use qzeroded::{StaticDetours, StaticFunctions};
+#[cfg(test)]
 pub(crate) use qzeroded::{
-    console::{AddCommand, CmdArgc, CmdArgs, CmdArgv, ComPrintf, ConsoleCommand, EngineConsole},
+    console::ConsoleCommand,
+    cvar::{GetCVar, SetCVarLimit},
+    server::SetConfigstring,
+};
+pub(crate) use qzeroded::{
+    console::{AddCommand, CmdArgc, CmdArgs, CmdArgv, ComPrintf, EngineConsole},
     cvar::{CVar, EngineCvars, FindCVar, SetCVarForced, SetCvarUndetected},
     server::{
         ClientEnterWorld, EngineConfigstrings, ExecuteClientCommand, GetConfigstring,
-        SendServerCommand, SetConfigstring, SpawnServer,
+        SendServerCommand, SpawnServer,
     },
 };
 #[cfg(test)]
