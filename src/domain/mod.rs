@@ -10,6 +10,3 @@ pub(crate) mod cvar;
 pub(crate) mod level;
 pub(crate) mod player_control;
 pub(crate) mod players;
-
-#[cfg(test)]
-mod architecture_tests;

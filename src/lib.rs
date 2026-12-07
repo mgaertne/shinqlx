@@ -74,6 +74,8 @@ cfg_if::cfg_if! {
     }
 }
 
+#[cfg(test)]
+mod architecture_tests;
 mod commands;
 mod composition;
 #[cfg(feature = "demo-recording")]

@@ -21,32 +21,3 @@ pub(crate) mod store;
 fn strip_control(text: &str) -> String {
     text.chars().filter(|c| *c >= ' ').collect()
 }
-
-#[cfg(test)]
-mod boundary {
-    #[test]
-    fn module_does_not_depend_on_python() {
-        let sources = [
-            include_str!("archive.rs"),
-            include_str!("block.rs"),
-            include_str!("bsp.rs"),
-            include_str!("factory.rs"),
-            include_str!("filesystem.rs"),
-            include_str!("gametype.rs"),
-            include_str!("loader.rs"),
-            include_str!("model.rs"),
-            include_str!("name.rs"),
-            include_str!("scan.rs"),
-            include_str!("sources.rs"),
-            include_str!("store.rs"),
-        ];
-        let forbidden = ["pyo3", "crate::python", "super::super::python"];
-
-        for (index, source) in sources.iter().enumerate() {
-            let code = source.split("#[cfg(test)]").next().unwrap_or_default();
-            for word in forbidden {
-                assert!(!code.contains(word), "source {index} uses {word}");
-            }
-        }
-    }
-}
