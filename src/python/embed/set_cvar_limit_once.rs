@@ -1,8 +1,4 @@
-use crate::{
-    engine::{FindCVar, SetCVarLimit},
-    python,
-    python::prelude::*,
-};
+use crate::{composition, python::prelude::*};
 
 /// Sets a cvar with minimum and maximum values if no cvar is already set.
 #[pyfunction]
@@ -20,31 +16,25 @@ pub(crate) fn pyshinqlx_set_cvar_limit_once(
     flags: i32,
 ) -> PyResult<bool> {
     py.detach(|| {
-        python::with_main_engine(|main_engine| {
-            if main_engine.find_cvar(name).is_some() {
-                return Ok(false);
-            }
-            main_engine.set_cvar_limit(name, value, minimum, maximum, Some(flags));
+        let cvars = composition::cvars();
+        if cvars.get(name)?.is_some() {
+            return Ok(false);
+        }
+        cvars.create_limited(name, value, minimum, maximum, Some(flags))?;
 
-            Ok(true)
-        })
+        Ok(true)
     })
 }
 
 #[cfg(test)]
 mod set_cvar_limit_once_tests {
-    use core::borrow::BorrowMut;
-
-    use mockall::predicate;
     use pretty_assertions::assert_eq;
     use pyo3::{exceptions::PyEnvironmentError, types::PyDict, wrap_pyfunction};
     use rstest::rstest;
 
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_flags, cvar_t},
-        },
+        composition,
+        engine::types::cvar_flags,
         python::{embed::pyshinqlx_set_cvar_limit_once, prelude::*},
         test_prelude::*,
     };
@@ -63,94 +53,84 @@ mod set_cvar_limit_once_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_cvar_limit_once_when_no_previous_value_is_set(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 0..)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_cvar_limit()
-                    .with(
-                        predicate::eq("sv_maxclients"),
-                        predicate::eq("64"),
-                        predicate::eq("1"),
-                        predicate::eq("64"),
-                        predicate::eq(Some(cvar_flags::CVAR_CHEAT as i32)),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                let result = Python::attach(|py| {
-                    pyshinqlx_set_cvar_limit_once(
-                        py,
-                        "sv_maxclients",
-                        "64",
-                        "1",
-                        "64",
-                        cvar_flags::CVAR_CHEAT as i32,
-                    )
-                });
-                assert!(result.is_ok_and(|value| value));
-            });
+        let cvars = MemoryCvars::default();
+        let _guard = replace_cvars(cvars.clone());
+
+        let result = Python::attach(|py| {
+            pyshinqlx_set_cvar_limit_once(
+                py,
+                "sv_maxclients",
+                "64",
+                "1",
+                "64",
+                cvar_flags::CVAR_CHEAT as i32,
+            )
+        });
+
+        assert!(result.is_ok_and(|value| value));
+        assert_eq!(
+            composition::cvars().get("sv_maxclients"),
+            Ok(Some("64".into()))
+        );
+        assert_eq!(
+            cvars.limits_of("sv_maxclients"),
+            Some(("1".into(), "64".into()))
+        );
+        assert_eq!(
+            cvars.flags_of("sv_maxclients"),
+            Some(cvar_flags::CVAR_CHEAT as i32)
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_cvar_limit_once_takes_the_parameter_names_of_minqlx(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 0..)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_cvar_limit()
-                    .with(
-                        predicate::eq("sv_maxclients"),
-                        predicate::eq("64"),
-                        predicate::eq("1"),
-                        predicate::eq("64"),
-                        predicate::eq(Some(0)),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                let result = Python::attach(|py| -> PyResult<bool> {
-                    let function = wrap_pyfunction!(pyshinqlx_set_cvar_limit_once, py)?;
-                    let kwargs = PyDict::new(py);
-                    kwargs.set_item("name", "sv_maxclients")?;
-                    kwargs.set_item("value", "64")?;
-                    kwargs.set_item("minimum", "1")?;
-                    kwargs.set_item("maximum", "64")?;
-                    function.call((), Some(&kwargs))?.extract()
-                });
-                assert!(result.is_ok_and(|value| value));
-            });
+        let cvars = MemoryCvars::default();
+        let _guard = replace_cvars(cvars.clone());
+
+        let result = Python::attach(|py| -> PyResult<bool> {
+            let function = wrap_pyfunction!(pyshinqlx_set_cvar_limit_once, py)?;
+            let kwargs = PyDict::new(py);
+            kwargs.set_item("name", "sv_maxclients")?;
+            kwargs.set_item("value", "64")?;
+            kwargs.set_item("minimum", "1")?;
+            kwargs.set_item("maximum", "64")?;
+            function.call((), Some(&kwargs))?.extract()
+        });
+
+        assert!(result.is_ok_and(|value| value));
+        assert_eq!(cvars.flags_of("sv_maxclients"), Some(0));
+        assert_eq!(
+            cvars.limits_of("sv_maxclients"),
+            Some(("1".into(), "64".into()))
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_cvar_limit_once_for_already_existing_cvar(_pyshinqlx_setup: ()) {
-        let mut raw_cvar = CVarBuilder::default().build().unwrap();
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "sv_maxclients",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
+        let cvars = MemoryCvars::default().with("sv_maxclients", "16");
+        let _guard = replace_cvars(cvars.clone());
+
+        let result = Python::attach(|py| {
+            pyshinqlx_set_cvar_limit_once(
+                py,
+                "sv_maxclients",
+                "64",
+                "1",
+                "64",
+                cvar_flags::CVAR_ROM as i32,
             )
-            .configure(|mock_engine| {
-                mock_engine.expect_set_cvar_limit().times(0);
-            })
-            .run(|| {
-                let result = Python::attach(|py| {
-                    pyshinqlx_set_cvar_limit_once(
-                        py,
-                        "sv_maxclients",
-                        "64",
-                        "1",
-                        "64",
-                        cvar_flags::CVAR_ROM as i32,
-                    )
-                })
-                .unwrap();
-                assert_eq!(result, false);
-            });
+        })
+        .unwrap();
+
+        assert_eq!(result, false);
+        assert_eq!(
+            composition::cvars().get("sv_maxclients"),
+            Ok(Some("16".into()))
+        );
+        assert_eq!(cvars.limits_of("sv_maxclients"), None);
     }
 }

@@ -3,15 +3,13 @@ use core::{cmp, fmt, hint::cold_path};
 use itertools::Itertools;
 use pyo3::{
     IntoPyObjectExt, PyTraverseError, PyVisit,
-    exceptions::{
-        PyEnvironmentError, PyKeyError, PyNotImplementedError, PyRuntimeError, PyValueError,
-    },
+    exceptions::{PyKeyError, PyNotImplementedError, PyRuntimeError, PyValueError},
     intern,
     types::{IntoPyDict, PyBool, PyDict, PyInt, PyNone, PyString, PyTuple},
 };
 
 use super::{owner, pyshinqlx_get_logger};
-use crate::{MAIN_ENGINE, engine::FindCVar, python::prelude::*};
+use crate::{composition, python::prelude::*};
 
 /// The base of the databases that plugins can use.
 #[pyclass(name = "AbstractDatabase", module = "database", subclass, frozen)]
@@ -885,36 +883,31 @@ struct RedisSettings {
 
 impl RedisSettings {
     fn from_cvars() -> PyResult<Self> {
-        let Some(ref main_engine) = *MAIN_ENGINE.load() else {
-            cold_path();
-            return Err(PyEnvironmentError::new_err(
-                "could not get access to main engine.",
-            ));
-        };
+        let cvars = composition::cvars();
 
-        let Some(address) = main_engine.find_cvar("qlx_redisAddress") else {
+        let Some(address) = cvars.get("qlx_redisAddress")? else {
             cold_path();
             return Err(PyValueError::new_err("cvar qlx_redisAddress misconfigured"));
         };
-        let Some(database) = main_engine
-            .find_cvar("qlx_redisDatabase")
-            .and_then(|cvar| cvar.get_string().parse::<i64>().ok())
+        let Some(database) = cvars
+            .get("qlx_redisDatabase")?
+            .and_then(|value| value.parse::<i64>().ok())
         else {
             cold_path();
             return Err(PyValueError::new_err(
                 "cvar qlx_redisDatabase misconfigured.",
             ));
         };
-        let Some(unix_socket) = main_engine.find_cvar("qlx_redisUnixSocket").map(|cvar| {
-            let cvar_string = cvar.get_string();
-            !cvar_string.is_empty() && cvar_string != "0"
-        }) else {
+        let Some(unix_socket) = cvars
+            .get("qlx_redisUnixSocket")?
+            .map(|value| !value.is_empty() && value != "0")
+        else {
             cold_path();
             return Err(PyValueError::new_err(
                 "cvar qlx_redisUnixSocket misconfigured.",
             ));
         };
-        let Some(password) = main_engine.find_cvar("qlx_redisPassword") else {
+        let Some(password) = cvars.get("qlx_redisPassword")? else {
             cold_path();
             return Err(PyValueError::new_err(
                 "cvar qlx_redisPassword misconfigured.",
@@ -922,10 +915,10 @@ impl RedisSettings {
         };
 
         Ok(Self {
-            address: address.get_string(),
+            address,
             database,
             unix_socket,
-            password: password.get_string(),
+            password,
         })
     }
 

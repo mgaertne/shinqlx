@@ -54,17 +54,12 @@ impl<'py> WeaponFiredDispatcherMethods<'py> for Bound<'py, WeaponFiredDispatcher
 
 #[cfg(test)]
 mod weapon_fired_dispatcher_tests {
-    use core::borrow::BorrowMut;
 
     use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{WeaponFiredDispatcher, WeaponFiredDispatcherMethods};
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             commands::CommandPriorities, events::EventDispatcherMethods, prelude::*,
             pyshinqlx_test_support,
@@ -97,57 +92,47 @@ mod weapon_fired_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_hands_the_weapon_to_the_handlers(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, WeaponFiredDispatcher::py_new(py))
-                        .expect("this should not happen");
-                    let hook = PyModule::from_code(
-                        py,
-                        c"
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, WeaponFiredDispatcher::py_new(py))
+                    .expect("this should not happen");
+                let hook = PyModule::from_code(
+                    py,
+                    c"
 seen = []
 
 def hook(player, weapon):
     seen.append(weapon)
 ",
-                        c"",
-                        c"",
+                    c"",
+                    c"",
+                )
+                .expect("this should not happen");
+                dispatcher
+                    .as_super()
+                    .add_hook(
+                        "test_plugin",
+                        &hook.getattr("hook").expect("this should not happen"),
+                        CommandPriorities::PRI_NORMAL as i32,
                     )
                     .expect("this should not happen");
-                    dispatcher
-                        .as_super()
-                        .add_hook(
-                            "test_plugin",
-                            &hook.getattr("hook").expect("this should not happen"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                        .expect("this should not happen");
 
-                    dispatcher
-                        .dispatch(
-                            &Bound::new(py, pyshinqlx_test_support::default_test_player())
-                                .expect("this should not happen"),
-                            5,
-                        )
-                        .expect("this should not happen");
+                dispatcher
+                    .dispatch(
+                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                            .expect("this should not happen"),
+                        5,
+                    )
+                    .expect("this should not happen");
 
-                    assert_eq!(
-                        hook.getattr("seen")
-                            .expect("this should not happen")
-                            .to_string(),
-                        "[5]"
-                    );
-                });
+                assert_eq!(
+                    hook.getattr("seen")
+                        .expect("this should not happen")
+                        .to_string(),
+                    "[5]"
+                );
             });
+        });
     }
 }

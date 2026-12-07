@@ -4,9 +4,9 @@ use rand::RngExt;
 use tap::{TapOptional, TryConv};
 
 use crate::{
-    MAIN_ENGINE,
+    MAIN_ENGINE, composition,
     engine::{
-        CmdArgc, CmdArgs, CmdArgv, ComPrintf, FindCVar, GameAddEvent, SendServerCommand,
+        CmdArgc, CmdArgs, CmdArgv, ComPrintf, GameAddEvent, SendServerCommand,
         types::entity_event_t,
     },
     fixes::{
@@ -381,9 +381,11 @@ pub extern "C" fn cmd_plugin_commands() {
             .as_deref()
             .map(str::trim)
             .filter(|name| !name.is_empty());
-        let command_prefix = main_engine
-            .find_cvar("qlx_commandPrefix")
-            .map_or_else(|| "!".to_string(), |cvar| cvar.get_string());
+        let command_prefix = composition::cvars()
+            .get("qlx_commandPrefix")
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "!".to_string());
         let listing =
             plugin_commands_listing(&python::plugin_command_entries(), &command_prefix, plugin);
         for line in listing.split_inclusive('\n') {

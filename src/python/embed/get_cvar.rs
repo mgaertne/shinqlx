@@ -9,16 +9,10 @@ pub(crate) fn pyshinqlx_get_cvar(_py: Python<'_>, cvar: &str) -> PyResult<Option
 
 #[cfg(test)]
 mod get_cvar_tests {
-    use core::borrow::BorrowMut;
-
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{embed::pyshinqlx_get_cvar, prelude::*},
         test_prelude::*,
     };
@@ -37,35 +31,21 @@ mod get_cvar_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_cvar_when_cvar_not_found(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "asdf", |_| None, 1)
-            .run(|| {
-                let result =
-                    Python::attach(|py| pyshinqlx_get_cvar(py, "asdf")).expect("result waa not OK");
-                assert!(result.is_none());
-            });
+        let _cvars = replace_cvars(MemoryCvars::default());
+
+        let result =
+            Python::attach(|py| pyshinqlx_get_cvar(py, "asdf")).expect("result was not OK");
+        assert!(result.is_none());
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_cvar_when_cvar_is_found(_pyshinqlx_setup: ()) {
-        let cvar_string = c"16";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "sv_maxclients",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
-            .run(|| {
-                let result = Python::attach(|py| pyshinqlx_get_cvar(py, "sv_maxclients"))
-                    .expect("result was not OK");
-                assert!(result.as_ref().is_some_and(|cvar| cvar == "16"));
-            });
+        let result = Python::attach(|py| pyshinqlx_get_cvar(py, "sv_maxclients"))
+            .expect("result was not OK");
+        assert!(result.as_ref().is_some_and(|cvar| cvar == "16"));
     }
 }

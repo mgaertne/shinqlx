@@ -3496,59 +3496,48 @@ mod handle_server_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_server_command_for_general_server_command(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ServerCommandDispatcher>())
-                        .expect("could not add server_command dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "server_command"))
-                        .and_then(|server_command_dispatcher| {
-                            server_command_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to server_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_server_command(py, -1, "cp \"asdf\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>()
-                            .is_ok_and(|str_value| str_value == "cp \"asdf\"")
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                (py.None(), "cp \"asdf\"",)
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<ServerCommandDispatcher>())
+                    .expect("could not add server_command dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "server_command"))
+                    .and_then(|server_command_dispatcher| {
+                        server_command_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
                             )
-                            .is_ok()
-                    );
-                });
+                    })
+                    .expect("could not add hook to server_command dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+                let result = try_handle_server_command(py, -1, "cp \"asdf\"");
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .extract::<String>()
+                        .is_ok_and(|str_value| str_value == "cp \"asdf\"")
+                }));
+                assert!(
+                    capturing_hook
+                        .call_method1(
+                            intern!(py, "assert_called_with"),
+                            (py.None(), "cp \"asdf\"",)
+                        )
+                        .is_ok()
+                );
             });
+        });
     }
 
     #[rstest]
@@ -3649,117 +3638,85 @@ mod handle_server_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_server_command_for_server_command_returning_false(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<ServerCommandDispatcher>())
+                    .expect("could not add server_command dispatcher");
+                event_dispatcher
+                    .get_item(intern!(py, "server_command"))
+                    .and_then(|server_command_dispatcher| {
+                        server_command_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &pyshinqlx_test_support::python_function_returning(
+                                    py,
+                                    &(RET_STOP_EVENT as i32),
+                                ),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to server_command dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ServerCommandDispatcher>())
-                        .expect("could not add server_command dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "server_command"))
-                        .and_then(|server_command_dispatcher| {
-                            server_command_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(
-                                        py,
-                                        &(RET_STOP_EVENT as i32),
-                                    ),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to server_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_server_command(py, -1, "cp \"asdf\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
+                let result = try_handle_server_command(py, -1, "cp \"asdf\"");
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .cast::<PyBool>()
+                        .is_ok_and(|bool_value| !bool_value.is_true())
+                }));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_server_command_for_server_command_returning_other_string(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<ServerCommandDispatcher>())
+                    .expect("could not add server_command dispatcher");
+                event_dispatcher
+                    .get_item(intern!(py, "server_command"))
+                    .and_then(|server_command_dispatcher| {
+                        server_command_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &pyshinqlx_test_support::python_function_returning(py, &"quit"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to server_command dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ServerCommandDispatcher>())
-                        .expect("could not add server_command dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "server_command"))
-                        .and_then(|server_command_dispatcher| {
-                            server_command_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(py, &"quit"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to server_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_server_command(py, -1, "cp \"asdf\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>()
-                            .is_ok_and(|str_value| str_value == "quit")
-                    }));
-                });
+                let result = try_handle_server_command(py, -1, "cp \"asdf\"");
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .extract::<String>()
+                        .is_ok_and(|str_value| str_value == "quit")
+                }));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_server_command_indicating_vote_passed(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
             .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck", 1)
             .with_get_configstring(CS_VOTE_YES as u16, "42", 1)
             .with_get_configstring(CS_VOTE_NO as u16, "1", 1)
@@ -3813,18 +3770,8 @@ mod handle_server_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_server_command_indicating_vote_failed(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
             .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck", 1)
             .with_get_configstring(CS_VOTE_YES as u16, "1", 1)
             .with_get_configstring(CS_VOTE_NO as u16, "42", 1)
@@ -3983,7 +3930,6 @@ pub(crate) fn handle_frame(py: Python<'_>) -> Option<bool> {
 
 #[cfg(test)]
 mod handle_frame_tests {
-    use core::borrow::BorrowMut;
 
     use pyo3::{
         exceptions::{PyEnvironmentError, PyValueError},
@@ -3994,10 +3940,6 @@ mod handle_frame_tests {
 
     use super::{handle_frame, transfer_next_frame_tasks, try_handle_frame, try_run_frame_tasks};
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             EVENT_DISPATCHERS, EventDispatcher, EventDispatcherManager, EventDispatcherMethods,
             commands::CommandPriorities,
@@ -4123,52 +4065,41 @@ frame_tasks.enter(0, 1, capturing_hook, ("asdf", 42), {})
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_frame_with_hook(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<FrameEventDispatcher>())
+                    .expect("could not add frame dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "frame"))
+                    .and_then(|frame_dispatcher| {
+                        frame_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to frame dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<FrameEventDispatcher>())
-                        .expect("could not add frame dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "frame"))
-                        .and_then(|frame_dispatcher| {
-                            frame_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to frame dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_frame(py);
-                    assert!(result.is_ok());
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ())
-                            .is_ok()
-                    );
-                });
+                let result = try_handle_frame(py);
+                assert!(result.is_ok());
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), ())
+                        .is_ok()
+                );
             });
+        });
     }
 
     #[rstest]
@@ -4368,28 +4299,17 @@ remember_next()
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_frame_when_frame_tasks_throws_exception(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let shinqlx_module = py
-                        .import(intern!(py, "shinqlx"))
-                        .expect("this should not happen");
-                    let frame_tasks = shinqlx_module
-                        .getattr(intern!(py, "frame_tasks"))
-                        .expect("this should not happen");
-                    py.run(
-                        cr#"
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let shinqlx_module = py
+                    .import(intern!(py, "shinqlx"))
+                    .expect("this should not happen");
+                let frame_tasks = shinqlx_module
+                    .getattr(intern!(py, "frame_tasks"))
+                    .expect("this should not happen");
+                py.run(
+                    cr#"
 def throws_exception():
     raise ValueError("stop calling me!")
 
@@ -4398,47 +4318,47 @@ for event in frame_tasks.queue:
 
 frame_tasks.enter(0, 1, throws_exception, (), {})
 "#,
-                        None,
-                        Some(
-                            &[("frame_tasks", frame_tasks)]
-                                .into_py_dict(py)
-                                .expect("this should not happen"),
-                        ),
-                    )
-                    .expect("this should not happend");
+                    None,
+                    Some(
+                        &[("frame_tasks", frame_tasks)]
+                            .into_py_dict(py)
+                            .expect("this should not happen"),
+                    ),
+                )
+                .expect("this should not happend");
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<FrameEventDispatcher>())
-                        .expect("could not add frame dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "frame"))
-                        .and_then(|frame_dispatcher| {
-                            frame_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to frame dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<FrameEventDispatcher>())
+                    .expect("could not add frame dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "frame"))
+                    .and_then(|frame_dispatcher| {
+                        frame_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to frame dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let result = handle_frame(py);
-                    assert!(result.is_none());
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ())
-                            .is_ok()
-                    );
-                });
+                let result = handle_frame(py);
+                assert!(result.is_none());
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), ())
+                        .is_ok()
+                );
             });
+        });
     }
 
     #[rstest]
@@ -4625,18 +4545,8 @@ mod handle_new_game_tests {
 
         IS_FIRST_GAME.store(false, Ordering::Release);
 
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
             .with_get_configstring(CS_MESSAGE as u16, "", 1)
             .with_get_configstring(CS_AUTHOR as u16, "", 1)
             .with_get_configstring(CS_AUTHOR2 as u16, "", 1)
@@ -5353,7 +5263,7 @@ pub(crate) fn handle_set_configstring(py: Python<'_>, index: u32, value: &str) -
 
 #[cfg(test)]
 mod handle_set_configstring_tests {
-    use core::{borrow::BorrowMut, sync::atomic::Ordering};
+    use core::sync::atomic::Ordering;
 
     use pretty_assertions::assert_eq;
     use pyo3::{
@@ -5365,12 +5275,8 @@ mod handle_set_configstring_tests {
 
     use super::{AD_ROUND_NUMBER, handle_set_configstring, try_handle_set_configstring};
     use crate::{
-        engine::{
-            CVar,
-            types::{
-                CS_ALLREADY_TIME, CS_AUTHOR, CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING,
-                CVarBuilder, cvar_t,
-            },
+        engine::types::{
+            CS_ALLREADY_TIME, CS_AUTHOR, CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING,
         },
         python::{
             EVENT_DISPATCHERS,
@@ -5392,108 +5298,86 @@ mod handle_set_configstring_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_set_configstring_forwards_to_python(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                    .expect("could not add set_configstring dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "set_configstring"))
+                    .and_then(|set_configstring_dispatcher| {
+                        set_configstring_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to set_configstring dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                        .expect("could not add set_configstring dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "set_configstring"))
-                        .and_then(|set_configstring_dispatcher| {
-                            set_configstring_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to set_configstring dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_set_configstring(py, CS_AUTHOR, "ShiN0");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == "ShiN0")
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), (CS_AUTHOR, "ShiN0"))
-                            .is_ok()
-                    );
-                });
+                let result = try_handle_set_configstring(py, CS_AUTHOR, "ShiN0");
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .extract::<String>(py)
+                        .is_ok_and(|str_value| str_value == "ShiN0")
+                }));
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), (CS_AUTHOR, "ShiN0"))
+                        .is_ok()
+                );
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_set_configstring_when_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                    .expect("could not add set_configstring dispatcher");
+                event_dispatcher
+                    .get_item(intern!(py, "set_configstring"))
+                    .and_then(|set_configstring_dispatcher| {
+                        set_configstring_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &pyshinqlx_test_support::python_function_returning(
+                                    py,
+                                    &(RET_STOP_EVENT as i32),
+                                ),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to set_configstring dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                        .expect("could not add set_configstring dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "set_configstring"))
-                        .and_then(|set_configstring_dispatcher| {
-                            set_configstring_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(
-                                        py,
-                                        &(RET_STOP_EVENT as i32),
-                                    ),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to set_configstring dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_set_configstring(py, CS_AUTHOR, "ShiN0");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
+                let result = try_handle_set_configstring(py, CS_AUTHOR, "ShiN0");
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .bind(py)
+                        .cast::<PyBool>()
+                        .is_ok_and(|bool_value| !bool_value.is_true())
+                }));
             });
+        });
     }
 
     #[rstest]
@@ -5517,227 +5401,182 @@ mod handle_set_configstring_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_set_configstring_when_dispatcher_returns_other_value(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                    .expect("could not add set_configstring dispatcher");
+                event_dispatcher
+                    .get_item(intern!(py, "set_configstring"))
+                    .and_then(|set_configstring_dispatcher| {
+                        set_configstring_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &pyshinqlx_test_support::python_function_returning(py, &"quit"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to set_configstring dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                        .expect("could not add set_configstring dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "set_configstring"))
-                        .and_then(|set_configstring_dispatcher| {
-                            set_configstring_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(py, &"quit"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to set_configstring dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_set_configstring(py, CS_AUTHOR, "ShiN0");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == "quit")
-                    }));
-                });
+                let result = try_handle_set_configstring(py, CS_AUTHOR, "ShiN0");
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .extract::<String>(py)
+                        .is_ok_and(|str_value| str_value == "quit")
+                }));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_set_configstring_for_vote_string_change_with_one_word_vote(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                        .expect("could not add set_configstring dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                        .expect("could not add vote_started dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "vote_started"))
-                        .and_then(|vote_start_dispatcher| {
-                            vote_start_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to vote_started dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_set_configstring(py, CS_VOTE_STRING, "restart");
-                    assert!(result.is_ok_and(|value| value.is_none(py)));
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                (py.None(), "restart", "")
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                    .expect("could not add set_configstring dispatcher");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
+                    .expect("could not add vote_started dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "vote_started"))
+                    .and_then(|vote_start_dispatcher| {
+                        vote_start_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
                             )
-                            .is_ok()
-                    );
-                });
+                    })
+                    .expect("could not add hook to vote_started dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+                let result = try_handle_set_configstring(py, CS_VOTE_STRING, "restart");
+                assert!(result.is_ok_and(|value| value.is_none(py)));
+                assert!(
+                    capturing_hook
+                        .call_method1(
+                            intern!(py, "assert_called_with"),
+                            (py.None(), "restart", "")
+                        )
+                        .is_ok()
+                );
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_set_configstring_for_vote_string_change_with_multiword_vote(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                        .expect("could not add set_configstring dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                        .expect("could not add vote_started dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "vote_started"))
-                        .and_then(|vote_start_dispatcher| {
-                            vote_start_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to vote_started dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result =
-                        try_handle_set_configstring(py, CS_VOTE_STRING, "map thunderstruck");
-                    assert!(result.is_ok_and(|value| value.is_none(py)));
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                (py.None(), "map", "thunderstruck")
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                    .expect("could not add set_configstring dispatcher");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
+                    .expect("could not add vote_started dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "vote_started"))
+                    .and_then(|vote_start_dispatcher| {
+                        vote_start_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
                             )
-                            .is_ok()
-                    );
-                });
+                    })
+                    .expect("could not add hook to vote_started dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+                let result = try_handle_set_configstring(py, CS_VOTE_STRING, "map thunderstruck");
+                assert!(result.is_ok_and(|value| value.is_none(py)));
+                assert!(
+                    capturing_hook
+                        .call_method1(
+                            intern!(py, "assert_called_with"),
+                            (py.None(), "map", "thunderstruck")
+                        )
+                        .is_ok()
+                );
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_set_configstring_for_vote_string_change_with_empty_votestring(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                        .expect("could not add set_configstring dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                        .expect("could not add vote_started dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "vote_started"))
-                        .and_then(|vote_start_dispatcher| {
-                            vote_start_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to vote_started dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_set_configstring(py, CS_VOTE_STRING, "");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value.is_empty())
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                (py.None(), "map", "thunderstruck")
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                    .expect("could not add set_configstring dispatcher");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
+                    .expect("could not add vote_started dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "vote_started"))
+                    .and_then(|vote_start_dispatcher| {
+                        vote_start_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
                             )
-                            .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-                    );
-                });
+                    })
+                    .expect("could not add hook to vote_started dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+                let result = try_handle_set_configstring(py, CS_VOTE_STRING, "");
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .extract::<String>(py)
+                        .is_ok_and(|str_value| str_value.is_empty())
+                }));
+                assert!(
+                    capturing_hook
+                        .call_method1(
+                            intern!(py, "assert_called_with"),
+                            (py.None(), "map", "thunderstruck")
+                        )
+                        .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
+                );
             });
+        });
     }
 
     #[rstest]
@@ -5857,17 +5696,8 @@ mod handle_set_configstring_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_set_configstring_for_game_countdown_change(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
             .with_get_configstring(CS_SERVERINFO as u16, r"\g_gameState\PRE_GAME", 1)
             .run(|| {
                 Python::attach(|py| {
@@ -6012,55 +5842,44 @@ mod handle_set_configstring_tests {
     fn try_set_configstring_for_round_status_change_with_no_turn_in_value_triggering_round_start(
         _pyshinqlx_setup: (),
     ) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                    .expect("could not add set_configstring dispatcher");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<RoundStartDispatcher>())
+                    .expect("could not add round_start dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "round_start"))
+                    .and_then(|round_start_dispatcher| {
+                        round_start_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to round_start dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                        .expect("could not add set_configstring dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<RoundStartDispatcher>())
-                        .expect("could not add round_start dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "round_start"))
-                        .and_then(|round_start_dispatcher| {
-                            round_start_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to round_start dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\7");
-                    assert!(result.is_ok_and(|value| value.is_none(py)));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), (7,))
-                            .is_ok()
-                    );
-                });
+                let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\7");
+                assert!(result.is_ok_and(|value| value.is_none(py)));
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), (7,))
+                        .is_ok()
+                );
             });
+        });
     }
 
     #[rstest]
@@ -6069,60 +5888,46 @@ mod handle_set_configstring_tests {
     fn try_set_configstring_for_round_status_change_for_ad_triggering_round_start(
         _pyshinqlx_setup: (),
     ) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                    .expect("could not add set_configstring dispatcher");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<RoundStartDispatcher>())
+                    .expect("could not add round_start dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "round_start"))
+                    .and_then(|round_start_dispatcher| {
+                        round_start_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to round_start dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                        .expect("could not add set_configstring dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<RoundStartDispatcher>())
-                        .expect("could not add round_start dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "round_start"))
-                        .and_then(|round_start_dispatcher| {
-                            round_start_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to round_start dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_set_configstring(
-                        py,
-                        CS_ROUND_STATUS,
-                        r"\round\7\turn\3\state\1",
-                    );
-                    assert!(result.is_ok_and(|value| value.is_none(py)));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), (18,))
-                            .is_ok()
-                    );
-                    assert_eq!(AD_ROUND_NUMBER.load(Ordering::Acquire), 18);
-                });
+                let result =
+                    try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\7\turn\3\state\1");
+                assert!(result.is_ok_and(|value| value.is_none(py)));
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), (18,))
+                        .is_ok()
+                );
+                assert_eq!(AD_ROUND_NUMBER.load(Ordering::Acquire), 18);
             });
+        });
     }
 
     #[rstest]
@@ -6131,56 +5936,44 @@ mod handle_set_configstring_tests {
     fn try_set_configstring_for_round_status_change_with_no_turn_in_value_triggering_round_countdown(
         _pyshinqlx_setup: (),
     ) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                    .expect("could not add set_configstring dispatcher");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<RoundCountdownDispatcher>())
+                    .expect("could not add round_countdown dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "round_countdown"))
+                    .and_then(|round_countdown_dispatcher| {
+                        round_countdown_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to round_countdown dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                        .expect("could not add set_configstring dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<RoundCountdownDispatcher>())
-                        .expect("could not add round_countdown dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "round_countdown"))
-                        .and_then(|round_countdown_dispatcher| {
-                            round_countdown_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to round_countdown dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result =
-                        try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\7\time\11");
-                    assert!(result.is_ok_and(|value| value.is_none(py)));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), (7,))
-                            .is_ok()
-                    );
-                });
+                let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\7\time\11");
+                assert!(result.is_ok_and(|value| value.is_none(py)));
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), (7,))
+                        .is_ok()
+                );
             });
+        });
     }
 
     #[rstest]
@@ -6189,60 +5982,49 @@ mod handle_set_configstring_tests {
     fn try_set_configstring_for_round_status_change_ad_triggering_round_countdown(
         _pyshinqlx_setup: (),
     ) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                    .expect("could not add set_configstring dispatcher");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<RoundCountdownDispatcher>())
+                    .expect("could not add round_countdown dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "round_countdown"))
+                    .and_then(|round_countdown_dispatcher| {
+                        round_countdown_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to round_countdown dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                        .expect("could not add set_configstring dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<RoundCountdownDispatcher>())
-                        .expect("could not add round_countdown dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "round_countdown"))
-                        .and_then(|round_countdown_dispatcher| {
-                            round_countdown_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to round_countdown dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_set_configstring(
-                        py,
-                        CS_ROUND_STATUS,
-                        r"\round\3\turn\1\state\3\time\11",
-                    );
-                    assert!(result.is_ok_and(|value| value.is_none(py)));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), (8,))
-                            .is_ok()
-                    );
-                    assert_eq!(AD_ROUND_NUMBER.load(Ordering::Acquire), 8);
-                });
+                let result = try_handle_set_configstring(
+                    py,
+                    CS_ROUND_STATUS,
+                    r"\round\3\turn\1\state\3\time\11",
+                );
+                assert!(result.is_ok_and(|value| value.is_none(py)));
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), (8,))
+                        .is_ok()
+                );
+                assert_eq!(AD_ROUND_NUMBER.load(Ordering::Acquire), 8);
             });
+        });
     }
 
     #[rstest]
@@ -6500,58 +6282,46 @@ mod handle_set_configstring_tests {
     fn try_set_configstring_for_round_status_change_for_ad_without_round_uses_stored_round_number(
         _pyshinqlx_setup: (),
     ) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                    .expect("could not add set_configstring dispatcher");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<RoundStartDispatcher>())
+                    .expect("could not add round_start dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "round_start"))
+                    .and_then(|round_start_dispatcher| {
+                        round_start_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to round_start dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+                AD_ROUND_NUMBER.store(5, Ordering::Release);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                        .expect("could not add set_configstring dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<RoundStartDispatcher>())
-                        .expect("could not add round_start dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "round_start"))
-                        .and_then(|round_start_dispatcher| {
-                            round_start_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to round_start dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-                    AD_ROUND_NUMBER.store(5, Ordering::Release);
-
-                    let result =
-                        try_handle_set_configstring(py, CS_ROUND_STATUS, r"\turn\1\state\3");
-                    assert!(result.is_ok_and(|value| value.is_none(py)));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), (5,))
-                            .is_ok()
-                    );
-                    assert_eq!(AD_ROUND_NUMBER.load(Ordering::Acquire), 5);
-                });
+                let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\turn\1\state\3");
+                assert!(result.is_ok_and(|value| value.is_none(py)));
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), (5,))
+                        .is_ok()
+                );
+                assert_eq!(AD_ROUND_NUMBER.load(Ordering::Acquire), 5);
             });
+        });
     }
 
     #[rstest]
@@ -8937,7 +8707,6 @@ pub(crate) fn handle_console_print(py: Python<'_>, text: &str) -> Py<PyAny> {
 
 #[cfg(test)]
 mod handle_console_print_tests {
-    use core::borrow::BorrowMut;
 
     use mockall::predicate;
     use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
@@ -8949,10 +8718,6 @@ mod handle_console_print_tests {
         try_handle_console_print,
     };
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         hooks::mock_hooks,
         python::{
             ConsoleChannel, EVENT_DISPATCHERS,
@@ -8976,56 +8741,45 @@ mod handle_console_print_tests {
     fn try_handle_console_print_forwards_to_python(_pyshinqlx_setup: ()) {
         PRINT_REDIRECTION.store(None);
 
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<ConsolePrintDispatcher>())
+                    .expect("could not add console_print dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "console_print"))
+                    .and_then(|console_print_dispatcher| {
+                        console_print_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to console_print dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ConsolePrintDispatcher>())
-                        .expect("could not add console_print dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "console_print"))
-                        .and_then(|console_print_dispatcher| {
-                            console_print_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to console_print dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_console_print(py, "asdf");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == "asdf")
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("asdf",))
-                            .is_ok()
-                    );
-                });
+                let result = try_handle_console_print(py, "asdf");
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .extract::<String>(py)
+                        .is_ok_and(|str_value| str_value == "asdf")
+                }));
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), ("asdf",))
+                        .is_ok()
+                );
             });
+        });
     }
 
     #[rstest]
@@ -9034,52 +8788,41 @@ mod handle_console_print_tests {
     fn try_handle_console_print_when_dispatcher_returns_false(_pyshinqlx_setup: ()) {
         PRINT_REDIRECTION.store(None);
 
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<ConsolePrintDispatcher>())
+                    .expect("could not add console_print dispatcher");
+                event_dispatcher
+                    .get_item(intern!(py, "console_print"))
+                    .and_then(|console_print_dispatcher| {
+                        console_print_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &pyshinqlx_test_support::python_function_returning(
+                                    py,
+                                    &(RET_STOP_EVENT as i32),
+                                ),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to console_print dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ConsolePrintDispatcher>())
-                        .expect("could not add console_print dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "console_print"))
-                        .and_then(|console_print_dispatcher| {
-                            console_print_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(
-                                        py,
-                                        &(RET_STOP_EVENT as i32),
-                                    ),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to console_print dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_console_print(py, "asdf");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
+                let result = try_handle_console_print(py, "asdf");
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .bind(py)
+                        .cast::<PyBool>()
+                        .is_ok_and(|bool_value| !bool_value.is_true())
+                }));
             });
+        });
     }
 
     #[rstest]
@@ -9088,48 +8831,37 @@ mod handle_console_print_tests {
     fn try_handle_console_print_when_dispatcher_returns_other_string(_pyshinqlx_setup: ()) {
         PRINT_REDIRECTION.store(None);
 
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<ConsolePrintDispatcher>())
+                    .expect("could not add console_print dispatcher");
+                event_dispatcher
+                    .get_item(intern!(py, "console_print"))
+                    .and_then(|console_print_dispatcher| {
+                        console_print_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &pyshinqlx_test_support::python_function_returning(py, &"quit"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to console_print dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ConsolePrintDispatcher>())
-                        .expect("could not add console_print dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "console_print"))
-                        .and_then(|console_print_dispatcher| {
-                            console_print_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(py, &"quit"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to console_print dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_console_print(py, "asdf");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == "quit")
-                    }));
-                });
+                let result = try_handle_console_print(py, "asdf");
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .extract::<String>(py)
+                        .is_ok_and(|str_value| str_value == "quit")
+                }));
             });
+        });
     }
 
     #[rstest]

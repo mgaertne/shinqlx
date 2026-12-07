@@ -1,5 +1,10 @@
 //! Wires the engine to the code that reacts to it.
 
+use alloc::sync::Arc;
+use std::sync::LazyLock;
+
+use arc_swap::ArcSwap;
+
 #[cfg(target_os = "linux")]
 use crate::fixes::engine_functions_found;
 #[cfg(test)]
@@ -18,9 +23,13 @@ use crate::{
         cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command,
         cmd_slap, cmd_slay,
     },
-    engine::callbacks::{
-        ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
-        ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
+    domain::cvar::CvarStore,
+    engine::{
+        EngineCvars,
+        callbacks::{
+            ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
+            ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
+        },
     },
     fixes::{game_module_hooked, scoreboard_trim::Scoreboard},
     hooks::{
@@ -108,3 +117,28 @@ pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
     set_configstring: shinqlx_set_configstring,
     initialize_scripting: pyshinqlx_initialize,
 };
+
+static CVARS: LazyLock<ArcSwap<Arc<dyn CvarStore>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineCvars)));
+
+/// The cvars of the server; the adapter of the running engine unless a test replaced it.
+pub(crate) fn cvars() -> Arc<dyn CvarStore> {
+    Arc::clone(&**CVARS.load())
+}
+
+/// Puts `store` in place of the cvars of the engine until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_cvars(store: impl CvarStore + 'static) -> CvarsReset {
+    CVARS.store(Arc::new(Arc::new(store)));
+    CvarsReset
+}
+
+#[cfg(test)]
+pub(crate) struct CvarsReset;
+
+#[cfg(test)]
+impl Drop for CvarsReset {
+    fn drop(&mut self) {
+        CVARS.store(Arc::new(Arc::new(EngineCvars)));
+    }
+}

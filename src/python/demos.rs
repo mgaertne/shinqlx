@@ -770,16 +770,10 @@ else:
     )]
     #[serial]
     fn hooked_plugins_hear_of_finished_recordings(_pyshinqlx_setup: ()) {
-        use core::borrow::BorrowMut;
-
         use ql_sqx::sidecar::Sidecar;
 
         use crate::{
             demo_capture::catalog::RecordingInfo,
-            engine::{
-                CVar,
-                types::{CVarBuilder, cvar_t},
-            },
             python::{
                 EVENT_DISPATCHERS,
                 commands::CommandPriorities,
@@ -790,57 +784,48 @@ else:
             },
         };
 
-        let mut raw_cvar = CVarBuilder::default()
-            .string(c"1".as_ptr().cast_mut())
-            .build()
-            .expect("a cvar");
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                0..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let manager = Bound::new(py, EventDispatcherManager::default())
-                        .expect("a dispatcher manager");
-                    manager
-                        .add_dispatcher(&py.get_type::<DemoFinishedDispatcher>())
-                        .expect("added");
-                    EVENT_DISPATCHERS.store(Some(manager.clone().unbind().into()));
-                    let globals = PyDict::new(py);
-                    py.run(
-                        c"received = []\ndef handler(recording):\n    received.append(recording.name)",
-                        Some(&globals),
-                        None,
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let manager = Bound::new(py, EventDispatcherManager::default())
+                    .expect("a dispatcher manager");
+                manager
+                    .add_dispatcher(&py.get_type::<DemoFinishedDispatcher>())
+                    .expect("added");
+                EVENT_DISPATCHERS.store(Some(manager.clone().unbind().into()));
+                let globals = PyDict::new(py);
+                py.run(
+                    c"received = []\ndef handler(recording):\n    received.append(recording.name)",
+                    Some(&globals),
+                    None,
+                )
+                .expect("defined");
+                let handler = globals.get_item("handler").expect("readable");
+                manager
+                    .get_item("demo_finished")
+                    .expect("registered")
+                    .cast::<EventDispatcher>()
+                    .expect("a dispatcher")
+                    .add_hook(
+                        "test_plugin",
+                        &handler.expect("a function"),
+                        CommandPriorities::PRI_NORMAL as i32,
                     )
-                    .expect("defined");
-                    let handler = globals.get_item("handler").expect("readable");
-                    manager
-                        .get_item("demo_finished")
-                        .expect("registered")
-                        .cast::<EventDispatcher>()
-                        .expect("a dispatcher")
-                        .add_hook(
-                            "test_plugin",
-                            &handler.expect("a function"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                        .expect("hooked");
+                    .expect("hooked");
 
-                    let is_initialized_ctx = pyshinqlx_is_initialized_context();
-                    is_initialized_ctx.expect().return_const(true);
-                    library::demo_finished_dispatcher(&RecordingInfo {
-                        name: "finished".into(),
-                        path: "/nowhere/finished.dm_sqx".into(),
-                        size: 1,
-                        sidecar: Sidecar::default(),
-                    });
-
-                    py.run(c"assert received == [\"finished\"]", Some(&globals), None)
-                        .expect("received");
+                let is_initialized_ctx = pyshinqlx_is_initialized_context();
+                is_initialized_ctx.expect().return_const(true);
+                library::demo_finished_dispatcher(&RecordingInfo {
+                    name: "finished".into(),
+                    path: "/nowhere/finished.dm_sqx".into(),
+                    size: 1,
+                    sidecar: Sidecar::default(),
                 });
+
+                py.run(c"assert received == [\"finished\"]", Some(&globals), None)
+                    .expect("received");
             });
+        });
     }
 
     #[cfg(feature = "demo-recording")]

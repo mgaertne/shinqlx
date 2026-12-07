@@ -10,9 +10,7 @@ use pyo3::{
 
 use super::{COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, is_false, owner};
 use crate::{
-    MAIN_ENGINE,
-    engine::FindCVar,
-    python,
+    composition, python,
     python::{Plugin, events::CommandDispatcherMethods, plugin::PluginMethods, prelude::*},
 };
 
@@ -322,11 +320,11 @@ impl<'py> CommandMethods<'py> for Bound<'py, Command> {
         let compared_name = if !self.get().prefix {
             Some(name)
         } else {
-            MAIN_ENGINE.load().as_ref().and_then(|main_engine| {
-                main_engine
-                    .find_cvar("qlx_commandPrefix")
-                    .and_then(|cvar_prefix| name.strip_prefix(&cvar_prefix.get_string()))
-            })
+            composition::cvars()
+                .get("qlx_commandPrefix")
+                .ok()
+                .flatten()
+                .and_then(|prefix| name.strip_prefix(prefix.as_str()))
         };
 
         compared_name.is_some_and(|name| self.get().name.contains(&name.to_lowercase()))
@@ -457,7 +455,6 @@ pub(crate) fn plugin_command_entries() -> Vec<PluginCommandEntry> {
 
 #[cfg(test)]
 mod command_tests {
-    use core::borrow::BorrowMut;
 
     use pyo3::{
         exceptions::{PyKeyError, PyValueError},
@@ -467,10 +464,6 @@ mod command_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             ChatChannel, Command, CommandMethods, ConsoleChannel, TeamChatChannel,
             prelude::*,
@@ -993,49 +986,38 @@ class mocked_db:
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn is_eligible_name_with_prefix(_pyshinqlx_setup: ()) {
-        let cvar_string = c"!";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_commandPrefix", "!"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin(py)
+                            .call0()
+                            .expect("this should not happen")
+                            .unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 0,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 0,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_commandPrefix",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin(py)
-                                .call0()
-                                .expect("this should not happen")
-                                .unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 0,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 0,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
-                    .expect("this should not happen");
-
-                    assert!(!command.is_eligible_name("cmd_name"));
-                    assert!(!command.is_eligible_name("!unmatched_cmd_name"));
-                    assert!(command.is_eligible_name("!cmd_name"));
-                });
+                assert!(!command.is_eligible_name("cmd_name"));
+                assert!(!command.is_eligible_name("!unmatched_cmd_name"));
+                assert!(command.is_eligible_name("!cmd_name"));
             });
+        });
     }
 
     #[rstest]
@@ -1224,209 +1206,157 @@ class mocked_db:
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn is_eligilble_player_for_regular_cmd_and_owner(_pyshinqlx_setup: ()) {
-        let owner = c"1234567890";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "1234567890"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin(py)
+                            .call0()
+                            .expect("this should not happen")
+                            .unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 5,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 5,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin(py)
-                                .call0()
-                                .expect("this should not happen")
-                                .unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 5,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 5,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(command.is_eligible_player(&player, false));
-                });
+                assert!(command.is_eligible_player(&player, false));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn is_eligilble_player_for_client_cmd_and_owner(_pyshinqlx_setup: ()) {
-        let owner = c"1234567890";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "1234567890"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin(py).unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 5,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 5,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin(py).unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 5,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 5,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(command.is_eligible_player(&player, true));
-                });
+                assert!(command.is_eligible_player(&player, true));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn is_eligilble_player_for_regular_cmd_with_configured_cvar(_pyshinqlx_setup: ()) {
-        let cmd_perm = c"0";
-        let mut raw_permission_cvar = CVarBuilder::default()
-            .string(cmd_perm.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(
+            MemoryCvars::default()
+                .with("qlx_perm_cmd_name", "0")
+                .with("qlx_owner", "9876543210"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin(py)
+                            .call0()
+                            .expect("this should not happen")
+                            .unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 5,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 5,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        let owner = c"9876543210";
-        let mut raw_owner_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_perm_cmd_name",
-                move |_| CVar::try_from(raw_permission_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_owner_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin(py)
-                                .call0()
-                                .expect("this should not happen")
-                                .unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 5,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 5,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(command.is_eligible_player(&player, false));
-                });
+                assert!(command.is_eligible_player(&player, false));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn is_eligilble_player_for_regular_cmd_with_no_configured_cvar(_pyshinqlx_setup: ()) {
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin(py)
+                            .call0()
+                            .expect("this should not happen")
+                            .unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 0,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 0,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin(py)
-                                .call0()
-                                .expect("this should not happen")
-                                .unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 0,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 0,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(command.is_eligible_player(&player, false));
-                });
+                assert!(command.is_eligible_player(&player, false));
             });
+        });
     }
 
     #[rstest]
@@ -1435,219 +1365,171 @@ class mocked_db:
     fn is_eligilble_player_for_client_cmd_with_configured_cvar(_pyshinqlx_setup: ()) {
         let cmd_perm = c"0";
         let owner = c"9876543210";
-        let mut raw_permission_cvar = CVarBuilder::default()
-            .string(cmd_perm.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        let mut raw_owner_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let raw_permission_cvar = cmd_perm.to_str().expect("test values are UTF-8");
+        let raw_owner_cvar = owner.to_str().expect("test values are UTF-8");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_ccmd_perm_cmd_name",
-                move |_| CVar::try_from(raw_permission_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_owner_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin(py)
-                                .call0()
-                                .expect("this should not happen")
-                                .unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 5,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 5,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+        let _cvars = replace_cvars(
+            MemoryCvars::default()
+                .with("qlx_ccmd_perm_cmd_name", raw_permission_cvar)
+                .with("qlx_owner", raw_owner_cvar),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin(py)
+                            .call0()
+                            .expect("this should not happen")
+                            .unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 5,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 5,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
+
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(command.is_eligible_player(&player, true));
-                });
+                assert!(command.is_eligible_player(&player, true));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn is_eligilble_player_for_client_cmd_with_no_configured_cvar(_pyshinqlx_setup: ()) {
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin(py)
+                            .call0()
+                            .expect("this should not happen")
+                            .unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 0,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 0,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin(py)
-                                .call0()
-                                .expect("this should not happen")
-                                .unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 0,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 0,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(command.is_eligible_player(&player, true));
-                });
+                assert!(command.is_eligible_player(&player, true));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn is_eligilble_player_for_regular_cmd_when_plugin_has_no_db(_pyshinqlx_setup: ()) {
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let test_plugin = test_plugin(py);
+                test_plugin
+                    .setattr("db", py.None())
+                    .expect("this should not happen");
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin
+                            .call0()
+                            .expect("this should not happen")
+                            .unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 5,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 5,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let test_plugin = test_plugin(py);
-                    test_plugin
-                        .setattr("db", py.None())
-                        .expect("this should not happen");
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin
-                                .call0()
-                                .expect("this should not happen")
-                                .unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 5,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 5,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(!command.is_eligible_player(&player, false));
-                });
+                assert!(!command.is_eligible_player(&player, false));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn is_eligilble_player_for_client_cmd_when_plugin_has_no_db(_pyshinqlx_setup: ()) {
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let test_plugin = test_plugin(py);
+                test_plugin
+                    .setattr("db", py.None())
+                    .expect("this should not happen");
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin
+                            .call0()
+                            .expect("this should not happen")
+                            .unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 5,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 5,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let test_plugin = test_plugin(py);
-                    test_plugin
-                        .setattr("db", py.None())
-                        .expect("this should not happen");
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin
-                                .call0()
-                                .expect("this should not happen")
-                                .unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 5,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 5,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(!command.is_eligible_player(&player, true));
-                });
+                assert!(!command.is_eligible_player(&player, true));
             });
+        });
     }
 
     #[rstest]
@@ -1656,53 +1538,41 @@ class mocked_db:
     fn is_eligilble_player_for_regular_cmd_when_plugin_db_returns_higher_permission(
         _pyshinqlx_setup: (),
     ) {
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let test_plugin =
+                    test_plugin_with_permission_db(py).expect("this should not happend");
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin
+                            .call0()
+                            .expect("this should not happen")
+                            .unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 1,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 1,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let test_plugin =
-                        test_plugin_with_permission_db(py).expect("this should not happend");
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin
-                                .call0()
-                                .expect("this should not happen")
-                                .unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 1,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 1,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(command.is_eligible_player(&player, false));
-                });
+                assert!(command.is_eligible_player(&player, false));
             });
+        });
     }
 
     #[rstest]
@@ -1711,53 +1581,41 @@ class mocked_db:
     fn is_eligilble_player_for_regular_cmd_when_plugin_db_returns_lower_permission(
         _pyshinqlx_setup: (),
     ) {
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let test_plugin =
+                    test_plugin_with_permission_db(py).expect("this should not happend");
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin
+                            .call0()
+                            .expect("this should not happen")
+                            .unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 3,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 3,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let test_plugin =
-                        test_plugin_with_permission_db(py).expect("this should not happend");
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin
-                                .call0()
-                                .expect("this should not happen")
-                                .unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 3,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 3,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(!command.is_eligible_player(&player, false));
-                });
+                assert!(!command.is_eligible_player(&player, false));
             });
+        });
     }
 
     #[rstest]
@@ -1766,53 +1624,41 @@ class mocked_db:
     fn is_eligilble_player_for_client_cmd_when_plugin_db_returns_higher_permission(
         _pyshinqlx_setup: (),
     ) {
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let test_plugin =
+                    test_plugin_with_permission_db(py).expect("this should not happend");
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin
+                            .call0()
+                            .expect("this should not happen")
+                            .unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 1,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 1,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let test_plugin =
-                        test_plugin_with_permission_db(py).expect("this should not happend");
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin
-                                .call0()
-                                .expect("this should not happen")
-                                .unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 1,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 1,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(command.is_eligible_player(&player, true));
-                });
+                assert!(command.is_eligible_player(&player, true));
             });
+        });
     }
 
     #[rstest]
@@ -1821,50 +1667,38 @@ class mocked_db:
     fn is_eligilble_player_for_client_cmd_when_plugin_db_returns_lower_permission(
         _pyshinqlx_setup: (),
     ) {
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let capturing_hook = capturing_hook(py);
+                let test_plugin =
+                    test_plugin_with_permission_db(py).expect("this should not happen");
+                let command = Bound::new(
+                    py,
+                    Command {
+                        plugin: test_plugin.unbind(),
+                        name: vec!["cmd_name".into()],
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        permission: 3,
+                        channels: vec![].into(),
+                        exclude_channels: vec![].into(),
+                        client_cmd_pass: false,
+                        client_cmd_perm: 3,
+                        prefix: true,
+                        usage: "".to_string(),
+                    },
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let capturing_hook = capturing_hook(py);
-                    let test_plugin =
-                        test_plugin_with_permission_db(py).expect("this should not happen");
-                    let command = Bound::new(
-                        py,
-                        Command {
-                            plugin: test_plugin.unbind(),
-                            name: vec!["cmd_name".into()],
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            permission: 3,
-                            channels: vec![].into(),
-                            exclude_channels: vec![].into(),
-                            client_cmd_pass: false,
-                            client_cmd_perm: 3,
-                            prefix: true,
-                            usage: "".to_string(),
-                        },
-                    )
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                     .expect("this should not happen");
 
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-
-                    assert!(!command.is_eligible_player(&player, true));
-                });
+                assert!(!command.is_eligible_player(&player, true));
             });
+        });
     }
 }
 
@@ -2174,7 +2008,6 @@ def remove_command(cmd):
 
 #[cfg(test)]
 mod command_invoker_tests {
-    use core::borrow::BorrowMut;
 
     use mockall::predicate;
     use pyo3::{
@@ -2186,10 +2019,6 @@ mod command_invoker_tests {
 
     use super::CommandPriorities;
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         hooks::mock_hooks,
         python::{
             ChatChannel, ClientCommandChannel, Command, CommandInvoker, CommandInvokerMethods,
@@ -2476,55 +2305,38 @@ mod command_invoker_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_input_with_non_eligible_player(_pyshinqlx_setup: ()) {
-        let prefix = c"!";
-        let mut raw_cmdprefix_cvar = CVarBuilder::default()
-            .string(prefix.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_commandPrefix", "!"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
+                let chat_channel = Bound::new(
+                    py,
+                    ChatChannel::py_new(py, "chat", "print \"{}\n\"\n", py.None().bind(py), None),
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_commandPrefix",
-                move |_| CVar::try_from(raw_cmdprefix_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-                    let chat_channel = Bound::new(
-                        py,
-                        ChatChannel::py_new(
-                            py,
-                            "chat",
-                            "print \"{}\n\"\n",
-                            py.None().bind(py),
-                            None,
-                        ),
-                    )
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<CommandDispatcher>())
+                    .expect("could not add command dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+                let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
                     .expect("this should not happen");
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<CommandDispatcher>())
-                        .expect("could not add command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+                let command_invoker =
+                    Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
+                command_invoker
+                    .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
+                    .expect("this should not happen");
 
-                    let py_command = Bound::new(py, pyshinqlx_test_support::default_command(py))
-                        .expect("this should not happen");
-
-                    let command_invoker =
-                        Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-                    command_invoker
-                        .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
-                        .expect("this should not happen");
-
-                    let result =
-                        command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any());
-                    assert!(result.is_ok_and(|pass_through| pass_through));
-                });
+                let result =
+                    command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any());
+                assert!(result.is_ok_and(|pass_through| pass_through));
             });
+        });
     }
 
     #[rstest]
@@ -2536,74 +2348,60 @@ mod command_invoker_tests {
         #[case] pass_through: bool,
         _pyshinqlx_setup: (),
     ) {
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-                    let client_command_channel = Bound::new(
-                        py,
-                        ClientCommandChannel::py_new(py, player.get(), py.None().bind(py), None),
-                    )
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
+                let client_command_channel = Bound::new(
+                    py,
+                    ClientCommandChannel::py_new(py, player.get(), py.None().bind(py), None),
+                )
+                .expect("this should not happen");
+
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<CommandDispatcher>())
+                    .expect("could not add command dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+                let capturing_hook = capturing_hook(py);
+                let py_command = Bound::new(
+                    py,
+                    Command {
+                        handler: capturing_hook
+                            .getattr(intern!(py, "hook"))
+                            .expect("could not get capturing hook")
+                            .unbind(),
+                        client_cmd_pass: pass_through,
+                        prefix: false,
+                        ..pyshinqlx_test_support::default_command(py)
+                    },
+                )
+                .expect("this should not happen");
+
+                let command_invoker =
+                    Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
+                command_invoker
+                    .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
                     .expect("this should not happen");
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<CommandDispatcher>())
-                        .expect("could not add command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let capturing_hook = capturing_hook(py);
-                    let py_command = Bound::new(
-                        py,
-                        Command {
-                            handler: capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook")
-                                .unbind(),
-                            client_cmd_pass: pass_through,
-                            prefix: false,
-                            ..pyshinqlx_test_support::default_command(py)
-                        },
-                    )
-                    .expect("this should not happen");
-
-                    let command_invoker =
-                        Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-                    command_invoker
-                        .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
-                        .expect("this should not happen");
-
-                    let result = command_invoker.handle_input(
-                        &player,
-                        "cmd_name",
-                        client_command_channel.as_any(),
-                    );
-                    assert!(
-                        result.is_ok_and(|actual_pass_through| actual_pass_through == pass_through)
-                    );
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                ("_", ["cmd_name"], "_")
-                            )
-                            .is_ok()
-                    );
-                });
+                let result = command_invoker.handle_input(
+                    &player,
+                    "cmd_name",
+                    client_command_channel.as_any(),
+                );
+                assert!(
+                    result.is_ok_and(|actual_pass_through| actual_pass_through == pass_through)
+                );
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), ("_", ["cmd_name"], "_"))
+                        .is_ok()
+                );
             });
+        });
     }
 
     #[rstest]
@@ -2675,61 +2473,47 @@ mod command_invoker_tests {
         #[case] expect_ok_value: bool,
         _pyshinqlx_setup: (),
     ) {
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
+                let client_command_channel = Bound::new(
+                    py,
+                    ClientCommandChannel::py_new(py, player.get(), py.None().bind(py), None),
+                )
+                .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-                    let client_command_channel = Bound::new(
-                        py,
-                        ClientCommandChannel::py_new(py, player.get(), py.None().bind(py), None),
-                    )
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<CommandDispatcher>())
+                    .expect("could not add command dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+                let handler =
+                    pyshinqlx_test_support::python_function_returning(py, &(return_code as i32));
+                let command = Command {
+                    handler: handler.unbind(),
+                    prefix: false,
+                    ..pyshinqlx_test_support::default_command(py)
+                };
+                let py_command = Bound::new(py, command).expect("this should not happen");
+
+                let command_invoker =
+                    Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
+                command_invoker
+                    .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
                     .expect("this should not happen");
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<CommandDispatcher>())
-                        .expect("could not add command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let handler = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &(return_code as i32),
-                    );
-                    let command = Command {
-                        handler: handler.unbind(),
-                        prefix: false,
-                        ..pyshinqlx_test_support::default_command(py)
-                    };
-                    let py_command = Bound::new(py, command).expect("this should not happen");
-
-                    let command_invoker =
-                        Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-                    command_invoker
-                        .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
-                        .expect("this should not happen");
-
-                    let result = command_invoker.handle_input(
-                        &player,
-                        "cmd_name",
-                        client_command_channel.as_any(),
-                    );
-                    assert!(result.is_ok_and(|pass_through| pass_through == expect_ok_value));
-                });
+                let result = command_invoker.handle_input(
+                    &player,
+                    "cmd_name",
+                    client_command_channel.as_any(),
+                );
+                assert!(result.is_ok_and(|pass_through| pass_through == expect_ok_value));
             });
+        });
     }
 
     #[rstest]
@@ -2739,68 +2523,55 @@ mod command_invoker_tests {
         let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
         send_server_command_ctx.expect().times(0);
 
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-                    let chat_channel = Bound::new(
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
+                let chat_channel = Bound::new(
+                    py,
+                    TeamChatChannel::py_new(
                         py,
-                        TeamChatChannel::py_new(
-                            py,
-                            "all",
-                            "chat",
-                            "print \"{}\n\"\n",
-                            py.None().bind(py),
-                            None,
-                        ),
-                    )
+                        "all",
+                        "chat",
+                        "print \"{}\n\"\n",
+                        py.None().bind(py),
+                        None,
+                    ),
+                )
+                .expect("this should not happen");
+
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<CommandDispatcher>())
+                    .expect("could not add command dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+                let handler = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &(PythonReturnCodes::RET_USAGE as i32),
+                );
+                let command = Command {
+                    handler: handler.unbind(),
+                    prefix: false,
+                    ..pyshinqlx_test_support::default_command(py)
+                };
+                let py_command = Bound::new(py, command).expect("this should not happen");
+
+                let command_invoker =
+                    Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
+                command_invoker
+                    .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
                     .expect("this should not happen");
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<CommandDispatcher>())
-                        .expect("could not add command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+                let result =
+                    command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any());
+                assert!(result.is_ok_and(|pass_through| pass_through));
 
-                    let handler = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &(PythonReturnCodes::RET_USAGE as i32),
-                    );
-                    let command = Command {
-                        handler: handler.unbind(),
-                        prefix: false,
-                        ..pyshinqlx_test_support::default_command(py)
-                    };
-                    let py_command = Bound::new(py, command).expect("this should not happen");
-
-                    let command_invoker =
-                        Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-                    command_invoker
-                        .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
-                        .expect("this should not happen");
-
-                    let result =
-                        command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any());
-                    assert!(result.is_ok_and(|pass_through| pass_through));
-
-                    pyshinqlx_test_support::run_all_frame_tasks(py)
-                        .expect("this should not happen");
-                });
+                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
             });
+        });
     }
 
     #[rstest]
@@ -2816,132 +2587,107 @@ mod command_invoker_tests {
             )
             .times(1);
 
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-                    let chat_channel = Bound::new(
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
+                let chat_channel = Bound::new(
+                    py,
+                    TeamChatChannel::py_new(
                         py,
-                        TeamChatChannel::py_new(
-                            py,
-                            "all",
-                            "chat",
-                            "print \"{}\n\"\n",
-                            py.None().bind(py),
-                            None,
-                        ),
-                    )
+                        "all",
+                        "chat",
+                        "print \"{}\n\"\n",
+                        py.None().bind(py),
+                        None,
+                    ),
+                )
+                .expect("this should not happen");
+
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<CommandDispatcher>())
+                    .expect("could not add command dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+                let handler = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &(PythonReturnCodes::RET_USAGE as i32),
+                );
+                let command = Command {
+                    handler: handler.unbind(),
+                    prefix: false,
+                    usage: "how to use me".to_string(),
+                    ..pyshinqlx_test_support::default_command(py)
+                };
+                let py_command = Bound::new(py, command).expect("this should not happen");
+
+                let command_invoker =
+                    Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
+                command_invoker
+                    .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
                     .expect("this should not happen");
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<CommandDispatcher>())
-                        .expect("could not add command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+                let result =
+                    command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any());
+                assert!(result.is_ok_and(|pass_through| pass_through));
 
-                    let handler = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &(PythonReturnCodes::RET_USAGE as i32),
-                    );
-                    let command = Command {
-                        handler: handler.unbind(),
-                        prefix: false,
-                        usage: "how to use me".to_string(),
-                        ..pyshinqlx_test_support::default_command(py)
-                    };
-                    let py_command = Bound::new(py, command).expect("this should not happen");
-
-                    let command_invoker =
-                        Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-                    command_invoker
-                        .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
-                        .expect("this should not happen");
-
-                    let result =
-                        command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any());
-                    assert!(result.is_ok_and(|pass_through| pass_through));
-
-                    pyshinqlx_test_support::run_all_frame_tasks(py)
-                        .expect("this should not happen");
-                });
+                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_input_when_handler_returns_unrecognize_return_code(_pyshinqlx_setup: ()) {
-        let owner = c"9876543210";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(|cmd| cmd != "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
-                    let chat_channel = Bound::new(
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
+                let chat_channel = Bound::new(
+                    py,
+                    TeamChatChannel::py_new(
                         py,
-                        TeamChatChannel::py_new(
-                            py,
-                            "all",
-                            "chat",
-                            "print \"{}\n\"\n",
-                            py.None().bind(py),
-                            None,
-                        ),
-                    )
+                        "all",
+                        "chat",
+                        "print \"{}\n\"\n",
+                        py.None().bind(py),
+                        None,
+                    ),
+                )
+                .expect("this should not happen");
+
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<CommandDispatcher>())
+                    .expect("could not add command dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+                let handler =
+                    pyshinqlx_test_support::python_function_returning(py, &PyDict::new(py));
+                let command = Command {
+                    handler: handler.unbind(),
+                    prefix: false,
+                    ..pyshinqlx_test_support::default_command(py)
+                };
+                let py_command = Bound::new(py, command).expect("this should not happen");
+
+                let command_invoker =
+                    Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
+                command_invoker
+                    .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
                     .expect("this should not happen");
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<CommandDispatcher>())
-                        .expect("could not add command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let handler =
-                        pyshinqlx_test_support::python_function_returning(py, &PyDict::new(py));
-                    let command = Command {
-                        handler: handler.unbind(),
-                        prefix: false,
-                        ..pyshinqlx_test_support::default_command(py)
-                    };
-                    let py_command = Bound::new(py, command).expect("this should not happen");
-
-                    let command_invoker =
-                        Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
-                    command_invoker
-                        .add_command(&py_command, CommandPriorities::PRI_NORMAL as usize)
-                        .expect("this should not happen");
-
-                    let result =
-                        command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any());
-                    assert!(result.is_ok_and(|pass_through| pass_through));
-                });
+                let result =
+                    command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any());
+                assert!(result.is_ok_and(|pass_through| pass_through));
             });
+        });
     }
 }
 

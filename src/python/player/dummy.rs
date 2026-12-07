@@ -426,7 +426,6 @@ impl<'py> RconDummyPlayerMethods<'py> for Bound<'py, RconDummyPlayer> {
 
 #[cfg(test)]
 mod pyshinqlx_rcon_dummy_player_tests {
-    use core::borrow::BorrowMut;
 
     use mockall::predicate;
     use pyo3::exceptions::PyEnvironmentError;
@@ -434,10 +433,6 @@ mod pyshinqlx_rcon_dummy_player_tests {
 
     use super::{RconDummyPlayer, RconDummyPlayerMethods};
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         hooks::mock_hooks,
         python::{CONSOLE_CHANNEL, ConsoleChannel, PlayerMethods, prelude::*},
         test_prelude::*,
@@ -485,58 +480,35 @@ assert(rcon_player.name == "RconDummyPlayer^7")
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn steam_id_return_owner_id(_pyshinqlx_setup: ()) {
-        let owner = c"1234567890";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "1234567890"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let rcon_dummy_player =
+                    Bound::new(py, RconDummyPlayer::py_new(py, py.None().bind(py), None))
+                        .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let rcon_dummy_player =
-                        Bound::new(py, RconDummyPlayer::py_new(py, py.None().bind(py), None))
-                            .expect("this should not happen");
-
-                    let result = rcon_dummy_player.get_steam_id();
-                    assert!(result.is_ok_and(|value| value == 1234567890));
-                });
+                let result = rcon_dummy_player.get_steam_id();
+                assert!(result.is_ok_and(|value| value == 1234567890));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn the_console_player_seen_as_a_player_has_the_owners_steam_id(_pyshinqlx_setup: ()) {
-        let owner = c"1234567890";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "1234567890"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let player = Bound::new(py, RconDummyPlayer::py_new(py, py.None().bind(py), None))
+                    .expect("this should not happen")
+                    .into_super()
+                    .into_super();
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let player =
-                        Bound::new(py, RconDummyPlayer::py_new(py, py.None().bind(py), None))
-                            .expect("this should not happen")
-                            .into_super()
-                            .into_super();
-
-                    assert_eq!(PlayerMethods::get_steam_id(&player), 1234567890);
-                    assert_eq!(player.get().steam_id, 1234567890);
-                });
+                assert_eq!(PlayerMethods::get_steam_id(&player), 1234567890);
+                assert_eq!(player.get().steam_id, 1234567890);
             });
+        });
     }
 
     #[rstest]
@@ -645,10 +617,7 @@ assert(rcon_player.name == "RconDummyPlayer^7")
     #[serial]
     fn steam_id_channel_and_tell_can_be_used_from_python(_pyshinqlx_setup: ()) {
         let owner = c"1234567890";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let raw_cvar = owner.to_str().expect("test values are UTF-8");
 
         let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
         com_printf_ctx
@@ -656,21 +625,16 @@ assert(rcon_player.name == "RconDummyPlayer^7")
             .with(predicate::eq("asdf\n"))
             .times(1);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let console_channel =
-                        Bound::new(py, ConsoleChannel::py_new(py, py.None().bind(py), None))
-                            .expect("this should not happen");
-                    CONSOLE_CHANNEL.store(Some(console_channel.unbind().into()));
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", raw_cvar));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let console_channel =
+                    Bound::new(py, ConsoleChannel::py_new(py, py.None().bind(py), None))
+                        .expect("this should not happen");
+                CONSOLE_CHANNEL.store(Some(console_channel.unbind().into()));
 
-                    let result = py.run(
-                        cr#"
+                let result = py.run(
+                    cr#"
 import shinqlx
 
 player = shinqlx.RconDummyPlayer()
@@ -679,11 +643,11 @@ assert player.steam_id == 1234567890
 assert player.channel is not None
 assert player.tell("asdf") is None
                         "#,
-                        None,
-                        None,
-                    );
-                    assert!(result.is_ok(), "{result:?}");
-                });
+                    None,
+                    None,
+                );
+                assert!(result.is_ok(), "{result:?}");
             });
+        });
     }
 }

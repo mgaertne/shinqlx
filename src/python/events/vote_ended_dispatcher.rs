@@ -109,16 +109,12 @@ impl<'py> VoteEndedDispatcherMethods<'py> for Bound<'py, VoteEndedDispatcher> {
 
 #[cfg(test)]
 mod vote_ended_dispatcher_tests {
-    use core::borrow::BorrowMut;
 
     use rstest::rstest;
 
     use super::{VoteEndedDispatcher, VoteEndedDispatcherMethods};
     use crate::{
-        engine::{
-            CVar,
-            types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, CVarBuilder, cvar_t},
-        },
+        engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES},
         python::{
             PythonReturnCodes, commands::CommandPriorities, events::EventDispatcherMethods,
             prelude::*, pyshinqlx_test_support,
@@ -149,17 +145,8 @@ mod vote_ended_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_exception(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
             .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
             .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
             .with_get_configstring(CS_VOTE_NO as u16, "0", 1)
@@ -189,17 +176,8 @@ mod vote_ended_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_none(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
             .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
             .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
             .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
@@ -231,17 +209,8 @@ mod vote_ended_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_ret_none(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
             .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
             .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
             .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
@@ -273,17 +242,8 @@ mod vote_ended_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_ret_stop(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
             .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
             .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
             .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
@@ -315,17 +275,8 @@ mod vote_ended_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_ret_stop_event(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
             .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
             .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
             .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
@@ -357,17 +308,8 @@ mod vote_ended_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_ret_stop_all(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
             .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
             .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
             .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
@@ -399,17 +341,8 @@ mod vote_ended_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_string(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
             .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
             .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
             .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
@@ -439,17 +372,8 @@ mod vote_ended_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_with_no_vote_running(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
             .with_get_configstring(CS_VOTE_STRING as u16, "", 1)
             .run(|| {
                 Python::attach(|py| {
@@ -479,17 +403,8 @@ mod vote_ended_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_with_unmatched_configstring(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
         MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
             .with_get_configstring(CS_VOTE_STRING as u16, "", 1)
             .run(|| {
                 Python::attach(|py| {

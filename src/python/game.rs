@@ -895,6 +895,7 @@ mod pyshinqlx_game_tests {
 
     use super::{Game, GameMethods, NonexistentGameError, flag_cvar_value};
     use crate::{
+        composition,
         engine::types::{
             CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, roundStateState_t,
         },
@@ -2004,24 +2005,20 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_hostname_sets_new_hostname(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "sv_hostname", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, value, flags| {
-                        cvar == "sv_hostname" && value == "More awesome server!" && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_hostname("More awesome server!")
-                        .expect("this should not happen");
-                });
+                game.set_hostname("More awesome server!")
+                    .expect("this should not happen");
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("sv_hostname"),
+            Ok(Some("More awesome server!".into()))
+        );
     }
 
     #[rstest]
@@ -2057,24 +2054,20 @@ mod pyshinqlx_game_tests {
         #[case] instagib: &'static str,
         #[case] value_set: bool,
     ) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "g_instagib", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(move |cvar, value, flags| {
-                        cvar == "g_instagib" && value == instagib && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_instagib(PyBool::new(py, value_set).as_any())
-                        .expect("this should not happen");
-                });
+                game.set_instagib(PyBool::new(py, value_set).as_any())
+                    .expect("this should not happen");
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("g_instagib"),
+            Ok(Some(instagib.into()))
+        );
     }
 
     #[rstest]
@@ -2087,47 +2080,38 @@ mod pyshinqlx_game_tests {
         #[case] instagib: &'static str,
         #[case] value_set: i32,
     ) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "g_instagib", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(move |cvar, value, flags| {
-                        cvar == "g_instagib" && value == instagib && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_instagib(PyInt::new(py, value_set).as_any())
-                        .expect("this should not happen");
-                });
+                game.set_instagib(PyInt::new(py, value_set).as_any())
+                    .expect("this should not happen");
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("g_instagib"),
+            Ok(Some(instagib.into()))
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_instagib_with_invalid_value(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "g_instagib", |_| None, 0)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, _value, _flags| cvar == "g_instagib")
-                    .times(0);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.set_instagib(PyString::intern(py, "asdf").as_any());
+                let result = game.set_instagib(PyString::intern(py, "asdf").as_any());
 
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-                });
+                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
             });
+        });
+
+        assert_eq!(composition::cvars().get("g_instagib"), Ok(None));
     }
 
     #[rstest]
@@ -2163,24 +2147,20 @@ mod pyshinqlx_game_tests {
         #[case] loadout: &'static str,
         #[case] value_set: bool,
     ) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "g_loadout", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(move |cvar, value, flags| {
-                        cvar == "g_loadout" && value == loadout && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_loadout(PyBool::new(py, value_set).as_any())
-                        .expect("this should not happen");
-                });
+                game.set_loadout(PyBool::new(py, value_set).as_any())
+                    .expect("this should not happen");
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("g_loadout"),
+            Ok(Some(loadout.into()))
+        );
     }
 
     #[rstest]
@@ -2193,47 +2173,38 @@ mod pyshinqlx_game_tests {
         #[case] loadout: &'static str,
         #[case] value_set: i32,
     ) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "g_loadout", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(move |cvar, value, flags| {
-                        cvar == "g_loadout" && value == loadout && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_loadout(PyInt::new(py, value_set).as_any())
-                        .expect("this should not happen");
-                });
+                game.set_loadout(PyInt::new(py, value_set).as_any())
+                    .expect("this should not happen");
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("g_loadout"),
+            Ok(Some(loadout.into()))
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_loadout_with_invalid_value(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "g_loadout", |_| None, 0)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, _value, _flags| cvar == "g_loadout")
-                    .times(0);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.set_loadout(PyString::intern(py, "asdf").as_any());
+                let result = game.set_loadout(PyString::intern(py, "asdf").as_any());
 
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-                });
+                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
             });
+        });
+
+        assert_eq!(composition::cvars().get("g_loadout"), Ok(None));
     }
 
     #[rstest]
@@ -2257,23 +2228,19 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_maxclients_sets_new_maxclients_value(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, value, flags| {
-                        cvar == "sv_maxclients" && value == "32" && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_maxclients(32).expect("this should not happen");
-                });
+                game.set_maxclients(32).expect("this should not happen");
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("sv_maxclients"),
+            Ok(Some("32".into()))
+        );
     }
 
     #[rstest]
@@ -2297,23 +2264,16 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_timelimit_sets_new_timelimit_value(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "timelimit", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, value, flags| {
-                        cvar == "timelimit" && value == "30" && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_timelimit(30).expect("this should not happen");
-                });
+                game.set_timelimit(30).expect("this should not happen");
             });
+        });
+
+        assert_eq!(composition::cvars().get("timelimit"), Ok(Some("30".into())));
     }
 
     #[rstest]
@@ -2337,23 +2297,16 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_fraglimit_sets_new_fraglimit(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "fraglimit", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, value, flags| {
-                        cvar == "fraglimit" && value == "20" && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_fraglimit(20).expect("this should not happen");
-                });
+                game.set_fraglimit(20).expect("this should not happen");
             });
+        });
+
+        assert_eq!(composition::cvars().get("fraglimit"), Ok(Some("20".into())));
     }
 
     #[rstest]
@@ -2377,23 +2330,19 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_roundlimit_sets_new_roundlimit(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "roundlimit", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, value, flags| {
-                        cvar == "roundlimit" && value == "13" && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_roundlimit(13).expect("this should not happen");
-                });
+                game.set_roundlimit(13).expect("this should not happen");
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("roundlimit"),
+            Ok(Some("13".into()))
+        );
     }
 
     #[rstest]
@@ -2417,24 +2366,20 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_roundtimelimit_sets_new_roundtimelimit(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "roundtimelimit", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, value, flags| {
-                        cvar == "roundtimelimit" && value == "150" && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_roundtimelimit(150)
-                        .expect("this should not happen");
-                });
+                game.set_roundtimelimit(150)
+                    .expect("this should not happen");
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("roundtimelimit"),
+            Ok(Some("150".into()))
+        );
     }
 
     #[rstest]
@@ -2458,23 +2403,16 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_scorelimit_sets_new_scorelimit(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "scorelimit", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, value, flags| {
-                        cvar == "scorelimit" && value == "8" && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_scorelimit(8).expect("this should not happen");
-                });
+                game.set_scorelimit(8).expect("this should not happen");
             });
+        });
+
+        assert_eq!(composition::cvars().get("scorelimit"), Ok(Some("8".into())));
     }
 
     #[rstest]
@@ -2498,25 +2436,21 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_capturelimit_sets_new_capturelimit(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "capturelimit", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, value, flags| {
-                        cvar == "capturelimit" && value == "20" && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.set_capturelimit(20);
+                let result = game.set_capturelimit(20);
 
-                    assert!(result.is_ok());
-                });
+                assert!(result.is_ok());
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("capturelimit"),
+            Ok(Some("20".into()))
+        );
     }
 
     #[rstest]
@@ -2540,23 +2474,16 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_teamsize_sets_new_teamsize(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "teamsize", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, value, flags| {
-                        cvar == "teamsize" && value == "8" && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_teamsize(8).expect("this should not happen");
-                });
+                game.set_teamsize(8).expect("this should not happen");
             });
+        });
+
+        assert_eq!(composition::cvars().get("teamsize"), Ok(Some("8".into())));
     }
 
     #[rstest]
@@ -2583,74 +2510,61 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_tags_with_string_tags(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "sv_tags", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, value, flags| {
-                        cvar == "sv_tags" && value == "tag1,tag2,tag3" && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_tags(PyString::intern(py, "tag1,tag2,tag3").as_any())
-                        .expect("this should not happen");
-                });
+                game.set_tags(PyString::intern(py, "tag1,tag2,tag3").as_any())
+                    .expect("this should not happen");
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("sv_tags"),
+            Ok(Some("tag1,tag2,tag3".into()))
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_tags_with_iterable_tags(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "sv_tags", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, value, flags| {
-                        cvar == "sv_tags" && value == "tag1,tag2,tag3" && flags.is_none()
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_tags(
-                        PyList::new(py, ["tag1", "tag2", "tag3"])
-                            .expect("this should not happen")
-                            .as_any(),
-                    )
-                    .expect("this should not happen");
-                });
+                game.set_tags(
+                    PyList::new(py, ["tag1", "tag2", "tag3"])
+                        .expect("this should not happen")
+                        .as_any(),
+                )
+                .expect("this should not happen");
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("sv_tags"),
+            Ok(Some("tag1,tag2,tag3".into()))
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_tags_with_invalid_value(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "sv_tags", |_| None, 0)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .withf(|cvar, _value, _flags| cvar == "sv_tags")
-                    .times(0);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.set_tags(PyInt::new(py, 42i32).as_any());
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-                });
+                let result = game.set_tags(PyInt::new(py, 42i32).as_any());
+                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
             });
+        });
+
+        assert_eq!(composition::cvars().get("sv_tags"), Ok(None));
     }
 
     #[rstest]

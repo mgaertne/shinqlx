@@ -12,9 +12,10 @@ use crate::hooks::mock_hooks::shinqlx_set_configstring;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_set_configstring;
 use crate::{
-    MAIN_ENGINE,
+    MAIN_ENGINE, composition,
+    domain::cvar::CvarError,
     engine::{
-        ConsoleCommand, FindCVar, GetCVar, GetConfigstring, SetCVarForced,
+        ConsoleCommand, GetConfigstring,
         types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
     },
     prelude::QuakeLiveEngine,
@@ -36,31 +37,25 @@ pub(crate) fn with_main_engine<T>(
     )
 }
 
+impl From<CvarError> for PyErr {
+    fn from(error: CvarError) -> Self {
+        cold_path();
+        PyEnvironmentError::new_err(error.to_string())
+    }
+}
+
 pub(crate) fn get_cvar(cvar: &str) -> PyResult<Option<String>> {
-    with_main_engine(|main_engine| {
-        Ok(main_engine
-            .find_cvar(cvar)
-            .map(|cvar_result| cvar_result.get_string()))
-    })
+    Ok(composition::cvars().get(cvar)?)
 }
 
 pub(crate) fn set_cvar(cvar: &str, value: &str, flags: Option<i32>) -> PyResult<bool> {
-    with_main_engine(|main_engine| {
-        main_engine.find_cvar(cvar).as_ref().map_or_else(
-            || {
-                main_engine.get_cvar(cvar, value, flags);
-                Ok(true)
-            },
-            |_| {
-                main_engine.set_cvar_forced(
-                    cvar,
-                    value,
-                    flags.is_some_and(|unwrapped_flags| unwrapped_flags == -1),
-                );
-                Ok(false)
-            },
-        )
-    })
+    let cvars = composition::cvars();
+    if cvars.get(cvar)?.is_none() {
+        cvars.create(cvar, value, flags)?;
+        return Ok(true);
+    }
+    cvars.set(cvar, value, flags == Some(-1))?;
+    Ok(false)
 }
 
 pub(crate) fn console_command(cmd: &str) -> PyResult<()> {

@@ -1,13 +1,10 @@
-use core::hint::cold_path;
 use std::path::Path;
 
 use chrono::Local;
 use log::{error, info};
-use pyo3::{exceptions::PyEnvironmentError, intern, types::PyTuple};
+use pyo3::{intern, types::PyTuple};
 
-use crate::{
-    MAIN_ENGINE, engine::FindCVar, logging, logging::RotationDefaults, python::prelude::*,
-};
+use crate::{composition, logging, logging::RotationDefaults, python::prelude::*};
 
 pub(super) fn get_logger_name(plugin: Option<Bound<'_, PyAny>>) -> String {
     plugin
@@ -137,27 +134,10 @@ impl ShinqlxHandler {
 #[pyfunction]
 #[pyo3(name = "_configure_logger")]
 pub(super) fn pyshinqlx_configure_logger(py: Python<'_>) -> PyResult<()> {
-    let (homepath, num_max_logs, max_logssize) = MAIN_ENGINE.load().as_ref().map_or_else(
-        || {
-            cold_path();
-            Err(PyEnvironmentError::new_err("no main engine found"))
-        },
-        |main_engine| {
-            let homepath = main_engine
-                .find_cvar("fs_homepath")
-                .map(|homepath_cvar| homepath_cvar.get_string())
-                .unwrap_or_else(|| ".".into());
-            let num_max_logs = main_engine
-                .find_cvar("qlx_logs")
-                .map(|max_logs_cvar| max_logs_cvar.get_integer())
-                .unwrap_or_default();
-            let max_logsize = main_engine
-                .find_cvar("qlx_logsSize")
-                .map(|max_logsize_cvar| max_logsize_cvar.get_integer())
-                .unwrap_or_default();
-            Ok((homepath, num_max_logs, max_logsize))
-        },
-    )?;
+    let cvars = composition::cvars();
+    let homepath = cvars.get("fs_homepath")?.unwrap_or_else(|| ".".into());
+    let num_max_logs = cvars.get_integer("qlx_logs")?.unwrap_or_default();
+    let max_logssize = cvars.get_integer("qlx_logsSize")?.unwrap_or_default();
 
     let problems = logging::finish_logging(
         Path::new(&homepath),
@@ -192,8 +172,6 @@ pub(super) fn pyshinqlx_configure_logger(py: Python<'_>) -> PyResult<()> {
 
 #[cfg(test)]
 mod pyshinqlx_configure_logger_tests {
-    use alloc::ffi::CString;
-    use core::borrow::BorrowMut;
 
     use pretty_assertions::assert_eq;
     use pyo3::{exceptions::PyEnvironmentError, intern};
@@ -201,10 +179,6 @@ mod pyshinqlx_configure_logger_tests {
 
     use super::{log_level_of, pyshinqlx_configure_logger};
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
         test_prelude::*,
     };
@@ -254,94 +228,67 @@ mod pyshinqlx_configure_logger_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn configure_logger_with_cvars_in_main_engine(_pyshinqlx_setup: ()) {
-        let cvar_string = CString::new(TEMP_LOG_DIR.path().to_string_lossy().to_string())
-            .expect("this should not happen");
-        let mut raw_homepath_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        let mut raw_logs_cvar = CVarBuilder::default()
-            .integer(10)
-            .build()
-            .expect("this should not happen");
-        let mut raw_logssize_cvar = CVarBuilder::default()
-            .integer(1024)
-            .build()
-            .expect("this should not happen");
+        let cvar_string = TEMP_LOG_DIR.path().to_string_lossy().to_string();
+        let _cvars = replace_cvars(
+            MemoryCvars::default()
+                .with("fs_homepath", &cvar_string)
+                .with("qlx_logs", "10")
+                .with("qlx_logsSize", "1024"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                clear_handlers(py);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "fs_homepath",
-                move |_| CVar::try_from(raw_homepath_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
-            .with_find_cvar(
-                |cmd| cmd == "qlx_logs",
-                move |_| CVar::try_from(raw_logs_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
-            .with_find_cvar(
-                |cmd| cmd == "qlx_logsSize",
-                move |_| CVar::try_from(raw_logssize_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    clear_handlers(py);
+                let result = pyshinqlx_configure_logger(py);
+                assert!(result.is_ok(), "{result:?}");
 
-                    let result = pyshinqlx_configure_logger(py);
-                    assert!(result.is_ok(), "{result:?}");
+                let logging_module = py
+                    .import(intern!(py, "logging"))
+                    .expect("this should not happen");
+                let shinqlx_logger = logging_module
+                    .call_method1(intern!(py, "getLogger"), ("shinqlx",))
+                    .expect("this should not happen");
+                let log_level = shinqlx_logger
+                    .getattr(intern!(py, "level"))
+                    .and_then(|level| level.extract::<i32>())
+                    .expect("this should not happen");
+                assert_eq!(log_level, 10);
 
-                    let logging_module = py
-                        .import(intern!(py, "logging"))
-                        .expect("this should not happen");
-                    let shinqlx_logger = logging_module
-                        .call_method1(intern!(py, "getLogger"), ("shinqlx",))
-                        .expect("this should not happen");
-                    let log_level = shinqlx_logger
-                        .getattr(intern!(py, "level"))
-                        .and_then(|level| level.extract::<i32>())
-                        .expect("this should not happen");
-                    assert_eq!(log_level, 10);
+                let handler_names = shinqlx_logger
+                    .getattr(intern!(py, "handlers"))
+                    .and_then(|handlers| handlers.extract::<Vec<Bound<'_, PyAny>>>())
+                    .expect("this should not happen")
+                    .iter()
+                    .map(|handler| {
+                        handler
+                            .get_type()
+                            .name()
+                            .expect("this should not happen")
+                            .to_string()
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(handler_names, vec!["ShinqlxHandler"]);
 
-                    let handler_names = shinqlx_logger
-                        .getattr(intern!(py, "handlers"))
-                        .and_then(|handlers| handlers.extract::<Vec<Bound<'_, PyAny>>>())
-                        .expect("this should not happen")
-                        .iter()
-                        .map(|handler| {
-                            handler
-                                .get_type()
-                                .name()
-                                .expect("this should not happen")
-                                .to_string()
-                        })
-                        .collect::<Vec<_>>();
-                    assert_eq!(handler_names, vec!["ShinqlxHandler"]);
-
-                    clear_handlers(py);
-                });
+                clear_handlers(py);
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn configure_logger_with_no_cvars_configured_in_main_engine(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "fs_homepath", |_| None, 1)
-            .with_find_cvar(|cmd| cmd == "qlx_logs", |_| None, 1)
-            .with_find_cvar(|cmd| cmd == "qlx_logsSize", |_| None, 1)
-            .run(|| {
-                Python::attach(|py| {
-                    clear_handlers(py);
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                clear_handlers(py);
 
-                    let result = pyshinqlx_configure_logger(py);
-                    assert!(result.is_ok(), "{result:?}");
+                let result = pyshinqlx_configure_logger(py);
+                assert!(result.is_ok(), "{result:?}");
 
-                    clear_handlers(py);
-                });
+                clear_handlers(py);
             });
+        });
     }
 }
 

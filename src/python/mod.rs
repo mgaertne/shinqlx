@@ -221,11 +221,7 @@ pub(crate) use {
     },
 };
 
-use crate::{
-    _INIT_TIME, MAIN_ENGINE,
-    engine::{FindCVar, types::team_t},
-    prelude::*,
-};
+use crate::{_INIT_TIME, composition, engine::types::team_t, prelude::*};
 
 const SHINQLX_THREADNAME: &str = "shinqlxthread";
 
@@ -574,20 +570,12 @@ fn owner() -> PyResult<Option<i64>> {
 
 #[cfg(test)]
 mod owner_tests {
-    use core::borrow::BorrowMut;
 
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
     use super::{pyshinqlx_owner, pyshinqlx_setup_fixture::pyshinqlx_setup};
-    use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
-        python::prelude::*,
-        test_prelude::*,
-    };
+    use crate::{python::prelude::*, test_prelude::*};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -603,90 +591,55 @@ mod owner_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn owner_with_no_cvar(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "qlx_owner", |_| None, 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let result = pyshinqlx_owner(py);
-                    assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
-                });
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let result = pyshinqlx_owner(py);
+                assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn owner_with_unparseable_cvar(_pyshinqlx_setup: ()) {
-        let cvar_string = c"asdf";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let result = pyshinqlx_owner(py);
-                    assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
-                });
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "asdf"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let result = pyshinqlx_owner(py);
+                assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn owner_with_negative_cvar(_pyshinqlx_setup: ()) {
-        let cvar_string = c"-42";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let result = pyshinqlx_owner(py);
-                    assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
-                });
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "-42"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let result = pyshinqlx_owner(py);
+                assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn owner_with_parseable_cvar(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1234567890";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_owner",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let result = pyshinqlx_owner(py);
-                    assert!(
-                        result.is_ok_and(
-                            |opt_value| opt_value.is_some_and(|value| value == 1234567890)
-                        )
-                    );
-                });
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "1234567890"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let result = pyshinqlx_owner(py);
+                assert!(
+                    result
+                        .is_ok_and(|opt_value| opt_value.is_some_and(|value| value == 1234567890))
+                );
             });
+        });
     }
 }
 
@@ -700,7 +653,6 @@ fn get_stats_listener<'py>(module: &Bound<'py, PyModule>) -> PyResult<Bound<'py,
 
 #[cfg(all(test, feature = "zmq-stats"))]
 mod stats_listener_tests {
-    use core::borrow::BorrowMut;
 
     use pyo3::intern;
     use rstest::rstest;
@@ -709,14 +661,7 @@ mod stats_listener_tests {
         get_stats_listener, pyshinqlx_setup_fixture::pyshinqlx_setup,
         stats_listener::socket::StatsListener,
     };
-    use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
-        python::prelude::*,
-        test_prelude::*,
-    };
+    use crate::{python::prelude::*, test_prelude::*};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -739,36 +684,24 @@ mod stats_listener_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_stats_listener_returns_stats_listener(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .integer(0)
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let shinqlx_module = py
+                    .import(intern!(py, "shinqlx"))
+                    .expect("this should not happen");
+                let stats_listener = StatsListener::py_new().expect("this should not happen");
+                shinqlx_module
+                    .setattr(
+                        intern!(py, "_stats"),
+                        Bound::new(py, stats_listener).expect("this should not happen"),
+                    )
+                    .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let shinqlx_module = py
-                        .import(intern!(py, "shinqlx"))
-                        .expect("this should not happen");
-                    let stats_listener = StatsListener::py_new().expect("this should not happen");
-                    shinqlx_module
-                        .setattr(
-                            intern!(py, "_stats"),
-                            Bound::new(py, stats_listener).expect("this should not happen"),
-                        )
-                        .expect("this should not happen");
-
-                    let result = get_stats_listener(&shinqlx_module);
-                    assert!(result.is_ok_and(|value| value.is_instance_of::<StatsListener>()));
-                });
+                let result = get_stats_listener(&shinqlx_module);
+                assert!(result.is_ok_and(|value| value.is_instance_of::<StatsListener>()));
             });
+        });
     }
 }
 
@@ -1568,48 +1501,34 @@ fn initialize(py: Python<'_>) {
 }
 
 fn try_get_plugins_path() -> Result<PathBuf, &'static str> {
-    MAIN_ENGINE.load().as_ref().map_or_else(
-        || {
+    let plugins_path_str = composition::cvars()
+        .get("qlx_pluginsPath")
+        .map_err(|_| {
             cold_path();
-            Err("no main engine found")
-        },
-        |main_engine| {
-            main_engine.find_cvar("qlx_pluginsPath").map_or_else(
-                || {
-                    cold_path();
-                    Err("qlx_pluginsPath cvar not found")
-                },
-                |plugins_path_cvar| {
-                    let plugins_path_str = plugins_path_cvar.get_string();
+            "no main engine found"
+        })?
+        .ok_or_else(|| {
+            cold_path();
+            "qlx_pluginsPath cvar not found"
+        })?;
 
-                    let plugins_path = Path::new(&plugins_path_str);
-                    if !plugins_path.is_dir() {
-                        cold_path();
-                        return Err("qlx_pluginsPath is not pointing to an existing directory");
-                    }
+    let plugins_path = Path::new(&plugins_path_str);
+    if !plugins_path.is_dir() {
+        cold_path();
+        return Err("qlx_pluginsPath is not pointing to an existing directory");
+    }
 
-                    plugins_path
-                        .canonicalize()
-                        .map_err(|_| "canonicalize returned an error")
-                },
-            )
-        },
-    )
+    plugins_path
+        .canonicalize()
+        .map_err(|_| "canonicalize returned an error")
 }
 
 #[cfg(test)]
 mod try_get_plugins_path_tests {
     use alloc::ffi::CString;
-    use core::borrow::BorrowMut;
 
     use super::try_get_plugins_path;
-    use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
-        test_prelude::*,
-    };
+    use crate::test_prelude::*;
 
     static TEMP_DIR: std::sync::LazyLock<tempfile::TempDir> = std::sync::LazyLock::new(|| {
         tempfile::Builder::new()
@@ -1627,36 +1546,25 @@ mod try_get_plugins_path_tests {
     #[test]
     #[serial]
     fn try_get_plugins_path_with_no_cvar_set() {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "qlx_pluginsPath", |_| None, 1..)
-            .run(|| {
-                let result = try_get_plugins_path();
-                assert!(result.is_err_and(|err| err == "qlx_pluginsPath cvar not found"));
-            });
+        let _cvars = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            let result = try_get_plugins_path();
+            assert!(result.is_err_and(|err| err == "qlx_pluginsPath cvar not found"));
+        });
     }
 
     #[test]
     #[serial]
     #[cfg_attr(miri, ignore)]
     fn try_get_plugins_path_with_cvar_pointing_to_non_existent_directory() {
-        let cvar_tempdir_str = c"non-existing-directory";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_tempdir_str.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_pluginsPath",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                let result = try_get_plugins_path();
-                assert!(result.is_err_and(
-                    |err| err == "qlx_pluginsPath is not pointing to an existing directory"
-                ));
-            });
+        let _cvars =
+            replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", "non-existing-directory"));
+        MockEngineBuilder::default().run(|| {
+            let result = try_get_plugins_path();
+            assert!(result.is_err_and(
+                |err| err == "qlx_pluginsPath is not pointing to an existing directory"
+            ));
+        });
     }
 
     #[test]
@@ -1665,26 +1573,18 @@ mod try_get_plugins_path_tests {
     fn try_get_plugins_path_with_cvar_pointing_to_existing_directory() {
         let cvar_tempdir_str = CString::new(TEMP_DIR.path().to_string_lossy().to_string())
             .expect("this should not happen");
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_tempdir_str.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let raw_cvar = cvar_tempdir_str.to_str().expect("test values are UTF-8");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_pluginsPath",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                let result = try_get_plugins_path();
-                assert!(result.is_ok_and(|path| {
-                    path == TEMP_DIR
-                        .as_ref()
-                        .canonicalize()
-                        .expect("this should not happen")
-                }));
-            });
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_cvar));
+        MockEngineBuilder::default().run(|| {
+            let result = try_get_plugins_path();
+            assert!(result.is_ok_and(|path| {
+                path == TEMP_DIR
+                    .as_ref()
+                    .canonicalize()
+                    .expect("this should not happen")
+            }));
+        });
     }
 }
 

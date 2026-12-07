@@ -1,4 +1,4 @@
-use crate::{engine::SetCVarLimit, python, python::prelude::*};
+use crate::{composition, python::prelude::*};
 
 /// Sets a cvar with minimum and maximum values.
 #[pyfunction]
@@ -12,22 +12,17 @@ pub(crate) fn pyshinqlx_set_cvar_limit(
     max: &str,
     flags: Option<i32>,
 ) -> PyResult<()> {
-    py.detach(|| {
-        python::with_main_engine(|main_engine| {
-            main_engine.set_cvar_limit(cvar, value, min, max, flags);
-
-            Ok(())
-        })
-    })
+    py.detach(|| Ok(composition::cvars().create_limited(cvar, value, min, max, flags)?))
 }
 
 #[cfg(test)]
 mod set_cvar_limit_tests {
-    use mockall::predicate;
+    use pretty_assertions::assert_eq;
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
     use crate::{
+        composition,
         engine::types::cvar_flags,
         python::{embed::pyshinqlx_set_cvar_limit, prelude::*},
         test_prelude::*,
@@ -46,32 +41,33 @@ mod set_cvar_limit_tests {
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn set_cvar_limit_forwards_parameters_to_main_engine_call(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_cvar_limit()
-                    .with(
-                        predicate::eq("sv_maxclients"),
-                        predicate::eq("64"),
-                        predicate::eq("1"),
-                        predicate::eq("64"),
-                        predicate::eq(Some(cvar_flags::CVAR_CHEAT as i32)),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                let result = Python::attach(|py| {
-                    pyshinqlx_set_cvar_limit(
-                        py,
-                        "sv_maxclients",
-                        "64",
-                        "1",
-                        "64",
-                        Some(cvar_flags::CVAR_CHEAT as i32),
-                    )
-                });
-                assert!(result.is_ok());
-            });
+    fn set_cvar_limit_forwards_parameters_to_the_cvar_store(_pyshinqlx_setup: ()) {
+        let cvars = MemoryCvars::default();
+        let _guard = replace_cvars(cvars.clone());
+
+        let result = Python::attach(|py| {
+            pyshinqlx_set_cvar_limit(
+                py,
+                "sv_maxclients",
+                "64",
+                "1",
+                "64",
+                Some(cvar_flags::CVAR_CHEAT as i32),
+            )
+        });
+
+        assert!(result.is_ok());
+        assert_eq!(
+            composition::cvars().get("sv_maxclients"),
+            Ok(Some("64".into()))
+        );
+        assert_eq!(
+            cvars.limits_of("sv_maxclients"),
+            Some(("1".into(), "64".into()))
+        );
+        assert_eq!(
+            cvars.flags_of("sv_maxclients"),
+            Some(cvar_flags::CVAR_CHEAT as i32)
+        );
     }
 }

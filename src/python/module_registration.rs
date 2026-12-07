@@ -6,7 +6,6 @@ use pyo3::{
     intern,
     types::{IntoPyDict, PyDict, PyTuple},
 };
-use tap::TapOptional;
 
 use super::{
     BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, ConnectionStates,
@@ -22,8 +21,7 @@ use super::{
 #[cfg(feature = "zmq-stats")]
 use crate::python::{StatsListener, stats_listener::socket::StatsListenerMethods};
 use crate::{
-    MAIN_ENGINE,
-    engine::FindCVar,
+    composition,
     python::{
         AbstractChannel, AbstractDatabase, AbstractDummyPlayer, ArenaInfo, ChatChannel,
         ClientCommandChannel, Command, CommandInvoker, ConfigString, ConnectionState,
@@ -119,99 +117,89 @@ fn register_handlers_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 pub(super) fn late_init(module: &Bound<'_, PyModule>) -> PyResult<()> {
     initialize_cvars(module.py())?;
 
-    MAIN_ENGINE.load().as_ref().map_or_else(
-        || {
-            cold_path();
-            Err(PyEnvironmentError::new_err("no main engine found"))
-        },
-        |main_engine| {
-            let database_cvar = main_engine.find_cvar("qlx_database");
-            if database_cvar.is_some_and(|value| value.get_string().to_lowercase() == "redis") {
-                let redis_database_class = module.py().get_type::<Redis>();
-                module
-                    .py()
-                    .get_type::<Plugin>()
-                    .setattr(intern!(module.py(), "database"), &redis_database_class)?;
-            }
+    let cvars = composition::cvars();
 
-            let sys_module = module.py().import(intern!(module.py(), "sys"))?;
+    if cvars
+        .get("qlx_database")?
+        .is_some_and(|value| value.to_lowercase() == "redis")
+    {
+        let redis_database_class = module.py().get_type::<Redis>();
+        module
+            .py()
+            .get_type::<Plugin>()
+            .setattr(intern!(module.py(), "database"), &redis_database_class)?;
+    }
 
-            if let Ok(real_plugins_path) = try_get_plugins_path() {
-                set_plugins_version(module, &real_plugins_path.to_string_lossy());
+    let sys_module = module.py().import(intern!(module.py(), "sys"))?;
 
-                real_plugins_path
-                    .parent()
-                    .map(|value| value.to_string_lossy())
-                    .map_or_else(
-                        || {
-                            cold_path();
-                            Err(PyEnvironmentError::new_err(
-                                "could not determine directory name of qlx_pluginsPath",
-                            ))
-                        },
-                        |plugins_path_dirname| {
-                            let sys_path_module =
-                                sys_module.getattr(intern!(module.py(), "path"))?;
-                            sys_path_module.call_method1(
-                                intern!(module.py(), "append"),
-                                (plugins_path_dirname,),
-                            )
-                        },
-                    )?;
-            }
+    if let Ok(real_plugins_path) = try_get_plugins_path() {
+        set_plugins_version(module, &real_plugins_path.to_string_lossy());
 
-            main_engine
-                .find_cvar(NO_DEBUG_EVENTS_CVAR)
-                .tap_some(|cvar| events::configure_no_debug_events(&cvar.get_string()));
+        real_plugins_path
+            .parent()
+            .map(|value| value.to_string_lossy())
+            .map_or_else(
+                || {
+                    cold_path();
+                    Err(PyEnvironmentError::new_err(
+                        "could not determine directory name of qlx_pluginsPath",
+                    ))
+                },
+                |plugins_path_dirname| {
+                    let sys_path_module = sys_module.getattr(intern!(module.py(), "path"))?;
+                    sys_path_module
+                        .call_method1(intern!(module.py(), "append"), (plugins_path_dirname,))
+                },
+            )?;
+    }
 
-            pyshinqlx_configure_logger(module.py())?;
+    if let Some(no_debug_events) = cvars.get(NO_DEBUG_EVENTS_CVAR)? {
+        events::configure_no_debug_events(&no_debug_events);
+    }
 
-            #[cfg(all(target_os = "linux", not(test)))]
-            {
-                let homepath = main_engine
-                    .find_cvar("fs_homepath")
-                    .map(|cvar| cvar.get_string())
-                    .unwrap_or_default();
-                let scan_setting = main_engine
-                    .find_cvar(crate::maps::store::SCAN_CVAR)
-                    .map_or_else(|| "1".to_owned(), |cvar| cvar.get_string());
-                // SAFETY: late_init runs on the main thread after the engine has started its file system.
-                unsafe { crate::engine::qzeroded::fs::start_map_scan(&homepath, &scan_setting) };
-            }
+    pyshinqlx_configure_logger(module.py())?;
 
-            let handle_exception = module.getattr(intern!(module.py(), "handle_exception"))?;
-            sys_module.setattr(intern!(module.py(), "excepthook"), handle_exception)?;
+    #[cfg(all(target_os = "linux", not(test)))]
+    {
+        let homepath = cvars.get("fs_homepath")?.unwrap_or_default();
+        let scan_setting = cvars
+            .get(crate::maps::store::SCAN_CVAR)?
+            .unwrap_or_else(|| "1".to_owned());
+        // SAFETY: late_init runs on the main thread after the engine has started its file system.
+        unsafe { crate::engine::qzeroded::fs::start_map_scan(&homepath, &scan_setting) };
+    }
 
-            let threading_module = module.py().import(intern!(module.py(), "threading"))?;
-            let threading_except_hook =
-                module.getattr(intern!(module.py(), "threading_excepthook"))?;
-            threading_module.setattr(intern!(module.py(), "excepthook"), threading_except_hook)?;
+    let handle_exception = module.getattr(intern!(module.py(), "handle_exception"))?;
+    sys_module.setattr(intern!(module.py(), "excepthook"), handle_exception)?;
 
-            info!(target: "shinqlx", func = "late_init"; "Loading preset plugins...");
+    let threading_module = module.py().import(intern!(module.py(), "threading"))?;
+    let threading_except_hook = module.getattr(intern!(module.py(), "threading_excepthook"))?;
+    threading_module.setattr(intern!(module.py(), "excepthook"), threading_except_hook)?;
 
-            load_preset_plugins(module.py())?;
+    info!(target: "shinqlx", func = "late_init"; "Loading preset plugins...");
 
-            #[cfg(feature = "zmq-stats")]
-            let stats_enable_cvar = main_engine.find_cvar("zmq_stats_enable");
-            #[cfg(feature = "zmq-stats")]
-            if stats_enable_cvar.is_some_and(|value| value.get_string() != "0") {
-                let stats_value = Bound::new(module.py(), StatsListener::py_new()?)?;
-                module.setattr(intern!(module.py(), "_stats"), &stats_value)?;
+    load_preset_plugins(module.py())?;
 
-                info!(
-                    target: "shinqlx",
-                    func = "late_init";
-                    "Stats listener started on {}.",
-                    stats_value.get().address
-                );
+    #[cfg(feature = "zmq-stats")]
+    if cvars
+        .get("zmq_stats_enable")?
+        .is_some_and(|value| value != "0")
+    {
+        let stats_value = Bound::new(module.py(), StatsListener::py_new()?)?;
+        module.setattr(intern!(module.py(), "_stats"), &stats_value)?;
 
-                stats_value.keep_receiving()?;
-            }
+        info!(
+            target: "shinqlx",
+            func = "late_init";
+            "Stats listener started on {}.",
+            stats_value.get().address
+        );
 
-            info!(target: "shinqlx", func = "late_init"; "We're good to go!");
-            Ok(())
-        },
-    )
+        stats_value.keep_receiving()?;
+    }
+
+    info!(target: "shinqlx", func = "late_init"; "We're good to go!");
+    Ok(())
 }
 
 #[pymodule()]

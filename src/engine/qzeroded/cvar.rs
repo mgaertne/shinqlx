@@ -10,13 +10,18 @@ use detour::TypedDetour;
 #[cfg(target_os = "linux")]
 use {crate::engine::symbols::try_find_static_function, procfs::process::MemoryMap};
 
-use crate::engine::{
-    QuakeLiveEngine, QuakeLiveEngineError,
-    patterns::QuakeLiveFunction,
-    types::{cvar_t, qboolean},
-};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
+use crate::{
+    MAIN_ENGINE,
+    domain::cvar::{CvarError, CvarStore},
+    engine::{
+        QuakeLiveEngine, QuakeLiveEngineError,
+        patterns::QuakeLiveFunction,
+        types::{cvar_t, qboolean},
+    },
+    prelude::QuakeLiveEngine as MainEngine,
+};
 
 /// Handle to a cvar of the engine.
 #[derive(Debug, PartialEq)]
@@ -65,6 +70,58 @@ pub(crate) trait FindCVar<T: AsRef<str>> {
     fn find_cvar(&self, name: T) -> Option<CVar>;
 }
 
+/// Adapter of the cvar port: the cvars of the running engine, looked up through `MAIN_ENGINE` on each call.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct EngineCvars;
+
+impl EngineCvars {
+    fn with_engine<T>(action: impl FnOnce(&MainEngine) -> T) -> Result<T, CvarError> {
+        MAIN_ENGINE
+            .load()
+            .as_ref()
+            .map(|main_engine| action(main_engine))
+            .ok_or_else(|| {
+                cold_path();
+                CvarError::EngineUnavailable
+            })
+    }
+}
+
+impl CvarStore for EngineCvars {
+    fn get(&self, name: &str) -> Result<Option<String>, CvarError> {
+        Self::with_engine(|engine| engine.find_cvar(name).map(|cvar| cvar.get_string()))
+    }
+
+    fn get_integer(&self, name: &str) -> Result<Option<i32>, CvarError> {
+        Self::with_engine(|engine| engine.find_cvar(name).map(|cvar| cvar.get_integer()))
+    }
+
+    fn create(&self, name: &str, default: &str, flags: Option<i32>) -> Result<(), CvarError> {
+        Self::with_engine(|engine| {
+            engine.get_cvar(name, default, flags);
+        })
+    }
+
+    fn set(&self, name: &str, value: &str, forced: bool) -> Result<(), CvarError> {
+        Self::with_engine(|engine| {
+            engine.set_cvar_forced(name, value, forced);
+        })
+    }
+
+    fn create_limited(
+        &self,
+        name: &str,
+        value: &str,
+        minimum: &str,
+        maximum: &str,
+        flags: Option<i32>,
+    ) -> Result<(), CvarError> {
+        Self::with_engine(|engine| {
+            engine.set_cvar_limit(name, value, minimum, maximum, flags);
+        })
+    }
+}
+
 impl<T: AsRef<str>> FindCVar<T> for QuakeLiveEngine {
     fn find_cvar(&self, name: T) -> Option<CVar> {
         self.cvar_findvar_orig()
@@ -75,6 +132,141 @@ impl<T: AsRef<str>> FindCVar<T> for QuakeLiveEngine {
                     .map(|c_name| original_func(c_name.as_ptr()))
             })
             .and_then(|cvar| CVar::try_from(cvar).ok())
+    }
+}
+
+#[cfg(test)]
+mod engine_cvars_tests {
+    use core::borrow::BorrowMut;
+
+    use mockall::predicate;
+    use pretty_assertions::assert_eq;
+
+    use super::{CVar, CvarError, CvarStore, EngineCvars};
+    use crate::{
+        engine::types::{CVarBuilder, cvar_flags, cvar_t},
+        test_prelude::*,
+    };
+
+    #[test]
+    #[serial]
+    fn every_operation_without_engine_reports_it() {
+        let cvars = EngineCvars;
+
+        assert_eq!(
+            cvars.get("sv_maxclients"),
+            Err(CvarError::EngineUnavailable)
+        );
+        assert_eq!(
+            cvars.get_integer("sv_maxclients"),
+            Err(CvarError::EngineUnavailable)
+        );
+        assert_eq!(
+            cvars.create("sv_maxclients", "16", None),
+            Err(CvarError::EngineUnavailable)
+        );
+        assert_eq!(
+            cvars.set("sv_maxclients", "16", true),
+            Err(CvarError::EngineUnavailable)
+        );
+        assert_eq!(
+            cvars.create_limited("sv_maxclients", "16", "1", "64", None),
+            Err(CvarError::EngineUnavailable)
+        );
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn get_reads_string_and_integer_of_the_engine_cvar() {
+        let string = c"16";
+        let mut raw_cvar = CVarBuilder::default()
+            .string(string.as_ptr().cast_mut())
+            .integer(16)
+            .build()
+            .expect("this should not happen");
+
+        MockEngineBuilder::default()
+            .with_find_cvar(
+                |name| name == "sv_maxclients",
+                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
+                2,
+            )
+            .run(|| {
+                assert_eq!(EngineCvars.get("sv_maxclients"), Ok(Some("16".into())));
+                assert_eq!(EngineCvars.get_integer("sv_maxclients"), Ok(Some(16)));
+            });
+    }
+
+    #[test]
+    #[serial]
+    fn get_without_cvar_is_none() {
+        MockEngineBuilder::default()
+            .with_find_cvar(|name| name == "asdf", |_| None, 1)
+            .run(|| assert_eq!(EngineCvars.get("asdf"), Ok(None)));
+    }
+
+    #[test]
+    #[serial]
+    fn create_forwards_default_and_flags() {
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine
+                    .expect_get_cvar()
+                    .with(
+                        predicate::eq("sv_maxclients"),
+                        predicate::eq("64"),
+                        predicate::eq(Some(cvar_flags::CVAR_ROM as i32)),
+                    )
+                    .times(1);
+            })
+            .run(|| {
+                assert_eq!(
+                    EngineCvars.create("sv_maxclients", "64", Some(cvar_flags::CVAR_ROM as i32)),
+                    Ok(())
+                );
+            });
+    }
+
+    #[test]
+    #[serial]
+    fn set_forwards_the_forced_flag() {
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine
+                    .expect_set_cvar_forced()
+                    .with(
+                        predicate::eq("sv_maxclients"),
+                        predicate::eq("32"),
+                        predicate::eq(true),
+                    )
+                    .times(1);
+            })
+            .run(|| assert_eq!(EngineCvars.set("sv_maxclients", "32", true), Ok(())));
+    }
+
+    #[test]
+    #[serial]
+    fn create_limited_forwards_the_limits() {
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine
+                    .expect_set_cvar_limit()
+                    .with(
+                        predicate::eq("sv_maxclients"),
+                        predicate::eq("16"),
+                        predicate::eq("1"),
+                        predicate::eq("64"),
+                        predicate::eq(Some(0)),
+                    )
+                    .times(1);
+            })
+            .run(|| {
+                assert_eq!(
+                    EngineCvars.create_limited("sv_maxclients", "16", "1", "64", Some(0)),
+                    Ok(())
+                );
+            });
     }
 }
 

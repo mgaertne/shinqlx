@@ -526,7 +526,6 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 mod workshop_tests {
     use alloc::sync::Arc;
     use core::{
-        borrow::BorrowMut,
         ptr,
         sync::atomic::{AtomicU32, Ordering},
     };
@@ -829,19 +828,14 @@ mod workshop_tests {
     #[serial]
     fn handle_map_appends_the_referenced_workshop_items(_pyshinqlx_setup: ()) {
         let references = c"9999,8888";
-        let mut raw_references_cvar = CVarBuilder::default()
-            .string(references.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let raw_references_cvar = references.to_str().expect("test values are UTF-8");
 
+        let _cvars = replace_cvars(
+            MemoryCvars::default().with("qlx_workshopReferences", raw_references_cvar),
+        );
         MockEngineBuilder::default()
             .with_get_configstring(CS_SERVERINFO as u16, "\\mapname\\campgrounds", 1..)
             .with_get_configstring(CS_STEAM_WORKSHOP_IDS as u16, "1234 5678", 1)
-            .with_find_cvar(
-                |cmd| cmd == "qlx_workshopReferences",
-                move |_| CVar::try_from(raw_references_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
             .configure(|mock_engine| {
                 mock_engine
                     .expect_set_configstring()
@@ -866,19 +860,14 @@ mod workshop_tests {
     #[serial]
     fn handle_map_does_not_add_items_that_are_already_referenced(_pyshinqlx_setup: ()) {
         let references = c"5678, 9999";
-        let mut raw_references_cvar = CVarBuilder::default()
-            .string(references.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let raw_references_cvar = references.to_str().expect("test values are UTF-8");
 
+        let _cvars = replace_cvars(
+            MemoryCvars::default().with("qlx_workshopReferences", raw_references_cvar),
+        );
         MockEngineBuilder::default()
             .with_get_configstring(CS_SERVERINFO as u16, "\\mapname\\campgrounds", 1..)
             .with_get_configstring(CS_STEAM_WORKSHOP_IDS as u16, "1234 5678", 1)
-            .with_find_cvar(
-                |cmd| cmd == "qlx_workshopReferences",
-                move |_| CVar::try_from(raw_references_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
             .configure(|mock_engine| {
                 mock_engine
                     .expect_set_configstring()

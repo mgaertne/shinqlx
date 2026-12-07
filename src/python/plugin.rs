@@ -11,7 +11,7 @@ use pyo3::{
 };
 
 use crate::{
-    python,
+    composition, python,
     python::{
         AbstractChannel, Command, CommandNames, Game, MemberName, PlayerList, PlayerRef,
         TellChannel,
@@ -39,7 +39,7 @@ use crate::hooks::shinqlx_com_printf;
 use crate::{
     MAIN_ENGINE,
     engine::{
-        ConsoleCommand, FindCVar, GetCVar, GetConfigstring, SetCVarLimit,
+        GetConfigstring,
         types::{CS_VOTE_NO, CS_VOTE_YES},
     },
 };
@@ -150,11 +150,7 @@ fn comma_separated_items(value: Option<&str>) -> Vec<&str> {
 }
 
 fn cvar_string(name: &str) -> Option<String> {
-    MAIN_ENGINE
-        .load()
-        .as_ref()
-        .and_then(|engine| engine.find_cvar(name))
-        .map(|value| value.get_string())
+    composition::cvars().get(name).ok().flatten()
 }
 
 fn int_of(value: &str) -> PyResult<i64> {
@@ -434,23 +430,13 @@ impl Plugin {
         let value_str = value.str()?.to_string();
 
         cls.py().detach(|| {
-            MAIN_ENGINE.load().as_ref().map_or_else(
-                || {
-                    cold_path();
-                    Err(PyEnvironmentError::new_err("could not get main_engine"))
-                },
-                |main_engine| match main_engine.find_cvar(name) {
-                    None => {
-                        main_engine.get_cvar(name, value_str.as_str(), Some(flags));
-                        Ok(true)
-                    }
-                    Some(_) => {
-                        let console_cmd = format!(r#"{name} "{value_str}""#);
-                        main_engine.execute_console_command(console_cmd.as_str());
-                        Ok(false)
-                    }
-                },
-            )
+            let cvars = composition::cvars();
+            if cvars.get(name)?.is_none() {
+                cvars.create(name, value_str.as_str(), Some(flags))?;
+                return Ok(true);
+            }
+            python::console_command(&format!(r#"{name} "{value_str}""#))?;
+            Ok(false)
         })
     }
 
@@ -470,25 +456,18 @@ impl Plugin {
         let maximum_str = maximum.str()?.to_string();
 
         cls.py().detach(|| {
-            MAIN_ENGINE.load().as_ref().map_or_else(
-                || {
-                    cold_path();
-                    Err(PyEnvironmentError::new_err("could not get main_engine"))
-                },
-                |main_engine| {
-                    let cvar = main_engine.find_cvar(name);
+            let cvars = composition::cvars();
+            let is_new = cvars.get(name)?.is_none();
 
-                    main_engine.set_cvar_limit(
-                        name,
-                        value_str.as_str(),
-                        minimum_str.as_str(),
-                        maximum_str.as_str(),
-                        Some(flags),
-                    );
+            cvars.create_limited(
+                name,
+                value_str.as_str(),
+                minimum_str.as_str(),
+                maximum_str.as_str(),
+                Some(flags),
+            )?;
 
-                    Ok(cvar.is_none())
-                },
-            )
+            Ok(is_new)
         })
     }
 

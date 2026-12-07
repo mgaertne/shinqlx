@@ -15,18 +15,13 @@ pub(crate) fn pyshinqlx_set_cvar(
 
 #[cfg(test)]
 mod set_cvar_tests {
-    use core::borrow::BorrowMut;
-
-    use mockall::predicate;
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_flags, cvar_t},
-        },
+        composition,
+        engine::types::cvar_flags,
         python::{embed::pyshinqlx_set_cvar, prelude::*},
         test_prelude::*,
     };
@@ -45,55 +40,53 @@ mod set_cvar_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_cvar_for_not_existing_cvar(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .with(
-                        predicate::eq("sv_maxclients"),
-                        predicate::eq("64"),
-                        predicate::eq(Some(cvar_flags::CVAR_ROM as i32)),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                let result = Python::attach(|py| {
-                    pyshinqlx_set_cvar(py, "sv_maxclients", "64", Some(cvar_flags::CVAR_ROM as i32))
-                });
-                assert_eq!(result.expect("result was not OK"), true);
-            });
+        let cvars = MemoryCvars::default();
+        let _guard = replace_cvars(cvars.clone());
+
+        let result = Python::attach(|py| {
+            pyshinqlx_set_cvar(py, "sv_maxclients", "64", Some(cvar_flags::CVAR_ROM as i32))
+        });
+
+        assert_eq!(result.expect("result was not OK"), true);
+        assert_eq!(
+            composition::cvars().get("sv_maxclients"),
+            Ok(Some("64".into()))
+        );
+        assert_eq!(
+            cvars.flags_of("sv_maxclients"),
+            Some(cvar_flags::CVAR_ROM as i32)
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_cvar_for_already_existing_cvar(_pyshinqlx_setup: ()) {
-        let mut raw_cvar = CVarBuilder::default()
-            .build()
-            .expect("this should not happen");
+        let cvars = MemoryCvars::default().with("sv_maxclients", "16");
+        let _guard = replace_cvars(cvars.clone());
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "sv_maxclients",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
-            )
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_cvar_forced()
-                    .with(
-                        predicate::eq("sv_maxclients"),
-                        predicate::eq("64"),
-                        predicate::eq(false),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                let result = Python::attach(|py| {
-                    pyshinqlx_set_cvar(py, "sv_maxclients", "64", Some(cvar_flags::CVAR_ROM as i32))
-                });
-                assert_eq!(result.expect("result was not OK"), false);
-            });
+        let result = Python::attach(|py| {
+            pyshinqlx_set_cvar(py, "sv_maxclients", "64", Some(cvar_flags::CVAR_ROM as i32))
+        });
+
+        assert_eq!(result.expect("result was not OK"), false);
+        assert_eq!(
+            composition::cvars().get("sv_maxclients"),
+            Ok(Some("64".into()))
+        );
+        assert_eq!(cvars.was_forced("sv_maxclients"), Some(false));
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn set_cvar_with_flags_minus_one_forces_the_value(_pyshinqlx_setup: ()) {
+        let cvars = MemoryCvars::default().with("sv_maxclients", "16");
+        let _guard = replace_cvars(cvars.clone());
+
+        let result = Python::attach(|py| pyshinqlx_set_cvar(py, "sv_maxclients", "64", Some(-1)));
+
+        assert_eq!(result.expect("result was not OK"), false);
+        assert_eq!(cvars.was_forced("sv_maxclients"), Some(true));
     }
 }

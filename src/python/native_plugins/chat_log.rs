@@ -158,8 +158,7 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 
 #[cfg(test)]
 mod chat_log_tests {
-    use alloc::{ffi::CString, sync::Arc};
-    use core::borrow::BorrowMut;
+    use alloc::sync::Arc;
     use std::sync::Mutex;
 
     use log::Record;
@@ -169,10 +168,6 @@ mod chat_log_tests {
 
     use super::{ChatLog, create};
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             Command, CommandNames, EVENT_DISPATCHERS, Player, Plugin,
             events::{
@@ -340,104 +335,68 @@ mod chat_log_tests {
         });
     }
 
-    fn string_cvar(value: &CString) -> cvar_t {
-        CVarBuilder::default()
-            .string(value.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen")
-    }
-
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn creating_the_plugin_opens_the_chat_log_and_hooks_the_events(_pyshinqlx_setup: ()) {
         let home = tempfile::tempdir().expect("could not create the home path");
-        let home_string = CString::new(home.path().to_string_lossy().to_string())
-            .expect("this should not happen");
-        let zmq_string = CString::new("0").expect("this should not happen");
-        let count_string = CString::new("3").expect("this should not happen");
-        let size_string = CString::new("3000000").expect("this should not happen");
-        let mut raw_home = string_cvar(&home_string);
-        let mut raw_zmq = string_cvar(&zmq_string);
-        let mut raw_count = string_cvar(&count_string);
-        let mut raw_size = string_cvar(&size_string);
+        let _cvars = replace_cvars(
+            MemoryCvars::default()
+                .with("fs_homepath", &home.path().to_string_lossy())
+                .with("zmq_stats_enable", "0")
+                .with("qlx_chatlogs", "3")
+                .with("qlx_chatlogsSize", "3000000"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatchers = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                dispatchers
+                    .add_dispatcher(&py.get_type::<PlayerConnectDispatcher>())
+                    .expect("could not add the player connect dispatcher");
+                dispatchers
+                    .add_dispatcher(&py.get_type::<PlayerDisconnectDispatcher>())
+                    .expect("could not add the player disconnect dispatcher");
+                dispatchers
+                    .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
+                    .expect("could not add the chat dispatcher");
+                dispatchers
+                    .add_dispatcher(&py.get_type::<CommandDispatcher>())
+                    .expect("could not add the command dispatcher");
+                EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "fs_homepath",
-                move |_| CVar::try_from(raw_home.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_zmq.borrow_mut() as *mut cvar_t).ok(),
-                0..,
-            )
-            .with_find_cvar(
-                |cmd| cmd == "qlx_chatlogs",
-                move |_| CVar::try_from(raw_count.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(
-                |cmd| cmd == "qlx_chatlogsSize",
-                move |_| CVar::try_from(raw_size.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatchers = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    dispatchers
-                        .add_dispatcher(&py.get_type::<PlayerConnectDispatcher>())
-                        .expect("could not add the player connect dispatcher");
-                    dispatchers
-                        .add_dispatcher(&py.get_type::<PlayerDisconnectDispatcher>())
-                        .expect("could not add the player disconnect dispatcher");
-                    dispatchers
-                        .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                        .expect("could not add the chat dispatcher");
-                    dispatchers
-                        .add_dispatcher(&py.get_type::<CommandDispatcher>())
-                        .expect("could not add the command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
+                let plugin = create(py).expect("could not create the plugin");
 
-                    let plugin = create(py).expect("could not create the plugin");
-
-                    assert!(
-                        plugin
-                            .getattr(intern!(py, "hooks"))
-                            .and_then(|hooks| hooks.len())
-                            .is_ok_and(|count| count == 4)
-                    );
-                    let log_file = home.path().join("chatlogs").join("chat.log");
-                    let content =
-                        std::fs::read_to_string(&log_file).expect("could not read the chat log");
-                    assert!(content.contains("Logger started @"));
-                    assert!(content.starts_with('['), "{content}");
-                });
+                assert!(
+                    plugin
+                        .getattr(intern!(py, "hooks"))
+                        .and_then(|hooks| hooks.len())
+                        .is_ok_and(|count| count == 4)
+                );
+                let log_file = home.path().join("chatlogs").join("chat.log");
+                let content =
+                    std::fs::read_to_string(&log_file).expect("could not read the chat log");
+                assert!(content.contains("Logger started @"));
+                assert!(content.starts_with('['), "{content}");
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn creating_the_plugin_without_a_home_path_fails(_pyshinqlx_setup: ()) {
-        let zero_string = CString::new("0").expect("this should not happen");
-        let mut raw_zero = string_cvar(&zero_string);
+        let _cvars = replace_cvars(
+            MemoryCvars::default()
+                .with("qlx_chatlogs", "0")
+                .with("qlx_chatlogsSize", "0"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let result = create(py);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "fs_homepath", |_| None, 1..)
-            .with_find_cvar(
-                |cmd| ["qlx_chatlogs", "qlx_chatlogsSize"].contains(&cmd),
-                move |_| CVar::try_from(raw_zero.borrow_mut() as *mut cvar_t).ok(),
-                0..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let result = create(py);
-
-                    assert!(result.is_err());
-                });
+                assert!(result.is_err());
             });
+        });
     }
 }

@@ -59,34 +59,19 @@ impl<'py> CvarChangedDispatcherMethods<'py> for Bound<'py, CvarChangedDispatcher
 
 #[cfg(test)]
 mod cvar_changed_dispatcher_tests {
-    use core::borrow::BorrowMut;
 
     use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{CvarChangedDispatcher, CvarChangedDispatcherMethods};
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{commands::CommandPriorities, events::EventDispatcherMethods, prelude::*},
         test_prelude::{pyshinqlx_setup, *},
     };
 
     fn with_zmq_stats_engine(test: impl FnOnce()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(test);
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(test);
     }
 
     #[rstest]

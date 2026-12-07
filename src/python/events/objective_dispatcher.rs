@@ -72,17 +72,12 @@ impl<'py> ObjectiveDispatcherMethods<'py> for Bound<'py, ObjectiveDispatcher> {
 
 #[cfg(test)]
 mod objective_dispatcher_tests {
-    use core::borrow::BorrowMut;
 
     use pyo3::{ffi::c_str, types::PyBool};
     use rstest::rstest;
 
     use super::{ObjectiveDispatcher, ObjectiveDispatcherMethods};
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             commands::CommandPriorities, events::EventDispatcherMethods, prelude::*,
             pyshinqlx_test_support,
@@ -116,53 +111,43 @@ mod objective_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_hands_kind_and_count_to_the_handler(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, ObjectiveDispatcher::py_new(py))
-                        .expect("this should not happen");
-                    let hook = PyModule::from_code(
-                        py,
-                        c_str!(
-                            "
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, ObjectiveDispatcher::py_new(py))
+                    .expect("this should not happen");
+                let hook = PyModule::from_code(
+                    py,
+                    c_str!(
+                        "
 def handler(player, kind, count):
     assert kind == 'base_defense'
     assert count == 3
     return None
 "
-                        ),
-                        c"",
-                        c"",
-                    )
-                    .and_then(|module| module.getattr("handler"))
+                    ),
+                    c"",
+                    c"",
+                )
+                .and_then(|module| module.getattr("handler"))
+                .expect("this should not happen");
+                dispatcher
+                    .as_super()
+                    .add_hook("test_plugin", &hook, CommandPriorities::PRI_NORMAL as i32)
                     .expect("this should not happen");
-                    dispatcher
-                        .as_super()
-                        .add_hook("test_plugin", &hook, CommandPriorities::PRI_NORMAL as i32)
-                        .expect("this should not happen");
 
-                    let result = dispatcher.dispatch(
-                        &Bound::new(py, pyshinqlx_test_support::default_test_player())
-                            .expect("this should not happen"),
-                        "base_defense",
-                        3,
-                    );
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<Bound<'_, PyBool>>()
-                            .is_ok_and(|value| value.is_true())
-                    }));
-                });
+                let result = dispatcher.dispatch(
+                    &Bound::new(py, pyshinqlx_test_support::default_test_player())
+                        .expect("this should not happen"),
+                    "base_defense",
+                    3,
+                );
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .extract::<Bound<'_, PyBool>>()
+                        .is_ok_and(|value| value.is_true())
+                }));
             });
+        });
     }
 }

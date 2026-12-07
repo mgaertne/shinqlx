@@ -66,17 +66,12 @@ impl<'py> ItemPickupDispatcherMethods<'py> for Bound<'py, ItemPickupDispatcher> 
 
 #[cfg(test)]
 mod item_pickup_dispatcher_tests {
-    use core::borrow::BorrowMut;
 
     use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{ItemPickupDispatcher, ItemPickupDispatcherMethods};
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             commands::CommandPriorities, events::EventDispatcherMethods, prelude::*,
             pyshinqlx_test_support,
@@ -85,18 +80,8 @@ mod item_pickup_dispatcher_tests {
     };
 
     fn with_zmq_stats_engine(test: impl FnOnce()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(test);
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(test);
     }
 
     #[rstest]

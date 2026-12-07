@@ -1,5 +1,3 @@
-use core::borrow::BorrowMut;
-
 use mockall::predicate;
 use pretty_assertions::assert_eq;
 use pyo3::{
@@ -15,12 +13,10 @@ use rstest::rstest;
 
 use super::PluginMethods;
 use crate::{
-    engine::{
-        CVar,
-        types::{
-            CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, CVarBuilder, clientState_t,
-            cvar_flags, cvar_t, privileges_t, team_t, voteState_t,
-        },
+    composition,
+    engine::types::{
+        CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, clientState_t, cvar_flags,
+        privileges_t, team_t, voteState_t,
     },
     hooks::mock_hooks,
     python::{
@@ -68,47 +64,36 @@ fn plugin_can_be_subclassed_from_python(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn plugin_can_be_traversed_for_garbage_collector(_pyshinqlx_setup: ()) {
-    let cvar_string = c"1";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
+    let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "zmq_stats_enable",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1..,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                    .expect("could not add vote_started dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+            let plugin_instance = pyshinqlx_test_support::test_plugin(py)
+                .call0()
+                .expect("could not create plugin instance");
 
-                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
-                    .call0()
-                    .expect("could not create plugin instance");
+            plugin_instance
+                .cast::<Plugin>()
+                .expect("could not downcast instance to plugin")
+                .add_hook(
+                    "team_switch_attempt",
+                    py.None().bind(py),
+                    CommandPriorities::PRI_NORMAL as i32,
+                )
+                .expect("this should not happen");
 
-                plugin_instance
-                    .cast::<Plugin>()
-                    .expect("could not downcast instance to plugin")
-                    .add_hook(
-                        "team_switch_attempt",
-                        py.None().bind(py),
-                        CommandPriorities::PRI_NORMAL as i32,
-                    )
-                    .expect("this should not happen");
-
-                let result = py
-                    .import(intern!(py, "gc"))
-                    .and_then(|gc| gc.call_method0(intern!(py, "collect")));
-                assert!(result.is_ok());
-            });
+            let result = py
+                .import(intern!(py, "gc"))
+                .and_then(|gc| gc.call_method0(intern!(py, "collect")));
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -397,123 +382,101 @@ fn add_hook_with_no_event_dispatchers(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn add_hook_adds_hook_to_plugin_hooks(_pyshinqlx_setup: ()) {
-    let cvar_string = c"0";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
+    let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "zmq_stats_enable",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1..,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                    .expect("could not add vote_started dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+            let plugin_instance = pyshinqlx_test_support::test_plugin(py)
+                .call0()
+                .expect("could not create plugin instance");
 
-                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
-                    .call0()
-                    .expect("could not create plugin instance");
-
-                let result = plugin_instance
-                    .cast::<Plugin>()
-                    .expect("could not downcast instance to plugin")
-                    .add_hook(
-                        "team_switch_attempt",
-                        py.None().bind(py),
-                        CommandPriorities::PRI_NORMAL as i32,
-                    );
-                assert!(result.is_ok());
-                assert_eq!(
-                    plugin_instance
-                        .getattr(intern!(py, "hooks"))
-                        .expect("could not get hooks")
-                        .cast::<PyList>()
-                        .expect("could not downcast to list")
-                        .len(),
-                    1
+            let result = plugin_instance
+                .cast::<Plugin>()
+                .expect("could not downcast instance to plugin")
+                .add_hook(
+                    "team_switch_attempt",
+                    py.None().bind(py),
+                    CommandPriorities::PRI_NORMAL as i32,
                 );
-            });
+            assert!(result.is_ok());
+            assert_eq!(
+                plugin_instance
+                    .getattr(intern!(py, "hooks"))
+                    .expect("could not get hooks")
+                    .cast::<PyList>()
+                    .expect("could not downcast to list")
+                    .len(),
+                1
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn add_hook_adds_hook_to_event_dispatchers(_pyshinqlx_setup: ()) {
-    let cvar_string = c"0";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
+    let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "zmq_stats_enable",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1..,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                    .expect("could not add vote_started dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+            let plugin_instance = pyshinqlx_test_support::test_plugin(py)
+                .call0()
+                .expect("could not create plugin instance");
 
-                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
-                    .call0()
-                    .expect("could not create plugin instance");
-
-                let result = plugin_instance
-                    .cast::<Plugin>()
-                    .expect("could not downcast instance to plugin")
-                    .add_hook(
-                        "team_switch_attempt",
-                        py.None().bind(py),
-                        CommandPriorities::PRI_NORMAL as i32,
-                    );
-
-                assert!(result.is_ok());
-                assert!(
-                    EVENT_DISPATCHERS
-                        .load()
-                        .as_ref()
-                        .expect("could not get access to event dispatchers")
-                        .getattr(py, intern!(py, "_dispatchers"))
-                        .expect("could not get dispatchers")
-                        .cast_bound::<PyDict>(py)
-                        .expect("could not downcast to dict")
-                        .get_item(intern!(py, "team_switch_attempt"))
-                        .expect("could not get team switch attempt dispatcher")
-                        .is_some_and(|team_switch_attempt_dispatcher| {
-                            team_switch_attempt_dispatcher
-                                .getattr(intern!(py, "plugins"))
-                                .expect("could not get plugins")
-                                .cast::<PyDict>()
-                                .expect("could not downcast to dict")
-                                .get_item(intern!(py, "test_plugin"))
-                                .is_ok_and(|opt_plugin| {
-                                    opt_plugin.is_some_and(|plugin| {
-                                        plugin
-                                            .get_item(CommandPriorities::PRI_NORMAL as i32)
-                                            .is_ok_and(|normal_hooks| {
-                                                normal_hooks.len().is_ok_and(|len| len == 1)
-                                            })
-                                    })
-                                })
-                        })
+            let result = plugin_instance
+                .cast::<Plugin>()
+                .expect("could not downcast instance to plugin")
+                .add_hook(
+                    "team_switch_attempt",
+                    py.None().bind(py),
+                    CommandPriorities::PRI_NORMAL as i32,
                 );
-            });
+
+            assert!(result.is_ok());
+            assert!(
+                EVENT_DISPATCHERS
+                    .load()
+                    .as_ref()
+                    .expect("could not get access to event dispatchers")
+                    .getattr(py, intern!(py, "_dispatchers"))
+                    .expect("could not get dispatchers")
+                    .cast_bound::<PyDict>(py)
+                    .expect("could not downcast to dict")
+                    .get_item(intern!(py, "team_switch_attempt"))
+                    .expect("could not get team switch attempt dispatcher")
+                    .is_some_and(|team_switch_attempt_dispatcher| {
+                        team_switch_attempt_dispatcher
+                            .getattr(intern!(py, "plugins"))
+                            .expect("could not get plugins")
+                            .cast::<PyDict>()
+                            .expect("could not downcast to dict")
+                            .get_item(intern!(py, "test_plugin"))
+                            .is_ok_and(|opt_plugin| {
+                                opt_plugin.is_some_and(|plugin| {
+                                    plugin
+                                        .get_item(CommandPriorities::PRI_NORMAL as i32)
+                                        .is_ok_and(|normal_hooks| {
+                                            normal_hooks.len().is_ok_and(|len| len == 1)
+                                        })
+                                })
+                            })
+                    })
+            );
         });
+    });
 }
 
 #[rstest]
@@ -615,215 +578,182 @@ fn remove_hook_with_no_event_dispatchers(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn remove_hook_removes_hook_from_event_dispatchers(_pyshinqlx_setup: ()) {
-    let cvar_string = c"1";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
+    let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "zmq_stats_enable",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1..,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                    .expect("could not add vote_started dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+            let plugin_instance = pyshinqlx_test_support::test_plugin(py)
+                .call0()
+                .expect("could not create plugin instance");
 
-                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
-                    .call0()
-                    .expect("could not create plugin instance");
+            plugin_instance
+                .cast::<Plugin>()
+                .expect("could not downcast instance to plugin")
+                .add_hook(
+                    "team_switch_attempt",
+                    py.None().bind(py),
+                    CommandPriorities::PRI_NORMAL as i32,
+                )
+                .expect("could not add command");
 
-                plugin_instance
-                    .cast::<Plugin>()
-                    .expect("could not downcast instance to plugin")
-                    .add_hook(
-                        "team_switch_attempt",
-                        py.None().bind(py),
-                        CommandPriorities::PRI_NORMAL as i32,
-                    )
-                    .expect("could not add command");
-
-                let result = plugin_instance
-                    .cast::<Plugin>()
-                    .expect("could not downcast instance to plugin")
-                    .remove_hook(
-                        "team_switch_attempt",
-                        py.None().bind(py),
-                        CommandPriorities::PRI_NORMAL as i32,
-                    );
-
-                assert!(result.is_ok());
-                assert!(
-                    EVENT_DISPATCHERS
-                        .load()
-                        .as_ref()
-                        .expect("could not get access to event dispatchers")
-                        .getattr(py, intern!(py, "_dispatchers"))
-                        .expect("could not get dispatchers")
-                        .cast_bound::<PyDict>(py)
-                        .expect("could not downcast to dict")
-                        .get_item(intern!(py, "team_switch_attempt"))
-                        .expect("could not get team switch attempt dispatcher")
-                        .is_some_and(|team_switch_attempt_dispatcher| {
-                            team_switch_attempt_dispatcher
-                                .getattr(intern!(py, "plugins"))
-                                .expect("could not get plugins")
-                                .cast::<PyDict>()
-                                .expect("could not downcast to dict")
-                                .get_item(intern!(py, "test_plugin"))
-                                .is_ok_and(|opt_plugin| {
-                                    opt_plugin.is_some_and(|plugin| {
-                                        plugin
-                                            .get_item(CommandPriorities::PRI_NORMAL as i32)
-                                            .is_ok_and(|normal_hooks| {
-                                                normal_hooks.len().is_ok_and(|len| len == 0)
-                                            })
-                                    })
-                                })
-                        })
+            let result = plugin_instance
+                .cast::<Plugin>()
+                .expect("could not downcast instance to plugin")
+                .remove_hook(
+                    "team_switch_attempt",
+                    py.None().bind(py),
+                    CommandPriorities::PRI_NORMAL as i32,
                 );
-            });
+
+            assert!(result.is_ok());
+            assert!(
+                EVENT_DISPATCHERS
+                    .load()
+                    .as_ref()
+                    .expect("could not get access to event dispatchers")
+                    .getattr(py, intern!(py, "_dispatchers"))
+                    .expect("could not get dispatchers")
+                    .cast_bound::<PyDict>(py)
+                    .expect("could not downcast to dict")
+                    .get_item(intern!(py, "team_switch_attempt"))
+                    .expect("could not get team switch attempt dispatcher")
+                    .is_some_and(|team_switch_attempt_dispatcher| {
+                        team_switch_attempt_dispatcher
+                            .getattr(intern!(py, "plugins"))
+                            .expect("could not get plugins")
+                            .cast::<PyDict>()
+                            .expect("could not downcast to dict")
+                            .get_item(intern!(py, "test_plugin"))
+                            .is_ok_and(|opt_plugin| {
+                                opt_plugin.is_some_and(|plugin| {
+                                    plugin
+                                        .get_item(CommandPriorities::PRI_NORMAL as i32)
+                                        .is_ok_and(|normal_hooks| {
+                                            normal_hooks.len().is_ok_and(|len| len == 0)
+                                        })
+                                })
+                            })
+                    })
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn remove_hook_removes_hook_from_plugin_instance(_pyshinqlx_setup: ()) {
-    let cvar_string = c"0";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
+    let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "zmq_stats_enable",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1..,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                    .expect("could not add vote_started dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+            let plugin_instance = pyshinqlx_test_support::test_plugin(py)
+                .call0()
+                .expect("could not create plugin instance");
 
-                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
-                    .call0()
-                    .expect("could not create plugin instance");
+            plugin_instance
+                .cast::<Plugin>()
+                .expect("could not downcast instance to plugin")
+                .add_hook(
+                    "team_switch_attempt",
+                    py.None().bind(py),
+                    CommandPriorities::PRI_NORMAL as i32,
+                )
+                .expect("could not add command");
 
-                plugin_instance
-                    .cast::<Plugin>()
-                    .expect("could not downcast instance to plugin")
-                    .add_hook(
-                        "team_switch_attempt",
-                        py.None().bind(py),
-                        CommandPriorities::PRI_NORMAL as i32,
-                    )
-                    .expect("could not add command");
-
-                let result = plugin_instance
-                    .cast::<Plugin>()
-                    .expect("could not downcast instance to plugin")
-                    .remove_hook(
-                        "team_switch_attempt",
-                        py.None().bind(py),
-                        CommandPriorities::PRI_NORMAL as i32,
-                    );
-
-                assert!(result.is_ok());
-                assert!(
-                    plugin_instance
-                        .getattr(intern!(py, "hooks"))
-                        .expect("could not get hooks")
-                        .cast::<PyList>()
-                        .expect("could not downcast to list")
-                        .is_empty()
+            let result = plugin_instance
+                .cast::<Plugin>()
+                .expect("could not downcast instance to plugin")
+                .remove_hook(
+                    "team_switch_attempt",
+                    py.None().bind(py),
+                    CommandPriorities::PRI_NORMAL as i32,
                 );
-            });
+
+            assert!(result.is_ok());
+            assert!(
+                plugin_instance
+                    .getattr(intern!(py, "hooks"))
+                    .expect("could not get hooks")
+                    .cast::<PyList>()
+                    .expect("could not downcast to list")
+                    .is_empty()
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn remove_hook_removes_hook_when_other_hook_with_different_priority_exists(_pyshinqlx_setup: ()) {
-    let cvar_string = c"0";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
+    let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "zmq_stats_enable",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1..,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                    .expect("could not add vote_started dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+            let plugin_instance = pyshinqlx_test_support::test_plugin(py)
+                .call0()
+                .expect("could not create plugin instance");
 
-                let plugin_instance = pyshinqlx_test_support::test_plugin(py)
-                    .call0()
-                    .expect("could not create plugin instance");
+            plugin_instance
+                .cast::<Plugin>()
+                .expect("could not downcast instance to plugin")
+                .add_hook(
+                    "team_switch_attempt",
+                    py.None().bind(py),
+                    CommandPriorities::PRI_NORMAL as i32,
+                )
+                .expect("could not add command");
 
-                plugin_instance
-                    .cast::<Plugin>()
-                    .expect("could not downcast instance to plugin")
-                    .add_hook(
-                        "team_switch_attempt",
-                        py.None().bind(py),
-                        CommandPriorities::PRI_NORMAL as i32,
-                    )
-                    .expect("could not add command");
+            plugin_instance
+                .cast::<Plugin>()
+                .expect("could not downcast instance to plugin")
+                .add_hook(
+                    "team_switch_attempt",
+                    py.None().bind(py),
+                    CommandPriorities::PRI_HIGH as i32,
+                )
+                .expect("could not add command");
 
-                plugin_instance
-                    .cast::<Plugin>()
-                    .expect("could not downcast instance to plugin")
-                    .add_hook(
-                        "team_switch_attempt",
-                        py.None().bind(py),
-                        CommandPriorities::PRI_HIGH as i32,
-                    )
-                    .expect("could not add command");
-
-                let result = plugin_instance
-                    .cast::<Plugin>()
-                    .expect("could not downcast instance to plugin")
-                    .remove_hook(
-                        "team_switch_attempt",
-                        py.None().bind(py),
-                        CommandPriorities::PRI_NORMAL as i32,
-                    );
-
-                assert!(result.is_ok());
-                assert_eq!(
-                    plugin_instance
-                        .getattr(intern!(py, "hooks"))
-                        .expect("could not get hooks")
-                        .cast::<PyList>()
-                        .expect("could not downcast to list")
-                        .len(),
-                    1
+            let result = plugin_instance
+                .cast::<Plugin>()
+                .expect("could not downcast instance to plugin")
+                .remove_hook(
+                    "team_switch_attempt",
+                    py.None().bind(py),
+                    CommandPriorities::PRI_NORMAL as i32,
                 );
-            });
+
+            assert!(result.is_ok());
+            assert_eq!(
+                plugin_instance
+                    .getattr(intern!(py, "hooks"))
+                    .expect("could not get hooks")
+                    .cast::<PyList>()
+                    .expect("could not downcast to list")
+                    .len(),
+                1
+            );
         });
+    });
 }
 
 #[rstest]
@@ -1202,466 +1132,341 @@ fn get_cvar_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_when_cvar_not_found(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "asdf", |_| None, 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::get_cvar(&py.get_type::<Plugin>(), "asdf", None);
-                assert!(result.expect("result was not OK").is_none());
-            });
+    let _cvars = replace_cvars(MemoryCvars::default());
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::get_cvar(&py.get_type::<Plugin>(), "asdf", None);
+            assert!(result.expect("result was not OK").is_none());
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_when_cvar_is_found(_pyshinqlx_setup: ()) {
-    let cvar_string = c"16";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::get_cvar(&py.get_type::<Plugin>(), "sv_maxclients", None);
-                assert!(
-                    result
-                        .expect("result was not OK")
-                        .extract::<String>()
-                        .is_ok_and(|value| value == "16")
-                );
-            });
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::get_cvar(&py.get_type::<Plugin>(), "sv_maxclients", None);
+            assert!(
+                result
+                    .expect("result was not OK")
+                    .extract::<String>()
+                    .is_ok_and(|value| value == "16")
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_converts_to_str(_pyshinqlx_setup: ()) {
-    let cvar_string = c"16";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyString>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                );
-                assert!(
-                    result
-                        .expect("result was not OK")
-                        .extract::<String>()
-                        .is_ok_and(|value| value == "16")
-                );
-            });
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyString>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            );
+            assert!(
+                result
+                    .expect("result was not OK")
+                    .extract::<String>()
+                    .is_ok_and(|value| value == "16")
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_str_when_no_cvar_found(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyString>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                );
-                assert!(result.expect("result was not OK").is_none());
-            });
+    let _cvars = replace_cvars(MemoryCvars::default());
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyString>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            );
+            assert!(result.expect("result was not OK").is_none());
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_converts_to_int(_pyshinqlx_setup: ()) {
-    let cvar_string = c"16";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyInt>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                );
-                assert!(
-                    result
-                        .expect("result was not OK")
-                        .extract::<i32>()
-                        .is_ok_and(|value| value == 16)
-                );
-            });
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyInt>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            );
+            assert!(
+                result
+                    .expect("result was not OK")
+                    .extract::<i32>()
+                    .is_ok_and(|value| value == 16)
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_int_when_cvar_cannot_be_converted_to_int(_pyshinqlx_setup: ()) {
-    let cvar_string = c"asdf";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyInt>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                );
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "asdf"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyInt>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            );
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_int_when_no_cvar_found(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyInt>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                );
-                assert!(result.expect("result was not OK").is_none());
-            });
+    let _cvars = replace_cvars(MemoryCvars::default());
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyInt>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            );
+            assert!(result.expect("result was not OK").is_none());
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_converts_to_float(_pyshinqlx_setup: ()) {
-    let cvar_string = c"16";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyFloat>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                );
-                assert!(
-                    result
-                        .expect("result was not OK")
-                        .extract::<f64>()
-                        .is_ok_and(|value| value == 16.0)
-                );
-            });
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyFloat>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            );
+            assert!(
+                result
+                    .expect("result was not OK")
+                    .extract::<f64>()
+                    .is_ok_and(|value| value == 16.0)
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_float_when_cvar_cannot_be_converted_to_float(_pyshinqlx_setup: ()) {
-    let cvar_string = c"asdf";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyFloat>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                );
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "asdf"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyFloat>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            );
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_float_when_no_cvar_found(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyFloat>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                );
-                assert!(result.expect("result was not OK").is_none());
-            });
+    let _cvars = replace_cvars(MemoryCvars::default());
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyFloat>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            );
+            assert!(result.expect("result was not OK").is_none());
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_converts_to_bool(_pyshinqlx_setup: ()) {
-    let cvar_string = c"16";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyBool>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                )
-                .expect("result was not OK");
-                assert!(
-                    result.is_instance_of::<PyBool>()
-                        && result.extract::<bool>().is_ok_and(|value| value)
-                );
-            });
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyBool>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            )
+            .expect("result was not OK");
+            assert!(
+                result.is_instance_of::<PyBool>()
+                    && result.extract::<bool>().is_ok_and(|value| value)
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_bool_when_no_cvar_found(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyBool>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                )
-                .expect("result was not OK");
+    let _cvars = replace_cvars(MemoryCvars::default());
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyBool>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            )
+            .expect("result was not OK");
 
-                assert!(
-                    result.is_instance_of::<PyBool>()
-                        && result.extract::<bool>().is_ok_and(|value| !value)
-                );
-            });
+            assert!(
+                result.is_instance_of::<PyBool>()
+                    && result.extract::<bool>().is_ok_and(|value| !value)
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_bool_when_cvar_cannot_be_converted_to_int(_pyshinqlx_setup: ()) {
-    let cvar_string = c"asdf";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "asdf"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyBool>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            );
 
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyBool>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                );
-
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_converts_to_list(_pyshinqlx_setup: ()) {
-    let cvar_string = c"2, 4, 6, 8, 10";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyList>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                )
-                .expect("result was not OK");
-                assert!(
-                    result.is_instance_of::<PyList>()
-                        && result.cast::<PyList>().is_ok_and(|value| value.len() == 5)
-                );
-            });
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "2, 4, 6, 8, 10"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyList>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            )
+            .expect("result was not OK");
+            assert!(
+                result.is_instance_of::<PyList>()
+                    && result.cast::<PyList>().is_ok_and(|value| value.len() == 5)
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_strips_the_whitespace_around_the_items(_pyshinqlx_setup: ()) {
-    let cvar_string = c"  2 , 4,\t6 ,, eight  ";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
+    let _cvars =
+        replace_cvars(MemoryCvars::default().with("sv_maxclients", "  2 , 4,\t6 ,, eight  "));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let collection_types = [
+                py.get_type::<PyList>(),
+                py.get_type::<PySet>(),
+                py.get_type::<PyTuple>(),
+            ];
+            for collection_type in collection_types {
+                let result = Plugin::get_cvar(
+                    &py.get_type::<Plugin>(),
+                    "sv_maxclients",
+                    Some(collection_type.clone().unbind()),
+                )
+                .expect("result was not OK");
 
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            3,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let collection_types = [
-                    py.get_type::<PyList>(),
-                    py.get_type::<PySet>(),
-                    py.get_type::<PyTuple>(),
-                ];
-                for collection_type in collection_types {
-                    let result = Plugin::get_cvar(
-                        &py.get_type::<Plugin>(),
-                        "sv_maxclients",
-                        Some(collection_type.clone().unbind()),
-                    )
-                    .expect("result was not OK");
-
-                    let items = PySet::new(py, result.try_iter().expect("not iterable").flatten())
-                        .and_then(|items| items.extract::<alloc::collections::BTreeSet<String>>())
-                        .expect("could not read the items");
-                    assert_eq!(
-                        items,
-                        ["", "2", "4", "6", "eight"]
-                            .into_iter()
-                            .map(String::from)
-                            .collect(),
-                        "{collection_type:?}"
-                    );
-                }
-            });
+                let items = PySet::new(py, result.try_iter().expect("not iterable").flatten())
+                    .and_then(|items| items.extract::<alloc::collections::BTreeSet<String>>())
+                    .expect("could not read the items");
+                assert_eq!(
+                    items,
+                    ["", "2", "4", "6", "eight"]
+                        .into_iter()
+                        .map(String::from)
+                        .collect(),
+                    "{collection_type:?}"
+                );
+            }
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_keeps_the_order_of_the_stripped_items(_pyshinqlx_setup: ()) {
-    let cvar_string = c" a , b,c ";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", " a , b,c "));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let list = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py.get_type::<PyList>().unbind()),
+            )
+            .and_then(|result| result.extract::<Vec<String>>())
+            .expect("could not read the list");
+            let tuple = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py.get_type::<PyTuple>().unbind()),
+            )
+            .and_then(|result| result.extract::<Vec<String>>())
+            .expect("could not read the tuple");
 
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            2,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let list = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py.get_type::<PyList>().unbind()),
-                )
-                .and_then(|result| result.extract::<Vec<String>>())
-                .expect("could not read the list");
-                let tuple = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py.get_type::<PyTuple>().unbind()),
-                )
-                .and_then(|result| result.extract::<Vec<String>>())
-                .expect("could not read the tuple");
-
-                assert_eq!(list, ["a", "b", "c"]);
-                assert_eq!(tuple, ["a", "b", "c"]);
-            });
+            assert_eq!(list, ["a", "b", "c"]);
+            assert_eq!(tuple, ["a", "b", "c"]);
         });
+    });
 }
 
 #[rstest]
@@ -1673,208 +1478,165 @@ fn get_cvar_converts_an_empty_value_to_an_empty_collection(
     _pyshinqlx_setup: (),
     #[case] cvar_string: &core::ffi::CStr,
 ) {
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
+    let _guard = replace_cvars(MemoryCvars::default().with(
+        "sv_maxclients",
+        cvar_string.to_str().expect("test values are UTF-8"),
+    ));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let collection_types = [
+                py.get_type::<PyList>(),
+                py.get_type::<PySet>(),
+                py.get_type::<PyTuple>(),
+            ];
+            for collection_type in collection_types {
+                let result = Plugin::get_cvar(
+                    &py.get_type::<Plugin>(),
+                    "sv_maxclients",
+                    Some(collection_type.clone().unbind()),
+                )
+                .expect("result was not OK");
 
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            3,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let collection_types = [
-                    py.get_type::<PyList>(),
-                    py.get_type::<PySet>(),
-                    py.get_type::<PyTuple>(),
-                ];
-                for collection_type in collection_types {
-                    let result = Plugin::get_cvar(
-                        &py.get_type::<Plugin>(),
-                        "sv_maxclients",
-                        Some(collection_type.clone().unbind()),
-                    )
-                    .expect("result was not OK");
-
-                    assert!(
-                        result.is_instance(&collection_type).unwrap_or(false)
-                            && result.len().is_ok_and(|length| length == 0),
-                        "{collection_type:?} of an empty value is not empty: {result:?}"
-                    );
-                }
-            });
+                assert!(
+                    result.is_instance(&collection_type).unwrap_or(false)
+                        && result.len().is_ok_and(|length| length == 0),
+                    "{collection_type:?} of an empty value is not empty: {result:?}"
+                );
+            }
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_list_when_no_cvar_found(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyList>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                )
-                .expect("result was not OK");
+    let _cvars = replace_cvars(MemoryCvars::default());
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyList>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            )
+            .expect("result was not OK");
 
-                assert!(
-                    result.is_instance_of::<PyList>()
-                        && result.cast::<PyList>().is_ok_and(|value| value.is_empty())
-                );
-            });
+            assert!(
+                result.is_instance_of::<PyList>()
+                    && result.cast::<PyList>().is_ok_and(|value| value.is_empty())
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_converts_to_set(_pyshinqlx_setup: ()) {
-    let cvar_string = c"2, 4, 6, 8, 10";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PySet>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                )
-                .expect("result was not OK");
-                assert!(
-                    result.is_instance_of::<PySet>()
-                        && result.cast::<PySet>().is_ok_and(|value| value.len() == 5)
-                );
-            });
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "2, 4, 6, 8, 10"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PySet>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            )
+            .expect("result was not OK");
+            assert!(
+                result.is_instance_of::<PySet>()
+                    && result.cast::<PySet>().is_ok_and(|value| value.len() == 5)
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_set_when_no_cvar_found(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PySet>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                )
-                .expect("result was not OK");
+    let _cvars = replace_cvars(MemoryCvars::default());
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PySet>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            )
+            .expect("result was not OK");
 
-                assert!(
-                    result.is_instance_of::<PySet>()
-                        && result.cast::<PySet>().is_ok_and(|value| value.is_empty())
-                );
-            });
+            assert!(
+                result.is_instance_of::<PySet>()
+                    && result.cast::<PySet>().is_ok_and(|value| value.is_empty())
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_converts_to_tuple(_pyshinqlx_setup: ()) {
-    let cvar_string = c"2, 4, 6, 8, 10";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyTuple>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                )
-                .expect("result was not OK");
-                assert!(
-                    result.is_instance_of::<PyTuple>()
-                        && result.cast::<PyTuple>().is_ok_and(|value| value.len() == 5)
-                );
-            });
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "2, 4, 6, 8, 10"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyTuple>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            )
+            .expect("result was not OK");
+            assert!(
+                result.is_instance_of::<PyTuple>()
+                    && result.cast::<PyTuple>().is_ok_and(|value| value.len() == 5)
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_tuple_when_no_cvar_found(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyTuple>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                )
-                .expect("result was not OK");
+    let _cvars = replace_cvars(MemoryCvars::default());
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyTuple>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            )
+            .expect("result was not OK");
 
-                assert!(
-                    result.is_instance_of::<PyTuple>()
-                        && result.cast::<PyTuple>().is_ok_and(|value| value.is_empty())
-                );
-            });
+            assert!(
+                result.is_instance_of::<PyTuple>()
+                    && result.cast::<PyTuple>().is_ok_and(|value| value.is_empty())
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_cvar_with_invalid_type_conversion(_pyshinqlx_setup: ()) {
-    let cvar_string = c"16";
-    let mut raw_cvar = CVarBuilder::default()
-        .string(cvar_string.as_ptr().cast_mut())
-        .build()
-        .expect("this should not happen");
+    let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let py_str_type = py.get_type::<PyDate>();
+            let result = Plugin::get_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                Some(py_str_type.unbind()),
+            );
 
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            0,
-        )
-        .run(|| {
-            Python::attach(|py| {
-                let py_str_type = py.get_type::<PyDate>();
-                let result = Plugin::get_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    Some(py_str_type.unbind()),
-                );
-
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
+    });
 }
 
 #[rstest]
@@ -1896,46 +1658,37 @@ fn set_cvar_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_cvar_for_not_existing_cvar(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-        .configure(|mock_engine| {
-            mock_engine
-                .expect_get_cvar()
-                .with(
-                    predicate::eq("sv_maxclients"),
-                    predicate::eq("64"),
-                    predicate::eq(Some(cvar_flags::CVAR_ROM as i32)),
-                )
-                .times(1);
-        })
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::set_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    PyString::intern(py, "64").as_any(),
-                    cvar_flags::CVAR_ROM as i32,
-                )
-            });
-            assert_eq!(result.expect("result was not OK"), true);
+    let cvars = MemoryCvars::default();
+    let _guard = replace_cvars(cvars.clone());
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::set_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                PyString::intern(py, "64").as_any(),
+                cvar_flags::CVAR_ROM as i32,
+            )
         });
+        assert_eq!(result.expect("result was not OK"), true);
+    });
+
+    assert_eq!(
+        composition::cvars().get("sv_maxclients"),
+        Ok(Some("64".into()))
+    );
+    assert_eq!(
+        cvars.flags_of("sv_maxclients"),
+        Some(cvar_flags::CVAR_ROM as i32)
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_cvar_for_already_existing_cvar(_pyshinqlx_setup: ()) {
-    let mut raw_cvar = CVarBuilder::default()
-        .build()
-        .expect("this should not happen");
-
+    let _guard = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
     MockEngineBuilder::default()
         .with_execute_console_command(r#"sv_maxclients "64""#, 1)
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
         .run(|| {
             let result = Python::attach(|py| {
                 Plugin::set_cvar(
@@ -1970,33 +1723,34 @@ fn set_cvar_limit_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_cvar_limit_forwards_parameters_to_main_engine_call(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-        .configure(|mock_engine| {
-            mock_engine
-                .expect_set_cvar_limit()
-                .with(
-                    predicate::eq("sv_maxclients"),
-                    predicate::eq("64"),
-                    predicate::eq("1"),
-                    predicate::eq("64"),
-                    predicate::eq(Some(cvar_flags::CVAR_CHEAT as i32)),
-                )
-                .times(1);
-        })
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::set_cvar_limit(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    PyInt::new(py, 64i32).as_any(),
-                    PyInt::new(py, 1i32).as_any(),
-                    PyInt::new(py, 64i32).as_any(),
-                    cvar_flags::CVAR_CHEAT as i32,
-                )
-            });
-            assert!(result.is_ok());
+    let cvars = MemoryCvars::default();
+    let _guard = replace_cvars(cvars.clone());
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::set_cvar_limit(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                PyInt::new(py, 64i32).as_any(),
+                PyInt::new(py, 1i32).as_any(),
+                PyInt::new(py, 64i32).as_any(),
+                cvar_flags::CVAR_CHEAT as i32,
+            )
         });
+        assert!(result.is_ok());
+    });
+
+    assert_eq!(
+        composition::cvars().get("sv_maxclients"),
+        Ok(Some("64".into()))
+    );
+    assert_eq!(
+        cvars.limits_of("sv_maxclients"),
+        Some(("1".into(), "64".into()))
+    );
+    assert_eq!(
+        cvars.flags_of("sv_maxclients"),
+        Some(cvar_flags::CVAR_CHEAT as i32)
+    );
 }
 
 #[rstest]
@@ -2018,59 +1772,53 @@ fn set_cvar_once_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_cvar_once_for_not_existing_cvar(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-        .configure(|mock_engine| {
-            mock_engine
-                .expect_get_cvar()
-                .with(
-                    predicate::eq("sv_maxclients"),
-                    predicate::eq("64"),
-                    predicate::eq(Some(cvar_flags::CVAR_ROM as i32)),
-                )
-                .times(1);
+    let cvars = MemoryCvars::default();
+    let _guard = replace_cvars(cvars.clone());
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::set_cvar_once(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                PyInt::new(py, 64i32).as_any(),
+                cvar_flags::CVAR_ROM as i32,
+            )
         })
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::set_cvar_once(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    PyInt::new(py, 64i32).as_any(),
-                    cvar_flags::CVAR_ROM as i32,
-                )
-            })
-            .unwrap();
-            assert_eq!(result, true);
-        });
+        .unwrap();
+        assert_eq!(result, true);
+    });
+
+    assert_eq!(
+        composition::cvars().get("sv_maxclients"),
+        Ok(Some("64".into()))
+    );
+    assert_eq!(
+        cvars.flags_of("sv_maxclients"),
+        Some(cvar_flags::CVAR_ROM as i32)
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_cvar_once_for_already_existing_cvar(_pyshinqlx_setup: ()) {
-    let mut raw_cvar = CVarBuilder::default().build().unwrap();
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .configure(|mock_engine| {
-            mock_engine.expect_get_cvar().times(0);
+    let _guard = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::set_cvar_once(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                PyString::intern(py, "64").as_any(),
+                cvar_flags::CVAR_ROM as i32,
+            )
         })
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::set_cvar_once(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    PyString::intern(py, "64").as_any(),
-                    cvar_flags::CVAR_ROM as i32,
-                )
-            })
-            .unwrap();
-            assert_eq!(result, false);
-        });
+        .unwrap();
+        assert_eq!(result, false);
+    });
+
+    assert_eq!(
+        composition::cvars().get("sv_maxclients"),
+        Ok(Some("16".into()))
+    );
 }
 
 #[rstest]
@@ -2094,64 +1842,60 @@ fn set_cvar_limit_once_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_cvar_limit_once_when_no_previous_value_is_set(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1..9)
-        .configure(|mock_engine| {
-            mock_engine
-                .expect_set_cvar_limit()
-                .with(
-                    predicate::eq("sv_maxclients"),
-                    predicate::eq("64"),
-                    predicate::eq("1"),
-                    predicate::eq("64"),
-                    predicate::eq(Some(cvar_flags::CVAR_CHEAT as i32)),
-                )
-                .times(1);
-        })
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::set_cvar_limit_once(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    PyString::intern(py, "64").as_any(),
-                    PyString::intern(py, "1").as_any(),
-                    PyString::intern(py, "64").as_any(),
-                    cvar_flags::CVAR_CHEAT as i32,
-                )
-            });
-            assert!(result.is_ok_and(|value| value));
+    let cvars = MemoryCvars::default();
+    let _guard = replace_cvars(cvars.clone());
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::set_cvar_limit_once(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                PyString::intern(py, "64").as_any(),
+                PyString::intern(py, "1").as_any(),
+                PyString::intern(py, "64").as_any(),
+                cvar_flags::CVAR_CHEAT as i32,
+            )
         });
+        assert!(result.is_ok_and(|value| value));
+    });
+
+    assert_eq!(
+        composition::cvars().get("sv_maxclients"),
+        Ok(Some("64".into()))
+    );
+    assert_eq!(
+        cvars.limits_of("sv_maxclients"),
+        Some(("1".into(), "64".into()))
+    );
+    assert_eq!(
+        cvars.flags_of("sv_maxclients"),
+        Some(cvar_flags::CVAR_CHEAT as i32)
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_cvar_limit_once_for_already_existing_cvar(_pyshinqlx_setup: ()) {
-    let mut raw_cvar = CVarBuilder::default().build().unwrap();
-
-    MockEngineBuilder::default()
-        .with_find_cvar(
-            |cmd| cmd == "sv_maxclients",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            1,
-        )
-        .configure(|mock_engine| {
-            mock_engine.expect_set_cvar_limit().times(0);
+    let _guard = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::set_cvar_limit_once(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                PyString::intern(py, "64").as_any(),
+                PyString::intern(py, "1").as_any(),
+                PyString::intern(py, "64").as_any(),
+                cvar_flags::CVAR_ROM as i32,
+            )
         })
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::set_cvar_limit_once(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    PyString::intern(py, "64").as_any(),
-                    PyString::intern(py, "1").as_any(),
-                    PyString::intern(py, "64").as_any(),
-                    cvar_flags::CVAR_ROM as i32,
-                )
-            })
-            .unwrap();
-            assert_eq!(result, false);
-        });
+        .unwrap();
+        assert_eq!(result, false);
+    });
+
+    assert_eq!(
+        composition::cvars().get("sv_maxclients"),
+        Ok(Some("16".into()))
+    );
 }
 
 #[rstest]
@@ -3733,20 +3477,15 @@ fn force_vote_forces_vote_fail(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn teamsize_sets_teamsize(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_find_cvar(|cmd| cmd == "teamsize", |_| None, 1)
-        .configure(|mock_engine| {
-            mock_engine
-                .expect_get_cvar()
-                .withf(|cvar, value, flags| cvar == "teamsize" && value == "42" && flags.is_none())
-                .times(1);
-        })
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::teamsize(&py.get_type::<Plugin>(), 42);
-                assert!(result.is_ok());
-            });
+    let _guard = replace_cvars(MemoryCvars::default());
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::teamsize(&py.get_type::<Plugin>(), 42);
+            assert!(result.is_ok());
         });
+    });
+
+    assert_eq!(composition::cvars().get("teamsize"), Ok(Some("42".into())));
 }
 
 #[rstest]

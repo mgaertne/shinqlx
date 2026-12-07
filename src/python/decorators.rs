@@ -991,7 +991,6 @@ pub(super) fn thread<'py>(func: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny
 
 #[cfg(test)]
 mod decorators_tests {
-    use core::borrow::BorrowMut;
 
     use pyo3::{
         intern,
@@ -1001,10 +1000,7 @@ mod decorators_tests {
 
     use super::register_decorated_handlers;
     use crate::{
-        engine::{
-            CVar,
-            types::{CS_SERVERINFO, CVarBuilder, cvar_t},
-        },
+        engine::types::CS_SERVERINFO,
         python::{
             COMMANDS, EVENT_DISPATCHERS,
             commands::CommandInvoker,
@@ -1040,17 +1036,8 @@ mod decorators_tests {
     where
         F: FnOnce(Python<'_>),
     {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        let mut engine = MockEngineBuilder::default().with_find_cvar(
-            |cmd| cmd == "zmq_stats_enable",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            0..,
-        );
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        let mut engine = MockEngineBuilder::default();
         if let Some(game_state) = game_state {
             let serverinfo = if game_state.is_empty() {
                 String::new()
@@ -1525,17 +1512,12 @@ assert hook.__name__ == "on_team_switch_attempt"
 #[cfg(test)]
 mod decorator_signature_tests {
     use alloc::ffi::CString;
-    use core::borrow::BorrowMut;
 
     use pyo3::{exceptions::PyTypeError, intern, types::PyDict};
     use rstest::rstest;
 
     use super::register_decorated_handlers;
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             COMMANDS, commands::CommandInvoker, prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support::RestoredAttribute,
@@ -1560,17 +1542,8 @@ mod decorator_signature_tests {
     where
         F: FnOnce(Python<'_>),
     {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        let mut engine = MockEngineBuilder::default().with_find_cvar(
-            |cmd| cmd == "zmq_stats_enable",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            0..,
-        );
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        let mut engine = MockEngineBuilder::default();
         engine.run(|| {
             Python::attach(|py| {
                 COMMANDS.store(Some(
@@ -2327,9 +2300,7 @@ def threaded_func():
 
 #[cfg(test)]
 mod cvar_declaration_tests {
-    use core::borrow::BorrowMut;
 
-    use mockall::predicate;
     use pyo3::{
         exceptions::{PyAttributeError, PyValueError},
         intern,
@@ -2338,10 +2309,7 @@ mod cvar_declaration_tests {
 
     use super::register_declared_cvars;
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
+        composition,
         python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
         test_prelude::*,
     };
@@ -2362,32 +2330,27 @@ mod cvar_declaration_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn cvar_with_limits_is_created_with_the_limits(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "qlx_delay", |_| None, 1..)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_cvar_limit()
-                    .with(
-                        predicate::eq("qlx_delay"),
-                        predicate::eq("5"),
-                        predicate::eq("0"),
-                        predicate::eq("60"),
-                        predicate::eq(Some(1)),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let plugin_class = plugin_class(
-                        py,
-                        "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
+        let cvars = MemoryCvars::default();
+        let _guard = replace_cvars(cvars.clone());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let plugin_class = plugin_class(
+                    py,
+                    "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
                         'qlx_delay', 5, minimum=0, maximum=60, \
                         flags=shinqlx.CvarFlags.ARCHIVE)",
-                    );
+                );
 
-                    assert!(register_declared_cvars(&plugin_class).is_ok());
-                });
+                assert!(register_declared_cvars(&plugin_class).is_ok());
             });
+        });
+
+        assert_eq!(composition::cvars().get("qlx_delay"), Ok(Some("5".into())));
+        assert_eq!(
+            cvars.limits_of("qlx_delay"),
+            Some(("0".into(), "60".into()))
+        );
+        assert_eq!(cvars.flags_of("qlx_delay"), Some(1));
     }
 
     #[rstest]
@@ -2404,84 +2367,67 @@ mod cvar_declaration_tests {
         #[case] expected: &str,
     ) {
         let expected = expected.to_string();
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "qlx_value", |_| None, 1..)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .with(
-                        predicate::eq("qlx_value"),
-                        predicate::eq(expected),
-                        predicate::eq(Some(0)),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let plugin_class = plugin_class(
-                        py,
-                        &format!(
-                            "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
+        let cvars = MemoryCvars::default();
+        let _guard = replace_cvars(cvars.clone());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let plugin_class = plugin_class(
+                    py,
+                    &format!(
+                        "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
                             'qlx_value', {default})"
-                        ),
-                    );
+                    ),
+                );
 
-                    assert!(register_declared_cvars(&plugin_class).is_ok());
-                });
+                assert!(register_declared_cvars(&plugin_class).is_ok());
             });
+        });
+
+        assert_eq!(composition::cvars().get("qlx_value"), Ok(Some(expected)));
+        assert_eq!(cvars.flags_of("qlx_value"), Some(0));
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn cvar_without_default_is_not_created(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|_| true, |_| None, 0)
-            .configure(|mock_engine| {
-                mock_engine.expect_get_cvar().times(0);
-                mock_engine.expect_set_cvar_limit().times(0);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let plugin_class = plugin_class(
-                        py,
-                        "class declared_plugin(shinqlx.Plugin):\n    hostname = shinqlx.Cvar(\
+        let _guard = replace_cvars(MemoryCvars::default());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let plugin_class = plugin_class(
+                    py,
+                    "class declared_plugin(shinqlx.Plugin):\n    hostname = shinqlx.Cvar(\
                         'sv_hostname')",
-                    );
+                );
 
-                    assert!(register_declared_cvars(&plugin_class).is_ok());
-                });
+                assert!(register_declared_cvars(&plugin_class).is_ok());
             });
+        });
+
+        assert_eq!(composition::cvars().get("sv_hostname"), Ok(None));
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn existing_cvar_keeps_its_value(_pyshinqlx_setup: ()) {
-        let mut raw_cvar = CVarBuilder::default()
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_value",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .configure(|mock_engine| {
-                mock_engine.expect_get_cvar().times(0);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let plugin_class = plugin_class(
-                        py,
-                        "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
+        let _guard = replace_cvars(MemoryCvars::default().with("qlx_value", "existing"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let plugin_class = plugin_class(
+                    py,
+                    "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
                         'qlx_value', 'default')",
-                    );
+                );
 
-                    assert!(register_declared_cvars(&plugin_class).is_ok());
-                });
+                assert!(register_declared_cvars(&plugin_class).is_ok());
             });
+        });
+
+        assert_eq!(
+            composition::cvars().get("qlx_value"),
+            Ok(Some("existing".into()))
+        );
     }
 
     #[rstest]
@@ -2498,76 +2444,54 @@ mod cvar_declaration_tests {
         #[case] cvar_value: &str,
         #[case] expected: &str,
     ) {
-        let value = alloc::ffi::CString::new(cvar_value).expect("this should not happen");
-        let mut raw_cvar = CVarBuilder::default()
-            .string(value.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_value",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let plugin_class = plugin_class(
-                        py,
-                        &format!(
-                            "class declared_plugin(shinqlx.Plugin):\n    value = shinqlx.Cvar(\
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_value", cvar_value));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let plugin_class = plugin_class(
+                    py,
+                    &format!(
+                        "class declared_plugin(shinqlx.Plugin):\n    value = shinqlx.Cvar(\
                             'qlx_value', type={type_name})"
-                        ),
-                    );
+                    ),
+                );
 
-                    let instance = plugin_class.call0().expect("could not create plugin");
-                    let read = instance
-                        .getattr(intern!(py, "value"))
-                        .expect("could not read the field");
-                    let expected = py
-                        .eval(
-                            &alloc::ffi::CString::new(expected).expect("this should not happen"),
-                            None,
-                            None,
-                        )
-                        .expect("could not evaluate the expectation");
-                    assert!(read.eq(expected).expect("could not compare"));
-                });
+                let instance = plugin_class.call0().expect("could not create plugin");
+                let read = instance
+                    .getattr(intern!(py, "value"))
+                    .expect("could not read the field");
+                let expected = py
+                    .eval(
+                        &alloc::ffi::CString::new(expected).expect("this should not happen"),
+                        None,
+                        None,
+                    )
+                    .expect("could not evaluate the expectation");
+                assert!(read.eq(expected).expect("could not compare"));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn field_takes_its_type_from_the_default(_pyshinqlx_setup: ()) {
-        let value = c"2.5";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(value.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_value",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let plugin_class = plugin_class(
-                        py,
-                        "class declared_plugin(shinqlx.Plugin):\n    value = shinqlx.Cvar(\
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_value", "2.5"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let plugin_class = plugin_class(
+                    py,
+                    "class declared_plugin(shinqlx.Plugin):\n    value = shinqlx.Cvar(\
                         'qlx_value', 1.5)",
-                    );
+                );
 
-                    let read = plugin_class
-                        .call0()
-                        .and_then(|instance| instance.getattr(intern!(py, "value")))
-                        .and_then(|value| value.extract::<f64>());
+                let read = plugin_class
+                    .call0()
+                    .and_then(|instance| instance.getattr(intern!(py, "value")))
+                    .and_then(|value| value.extract::<f64>());
 
-                    assert!(read.is_ok_and(|value| (value - 2.5).abs() < f64::EPSILON));
-                });
+                assert!(read.is_ok_and(|value| (value - 2.5).abs() < f64::EPSILON));
             });
+        });
     }
 
     #[rstest]
@@ -2609,65 +2533,47 @@ mod cvar_declaration_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn inherited_declarations_are_registered_for_the_subclass(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "qlx_base", |_| None, 1..)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .with(
-                        predicate::eq("qlx_base"),
-                        predicate::eq("1"),
-                        predicate::eq(Some(0)),
-                    )
-                    .times(1..);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let plugin_class = plugin_class(
-                        py,
-                        "class base_plugin(shinqlx.Plugin):\n    base = shinqlx.Cvar(\
+        let cvars = MemoryCvars::default();
+        let _guard = replace_cvars(cvars.clone());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let plugin_class = plugin_class(
+                    py,
+                    "class base_plugin(shinqlx.Plugin):\n    base = shinqlx.Cvar(\
                         'qlx_base', 1)\n\n\
                         class declared_plugin(base_plugin):\n    pass",
-                    );
+                );
 
-                    assert!(register_declared_cvars(&plugin_class).is_ok());
-                    assert!(plugin_class.hasattr(intern!(py, "base")).unwrap_or(false));
-                });
+                assert!(register_declared_cvars(&plugin_class).is_ok());
+                assert!(plugin_class.hasattr(intern!(py, "base")).unwrap_or(false));
             });
+        });
+
+        assert_eq!(composition::cvars().get("qlx_base"), Ok(Some("1".into())));
+        assert_eq!(cvars.flags_of("qlx_base"), Some(0));
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn cvar_assigned_in_the_class_body_is_created_and_readable(_pyshinqlx_setup: ()) {
-        let value = c"12";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(value.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "qlx_count",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let plugin_class = plugin_class(
-                        py,
-                        "class declared_plugin(shinqlx.Plugin):\n    count = shinqlx.Cvar(\
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_count", "12"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let plugin_class = plugin_class(
+                    py,
+                    "class declared_plugin(shinqlx.Plugin):\n    count = shinqlx.Cvar(\
                         'qlx_count', 3)",
-                    );
+                );
 
-                    assert!(register_declared_cvars(&plugin_class).is_ok());
-                    let read = plugin_class
-                        .call0()
-                        .and_then(|instance| instance.getattr(intern!(py, "count")))
-                        .and_then(|value| value.extract::<i32>());
-                    assert_eq!(read.expect("could not read the cvar"), 12);
-                });
+                assert!(register_declared_cvars(&plugin_class).is_ok());
+                let read = plugin_class
+                    .call0()
+                    .and_then(|instance| instance.getattr(intern!(py, "count")))
+                    .and_then(|value| value.extract::<i32>());
+                assert_eq!(read.expect("could not read the cvar"), 12);
             });
+        });
     }
 
     #[rstest]

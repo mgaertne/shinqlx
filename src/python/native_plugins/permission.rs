@@ -174,17 +174,12 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 
 #[cfg(test)]
 mod permission_tests {
-    use core::borrow::BorrowMut;
 
     use pyo3::intern;
     use rstest::rstest;
 
     use super::Permission;
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             AbstractChannel, Player, Plugin, PythonReturnCodes,
             native_plugins::test_support::ServerCommands,
@@ -239,16 +234,10 @@ mod permission_tests {
         F: FnOnce(Fixtures<'_>),
     {
         let owner = c"76561198000000001";
-        let mut raw_owner_cvar = CVarBuilder::default()
-            .string(owner.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let raw_owner_cvar = owner.to_str().expect("test values are UTF-8");
 
-        let engine = MockEngineBuilder::default().with_find_cvar(
-            |cmd| cmd == "qlx_owner",
-            move |_| CVar::try_from(raw_owner_cvar.borrow_mut() as *mut cvar_t).ok(),
-            0..,
-        );
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", raw_owner_cvar));
+        let engine = MockEngineBuilder::default();
         let players = [players, &[(CALLER_ID, "Caller")]].concat();
         pyshinqlx_test_support::with_connected_players(engine, &players, || {
             let commands = ServerCommands::capture();

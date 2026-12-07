@@ -638,7 +638,7 @@ impl<'py> EventDispatcherMethods<'py> for Bound<'py, EventDispatcher> {
 
 #[cfg(test)]
 mod event_gate_tests {
-    use core::{borrow::BorrowMut, sync::atomic::Ordering};
+    use core::sync::atomic::Ordering;
 
     use rstest::rstest;
 
@@ -647,10 +647,6 @@ mod event_gate_tests {
         configure_no_debug_events, event_wanted,
     };
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             commands::CommandPriorities, events::set_event_listened_to, events_enum::EventName,
             prelude::*, pyshinqlx_test_support,
@@ -700,41 +696,31 @@ mod event_gate_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn a_hook_opens_the_gate_and_removing_it_closes_the_gate_again(_pyshinqlx_setup: ()) {
-        let cvar_string = c"1";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                with_closed_gate(|| {
-                    Python::attach(|py| {
-                        let dispatcher = Bound::new(py, WeaponFiredDispatcher::py_new(py))
-                            .expect("this should not happen");
-                        let hook = pyshinqlx_test_support::python_function_returning(
-                            py,
-                            &py.None().into_bound(py),
-                        );
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        MockEngineBuilder::default().run(|| {
+            with_closed_gate(|| {
+                Python::attach(|py| {
+                    let dispatcher = Bound::new(py, WeaponFiredDispatcher::py_new(py))
+                        .expect("this should not happen");
+                    let hook = pyshinqlx_test_support::python_function_returning(
+                        py,
+                        &py.None().into_bound(py),
+                    );
 
-                        dispatcher
-                            .as_super()
-                            .add_hook("test_plugin", &hook, CommandPriorities::PRI_NORMAL as i32)
-                            .expect("this should not happen");
-                        assert!(event_wanted(EventName::WeaponFired));
+                    dispatcher
+                        .as_super()
+                        .add_hook("test_plugin", &hook, CommandPriorities::PRI_NORMAL as i32)
+                        .expect("this should not happen");
+                    assert!(event_wanted(EventName::WeaponFired));
 
-                        dispatcher
-                            .as_super()
-                            .remove_hook("test_plugin", &hook, CommandPriorities::PRI_NORMAL as i32)
-                            .expect("this should not happen");
-                        assert!(!event_wanted(EventName::WeaponFired));
-                    });
+                    dispatcher
+                        .as_super()
+                        .remove_hook("test_plugin", &hook, CommandPriorities::PRI_NORMAL as i32)
+                        .expect("this should not happen");
+                    assert!(!event_wanted(EventName::WeaponFired));
                 });
             });
+        });
     }
 }
 
@@ -789,7 +775,6 @@ mod no_debug_events_tests {
 
 #[cfg(test)]
 mod event_dispatcher_tests {
-    use core::borrow::BorrowMut;
 
     use pyo3::{
         exceptions::{PyAssertionError, PyAttributeError, PyValueError},
@@ -800,10 +785,6 @@ mod event_dispatcher_tests {
 
     use super::{EventDispatcher, EventDispatcherMethods};
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             PythonReturnCodes, commands::CommandPriorities, prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
@@ -854,43 +835,32 @@ class CustomDispatcher(shinqlx.EventDispatcher):
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn has_hooks_with_a_hook_registered(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "plugin",
-                                pyshinqlx_test_support::python_function_returning(
-                                    py,
-                                    &py.None().into_bound(py),
-                                ),
-                                CommandPriorities::PRI_LOWEST as i32,
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "plugin",
+                            pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &py.None().into_bound(py),
                             ),
-                        )
-                        .expect("this should not happen");
+                            CommandPriorities::PRI_LOWEST as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    assert!(
-                        dispatcher
-                            .cast::<EventDispatcher>()
-                            .expect("this should not happen")
-                            .has_hooks()
-                    );
-                });
+                assert!(
+                    dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .has_hooks()
+                );
             });
+        });
     }
 
     #[rstest]
@@ -911,96 +881,85 @@ class CustomDispatcher(shinqlx.EventDispatcher):
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_plugins_with_plugins_registered(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "prio5_plugin",
-                                pyshinqlx_test_support::python_function_returning(
-                                    py,
-                                    &py.None().into_bound(py),
-                                ),
-                                CommandPriorities::PRI_LOWEST as i32,
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "prio5_plugin",
+                            pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &py.None().into_bound(py),
                             ),
-                        )
-                        .expect("this should not happen");
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "prio4_plugin",
-                                pyshinqlx_test_support::python_function_returning(
-                                    py,
-                                    &py.None().into_bound(py),
-                                ),
-                                CommandPriorities::PRI_LOW as i32,
+                            CommandPriorities::PRI_LOWEST as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "prio4_plugin",
+                            pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &py.None().into_bound(py),
                             ),
-                        )
-                        .expect("this should not happen");
+                            CommandPriorities::PRI_LOW as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "prio3_plugin",
-                                pyshinqlx_test_support::python_function_returning(
-                                    py,
-                                    &py.None().into_bound(py),
-                                ),
-                                CommandPriorities::PRI_NORMAL as i32,
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "prio3_plugin",
+                            pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &py.None().into_bound(py),
                             ),
-                        )
-                        .expect("this should not happen");
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "prio2_plugin",
-                                pyshinqlx_test_support::python_function_returning(
-                                    py,
-                                    &py.None().into_bound(py),
-                                ),
-                                CommandPriorities::PRI_HIGH as i32,
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "prio2_plugin",
+                            pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &py.None().into_bound(py),
                             ),
-                        )
-                        .expect("this should not happen");
+                            CommandPriorities::PRI_HIGH as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "prio1_plugin",
-                                pyshinqlx_test_support::python_function_returning(
-                                    py,
-                                    &py.None().into_bound(py),
-                                ),
-                                CommandPriorities::PRI_HIGHEST as i32,
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "prio1_plugin",
+                            pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &py.None().into_bound(py),
                             ),
-                        )
-                        .expect("this should not happen");
+                            CommandPriorities::PRI_HIGHEST as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    let result = dispatcher.getattr(intern!(py, "plugins"));
-                    assert!(result.is_ok_and(|value| {
-                        value.cast::<PyDict>().is_ok_and(|dict| dict.len() == 5)
-                    }));
-                });
+                let result = dispatcher.getattr(intern!(py, "plugins"));
+                assert!(result.is_ok_and(|value| {
+                    value.cast::<PyDict>().is_ok_and(|dict| dict.len() == 5)
+                }));
             });
+        });
     }
 
     #[rstest]
@@ -1023,318 +982,234 @@ class CustomDispatcher(shinqlx.EventDispatcher):
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_exception(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
+                let throws_exception_hook =
+                    pyshinqlx_test_support::python_function_raising_exception(py);
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "test_plugin",
+                            throws_exception_hook.unbind(),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    let throws_exception_hook =
-                        pyshinqlx_test_support::python_function_raising_exception(py);
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "test_plugin",
-                                throws_exception_hook.unbind(),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                        .expect("this should not happen");
-
-                    let result =
-                        dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                });
+                let result = dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .cast::<PyBool>()
+                        .is_ok_and(|bool_value| bool_value.is_true())
+                }));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_none(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
+                let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &py.None().into_bound(py),
+                );
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "test_plugin",
+                            returns_none_hook.unbind(),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &py.None().into_bound(py),
-                    );
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "test_plugin",
-                                returns_none_hook.unbind(),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                        .expect("this should not happen");
-
-                    let result =
-                        dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                });
+                let result = dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .cast::<PyBool>()
+                        .is_ok_and(|bool_value| bool_value.is_true())
+                }));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_ret_none(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
+                let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &(PythonReturnCodes::RET_NONE as i32),
+                );
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "test_plugin",
+                            returns_none_hook.unbind(),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &(PythonReturnCodes::RET_NONE as i32),
-                    );
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "test_plugin",
-                                returns_none_hook.unbind(),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                        .expect("this should not happen");
-
-                    let result =
-                        dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                });
+                let result = dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .cast::<PyBool>()
+                        .is_ok_and(|bool_value| bool_value.is_true())
+                }));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_ret_stop(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
+                let returns_stop_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &(PythonReturnCodes::RET_STOP as i32),
+                );
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "test_plugin",
+                            returns_stop_hook.unbind(),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    let returns_stop_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &(PythonReturnCodes::RET_STOP as i32),
-                    );
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "test_plugin",
-                                returns_stop_hook.unbind(),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                        .expect("this should not happen");
-
-                    let result =
-                        dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                });
+                let result = dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .cast::<PyBool>()
+                        .is_ok_and(|bool_value| bool_value.is_true())
+                }));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_ret_stop_event(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
+                let returns_stop_event_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &(PythonReturnCodes::RET_STOP_EVENT as i32),
+                );
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "test_plugin",
+                            returns_stop_event_hook.unbind(),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    let returns_stop_event_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &(PythonReturnCodes::RET_STOP_EVENT as i32),
-                    );
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "test_plugin",
-                                returns_stop_event_hook.unbind(),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                        .expect("this should not happen");
-
-                    let result =
-                        dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
+                let result = dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .cast::<PyBool>()
+                        .is_ok_and(|bool_value| !bool_value.is_true())
+                }));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_ret_stop_all(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
+                let returns_stop_all_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &(PythonReturnCodes::RET_STOP_ALL as i32),
+                );
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "test_plugin",
+                            returns_stop_all_hook.unbind(),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    let returns_stop_all_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &(PythonReturnCodes::RET_STOP_ALL as i32),
-                    );
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "test_plugin",
-                                returns_stop_all_hook.unbind(),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                        .expect("this should not happen");
-
-                    let result =
-                        dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
+                let result = dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .cast::<PyBool>()
+                        .is_ok_and(|bool_value| !bool_value.is_true())
+                }));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_when_handler_returns_string(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
+                let returns_string_hook =
+                    pyshinqlx_test_support::python_function_returning(py, &"return string");
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "test_plugin",
+                            returns_string_hook.unbind(),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    let returns_string_hook =
-                        pyshinqlx_test_support::python_function_returning(py, &"return string");
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "test_plugin",
-                                returns_string_hook.unbind(),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                        .expect("this should not happen");
-
-                    let result =
-                        dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                });
+                let result = dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .cast::<PyBool>()
+                        .is_ok_and(|bool_value| bool_value.is_true())
+                }));
             });
+        });
     }
 
     #[rstest]
@@ -1343,49 +1218,36 @@ class CustomDispatcher(shinqlx.EventDispatcher):
     fn dispatch_when_handler_returns_string_and_return_handler_throws_exception(
         _pyshinqlx_setup: (),
     ) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
+                let return_handler = pyshinqlx_test_support::python_function_raising_exception(py);
+                dispatcher
+                    .setattr(intern!(py, "handle_return"), return_handler)
+                    .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
-                    let return_handler =
-                        pyshinqlx_test_support::python_function_raising_exception(py);
-                    dispatcher
-                        .setattr(intern!(py, "handle_return"), return_handler)
-                        .expect("this should not happen");
+                let returns_string_hook =
+                    pyshinqlx_test_support::python_function_returning(py, &"return string");
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "test_plugin",
+                            returns_string_hook.unbind(),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    let returns_string_hook =
-                        pyshinqlx_test_support::python_function_returning(py, &"return string");
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "test_plugin",
-                                returns_string_hook.unbind(),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                        .expect("this should not happen");
-
-                    let result =
-                        dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                });
+                let result = dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .cast::<PyBool>()
+                        .is_ok_and(|bool_value| bool_value.is_true())
+                }));
             });
+        });
     }
 
     #[rstest]
@@ -1394,51 +1256,39 @@ class CustomDispatcher(shinqlx.EventDispatcher):
     fn dispatch_when_handler_returns_string_and_return_handler_returns_string(
         _pyshinqlx_setup: (),
     ) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
+                let return_handler = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &"return_handler string return",
+                );
+                dispatcher
+                    .setattr(intern!(py, "handle_return"), return_handler)
+                    .expect("this should not happen");
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
-                    let return_handler = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &"return_handler string return",
-                    );
-                    dispatcher
-                        .setattr(intern!(py, "handle_return"), return_handler)
-                        .expect("this should not happen");
+                let returns_string_hook =
+                    pyshinqlx_test_support::python_function_returning(py, &"return string");
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
+                        (
+                            "test_plugin",
+                            returns_string_hook.unbind(),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        ),
+                    )
+                    .expect("this should not happen");
 
-                    let returns_string_hook =
-                        pyshinqlx_test_support::python_function_returning(py, &"return string");
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "test_plugin",
-                                returns_string_hook.unbind(),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                        .expect("this should not happen");
-
-                    let result =
-                        dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>()
-                            .is_ok_and(|str_value| str_value == "return_handler string return")
-                    }));
-                });
+                let result = dispatcher.call_method1(intern!(py, "dispatch"), PyTuple::empty(py));
+                assert!(result.is_ok_and(|value| {
+                    value
+                        .extract::<String>()
+                        .is_ok_and(|str_value| str_value == "return_handler string return")
+                }));
             });
+        });
     }
 
     #[rstest]
@@ -1545,23 +1395,12 @@ class ZmqLessDispatcher(shinqlx.EventDispatcher):
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn add_hook_for_zmq_enabled_dispatcher_when_zmq_disabled(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let zmq_dispatcher = PyModule::from_code(
-                        py,
-                        cr#"
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let zmq_dispatcher = PyModule::from_code(
+                    py,
+                    cr#"
 import shinqlx
 
 class ZmqEnabledDispatcher(shinqlx.EventDispatcher):
@@ -1571,80 +1410,69 @@ class ZmqEnabledDispatcher(shinqlx.EventDispatcher):
     def __init__(self):
         super().__init__()
             "#,
-                        c"",
-                        c"",
-                    )
-                    .expect("this should not happen")
-                    .getattr(intern!(py, "ZmqEnabledDispatcher"))
-                    .expect("this should not happen")
-                    .call0()
-                    .expect("this should not happen");
+                    c"",
+                    c"",
+                )
+                .expect("this should not happen")
+                .getattr(intern!(py, "ZmqEnabledDispatcher"))
+                .expect("this should not happen")
+                .call0()
+                .expect("this should not happen");
 
-                    let default_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &py.None().into_bound(py),
-                    );
-                    let result = zmq_dispatcher.call_method1(
-                        intern!(py, "add_hook"),
-                        (
-                            "test_plugin",
-                            default_hook.unbind(),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        ),
-                    );
+                let default_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &py.None().into_bound(py),
+                );
+                let result = zmq_dispatcher.call_method1(
+                    intern!(py, "add_hook"),
+                    (
+                        "test_plugin",
+                        default_hook.unbind(),
+                        CommandPriorities::PRI_NORMAL as i32,
+                    ),
+                );
 
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyAssertionError>(py)));
-                });
+                assert!(result.is_err_and(|err| err.is_instance_of::<PyAssertionError>(py)));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn add_hook_when_handler_already_was_added(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
-
-                    let default_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &py.None().into_bound(py),
-                    );
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "test_plugin",
-                                default_hook.to_owned().unbind(),
-                                CommandPriorities::PRI_NORMAL as i32,
-                            ),
-                        )
-                        .expect("this should not happen");
-
-                    let result = dispatcher.call_method1(
+                let default_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &py.None().into_bound(py),
+                );
+                dispatcher
+                    .call_method1(
                         intern!(py, "add_hook"),
                         (
                             "test_plugin",
-                            default_hook.unbind(),
+                            default_hook.to_owned().unbind(),
                             CommandPriorities::PRI_NORMAL as i32,
                         ),
-                    );
+                    )
+                    .expect("this should not happen");
 
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-                });
+                let result = dispatcher.call_method1(
+                    intern!(py, "add_hook"),
+                    (
+                        "test_plugin",
+                        default_hook.unbind(),
+                        CommandPriorities::PRI_NORMAL as i32,
+                    ),
+                );
+
+                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
             });
+        });
     }
 
     #[rstest]
@@ -1713,49 +1541,38 @@ class NamelessDispatcher(shinqlx.EventDispatcher):
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn remove_hook_for_handler_that_was_added_with_different_priority(_pyshinqlx_setup: ()) {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = custom_dispatcher(py);
 
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = custom_dispatcher(py);
-
-                    let default_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &py.None().into_bound(py),
-                    );
-                    dispatcher
-                        .call_method1(
-                            intern!(py, "add_hook"),
-                            (
-                                "test_plugin",
-                                default_hook.to_owned().unbind(),
-                                CommandPriorities::PRI_LOWEST as i32,
-                            ),
-                        )
-                        .expect("this should not happen");
-
-                    let result = dispatcher.call_method1(
-                        intern!(py, "remove_hook"),
+                let default_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &py.None().into_bound(py),
+                );
+                dispatcher
+                    .call_method1(
+                        intern!(py, "add_hook"),
                         (
                             "test_plugin",
-                            default_hook.unbind(),
-                            CommandPriorities::PRI_HIGHEST as i32,
+                            default_hook.to_owned().unbind(),
+                            CommandPriorities::PRI_LOWEST as i32,
                         ),
-                    );
+                    )
+                    .expect("this should not happen");
 
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-                });
+                let result = dispatcher.call_method1(
+                    intern!(py, "remove_hook"),
+                    (
+                        "test_plugin",
+                        default_hook.unbind(),
+                        CommandPriorities::PRI_HIGHEST as i32,
+                    ),
+                );
+
+                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
             });
+        });
     }
 }
 

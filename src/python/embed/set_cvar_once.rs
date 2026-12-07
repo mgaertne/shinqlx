@@ -1,8 +1,4 @@
-use crate::{
-    engine::{FindCVar, GetCVar},
-    python,
-    python::prelude::*,
-};
+use crate::{composition, python::prelude::*};
 
 /// Sets a cvar if no cvar is already set.
 #[pyfunction]
@@ -20,22 +16,18 @@ pub(crate) fn pyshinqlx_set_cvar_once(
 /// Creates the cvar with the value unless it exists already.
 pub(crate) fn set_cvar_once(py: Python<'_>, name: &str, value: &str, flags: i32) -> PyResult<bool> {
     py.detach(|| {
-        python::with_main_engine(|main_engine| {
-            if main_engine.find_cvar(name).is_some() {
-                return Ok(false);
-            }
+        let cvars = composition::cvars();
+        if cvars.get(name)?.is_some() {
+            return Ok(false);
+        }
 
-            main_engine.get_cvar(name, value, Some(flags));
-            Ok(true)
-        })
+        cvars.create(name, value, Some(flags))?;
+        Ok(true)
     })
 }
 
 #[cfg(test)]
 mod set_cvar_once_tests {
-    use core::borrow::BorrowMut;
-
-    use mockall::predicate;
     use pretty_assertions::assert_eq;
     use pyo3::{
         exceptions::PyEnvironmentError,
@@ -45,10 +37,8 @@ mod set_cvar_once_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_flags, cvar_t},
-        },
+        composition,
+        engine::types::cvar_flags,
         python::{embed::pyshinqlx_set_cvar_once, prelude::*},
         test_prelude::*,
     };
@@ -72,85 +62,62 @@ mod set_cvar_once_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_cvar_once_for_not_existing_cvar(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .with(
-                        predicate::eq("sv_maxclients"),
-                        predicate::eq("64"),
-                        predicate::eq(Some(cvar_flags::CVAR_ROM as i32)),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                let result = Python::attach(|py| {
-                    pyshinqlx_set_cvar_once(
-                        py,
-                        "sv_maxclients",
-                        PyInt::new(py, 64i32).as_any(),
-                        cvar_flags::CVAR_ROM as i32,
-                    )
-                })
-                .unwrap();
-                assert_eq!(result, true);
-            });
+        let _cvars = replace_cvars(MemoryCvars::default());
+
+        let result = Python::attach(|py| {
+            pyshinqlx_set_cvar_once(
+                py,
+                "sv_maxclients",
+                PyInt::new(py, 64i32).as_any(),
+                cvar_flags::CVAR_ROM as i32,
+            )
+        })
+        .unwrap();
+
+        assert_eq!(result, true);
+        assert_eq!(
+            composition::cvars().get("sv_maxclients"),
+            Ok(Some("64".into()))
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_cvar_once_takes_the_parameter_names_of_minqlx(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|cmd| cmd == "sv_maxclients", |_| None, 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .with(
-                        predicate::eq("sv_maxclients"),
-                        predicate::eq("64"),
-                        predicate::eq(Some(0)),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                let result = Python::attach(|py| -> PyResult<bool> {
-                    let function = wrap_pyfunction!(pyshinqlx_set_cvar_once, py)?;
-                    let kwargs = PyDict::new(py);
-                    kwargs.set_item("name", "sv_maxclients")?;
-                    kwargs.set_item("value", "64")?;
-                    function.call((), Some(&kwargs))?.extract()
-                });
-                assert!(result.is_ok_and(|value| value));
-            });
+        let _cvars = replace_cvars(MemoryCvars::default());
+
+        let result = Python::attach(|py| -> PyResult<bool> {
+            let function = wrap_pyfunction!(pyshinqlx_set_cvar_once, py)?;
+            let kwargs = PyDict::new(py);
+            kwargs.set_item("name", "sv_maxclients")?;
+            kwargs.set_item("value", "64")?;
+            function.call((), Some(&kwargs))?.extract()
+        });
+
+        assert!(result.is_ok_and(|value| value));
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_cvar_once_for_already_existing_cvar(_pyshinqlx_setup: ()) {
-        let mut raw_cvar = CVarBuilder::default().build().unwrap();
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "sv_maxclients",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1,
+        let _cvars = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
+
+        let result = Python::attach(|py| {
+            pyshinqlx_set_cvar_once(
+                py,
+                "sv_maxclients",
+                PyString::intern(py, "64").as_any(),
+                cvar_flags::CVAR_ROM as i32,
             )
-            .configure(|mock_engine| {
-                mock_engine.expect_get_cvar().times(0);
-            })
-            .run(|| {
-                let result = Python::attach(|py| {
-                    pyshinqlx_set_cvar_once(
-                        py,
-                        "sv_maxclients",
-                        PyString::intern(py, "64").as_any(),
-                        cvar_flags::CVAR_ROM as i32,
-                    )
-                })
-                .unwrap();
-                assert_eq!(result, false);
-            });
+        })
+        .unwrap();
+
+        assert_eq!(result, false);
+        assert_eq!(
+            composition::cvars().get("sv_maxclients"),
+            Ok(Some("16".into()))
+        );
     }
 }
