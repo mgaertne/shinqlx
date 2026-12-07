@@ -457,41 +457,39 @@ mod set_map_subtitles_tests {
                 .with(CS_AUTHOR as u16, "Till 'Firestarter' Merker")
                 .with(CS_AUTHOR2 as u16, "Second author would go here"),
         );
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let _reset = PluginsVersionReset;
-                let shinqlx_module = py
-                    .import(intern!(py, "shinqlx"))
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            let _reset = PluginsVersionReset;
+            let shinqlx_module = py
+                .import(intern!(py, "shinqlx"))
+                .expect("this should not happen");
+            shinqlx_module
+                .setattr(intern!(py, "__plugins_version__"), "1.3.3.7")
+                .expect("this should not happen");
+            let result = set_map_subtitles(&shinqlx_module);
+            assert!(result.is_ok());
+            assert_eq!(
+                map_titles(),
+                MapTitles {
+                    title: "thunderstruck".to_string(),
+                    subtitle1: "Till 'Firestarter' Merker".to_string(),
+                    subtitle2: "Second author would go here".to_string(),
+                }
+            );
+            assert!(
                 shinqlx_module
-                    .setattr(intern!(py, "__plugins_version__"), "1.3.3.7")
-                    .expect("this should not happen");
-                let result = set_map_subtitles(&shinqlx_module);
-                assert!(result.is_ok());
-                assert_eq!(
-                    map_titles(),
-                    MapTitles {
-                        title: "thunderstruck".to_string(),
-                        subtitle1: "Till 'Firestarter' Merker".to_string(),
-                        subtitle2: "Second author would go here".to_string(),
-                    }
-                );
-                assert!(
-                    shinqlx_module
-                        .getattr(intern!(py, "_map_title"))
-                        .is_ok_and(|value| value.to_string() == "thunderstruck")
-                );
-                assert!(
-                    shinqlx_module
-                        .getattr(intern!(py, "_map_subtitle1"))
-                        .is_ok_and(|value| value.to_string() == "Till 'Firestarter' Merker")
-                );
-                assert!(
-                    shinqlx_module
-                        .getattr(intern!(py, "_map_subtitle2"))
-                        .is_ok_and(|value| value.to_string() == "Second author would go here")
-                );
-            });
+                    .getattr(intern!(py, "_map_title"))
+                    .is_ok_and(|value| value.to_string() == "thunderstruck")
+            );
+            assert!(
+                shinqlx_module
+                    .getattr(intern!(py, "_map_subtitle1"))
+                    .is_ok_and(|value| value.to_string() == "Till 'Firestarter' Merker")
+            );
+            assert!(
+                shinqlx_module
+                    .getattr(intern!(py, "_map_subtitle2"))
+                    .is_ok_and(|value| value.to_string() == "Second author would go here")
+            );
         });
     }
 
@@ -520,33 +518,31 @@ mod set_map_subtitles_tests {
                 .with(CS_AUTHOR as u16, "")
                 .with(CS_AUTHOR2 as u16, ""),
         );
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let _reset = PluginsVersionReset;
-                let shinqlx_module = py
-                    .import(intern!(py, "shinqlx"))
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            let _reset = PluginsVersionReset;
+            let shinqlx_module = py
+                .import(intern!(py, "shinqlx"))
+                .expect("this should not happen");
+            shinqlx_module
+                .delattr(intern!(py, "__plugins_version__"))
+                .expect("this should not happen");
+            let result = set_map_subtitles(&shinqlx_module);
+            assert!(result.is_ok());
+            assert!(
                 shinqlx_module
-                    .delattr(intern!(py, "__plugins_version__"))
-                    .expect("this should not happen");
-                let result = set_map_subtitles(&shinqlx_module);
-                assert!(result.is_ok());
-                assert!(
-                    shinqlx_module
-                        .getattr(intern!(py, "_map_title"))
-                        .is_ok_and(|value| value.to_string() == "thunderstruck")
-                );
-                assert!(
-                    shinqlx_module
-                        .getattr(intern!(py, "_map_subtitle1"))
-                        .is_ok_and(|value| value.to_string() == "")
-                );
-                assert!(
-                    shinqlx_module
-                        .getattr(intern!(py, "_map_subtitle2"))
-                        .is_ok_and(|value| value.to_string() == "")
-                );
-            });
+                    .getattr(intern!(py, "_map_title"))
+                    .is_ok_and(|value| value.to_string() == "thunderstruck")
+            );
+            assert!(
+                shinqlx_module
+                    .getattr(intern!(py, "_map_subtitle1"))
+                    .is_ok_and(|value| value.to_string() == "")
+            );
+            assert!(
+                shinqlx_module
+                    .getattr(intern!(py, "_map_subtitle2"))
+                    .is_ok_and(|value| value.to_string() == "")
+            );
         });
     }
 }

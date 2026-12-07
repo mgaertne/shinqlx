@@ -843,12 +843,10 @@ mod workshop_tests {
             .with(CS_SERVERINFO as u16, "\\mapname\\campgrounds")
             .with(CS_STEAM_WORKSHOP_IDS as u16, "1234 5678");
         let _configstrings = replace_configstrings(configstrings.clone());
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let result = Workshop::handle_map(&workshop_plugin(py), &PyTuple::empty(py), None);
+        Python::attach(|py| {
+            let result = Workshop::handle_map(&workshop_plugin(py), &PyTuple::empty(py), None);
 
-                assert!(result.is_ok());
-            });
+            assert!(result.is_ok());
         });
 
         assert_eq!(
@@ -871,12 +869,10 @@ mod workshop_tests {
             .with(CS_SERVERINFO as u16, "\\mapname\\campgrounds")
             .with(CS_STEAM_WORKSHOP_IDS as u16, "1234 5678");
         let _configstrings = replace_configstrings(configstrings.clone());
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let result = add_references(&workshop_plugin(py));
+        Python::attach(|py| {
+            let result = add_references(&workshop_plugin(py));
 
-                assert!(result.is_ok());
-            });
+            assert!(result.is_ok());
         });
 
         assert_eq!(
@@ -891,12 +887,10 @@ mod workshop_tests {
     fn handle_map_without_a_game_does_nothing(_pyshinqlx_setup: ()) {
         let _configstrings =
             replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, ""));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let result = Workshop::handle_map(&workshop_plugin(py), &PyTuple::empty(py), None);
+        Python::attach(|py| {
+            let result = Workshop::handle_map(&workshop_plugin(py), &PyTuple::empty(py), None);
 
-                assert!(result.is_ok());
-            });
+            assert!(result.is_ok());
         });
     }
 
@@ -1433,27 +1427,23 @@ mod workshop_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn an_unknown_subcommand_answers_with_the_usage(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let plugin = workshop_plugin(py);
-                let channel = super::super::test_support::named_channel(py, "test");
+        Python::attach(|py| {
+            let plugin = workshop_plugin(py);
+            let channel = super::super::test_support::named_channel(py, "test");
 
-                for words in [
-                    vec!["workshop"],
-                    vec!["workshop", "frobnicate"],
-                    vec!["workshop", "add"],
-                ] {
-                    let result = Workshop::cmd_workshop(
-                        &plugin,
-                        &py.None().into_bound(py),
-                        words.into_iter().map(str::to_owned).collect(),
-                        &channel,
-                    );
-                    assert!(
-                        result.is_ok_and(|code| code == Some(PythonReturnCodes::RET_USAGE as i32))
-                    );
-                }
-            });
+            for words in [
+                vec!["workshop"],
+                vec!["workshop", "frobnicate"],
+                vec!["workshop", "add"],
+            ] {
+                let result = Workshop::cmd_workshop(
+                    &plugin,
+                    &py.None().into_bound(py),
+                    words.into_iter().map(str::to_owned).collect(),
+                    &channel,
+                );
+                assert!(result.is_ok_and(|code| code == Some(PythonReturnCodes::RET_USAGE as i32)));
+            }
         });
     }
 }

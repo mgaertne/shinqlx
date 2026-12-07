@@ -81,13 +81,11 @@ mod get_userinfo_tests {
             0,
         ));
 
-        MockEngineBuilder::default().run(|| {
-            let userinfo = Python::attach(|py| pyshinqlx_get_userinfo(py, 2));
-            assert_eq!(
-                userinfo.expect("result was not OK"),
-                Some("asdf".to_string())
-            );
-        });
+        let userinfo = Python::attach(|py| pyshinqlx_get_userinfo(py, 2));
+        assert_eq!(
+            userinfo.expect("result was not OK"),
+            Some("asdf".to_string())
+        );
     }
 
     #[rstest]
@@ -103,10 +101,8 @@ mod get_userinfo_tests {
             0,
         ));
 
-        MockEngineBuilder::default().run(|| {
-            let userinfo = Python::attach(|py| pyshinqlx_get_userinfo(py, 2));
-            assert_eq!(userinfo.expect("result was not OK"), None);
-        });
+        let userinfo = Python::attach(|py| pyshinqlx_get_userinfo(py, 2));
+        assert_eq!(userinfo.expect("result was not OK"), None);
     }
 
     #[rstest]
@@ -122,12 +118,10 @@ mod get_userinfo_tests {
             0,
         ));
 
-        MockEngineBuilder::default().run(|| {
-            let userinfo = Python::attach(|py| pyshinqlx_get_userinfo(py, 2));
-            assert_eq!(
-                userinfo.expect("result was not OK"),
-                Some("asdf".to_string())
-            );
-        });
+        let userinfo = Python::attach(|py| pyshinqlx_get_userinfo(py, 2));
+        assert_eq!(
+            userinfo.expect("result was not OK"),
+            Some("asdf".to_string())
+        );
     }
 }

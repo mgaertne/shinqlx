@@ -74,11 +74,9 @@ mod get_player_info_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_player_info_for_client_id_above_max_clients(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_player_info(py, 65);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        Python::attach(|py| {
+            let result = pyshinqlx_player_info(py, 65);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 

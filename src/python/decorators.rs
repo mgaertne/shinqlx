@@ -1045,22 +1045,20 @@ mod decorators_tests {
             MemoryConfigstrings::default().with(CS_SERVERINFO as u16, serverinfo),
         );
 
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let event_dispatchers = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatchers
-                    .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                    .expect("could not add team switch attempt dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatchers.unbind().into()));
-                COMMANDS.store(Some(
-                    Py::new(py, CommandInvoker::py_new())
-                        .expect("could not create command invoker")
-                        .into(),
-                ));
+        Python::attach(|py| {
+            let event_dispatchers =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatchers
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add team switch attempt dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatchers.unbind().into()));
+            COMMANDS.store(Some(
+                Py::new(py, CommandInvoker::py_new())
+                    .expect("could not create command invoker")
+                    .into(),
+            ));
 
-                test(py);
-            });
+            test(py);
         });
     }
 
@@ -2330,17 +2328,15 @@ mod cvar_declaration_tests {
     fn cvar_with_limits_is_created_with_the_limits(_pyshinqlx_setup: ()) {
         let cvars = MemoryCvars::default();
         let _guard = replace_cvars(cvars.clone());
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let plugin_class = plugin_class(
-                    py,
-                    "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
-                        'qlx_delay', 5, minimum=0, maximum=60, \
-                        flags=shinqlx.CvarFlags.ARCHIVE)",
-                );
+        Python::attach(|py| {
+            let plugin_class = plugin_class(
+                py,
+                "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
+                    'qlx_delay', 5, minimum=0, maximum=60, \
+                    flags=shinqlx.CvarFlags.ARCHIVE)",
+            );
 
-                assert!(register_declared_cvars(&plugin_class).is_ok());
-            });
+            assert!(register_declared_cvars(&plugin_class).is_ok());
         });
 
         assert_eq!(composition::cvars().get("qlx_delay"), Ok(Some("5".into())));
@@ -2367,18 +2363,16 @@ mod cvar_declaration_tests {
         let expected = expected.to_string();
         let cvars = MemoryCvars::default();
         let _guard = replace_cvars(cvars.clone());
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let plugin_class = plugin_class(
-                    py,
-                    &format!(
-                        "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
-                            'qlx_value', {default})"
-                    ),
-                );
+        Python::attach(|py| {
+            let plugin_class = plugin_class(
+                py,
+                &format!(
+                    "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
+                        'qlx_value', {default})"
+                ),
+            );
 
-                assert!(register_declared_cvars(&plugin_class).is_ok());
-            });
+            assert!(register_declared_cvars(&plugin_class).is_ok());
         });
 
         assert_eq!(composition::cvars().get("qlx_value"), Ok(Some(expected)));
@@ -2390,16 +2384,14 @@ mod cvar_declaration_tests {
     #[serial]
     fn cvar_without_default_is_not_created(_pyshinqlx_setup: ()) {
         let _guard = replace_cvars(MemoryCvars::default());
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let plugin_class = plugin_class(
-                    py,
-                    "class declared_plugin(shinqlx.Plugin):\n    hostname = shinqlx.Cvar(\
-                        'sv_hostname')",
-                );
+        Python::attach(|py| {
+            let plugin_class = plugin_class(
+                py,
+                "class declared_plugin(shinqlx.Plugin):\n    hostname = shinqlx.Cvar(\
+                    'sv_hostname')",
+            );
 
-                assert!(register_declared_cvars(&plugin_class).is_ok());
-            });
+            assert!(register_declared_cvars(&plugin_class).is_ok());
         });
 
         assert_eq!(composition::cvars().get("sv_hostname"), Ok(None));
@@ -2410,16 +2402,14 @@ mod cvar_declaration_tests {
     #[serial]
     fn existing_cvar_keeps_its_value(_pyshinqlx_setup: ()) {
         let _guard = replace_cvars(MemoryCvars::default().with("qlx_value", "existing"));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let plugin_class = plugin_class(
-                    py,
-                    "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
-                        'qlx_value', 'default')",
-                );
+        Python::attach(|py| {
+            let plugin_class = plugin_class(
+                py,
+                "class declared_plugin(shinqlx.Plugin):\n    unused = shinqlx.Cvar(\
+                    'qlx_value', 'default')",
+            );
 
-                assert!(register_declared_cvars(&plugin_class).is_ok());
-            });
+            assert!(register_declared_cvars(&plugin_class).is_ok());
         });
 
         assert_eq!(
@@ -2443,29 +2433,27 @@ mod cvar_declaration_tests {
         #[case] expected: &str,
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_value", cvar_value));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let plugin_class = plugin_class(
-                    py,
-                    &format!(
-                        "class declared_plugin(shinqlx.Plugin):\n    value = shinqlx.Cvar(\
-                            'qlx_value', type={type_name})"
-                    ),
-                );
+        Python::attach(|py| {
+            let plugin_class = plugin_class(
+                py,
+                &format!(
+                    "class declared_plugin(shinqlx.Plugin):\n    value = shinqlx.Cvar(\
+                        'qlx_value', type={type_name})"
+                ),
+            );
 
-                let instance = plugin_class.call0().expect("could not create plugin");
-                let read = instance
-                    .getattr(intern!(py, "value"))
-                    .expect("could not read the field");
-                let expected = py
-                    .eval(
-                        &alloc::ffi::CString::new(expected).expect("this should not happen"),
-                        None,
-                        None,
-                    )
-                    .expect("could not evaluate the expectation");
-                assert!(read.eq(expected).expect("could not compare"));
-            });
+            let instance = plugin_class.call0().expect("could not create plugin");
+            let read = instance
+                .getattr(intern!(py, "value"))
+                .expect("could not read the field");
+            let expected = py
+                .eval(
+                    &alloc::ffi::CString::new(expected).expect("this should not happen"),
+                    None,
+                    None,
+                )
+                .expect("could not evaluate the expectation");
+            assert!(read.eq(expected).expect("could not compare"));
         });
     }
 
@@ -2474,21 +2462,19 @@ mod cvar_declaration_tests {
     #[serial]
     fn field_takes_its_type_from_the_default(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_value", "2.5"));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let plugin_class = plugin_class(
-                    py,
-                    "class declared_plugin(shinqlx.Plugin):\n    value = shinqlx.Cvar(\
-                        'qlx_value', 1.5)",
-                );
+        Python::attach(|py| {
+            let plugin_class = plugin_class(
+                py,
+                "class declared_plugin(shinqlx.Plugin):\n    value = shinqlx.Cvar(\
+                    'qlx_value', 1.5)",
+            );
 
-                let read = plugin_class
-                    .call0()
-                    .and_then(|instance| instance.getattr(intern!(py, "value")))
-                    .and_then(|value| value.extract::<f64>());
+            let read = plugin_class
+                .call0()
+                .and_then(|instance| instance.getattr(intern!(py, "value")))
+                .and_then(|value| value.extract::<f64>());
 
-                assert!(read.is_ok_and(|value| (value - 2.5).abs() < f64::EPSILON));
-            });
+            assert!(read.is_ok_and(|value| (value - 2.5).abs() < f64::EPSILON));
         });
     }
 
@@ -2533,18 +2519,16 @@ mod cvar_declaration_tests {
     fn inherited_declarations_are_registered_for_the_subclass(_pyshinqlx_setup: ()) {
         let cvars = MemoryCvars::default();
         let _guard = replace_cvars(cvars.clone());
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let plugin_class = plugin_class(
-                    py,
-                    "class base_plugin(shinqlx.Plugin):\n    base = shinqlx.Cvar(\
-                        'qlx_base', 1)\n\n\
-                        class declared_plugin(base_plugin):\n    pass",
-                );
+        Python::attach(|py| {
+            let plugin_class = plugin_class(
+                py,
+                "class base_plugin(shinqlx.Plugin):\n    base = shinqlx.Cvar(\
+                    'qlx_base', 1)\n\n\
+                    class declared_plugin(base_plugin):\n    pass",
+            );
 
-                assert!(register_declared_cvars(&plugin_class).is_ok());
-                assert!(plugin_class.hasattr(intern!(py, "base")).unwrap_or(false));
-            });
+            assert!(register_declared_cvars(&plugin_class).is_ok());
+            assert!(plugin_class.hasattr(intern!(py, "base")).unwrap_or(false));
         });
 
         assert_eq!(composition::cvars().get("qlx_base"), Ok(Some("1".into())));
@@ -2556,21 +2540,19 @@ mod cvar_declaration_tests {
     #[serial]
     fn cvar_assigned_in_the_class_body_is_created_and_readable(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_count", "12"));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let plugin_class = plugin_class(
-                    py,
-                    "class declared_plugin(shinqlx.Plugin):\n    count = shinqlx.Cvar(\
-                        'qlx_count', 3)",
-                );
+        Python::attach(|py| {
+            let plugin_class = plugin_class(
+                py,
+                "class declared_plugin(shinqlx.Plugin):\n    count = shinqlx.Cvar(\
+                    'qlx_count', 3)",
+            );
 
-                assert!(register_declared_cvars(&plugin_class).is_ok());
-                let read = plugin_class
-                    .call0()
-                    .and_then(|instance| instance.getattr(intern!(py, "count")))
-                    .and_then(|value| value.extract::<i32>());
-                assert_eq!(read.expect("could not read the cvar"), 12);
-            });
+            assert!(register_declared_cvars(&plugin_class).is_ok());
+            let read = plugin_class
+                .call0()
+                .and_then(|instance| instance.getattr(intern!(py, "count")))
+                .and_then(|value| value.extract::<i32>());
+            assert_eq!(read.expect("could not read the cvar"), 12);
         });
     }
 

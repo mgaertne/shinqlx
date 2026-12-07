@@ -32,9 +32,7 @@ mod console_command_tests {
     #[serial]
     fn console_command_with_main_engine_set(_pyshinqlx_setup: ()) {
         let _console = replace_console(MemoryConsole::default().expecting("asdf", 1));
-        MockEngineBuilder::default().run(|| {
-            let result = Python::attach(|py| pyshinqlx_console_command(py, "asdf"));
-            assert!(result.is_ok());
-        });
+        let result = Python::attach(|py| pyshinqlx_console_command(py, "asdf"));
+        assert!(result.is_ok());
     }
 }

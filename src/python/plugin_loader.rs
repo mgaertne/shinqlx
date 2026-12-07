@@ -597,30 +597,28 @@ mod native_plugin_loading_tests {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_zmq_cvar));
         let _configstrings =
             replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, ""));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let plugin_class = py.get_type::<Plugin>();
-                let _restore_loaded_plugins =
-                    RestoredAttribute::capture(plugin_class.as_any(), "_loaded_plugins");
-                plugin_class
-                    .setattr(intern!(py, "_loaded_plugins"), PyDict::new(py))
-                    .expect("could not set loaded plugins");
+        Python::attach(|py| {
+            let plugin_class = py.get_type::<Plugin>();
+            let _restore_loaded_plugins =
+                RestoredAttribute::capture(plugin_class.as_any(), "_loaded_plugins");
+            plugin_class
+                .setattr(intern!(py, "_loaded_plugins"), PyDict::new(py))
+                .expect("could not set loaded plugins");
 
-                let event_dispatchers = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatchers
-                    .add_dispatcher(&py.get_type::<MapDispatcher>())
-                    .expect("could not add map dispatcher");
-                event_dispatchers
-                    .add_dispatcher(&py.get_type::<UnloadDispatcher>())
-                    .expect("could not add unload dispatcher");
-                event_dispatchers
-                    .add_dispatcher(&py.get_type::<ConsolePrintDispatcher>())
-                    .expect("could not add console print dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatchers.unbind().into()));
+            let event_dispatchers =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatchers
+                .add_dispatcher(&py.get_type::<MapDispatcher>())
+                .expect("could not add map dispatcher");
+            event_dispatchers
+                .add_dispatcher(&py.get_type::<UnloadDispatcher>())
+                .expect("could not add unload dispatcher");
+            event_dispatchers
+                .add_dispatcher(&py.get_type::<ConsolePrintDispatcher>())
+                .expect("could not add console print dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatchers.unbind().into()));
 
-                test(py);
-            });
+            test(py);
         });
     }
 
@@ -1005,11 +1003,9 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
     #[serial]
     fn load_preset_plugin_with_misconfigured_plugin_path_cvar(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default());
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let result = load_preset_plugins(py);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PluginLoadError>(py)));
-            });
+        Python::attach(|py| {
+            let result = load_preset_plugins(py);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PluginLoadError>(py)));
         });
     }
 
@@ -1031,46 +1027,45 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
                 .with("qlx_pluginsPath", raw_pluginspath_cvar)
                 .with("qlx_plugins", raw_plugins_cvar),
         );
-        MockEngineBuilder::default()
-            .run(|| {
-                Python::attach(|py| {
-                    capture::install();
-                    let mark = capture::mark();
-                    py.import(intern!(py, "sys"))
-                        .and_then(|sys_module| {
-                            let full_temp_dir = TEMP_DIR
-                                .path()
-                                .canonicalize()
-                                .expect("this should not happen");
-                            sys_module
-                                .getattr(intern!(py, "path"))
-                                .and_then(|sys_path_module| {
-                                    sys_path_module.call_method1(
-                                        intern!(py, "append"),
-                                        (full_temp_dir.to_string_lossy(),),
-                                    )
-                                })
-                        })
+        Python::attach(|py| {
+            capture::install();
+            let mark = capture::mark();
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
                         .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                    let result = load_preset_plugins(py);
+            let result = load_preset_plugins(py);
 
-                    let lines = capture::records_since(mark)
-                        .into_iter()
-                        .map(|(.., line)| line)
-                        .collect::<Vec<_>>();
-                    assert!(result.is_ok());
-                    let summaries = lines
-                        .iter()
-                        .filter(|line| line.contains("from qlx_plugins could not be loaded"))
-                        .collect::<Vec<_>>();
-                    assert_eq!(
-                        summaries,
-                        ["Plugin 'no_such_plugin' from qlx_plugins could not be loaded, see the error above."],
-                        "{lines:?}"
-                    );
-                });
-            });
+            let lines = capture::records_since(mark)
+                .into_iter()
+                .map(|(.., line)| line)
+                .collect::<Vec<_>>();
+            assert!(result.is_ok());
+            let summaries = lines
+                .iter()
+                .filter(|line| line.contains("from qlx_plugins could not be loaded"))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                summaries,
+                [
+                    "Plugin 'no_such_plugin' from qlx_plugins could not be loaded, see the error above."
+                ],
+                "{lines:?}"
+            );
+        });
     }
 
     #[rstest]
@@ -1088,28 +1083,26 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
                 .with("qlx_pluginsPath", raw_pluginspath_cvar)
                 .with("qlx_plugins", raw_plugins_cvar),
         );
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                let result = load_preset_plugins(py);
-                assert!(result.is_ok());
-            });
+            let result = load_preset_plugins(py);
+            assert!(result.is_ok());
         });
     }
 
@@ -1128,28 +1121,26 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
                 .with("qlx_pluginsPath", raw_pluginspath_cvar)
                 .with("qlx_plugins", raw_plugins_cvar),
         );
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                let result = load_preset_plugins(py);
-                assert!(result.is_ok());
-            });
+            let result = load_preset_plugins(py);
+            assert!(result.is_ok());
         });
     }
 
@@ -1168,28 +1159,26 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
                 .with("qlx_pluginsPath", raw_pluginspath_cvar)
                 .with("qlx_plugins", raw_plugins_cvar),
         );
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                let result = load_preset_plugins(py);
-                assert!(result.is_ok());
-            });
+            let result = load_preset_plugins(py);
+            assert!(result.is_ok());
         });
     }
 
@@ -1228,28 +1217,26 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
 
         let _cvars =
             replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_pluginspath_cvar));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                let result = load_plugin(py, "not_existing_plugin");
-                assert!(result.is_err_and(|err| err.is_instance_of::<PluginLoadError>(py)));
-            });
+            let result = load_plugin(py, "not_existing_plugin");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PluginLoadError>(py)));
         });
     }
 
@@ -1263,28 +1250,26 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
 
         let _cvars =
             replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_pluginspath_cvar));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                let result = load_plugin(py, "noclass_plugin");
-                assert!(result.is_err_and(|err| err.is_instance_of::<PluginLoadError>(py)));
-            });
+            let result = load_plugin(py, "noclass_plugin");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PluginLoadError>(py)));
         });
     }
 
@@ -1301,28 +1286,26 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
 
         let _cvars =
             replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_pluginspath_cvar));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                let result = load_plugin(py, "nosubclass_plugin");
-                assert!(result.is_err_and(|err| err.is_instance_of::<PluginLoadError>(py)));
-            });
+            let result = load_plugin(py, "nosubclass_plugin");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PluginLoadError>(py)));
         });
     }
 
@@ -1336,28 +1319,26 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
 
         let _cvars =
             replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_pluginspath_cvar));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                let result = load_plugin(py, "test_plugin");
-                assert!(result.is_ok());
-            });
+            let result = load_plugin(py, "test_plugin");
+            assert!(result.is_ok());
         });
     }
 
@@ -1376,44 +1357,42 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
                 .with("qlx_pluginsPath", raw_pluginspath_cvar)
                 .with("zmq_stats_enable", raw_zmq_cvar),
         );
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                let event_dispatchers = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatchers
-                    .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                    .expect("could not add team switch attempt dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatchers.unbind().into()));
+            let event_dispatchers =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatchers
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add team switch attempt dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatchers.unbind().into()));
 
-                let result = load_plugin(py, "test_decorated_plugin");
-                assert!(result.is_ok());
+            let result = load_plugin(py, "test_decorated_plugin");
+            assert!(result.is_ok());
 
-                let hooks = py
-                    .get_type::<Plugin>()
-                    .getattr(intern!(py, "_loaded_plugins"))
-                    .and_then(|loaded_plugins| loaded_plugins.get_item("test_decorated_plugin"))
-                    .and_then(|plugin| plugin.getattr(intern!(py, "hooks")))
-                    .and_then(|hooks| hooks.len())
-                    .expect("could not get the hooks of the loaded plugin");
-                assert_eq!(hooks, 1);
-            });
+            let hooks = py
+                .get_type::<Plugin>()
+                .getattr(intern!(py, "_loaded_plugins"))
+                .and_then(|loaded_plugins| loaded_plugins.get_item("test_decorated_plugin"))
+                .and_then(|plugin| plugin.getattr(intern!(py, "hooks")))
+                .and_then(|hooks| hooks.len())
+                .expect("could not get the hooks of the loaded plugin");
+            assert_eq!(hooks, 1);
         });
     }
 
@@ -1427,37 +1406,35 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
 
         let _cvars =
             replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_pluginspath_cvar));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<UnloadDispatcher>())
-                    .expect("could not add unload dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<UnloadDispatcher>())
+                .expect("could not add unload dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                load_plugin(py, "test_plugin").expect("this should not happen");
+            load_plugin(py, "test_plugin").expect("this should not happen");
 
-                let result = load_plugin(py, "test_plugin");
-                assert!(result.is_ok());
-            });
+            let result = load_plugin(py, "test_plugin");
+            assert!(result.is_ok());
         });
     }
 
@@ -1474,33 +1451,31 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
 
         let _cvars =
             replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_pluginspath_cvar));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                py.import(intern!(py, "shinqlx"))
-                    .expect("this should not happen");
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            py.import(intern!(py, "shinqlx"))
+                .expect("this should not happen");
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                load_plugin(py, "test_plugin").expect("this should not happen");
+            load_plugin(py, "test_plugin").expect("this should not happen");
 
-                EVENT_DISPATCHERS.store(None);
-                let result = load_plugin(py, "test_plugin");
-                assert!(result.is_ok());
-            });
+            EVENT_DISPATCHERS.store(None);
+            let result = load_plugin(py, "test_plugin");
+            assert!(result.is_ok());
         });
     }
 
@@ -1527,39 +1502,37 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
 
         let _cvars =
             replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_pluginspath_cvar));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<UnloadDispatcher>())
-                    .expect("could not add unload dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.clone().unbind().into()));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<UnloadDispatcher>())
+                .expect("could not add unload dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.clone().unbind().into()));
 
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                load_plugin(py, "test_plugin").expect("this should not happen");
+            load_plugin(py, "test_plugin").expect("this should not happen");
 
-                EVENT_DISPATCHERS.store(None);
+            EVENT_DISPATCHERS.store(None);
 
-                let result = unload_plugin(py, "test_plugin");
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-            });
+            let result = unload_plugin(py, "test_plugin");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
         });
     }
 
@@ -1576,41 +1549,39 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
 
         let _cvars =
             replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_pluginspath_cvar));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<UnloadDispatcher>())
-                    .expect("could not add unload dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<UnloadDispatcher>())
+                .expect("could not add unload dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                load_plugin(py, "test_plugin").expect("this should not happen");
+            load_plugin(py, "test_plugin").expect("this should not happen");
 
-                py.get_type::<Plugin>()
-                    .setattr(intern!(py, "_loaded_plugins"), PyDict::new(py))
-                    .expect("this should not happen");
+            py.get_type::<Plugin>()
+                .setattr(intern!(py, "_loaded_plugins"), PyDict::new(py))
+                .expect("this should not happen");
 
-                let result = unload_plugin(py, "test_plugin");
-                assert!(result.is_err_and(|err| err.is_instance_of::<PluginUnloadError>(py)));
-            });
+            let result = unload_plugin(py, "test_plugin");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PluginUnloadError>(py)));
         });
     }
 
@@ -1624,37 +1595,35 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
 
         let _cvars =
             replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_pluginspath_cvar));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<UnloadDispatcher>())
-                    .expect("could not add unload dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<UnloadDispatcher>())
+                .expect("could not add unload dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                load_plugin(py, "test_plugin").expect("this should not happen");
+            load_plugin(py, "test_plugin").expect("this should not happen");
 
-                let result = unload_plugin(py, "test_plugin");
-                assert!(result.is_ok());
-            });
+            let result = unload_plugin(py, "test_plugin");
+            assert!(result.is_ok());
         });
     }
 
@@ -1676,40 +1645,38 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
                 .with("qlx_pluginsPath", raw_pluginspath_cvar)
                 .with("zmq_stats_enable", raw_zmq_cvar),
         );
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<UnloadDispatcher>())
-                    .expect("could not add unload dispatcher");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<GameEndDispatcher>())
-                    .expect("could not add unload dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<UnloadDispatcher>())
+                .expect("could not add unload dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<GameEndDispatcher>())
+                .expect("could not add unload dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                load_plugin(py, "test_cmd_hook_plugin").expect("this should not happen");
+            load_plugin(py, "test_cmd_hook_plugin").expect("this should not happen");
 
-                let result = unload_plugin(py, "test_cmd_hook_plugin");
-                assert!(result.is_ok());
-            });
+            let result = unload_plugin(py, "test_cmd_hook_plugin");
+            assert!(result.is_ok());
         });
     }
 
@@ -1723,37 +1690,35 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
 
         let _cvars =
             replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_pluginspath_cvar));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<UnloadDispatcher>())
-                    .expect("could not add unload dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<UnloadDispatcher>())
+                .expect("could not add unload dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                load_plugin(py, "test_plugin").expect("this should not happen");
+            load_plugin(py, "test_plugin").expect("this should not happen");
 
-                let result = reload_plugin(py, "test_plugin");
-                assert!(result.is_ok());
-            });
+            let result = reload_plugin(py, "test_plugin");
+            assert!(result.is_ok());
         });
     }
 
@@ -1771,27 +1736,25 @@ class test_cmd_hook_plugin(shinqlx.Plugin):
                 .with("qlx_pluginsPath", raw_pluginspath_cvar)
                 .with("zmq_stats_enable", raw_zmq_cvar),
         );
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                py.import(intern!(py, "sys"))
-                    .and_then(|sys_module| {
-                        let full_temp_dir = TEMP_DIR
-                            .path()
-                            .canonicalize()
-                            .expect("this should not happen");
-                        sys_module
-                            .getattr(intern!(py, "path"))
-                            .and_then(|sys_path_module| {
-                                sys_path_module.call_method1(
-                                    intern!(py, "append"),
-                                    (full_temp_dir.to_string_lossy(),),
-                                )
-                            })
-                    })
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            py.import(intern!(py, "sys"))
+                .and_then(|sys_module| {
+                    let full_temp_dir = TEMP_DIR
+                        .path()
+                        .canonicalize()
+                        .expect("this should not happen");
+                    sys_module
+                        .getattr(intern!(py, "path"))
+                        .and_then(|sys_path_module| {
+                            sys_path_module.call_method1(
+                                intern!(py, "append"),
+                                (full_temp_dir.to_string_lossy(),),
+                            )
+                        })
+                })
+                .expect("this should not happen");
 
-                test(py);
-            });
+            test(py);
         });
     }
 

@@ -235,42 +235,40 @@ mod pyshinqlx_configure_logger_tests {
                 .with("qlx_logs", "10")
                 .with("qlx_logsSize", "1024"),
         );
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                clear_handlers(py);
+        Python::attach(|py| {
+            clear_handlers(py);
 
-                let result = pyshinqlx_configure_logger(py);
-                assert!(result.is_ok(), "{result:?}");
+            let result = pyshinqlx_configure_logger(py);
+            assert!(result.is_ok(), "{result:?}");
 
-                let logging_module = py
-                    .import(intern!(py, "logging"))
-                    .expect("this should not happen");
-                let shinqlx_logger = logging_module
-                    .call_method1(intern!(py, "getLogger"), ("shinqlx",))
-                    .expect("this should not happen");
-                let log_level = shinqlx_logger
-                    .getattr(intern!(py, "level"))
-                    .and_then(|level| level.extract::<i32>())
-                    .expect("this should not happen");
-                assert_eq!(log_level, 10);
+            let logging_module = py
+                .import(intern!(py, "logging"))
+                .expect("this should not happen");
+            let shinqlx_logger = logging_module
+                .call_method1(intern!(py, "getLogger"), ("shinqlx",))
+                .expect("this should not happen");
+            let log_level = shinqlx_logger
+                .getattr(intern!(py, "level"))
+                .and_then(|level| level.extract::<i32>())
+                .expect("this should not happen");
+            assert_eq!(log_level, 10);
 
-                let handler_names = shinqlx_logger
-                    .getattr(intern!(py, "handlers"))
-                    .and_then(|handlers| handlers.extract::<Vec<Bound<'_, PyAny>>>())
-                    .expect("this should not happen")
-                    .iter()
-                    .map(|handler| {
-                        handler
-                            .get_type()
-                            .name()
-                            .expect("this should not happen")
-                            .to_string()
-                    })
-                    .collect::<Vec<_>>();
-                assert_eq!(handler_names, vec!["ShinqlxHandler"]);
+            let handler_names = shinqlx_logger
+                .getattr(intern!(py, "handlers"))
+                .and_then(|handlers| handlers.extract::<Vec<Bound<'_, PyAny>>>())
+                .expect("this should not happen")
+                .iter()
+                .map(|handler| {
+                    handler
+                        .get_type()
+                        .name()
+                        .expect("this should not happen")
+                        .to_string()
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(handler_names, vec!["ShinqlxHandler"]);
 
-                clear_handlers(py);
-            });
+            clear_handlers(py);
         });
     }
 
@@ -279,15 +277,13 @@ mod pyshinqlx_configure_logger_tests {
     #[serial]
     fn configure_logger_with_no_cvars_configured_in_main_engine(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default());
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                clear_handlers(py);
+        Python::attach(|py| {
+            clear_handlers(py);
 
-                let result = pyshinqlx_configure_logger(py);
-                assert!(result.is_ok(), "{result:?}");
+            let result = pyshinqlx_configure_logger(py);
+            assert!(result.is_ok(), "{result:?}");
 
-                clear_handlers(py);
-            });
+            clear_handlers(py);
         });
     }
 }

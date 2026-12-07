@@ -347,38 +347,35 @@ mod chat_log_tests {
                 .with("qlx_chatlogs", "3")
                 .with("qlx_chatlogsSize", "3000000"),
         );
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let dispatchers = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                dispatchers
-                    .add_dispatcher(&py.get_type::<PlayerConnectDispatcher>())
-                    .expect("could not add the player connect dispatcher");
-                dispatchers
-                    .add_dispatcher(&py.get_type::<PlayerDisconnectDispatcher>())
-                    .expect("could not add the player disconnect dispatcher");
-                dispatchers
-                    .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                    .expect("could not add the chat dispatcher");
-                dispatchers
-                    .add_dispatcher(&py.get_type::<CommandDispatcher>())
-                    .expect("could not add the command dispatcher");
-                EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
+        Python::attach(|py| {
+            let dispatchers =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            dispatchers
+                .add_dispatcher(&py.get_type::<PlayerConnectDispatcher>())
+                .expect("could not add the player connect dispatcher");
+            dispatchers
+                .add_dispatcher(&py.get_type::<PlayerDisconnectDispatcher>())
+                .expect("could not add the player disconnect dispatcher");
+            dispatchers
+                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
+                .expect("could not add the chat dispatcher");
+            dispatchers
+                .add_dispatcher(&py.get_type::<CommandDispatcher>())
+                .expect("could not add the command dispatcher");
+            EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
 
-                let plugin = create(py).expect("could not create the plugin");
+            let plugin = create(py).expect("could not create the plugin");
 
-                assert!(
-                    plugin
-                        .getattr(intern!(py, "hooks"))
-                        .and_then(|hooks| hooks.len())
-                        .is_ok_and(|count| count == 4)
-                );
-                let log_file = home.path().join("chatlogs").join("chat.log");
-                let content =
-                    std::fs::read_to_string(&log_file).expect("could not read the chat log");
-                assert!(content.contains("Logger started @"));
-                assert!(content.starts_with('['), "{content}");
-            });
+            assert!(
+                plugin
+                    .getattr(intern!(py, "hooks"))
+                    .and_then(|hooks| hooks.len())
+                    .is_ok_and(|count| count == 4)
+            );
+            let log_file = home.path().join("chatlogs").join("chat.log");
+            let content = std::fs::read_to_string(&log_file).expect("could not read the chat log");
+            assert!(content.contains("Logger started @"));
+            assert!(content.starts_with('['), "{content}");
         });
     }
 
@@ -391,12 +388,10 @@ mod chat_log_tests {
                 .with("qlx_chatlogs", "0")
                 .with("qlx_chatlogsSize", "0"),
         );
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let result = create(py);
+        Python::attach(|py| {
+            let result = create(py);
 
-                assert!(result.is_err());
-            });
+            assert!(result.is_err());
         });
     }
 }

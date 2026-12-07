@@ -592,11 +592,9 @@ mod owner_tests {
     #[serial]
     fn owner_with_no_cvar(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default());
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_owner(py);
-                assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
-            });
+        Python::attach(|py| {
+            let result = pyshinqlx_owner(py);
+            assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
         });
     }
 
@@ -605,11 +603,9 @@ mod owner_tests {
     #[serial]
     fn owner_with_unparseable_cvar(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "asdf"));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_owner(py);
-                assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
-            });
+        Python::attach(|py| {
+            let result = pyshinqlx_owner(py);
+            assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
         });
     }
 
@@ -618,11 +614,9 @@ mod owner_tests {
     #[serial]
     fn owner_with_negative_cvar(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "-42"));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_owner(py);
-                assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
-            });
+        Python::attach(|py| {
+            let result = pyshinqlx_owner(py);
+            assert!(result.is_ok_and(|opt_value| opt_value.is_none()));
         });
     }
 
@@ -631,14 +625,11 @@ mod owner_tests {
     #[serial]
     fn owner_with_parseable_cvar(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "1234567890"));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_owner(py);
-                assert!(
-                    result
-                        .is_ok_and(|opt_value| opt_value.is_some_and(|value| value == 1234567890))
-                );
-            });
+        Python::attach(|py| {
+            let result = pyshinqlx_owner(py);
+            assert!(
+                result.is_ok_and(|opt_value| opt_value.is_some_and(|value| value == 1234567890))
+            );
         });
     }
 }
@@ -685,22 +676,20 @@ mod stats_listener_tests {
     #[serial]
     fn get_stats_listener_returns_stats_listener(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
-        MockEngineBuilder::default().run(|| {
-            Python::attach(|py| {
-                let shinqlx_module = py
-                    .import(intern!(py, "shinqlx"))
-                    .expect("this should not happen");
-                let stats_listener = StatsListener::py_new().expect("this should not happen");
-                shinqlx_module
-                    .setattr(
-                        intern!(py, "_stats"),
-                        Bound::new(py, stats_listener).expect("this should not happen"),
-                    )
-                    .expect("this should not happen");
+        Python::attach(|py| {
+            let shinqlx_module = py
+                .import(intern!(py, "shinqlx"))
+                .expect("this should not happen");
+            let stats_listener = StatsListener::py_new().expect("this should not happen");
+            shinqlx_module
+                .setattr(
+                    intern!(py, "_stats"),
+                    Bound::new(py, stats_listener).expect("this should not happen"),
+                )
+                .expect("this should not happen");
 
-                let result = get_stats_listener(&shinqlx_module);
-                assert!(result.is_ok_and(|value| value.is_instance_of::<StatsListener>()));
-            });
+            let result = get_stats_listener(&shinqlx_module);
+            assert!(result.is_ok_and(|value| value.is_instance_of::<StatsListener>()));
         });
     }
 }
@@ -1547,10 +1536,8 @@ mod try_get_plugins_path_tests {
     #[serial]
     fn try_get_plugins_path_with_no_cvar_set() {
         let _cvars = replace_cvars(MemoryCvars::default());
-        MockEngineBuilder::default().run(|| {
-            let result = try_get_plugins_path();
-            assert!(result.is_err_and(|err| err == "qlx_pluginsPath cvar not found"));
-        });
+        let result = try_get_plugins_path();
+        assert!(result.is_err_and(|err| err == "qlx_pluginsPath cvar not found"));
     }
 
     #[test]
@@ -1559,12 +1546,10 @@ mod try_get_plugins_path_tests {
     fn try_get_plugins_path_with_cvar_pointing_to_non_existent_directory() {
         let _cvars =
             replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", "non-existing-directory"));
-        MockEngineBuilder::default().run(|| {
-            let result = try_get_plugins_path();
-            assert!(result.is_err_and(
-                |err| err == "qlx_pluginsPath is not pointing to an existing directory"
-            ));
-        });
+        let result = try_get_plugins_path();
+        assert!(result.is_err_and(
+            |err| err == "qlx_pluginsPath is not pointing to an existing directory"
+        ));
     }
 
     #[test]
@@ -1576,15 +1561,13 @@ mod try_get_plugins_path_tests {
         let raw_cvar = cvar_tempdir_str.to_str().expect("test values are UTF-8");
 
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_pluginsPath", raw_cvar));
-        MockEngineBuilder::default().run(|| {
-            let result = try_get_plugins_path();
-            assert!(result.is_ok_and(|path| {
-                path == TEMP_DIR
-                    .as_ref()
-                    .canonicalize()
-                    .expect("this should not happen")
-            }));
-        });
+        let result = try_get_plugins_path();
+        assert!(result.is_ok_and(|path| {
+            path == TEMP_DIR
+                .as_ref()
+                .canonicalize()
+                .expect("this should not happen")
+        }));
     }
 }
 
