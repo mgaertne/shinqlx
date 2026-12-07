@@ -216,7 +216,7 @@ fn the_class_method_searches_the_connected_players_of_the_engine(
     #[case] expected: Option<i32>,
 ) {
     pyshinqlx_test_support::with_connected_players(
-        MockEngineBuilder::default(),
+        MemoryCvars::default(),
         &[(0, "Ada"), (2, "Bob")],
         || {
             Python::attach(|py| {
@@ -238,7 +238,7 @@ fn the_class_method_searches_the_connected_players_of_the_engine(
 #[serial]
 fn the_class_method_lists_the_connected_candidates_of_the_engine(_pyshinqlx_setup: ()) {
     pyshinqlx_test_support::with_connected_players(
-        MockEngineBuilder::default(),
+        MemoryCvars::default(),
         &[(0, "Bob"), (1, "Bobby"), (3, "Ann")],
         || {
             Python::attach(|py| {

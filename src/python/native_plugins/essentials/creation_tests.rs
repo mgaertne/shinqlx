@@ -59,16 +59,12 @@ where
         .chain(mappool_cvars.iter())
         .copied()
         .collect();
-    let (unset, known): (Vec<_>, Vec<_>) = cvars.iter().partition(|(_, value)| *value == UNSET);
-    let known: Vec<_> = known.into_iter().copied().collect();
-    let mut engine = unset.into_iter().fold(
-        pyshinqlx_test_support::engine_with_cvars(&known),
-        |engine, (name, _)| {
-            let name = *name;
-            engine.with_find_cvar(move |cmd| cmd == name, |_| None, 0..)
-        },
-    );
-    engine.run(|| {
+    let known: Vec<_> = cvars
+        .iter()
+        .filter(|(_, value)| *value != UNSET)
+        .copied()
+        .collect();
+    pyshinqlx_test_support::with_cvars(pyshinqlx_test_support::memory_cvars(&known), || {
         Python::attach(|py| {
             let dispatchers = Bound::new(py, EventDispatcherManager::default())
                 .expect("could not create the dispatcher manager");

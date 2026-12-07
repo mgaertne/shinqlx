@@ -202,15 +202,15 @@ mod clan_tests {
     where
         F: FnOnce(Fixtures<'_>),
     {
-        with_clan_engine(MockEngineBuilder::default(), test);
+        with_clan_engine(MemoryCvars::default(), test);
     }
 
-    fn with_clan_engine<F>(engine: MockEngineBuilder, test: F)
+    fn with_clan_engine<F>(cvars: MemoryCvars, test: F)
     where
         F: FnOnce(Fixtures<'_>),
     {
         pyshinqlx_test_support::with_connected_players(
-            engine,
+            cvars,
             &[(2, "Ada^7"), (3, "Eve^7")],
             || {
                 let commands = ServerCommands::capture();
@@ -384,8 +384,8 @@ class Database:
             (CS_PLAYERS + CLIENT_ID) as u16,
             "n\\Ada\\cn\\Tag\\xcn\\Tag\\t\\1",
         ));
-        let engine = MockEngineBuilder::default();
-        with_clan_engine(engine, |fixtures| {
+        let cvars = MemoryCvars::default();
+        with_clan_engine(cvars, |fixtures| {
             fixtures.store("Tag");
 
             let result = Clan::cmd_clan(
@@ -438,8 +438,8 @@ class Database:
         let _configstrings = replace_configstrings(
             MemoryConfigstrings::default().with((CS_PLAYERS + CLIENT_ID) as u16, "n\\Ada\\t\\1"),
         );
-        let engine = MockEngineBuilder::default();
-        with_clan_engine(engine, |fixtures| {
+        let cvars = MemoryCvars::default();
+        with_clan_engine(cvars, |fixtures| {
             let result = Clan::cmd_clan(
                 &fixtures.plugin,
                 &fixtures.player,
@@ -479,53 +479,55 @@ mod clan_creation_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn creating_the_plugin_registers_the_hook_and_the_client_command(_pyshinqlx_setup: ()) {
-        let mut engine = pyshinqlx_test_support::engine_with_cvars(&[("zmq_stats_enable", c"0")]);
-        engine.run(|| {
-            Python::attach(|py| {
-                let module = PyModule::from_code(
-                    py,
-                    c"
+        pyshinqlx_test_support::with_cvars(
+            pyshinqlx_test_support::memory_cvars(&[("zmq_stats_enable", c"0")]),
+            || {
+                Python::attach(|py| {
+                    let module = PyModule::from_code(
+                        py,
+                        c"
 class Database:
     def __init__(self, plugin):
         pass
 ",
-                    c"",
-                    c"",
-                )
-                .expect("could not create the fixtures");
-                let plugin_class = py.get_type::<Plugin>();
-                let _restore_database =
-                    RestoredAttribute::capture(plugin_class.as_any(), "database");
-                plugin_class
-                    .setattr("database", module.getattr("Database").expect("no Database"))
-                    .expect("could not set the database");
-                let dispatchers = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                dispatchers
-                    .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                    .expect("could not add the dispatcher");
-                EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
-                COMMANDS.store(Some(
-                    Py::new(py, CommandInvoker::py_new())
-                        .expect("could not create the command invoker")
-                        .into(),
-                ));
+                        c"",
+                        c"",
+                    )
+                    .expect("could not create the fixtures");
+                    let plugin_class = py.get_type::<Plugin>();
+                    let _restore_database =
+                        RestoredAttribute::capture(plugin_class.as_any(), "database");
+                    plugin_class
+                        .setattr("database", module.getattr("Database").expect("no Database"))
+                        .expect("could not set the database");
+                    let dispatchers = Bound::new(py, EventDispatcherManager::default())
+                        .expect("this should not happen");
+                    dispatchers
+                        .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                        .expect("could not add the dispatcher");
+                    EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
+                    COMMANDS.store(Some(
+                        Py::new(py, CommandInvoker::py_new())
+                            .expect("could not create the command invoker")
+                            .into(),
+                    ));
 
-                let plugin = create(py).expect("could not create the plugin");
+                    let plugin = create(py).expect("could not create the plugin");
 
-                assert!(
-                    plugin
-                        .getattr(intern!(py, "hooks"))
-                        .and_then(|hooks| hooks.len())
-                        .is_ok_and(|count| count == 1)
-                );
-                assert!(
-                    plugin
-                        .getattr(intern!(py, "commands"))
-                        .and_then(|commands| commands.len())
-                        .is_ok_and(|count| count == 1)
-                );
-            })
-        });
+                    assert!(
+                        plugin
+                            .getattr(intern!(py, "hooks"))
+                            .and_then(|hooks| hooks.len())
+                            .is_ok_and(|count| count == 1)
+                    );
+                    assert!(
+                        plugin
+                            .getattr(intern!(py, "commands"))
+                            .and_then(|commands| commands.len())
+                            .is_ok_and(|count| count == 1)
+                    );
+                })
+            },
+        );
     }
 }

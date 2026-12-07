@@ -221,7 +221,7 @@ mod name_search_tests {
     fn search(database_is_broken: bool) -> (Option<Option<i32>>, Vec<String>) {
         let mut outcome = None;
         pyshinqlx_test_support::with_connected_players(
-            MockEngineBuilder::default(),
+            MemoryCvars::default(),
             &[(1, "Caller^7")],
             || {
                 let commands = ServerCommands::capture();

@@ -279,11 +279,11 @@ mod names_tests {
     where
         F: FnOnce(Fixtures<'_>),
     {
-        let engine = pyshinqlx_test_support::engine_with_cvars(&[
+        let cvars = pyshinqlx_test_support::memory_cvars(&[
             ("qlx_enforceSteamName", enforce),
             ("qlx_commandPrefix", c"!"),
         ]);
-        pyshinqlx_test_support::with_connected_players(engine, &[(2, "Ada^7")], || {
+        pyshinqlx_test_support::with_connected_players(cvars, &[(2, "Ada^7")], || {
             let commands = ServerCommands::capture();
             Python::attach(|py| {
                 let module = PyModule::from_code(
@@ -676,70 +676,74 @@ mod names_creation_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn creating_the_plugin_registers_the_hooks_and_the_client_command(_pyshinqlx_setup: ()) {
-        let mut engine = pyshinqlx_test_support::engine_with_cvars(&[
-            ("qlx_enforceSteamName", c"1"),
-            ("zmq_stats_enable", c"0"),
-        ]);
-        engine.run(|| {
-            Python::attach(|py| {
-                let module = PyModule::from_code(
-                    py,
-                    c"
+        pyshinqlx_test_support::with_cvars(
+            pyshinqlx_test_support::memory_cvars(&[
+                ("qlx_enforceSteamName", c"1"),
+                ("zmq_stats_enable", c"0"),
+            ]),
+            || {
+                Python::attach(|py| {
+                    let module = PyModule::from_code(
+                        py,
+                        c"
 class Database:
     def __init__(self, plugin):
         pass
 ",
-                    c"",
-                    c"",
-                )
-                .expect("could not create the fixtures");
-                let plugin_class = py.get_type::<Plugin>();
-                let _restore_database =
-                    RestoredAttribute::capture(plugin_class.as_any(), "database");
-                plugin_class
-                    .setattr("database", module.getattr("Database").expect("no Database"))
-                    .expect("could not set the database");
-                let dispatchers = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                for dispatcher in [
-                    py.get_type::<PlayerConnectDispatcher>(),
-                    py.get_type::<PlayerLoadedDispatcher>(),
-                    py.get_type::<PlayerDisconnectDispatcher>(),
-                    py.get_type::<UserinfoDispatcher>(),
-                ] {
-                    dispatchers
-                        .add_dispatcher(&dispatcher)
-                        .expect("could not add the dispatcher");
-                }
-                EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
-                COMMANDS.store(Some(
-                    Py::new(py, CommandInvoker::py_new())
-                        .expect("could not create the command invoker")
-                        .into(),
-                ));
+                        c"",
+                        c"",
+                    )
+                    .expect("could not create the fixtures");
+                    let plugin_class = py.get_type::<Plugin>();
+                    let _restore_database =
+                        RestoredAttribute::capture(plugin_class.as_any(), "database");
+                    plugin_class
+                        .setattr("database", module.getattr("Database").expect("no Database"))
+                        .expect("could not set the database");
+                    let dispatchers = Bound::new(py, EventDispatcherManager::default())
+                        .expect("this should not happen");
+                    for dispatcher in [
+                        py.get_type::<PlayerConnectDispatcher>(),
+                        py.get_type::<PlayerLoadedDispatcher>(),
+                        py.get_type::<PlayerDisconnectDispatcher>(),
+                        py.get_type::<UserinfoDispatcher>(),
+                    ] {
+                        dispatchers
+                            .add_dispatcher(&dispatcher)
+                            .expect("could not add the dispatcher");
+                    }
+                    EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
+                    COMMANDS.store(Some(
+                        Py::new(py, CommandInvoker::py_new())
+                            .expect("could not create the command invoker")
+                            .into(),
+                    ));
 
-                let plugin = create(py).expect("could not create the plugin");
+                    let plugin = create(py).expect("could not create the plugin");
 
-                assert!(
-                    plugin
-                        .getattr(intern!(py, "hooks"))
-                        .and_then(|hooks| hooks.len())
-                        .is_ok_and(|count| count == 4)
-                );
-                let commands = plugin
-                    .getattr(intern!(py, "commands"))
-                    .expect("could not get the commands");
-                assert_eq!(commands.len().ok(), Some(1));
-                assert!(
-                    commands
-                        .try_iter()
-                        .expect("no iterator")
-                        .flatten()
-                        .all(|command| command
-                            .getattr(intern!(py, "client_cmd_perm"))
-                            .is_ok_and(|perm| perm.extract::<i32>().is_ok_and(|perm| perm == 0)))
-                );
-            });
-        });
+                    assert!(
+                        plugin
+                            .getattr(intern!(py, "hooks"))
+                            .and_then(|hooks| hooks.len())
+                            .is_ok_and(|count| count == 4)
+                    );
+                    let commands = plugin
+                        .getattr(intern!(py, "commands"))
+                        .expect("could not get the commands");
+                    assert_eq!(commands.len().ok(), Some(1));
+                    assert!(
+                        commands
+                            .try_iter()
+                            .expect("no iterator")
+                            .flatten()
+                            .all(|command| command
+                                .getattr(intern!(py, "client_cmd_perm"))
+                                .is_ok_and(|perm| perm
+                                    .extract::<i32>()
+                                    .is_ok_and(|perm| perm == 0)))
+                    );
+                });
+            },
+        );
     }
 }

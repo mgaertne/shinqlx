@@ -1813,10 +1813,9 @@ def __getattr__(name):
 #[cfg(not(tarpaulin_include))]
 pub(crate) mod pyshinqlx_test_support {
     use alloc::{ffi::CString, sync::Arc};
-    use core::{borrow::BorrowMut, ffi::CStr, fmt::Debug};
+    use core::{ffi::CStr, fmt::Debug};
 
     use arc_swap::ArcSwapOption;
-    use mockall::predicate;
     use pyo3::intern;
 
     use super::{
@@ -1824,36 +1823,34 @@ pub(crate) mod pyshinqlx_test_support {
         PlayerRef, PlayerState, Powerups, Vector3, Weapons,
     };
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, clientState_t, cvar_t, privileges_t, team_t, weapon_t},
-        },
+        domain::players::{CLIENT_ACTIVE, CLIENT_FREE},
+        engine::types::{clientState_t, privileges_t, team_t, weapon_t},
         python::prelude::*,
-        test_prelude::{MockClient, MockEngineBuilder, MockGameClient, MockGameEntity},
+        test_prelude::*,
     };
 
-    /// A mocked engine that knows the given `(name, value)` cvars.
-    pub(crate) fn engine_with_cvars(cvars: &[(&'static str, &'static CStr)]) -> MockEngineBuilder {
+    /// Cvars in memory that know the given `(name, value)` pairs.
+    pub(crate) fn memory_cvars(cvars: &[(&'static str, &'static CStr)]) -> MemoryCvars {
         cvars
             .iter()
-            .fold(MockEngineBuilder::default(), |engine, (name, value)| {
-                let name = *name;
-                let mut raw_cvar = CVarBuilder::default()
-                    .string(value.as_ptr().cast_mut())
-                    .build()
-                    .expect("this should not happen");
-                engine.with_find_cvar(
-                    move |cmd| cmd == name,
-                    move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                    0..,
-                )
+            .fold(MemoryCvars::default(), |memory, (name, value)| {
+                memory.with(name, value.to_str().expect("test values are UTF-8"))
             })
     }
 
-    /// Runs the test with the given `(client id, name)` players connected to the mocked engine.
+    /// Runs the test with the given cvars in place of the engine's.
+    pub(crate) fn with_cvars<F>(cvars: MemoryCvars, test: F)
+    where
+        F: FnOnce(),
+    {
+        let _cvars = replace_cvars(cvars);
+        test();
+    }
+
+    /// Runs the test with the given `(client id, name)` players connected.
     /// All other client slots up to the highest id are free.
     pub(crate) fn with_connected_players<F>(
-        engine: MockEngineBuilder,
+        cvars: MemoryCvars,
         players: &[(i32, &'static str)],
         test: F,
     ) where
@@ -1863,16 +1860,12 @@ pub(crate) mod pyshinqlx_test_support {
             .iter()
             .map(|(id, name)| (*id, *name, team_t::TEAM_RED))
             .collect::<Vec<_>>();
-        with_connected_teamed_players(engine, &teamed, test);
+        with_connected_teamed_players(cvars, &teamed, test);
     }
-
-    /// The vote states the connected players of the mocked engine were given, in order.
-    pub(crate) static RECORDED_VOTE_STATES: parking_lot::Mutex<Vec<bool>> =
-        parking_lot::Mutex::new(Vec::new());
 
     /// Like [`with_connected_players`], with every player on the given team.
     pub(crate) fn with_connected_teamed_players<F>(
-        engine: MockEngineBuilder,
+        cvars: MemoryCvars,
         players: &[(i32, &'static str, team_t)],
         test: F,
     ) where
@@ -1880,60 +1873,30 @@ pub(crate) mod pyshinqlx_test_support {
     {
         let slots = players.iter().map(|(id, _, _)| id + 1).max().unwrap_or(0);
 
-        let clients = MockClient::from_context();
-        for id in 0..slots {
-            let connected = players.iter().any(|(player_id, _, _)| *player_id == id);
-            clients
-                .expect()
-                .with(predicate::eq(id))
-                .returning(move |_client_id| {
-                    let mut client = MockClient::new();
-                    client.expect_get_state().returning(move || {
-                        if connected {
-                            clientState_t::CS_ACTIVE
-                        } else {
-                            clientState_t::CS_FREE
-                        }
-                    });
-                    client.expect_get_user_info().returning(|| "asdf".into());
-                    client
-                        .expect_get_steam_id()
-                        .returning(move || 1000 + u64::try_from(id).unwrap_or_default());
-                    client
-                });
-        }
+        let memory = (0..slots).fold(
+            MemoryPlayers::default().with_max_clients(slots),
+            |memory, id| {
+                let connected = players.iter().any(|(player_id, _, _)| *player_id == id);
+                let state = if connected {
+                    CLIENT_ACTIVE
+                } else {
+                    CLIENT_FREE
+                };
+                memory.with_client(
+                    id,
+                    state,
+                    "asdf",
+                    1000 + u64::try_from(id).unwrap_or_default(),
+                )
+            },
+        );
+        let memory = players.iter().fold(memory, |memory, (id, name, team)| {
+            memory.with_entity(*id, *name, team.0, privileges_t::PRIV_NONE.0)
+        });
 
-        let entities = MockGameEntity::from_context();
-        for (id, name, team) in players {
-            let name = *name;
-            let team = *team;
-            entities
-                .expect()
-                .with(predicate::eq(*id))
-                .returning(move |_client_id| {
-                    let mut entity = MockGameEntity::new();
-                    entity
-                        .expect_get_player_name()
-                        .returning(move || name.to_string());
-                    entity.expect_get_team().returning(move || team);
-                    entity.expect_get_game_client().returning(|| {
-                        let mut game_client = MockGameClient::new();
-                        game_client.expect_set_vote_state().returning(|vote| {
-                            RECORDED_VOTE_STATES
-                                .lock()
-                                .push(vote == crate::engine::types::voteState_t::VOTE_YES)
-                        });
-                        Ok(game_client)
-                    });
-                    entity
-                        .expect_get_privileges()
-                        .returning(|| privileges_t::PRIV_NONE);
-                    entity
-                });
-        }
-
-        let mut engine = engine.with_max_clients(slots);
-        engine.run(test);
+        let _cvars = replace_cvars(cvars);
+        let _players = replace_players(memory);
+        test();
     }
 
     const RECORDING_CHANNEL: &CStr = c"

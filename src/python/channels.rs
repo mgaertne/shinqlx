@@ -699,13 +699,13 @@ mod chat_channel_tests {
     use rstest::rstest;
 
     use crate::{
+        domain::{client_commands::ClientCall, players::CLIENT_ACTIVE},
         engine::types::clientState_t,
-        hooks::mock_hooks,
         python::{
             AbstractChannelMethods, ChatChannel, ChatChannelMethods, PlayerInfo, TellChannel,
             prelude::*, pyshinqlx_test_support, pyshinqlx_test_support::default_test_player_info,
         },
-        test_prelude::{MockClient, *},
+        test_prelude::*,
     };
 
     #[rstest]
@@ -770,24 +770,14 @@ test_channel.reply("asdf")
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn reply_with_default_limit_and_delimiter(_pyshinqlx_setup: ()) {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx.expect().returning(|_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client.expect_get_user_info().return_const("");
-            mock_client
-                .expect_get_steam_id()
-                .return_const(1234567890u64);
-            mock_client
-        });
-
-        let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
-        send_server_cmd_ctx
-            .expect()
-            .withf(|_client, msg| _client.is_some() && msg == "print \"asdf\n\"\n")
-            .times(1);
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+            2,
+            CLIENT_ACTIVE,
+            "",
+            1234567890,
+        ));
+        let clients = MemoryClientCommands::default().with_client(2);
+        let _clients = replace_client_commands(clients.clone());
 
         let player = Player {
             player_info: PlayerInfo {
@@ -798,19 +788,24 @@ test_channel.reply("asdf")
             ..pyshinqlx_test_support::default_test_player()
         };
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let tell_channel = Bound::new(
-                    py,
-                    TellChannel::py_new(py, &player, py.None().bind(py), None),
-                )
-                .expect("this should not happen");
-                let result = tell_channel.as_super().reply("asdf", 100, " ");
-                assert!(result.is_ok());
+        Python::attach(|py| {
+            let tell_channel = Bound::new(
+                py,
+                TellChannel::py_new(py, &player, py.None().bind(py), None),
+            )
+            .expect("this should not happen");
+            let result = tell_channel.as_super().reply("asdf", 100, " ");
+            assert!(result.is_ok());
 
-                let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
-            });
+            let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
         });
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::ServerCommand {
+                client_id: Some(2),
+                command: "print \"asdf\n\"\n".to_owned()
+            }]
+        );
     }
 
     #[rstest]
@@ -818,24 +813,14 @@ test_channel.reply("asdf")
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn reply_with_custom_limit_param(_pyshinqlx_setup: ()) {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx.expect().returning(|_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client.expect_get_user_info().return_const("");
-            mock_client
-                .expect_get_steam_id()
-                .return_const(1234567890u64);
-            mock_client
-        });
-
-        let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
-        send_server_cmd_ctx
-            .expect()
-            .withf(|_client, msg| msg == "print \"These \nare \nfour \nlines\n\"\n")
-            .times(1);
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+            2,
+            CLIENT_ACTIVE,
+            "",
+            1234567890,
+        ));
+        let clients = MemoryClientCommands::default().with_client(2);
+        let _clients = replace_client_commands(clients.clone());
 
         let player = Player {
             player_info: PlayerInfo {
@@ -846,22 +831,27 @@ test_channel.reply("asdf")
             ..pyshinqlx_test_support::default_test_player()
         };
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let tell_channel = Bound::new(
-                    py,
-                    TellChannel::py_new(py, &player, py.None().bind(py), None),
-                )
-                .expect("this should not happen");
+        Python::attach(|py| {
+            let tell_channel = Bound::new(
+                py,
+                TellChannel::py_new(py, &player, py.None().bind(py), None),
+            )
+            .expect("this should not happen");
 
-                let result = tell_channel
-                    .as_super()
-                    .reply("These are four lines", 5, " ");
-                assert!(result.is_ok());
+            let result = tell_channel
+                .as_super()
+                .reply("These are four lines", 5, " ");
+            assert!(result.is_ok());
 
-                let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
-            });
+            let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
         });
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::ServerCommand {
+                client_id: Some(2),
+                command: "print \"These \nare \nfour \nlines\n\"\n".to_owned()
+            }]
+        );
     }
 
     #[rstest]
@@ -869,24 +859,14 @@ test_channel.reply("asdf")
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn reply_with_custom_delimiter_parameter(_pyshinqlx_setup: ()) {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx.expect().returning(|_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client.expect_get_user_info().return_const("");
-            mock_client
-                .expect_get_steam_id()
-                .return_const(1234567890u64);
-            mock_client
-        });
-
-        let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
-        send_server_cmd_ctx
-            .expect()
-            .withf(|_client, msg| msg == "print \"These_\nare_\nfour_\nlines\n\"\n")
-            .times(1);
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+            2,
+            CLIENT_ACTIVE,
+            "",
+            1234567890,
+        ));
+        let clients = MemoryClientCommands::default().with_client(2);
+        let _clients = replace_client_commands(clients.clone());
 
         let player = Player {
             player_info: PlayerInfo {
@@ -897,22 +877,27 @@ test_channel.reply("asdf")
             ..pyshinqlx_test_support::default_test_player()
         };
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let chat_channel = Bound::new(
-                    py,
-                    TellChannel::py_new(py, &player, py.None().bind(py), None),
-                )
-                .expect("this should not happen");
+        Python::attach(|py| {
+            let chat_channel = Bound::new(
+                py,
+                TellChannel::py_new(py, &player, py.None().bind(py), None),
+            )
+            .expect("this should not happen");
 
-                let result = chat_channel
-                    .as_super()
-                    .reply("These_are_four_lines", 5, "_");
-                assert!(result.is_ok());
+            let result = chat_channel
+                .as_super()
+                .reply("These_are_four_lines", 5, "_");
+            assert!(result.is_ok());
 
-                let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
-            });
+            let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
         });
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::ServerCommand {
+                client_id: Some(2),
+                command: "print \"These_\nare_\nfour_\nlines\n\"\n".to_owned()
+            }]
+        );
     }
 
     #[rstest]
@@ -920,24 +905,16 @@ test_channel.reply("asdf")
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn reply_with_various_color_tags(_pyshinqlx_setup: ()) {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx.expect().returning(|_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client.expect_get_user_info().return_const("");
-            mock_client
-                .expect_get_steam_id()
-                .return_const(1234567890u64);
-            mock_client
-        });
-
-        let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
-        send_server_cmd_ctx
-            .expect()
-            .withf(|_client, msg| {
-                msg == "print \"^0Lorem ipsum dolor sit amet, consectetuer \
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+            2,
+            CLIENT_ACTIVE,
+            "",
+            1234567890,
+        ));
+        let clients = MemoryClientCommands::default().with_client(2);
+        let _clients = replace_client_commands(clients.clone());
+        let expected = [
+            "print \"^0Lorem ipsum dolor sit amet, consectetuer \
             adipiscing elit. ^1Aenean commodo ligula eget dolor. \n^2Aenean massa. ^3Cum sociis \
             natoque penatibus et magnis dis parturient montes, nascetur ridiculus \nmus. ^4Donec \
             quam felis, ultricies nec, pellentesque eu, pretium quis, sem. ^5Nulla consequat massa \
@@ -949,13 +926,8 @@ test_channel.reply("asdf")
             viverra quis, feugiat a, tellus. ^6Phasellus viverra nulla ut metus varius \nlaoreet. \
             Quisque rutrum. ^7Aenean imperdiet. ^0Etiam ultricies nisi vel augue. ^1Curabitur \
             \nullamcorper ultricies nisi. ^2Nam eget dui. ^3Etiam rhoncus. Maecenas tempus, \
-            tellus eget \n\"\n"
-            })
-            .times(1);
-        send_server_cmd_ctx
-            .expect()
-            .withf(|_client, msg| {
-                msg == "print \"^3condimentum rhoncus, sem quam semper libero, sit amet adipiscing \
+            tellus eget \n\"\n",
+            "print \"^3condimentum rhoncus, sem quam semper libero, sit amet adipiscing \
                 sem neque sed ipsum. ^4Nam quam \nnunc, blandit vel, luctus pulvinar, hendrerit \
                 id, lorem. ^5Maecenas nec odio et ante tincidunt \ntempus. ^6Donec vitae sapien ut \
                 libero venenatis faucibus. ^7Nullam quis ante. ^0Etiam sit amet \norci eget eros \
@@ -967,17 +939,11 @@ test_channel.reply("asdf")
                 ^1Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere \
                 \ncubilia Curae; In ac dui quis mi consectetuer lacinia. ^2Nam pretium turpis et \
                 arcu. ^3Duis arcu \ntortor, suscipit eget, imperdiet nec, imperdiet iaculis, \
-                ipsum. ^4Sed aliquam ultrices mauris. \n\"\n"
-            })
-            .times(1);
-        send_server_cmd_ctx
-            .expect()
-            .withf(|_client, msg| {
-                msg == "print \"^4^5Integer ante arcu, accumsan a, consectetuer eget, posuere ut, \
+                ipsum. ^4Sed aliquam ultrices mauris. \n\"\n",
+            "print \"^4^5Integer ante arcu, accumsan a, consectetuer eget, posuere ut, \
                 mauris. ^6Praesent adipiscing. \n^7Phasellus ullamcorper ipsum rutrum nunc. ^0Nunc \
-                nonummy metus. ^1Vestibulum volutpat pretium \nlibero. ^2Cras id dui. ^3Aenea\n\"\n"
-            })
-            .times(1);
+                nonummy metus. ^1Vestibulum volutpat pretium \nlibero. ^2Cras id dui. ^3Aenea\n\"\n",
+        ];
 
         let player = Player {
             player_info: PlayerInfo {
@@ -988,16 +954,15 @@ test_channel.reply("asdf")
             ..pyshinqlx_test_support::default_test_player()
         };
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let chat_channel = Bound::new(
-                    py,
-                    TellChannel::py_new(py, &player, py.None().bind(py), None),
-                )
-                .expect("this should not happen");
+        Python::attach(|py| {
+            let chat_channel = Bound::new(
+                py,
+                TellChannel::py_new(py, &player, py.None().bind(py), None),
+            )
+            .expect("this should not happen");
 
-                let result = chat_channel.as_super().reply(
-                    "^0Lorem ipsum dolor sit amet, consectetuer adipiscing elit. \
+            let result = chat_channel.as_super().reply(
+                "^0Lorem ipsum dolor sit amet, consectetuer adipiscing elit. \
                 ^1Aenean commodo ligula eget dolor. ^2Aenean massa. ^3Cum sociis natoque penatibus \
                 et magnis dis parturient montes, nascetur ridiculus mus. ^4Donec quam felis, \
                 ultricies nec, pellentesque eu, pretium quis, sem. ^5Nulla consequat massa quis \
@@ -1025,14 +990,20 @@ test_channel.reply("asdf")
                 posuere ut, mauris. ^6Praesent adipiscing. ^7Phasellus ullamcorper ipsum rutrum \
                 nunc. ^0Nunc nonummy metus. ^1Vestibulum volutpat pretium libero. ^2Cras id dui. \
                 ^3Aenea",
-                    100,
-                    " ",
-                );
-                assert!(result.is_ok());
+                100,
+                " ",
+            );
+            assert!(result.is_ok());
 
-                let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
-            });
+            let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
         });
+        assert_eq!(
+            clients.calls(),
+            expected.map(|command| ClientCall::ServerCommand {
+                client_id: Some(2),
+                command: command.to_owned()
+            })
+        );
     }
 }
 
@@ -1131,7 +1102,7 @@ impl TellChannelMethods for Bound<'_, TellChannel> {
 
 #[cfg(test)]
 mod tell_channel_tests {
-    use mockall::predicate;
+
     use pretty_assertions::assert_eq;
     use pyo3::types::IntoPyDict;
     use rstest::rstest;
@@ -1185,33 +1156,20 @@ tell_channel = shinqlx.TellChannel(player)
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_recipient_returns_player_with_client_id(_pyshinqlx_setup: ()) {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .return_const(clientState_t::CS_CONNECTED);
-                mock_client.expect_get_user_info().return_const("");
-                mock_client
-                    .expect_get_steam_id()
-                    .return_const(1234567890u64);
-                mock_client
-            });
-
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "UnnamedPlayer".to_string(), 1..)
-            .with_team(|| team_t::TEAM_SPECTATOR, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let tell_channel = PyClassInitializer::from(AbstractChannel::py_new(
-                        "tell",
-                        py.None().bind(py),
-                        None,
-                    ))
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, clientState_t::CS_CONNECTED.0, "", 1234567890)
+                .with_entity(
+                    42,
+                    "UnnamedPlayer",
+                    team_t::TEAM_SPECTATOR.0,
+                    privileges_t::PRIV_NONE.0,
+                ),
+        );
+        Python::attach(|py| {
+            let tell_channel =
+                PyClassInitializer::from(AbstractChannel::py_new("tell", py.None().bind(py), None))
                     .add_subclass(ChatChannel {
                         fmt: "print \"{}\n\"\n".to_string().into(),
                     })
@@ -1219,14 +1177,13 @@ tell_channel = shinqlx.TellChannel(player)
                         client_id: 42.into(),
                     });
 
-                    assert!(
-                        Bound::new(py, tell_channel)
-                            .expect("this should not happen")
-                            .get_recipient()
-                            .is_ok_and(|player| player.id == 42)
-                    );
-                });
-            });
+            assert!(
+                Bound::new(py, tell_channel)
+                    .expect("this should not happen")
+                    .get_recipient()
+                    .is_ok_and(|player| player.id == 42)
+            );
+        });
     }
 
     #[rstest]
@@ -1346,10 +1303,28 @@ mod team_chat_channel_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::types::{clientState_t, privileges_t, team_t},
+        domain::players::CLIENT_ACTIVE,
+        engine::types::team_t,
         python::{ChatChannelMethods, TeamChatChannel, prelude::*},
         test_prelude::*,
     };
+
+    fn players_in_teams() -> MemoryPlayers {
+        (0..8).fold(
+            MemoryPlayers::default().with_max_clients(8),
+            |players, client_id| {
+                let team = match client_id {
+                    0 | 4 => team_t::TEAM_FREE,
+                    1 | 5 => team_t::TEAM_RED,
+                    2 | 6 => team_t::TEAM_BLUE,
+                    _ => team_t::TEAM_SPECTATOR,
+                };
+                players
+                    .with_client(client_id, CLIENT_ACTIVE, "asdf", 1234)
+                    .with_entity(client_id, "Mocked Player", team.0, 0)
+            },
+        )
+    }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1383,63 +1358,23 @@ tell_channel.__init__("all")
         #[case] team: &str,
         #[case] expected_ids: Option<Vec<i32>>,
     ) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .withf(|client_id| (0..8).contains(client_id))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .withf(|client_id| (0..8).contains(client_id))
-            .returning(|client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(move || match client_id {
-                        0 | 4 => team_t::TEAM_FREE,
-                        1 | 5 => team_t::TEAM_RED,
-                        2 | 6 => team_t::TEAM_BLUE,
-                        _ => team_t::TEAM_SPECTATOR,
-                    });
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
-        MockEngineBuilder::default().with_max_clients(8).run(|| {
-            let result = Python::attach(|py| {
-                let team_chat_channel = Bound::new(
+        let _players = replace_players(players_in_teams());
+        let result = Python::attach(|py| {
+            let team_chat_channel = Bound::new(
+                py,
+                TeamChatChannel::py_new(
                     py,
-                    TeamChatChannel::py_new(
-                        py,
-                        team,
-                        "chat",
-                        "print \"{}\n\"\n",
-                        py.None().bind(py),
-                        None,
-                    ),
-                )
-                .expect("this should not happen");
-                team_chat_channel.recipients()
-            });
-            assert!(result.is_ok_and(|ids| ids == expected_ids));
+                    team,
+                    "chat",
+                    "print \"{}\n\"\n",
+                    py.None().bind(py),
+                    None,
+                ),
+            )
+            .expect("this should not happen");
+            team_chat_channel.recipients()
         });
+        assert!(result.is_ok_and(|ids| ids == expected_ids));
     }
 
     #[rstest]
@@ -1447,63 +1382,23 @@ tell_channel.__init__("all")
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn recipients_for_invalid_team_chat_channel_name(_pyshinqlx_setup: ()) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .withf(|client_id| (0..8).contains(client_id))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .withf(|client_id| (0..8).contains(client_id))
-            .returning(|client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(move || match client_id {
-                        0 | 4 => team_t::TEAM_FREE,
-                        1 | 5 => team_t::TEAM_RED,
-                        2 | 6 => team_t::TEAM_BLUE,
-                        _ => team_t::TEAM_SPECTATOR,
-                    });
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
-        MockEngineBuilder::default().with_max_clients(8).run(|| {
-            let result = Python::attach(|py| {
-                let team_chat_channel = Bound::new(
+        let _players = replace_players(players_in_teams());
+        let result = Python::attach(|py| {
+            let team_chat_channel = Bound::new(
+                py,
+                TeamChatChannel::py_new(
                     py,
-                    TeamChatChannel::py_new(
-                        py,
-                        "invalid",
-                        "chat",
-                        "print \"{}\n\"\n",
-                        py.None().bind(py),
-                        None,
-                    ),
-                )
-                .expect("this should not happen");
-                team_chat_channel.recipients()
-            });
-            assert!(result.is_ok_and(|ids| ids == Some(vec![])));
+                    "invalid",
+                    "chat",
+                    "print \"{}\n\"\n",
+                    py.None().bind(py),
+                    None,
+                ),
+            )
+            .expect("this should not happen");
+            team_chat_channel.recipients()
         });
+        assert!(result.is_ok_and(|ids| ids == Some(vec![])));
     }
 }
 
@@ -1628,14 +1523,14 @@ impl ClientCommandChannelMethods for Bound<'_, ClientCommandChannel> {
 
 #[cfg(test)]
 mod client_command_channel_tests {
-    use mockall::predicate;
+
     use pretty_assertions::assert_eq;
     use pyo3::types::IntoPyDict;
     use rstest::rstest;
 
     use crate::{
+        domain::{client_commands::ClientCall, players::CLIENT_ACTIVE},
         engine::types::{clientState_t, privileges_t, team_t},
-        hooks::mock_hooks,
         python::{
             AbstractChannel, AbstractChannelMethods, ClientCommandChannel,
             ClientCommandChannelMethods, PlayerInfo, TellChannelMethods, prelude::*,
@@ -1684,45 +1579,34 @@ shinqlx.ClientCommandChannel(player)
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_recipient_returns_player_with_client_id(_pyshinqlx_setup: ()) {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .return_const(clientState_t::CS_CONNECTED);
-                mock_client.expect_get_user_info().return_const("");
-                mock_client
-                    .expect_get_steam_id()
-                    .return_const(1234567890u64);
-                mock_client
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, clientState_t::CS_CONNECTED.0, "", 1234567890)
+                .with_entity(
+                    42,
+                    "UnnamedPlayer",
+                    team_t::TEAM_SPECTATOR.0,
+                    privileges_t::PRIV_NONE.0,
+                ),
+        );
+        Python::attach(|py| {
+            let client_command_channel = PyClassInitializer::from(AbstractChannel::py_new(
+                "client_command",
+                py.None().bind(py),
+                None,
+            ))
+            .add_subclass(ClientCommandChannel {
+                client_id: 42.into(),
             });
-
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "UnnamedPlayer".to_string(), 1..)
-            .with_team(|| team_t::TEAM_SPECTATOR, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let client_command_channel = PyClassInitializer::from(AbstractChannel::py_new(
-                        "client_command",
-                        py.None().bind(py),
-                        None,
-                    ))
-                    .add_subclass(ClientCommandChannel {
-                        client_id: 42.into(),
-                    });
-                    let py_client_command_channel =
-                        Bound::new(py, client_command_channel).expect("this should not happen");
-                    assert!(
-                        py_client_command_channel
-                            .get_recipient()
-                            .is_ok_and(|player| player.id == 42)
-                    );
-                });
-            });
+            let py_client_command_channel =
+                Bound::new(py, client_command_channel).expect("this should not happen");
+            assert!(
+                py_client_command_channel
+                    .get_recipient()
+                    .is_ok_and(|player| player.id == 42)
+            );
+        });
     }
 
     #[rstest]
@@ -1730,44 +1614,31 @@ shinqlx.ClientCommandChannel(player)
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_tell_channel_returns_tell_channel_with_client_id(_pyshinqlx_setup: ()) {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .return_const(clientState_t::CS_CONNECTED);
-                mock_client.expect_get_user_info().return_const("");
-                mock_client
-                    .expect_get_steam_id()
-                    .return_const(1234567890u64);
-                mock_client
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, clientState_t::CS_CONNECTED.0, "", 1234567890)
+                .with_entity(
+                    42,
+                    "UnnamedPlayer",
+                    team_t::TEAM_SPECTATOR.0,
+                    privileges_t::PRIV_NONE.0,
+                ),
+        );
+        Python::attach(|py| {
+            let client_command_channel = PyClassInitializer::from(AbstractChannel::py_new(
+                "client_command",
+                py.None().bind(py),
+                None,
+            ))
+            .add_subclass(ClientCommandChannel {
+                client_id: 42.into(),
             });
-
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "UnnamedPlayer".to_string(), 1..)
-            .with_team(|| team_t::TEAM_SPECTATOR, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let client_command_channel = PyClassInitializer::from(AbstractChannel::py_new(
-                        "client_command",
-                        py.None().bind(py),
-                        None,
-                    ))
-                    .add_subclass(ClientCommandChannel {
-                        client_id: 42.into(),
-                    });
-                    let py_client_command_channel =
-                        Bound::new(py, client_command_channel).expect("this should not happen");
-                    let result = py_client_command_channel.get_tell_channel();
-                    assert!(
-                        result.is_ok_and(|tell_channel| *tell_channel.get().client_id.read() == 42)
-                    );
-                });
-            });
+            let py_client_command_channel =
+                Bound::new(py, client_command_channel).expect("this should not happen");
+            let result = py_client_command_channel.get_tell_channel();
+            assert!(result.is_ok_and(|tell_channel| *tell_channel.get().client_id.read() == 42));
+        });
     }
 
     #[rstest]
@@ -1775,24 +1646,14 @@ shinqlx.ClientCommandChannel(player)
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn reply_with_default_limit_and_delimiter(_pyshinqlx_setup: ()) {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx.expect().returning(|_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client.expect_get_user_info().return_const("");
-            mock_client
-                .expect_get_steam_id()
-                .return_const(1234567890u64);
-            mock_client
-        });
-
-        let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
-        send_server_cmd_ctx
-            .expect()
-            .withf(|_client, msg| _client.is_some() && msg == "print \"asdf\n\"\n")
-            .times(1);
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+            2,
+            CLIENT_ACTIVE,
+            "",
+            1234567890,
+        ));
+        let clients = MemoryClientCommands::default().with_client(2);
+        let _clients = replace_client_commands(clients.clone());
 
         let player = Player {
             player_info: PlayerInfo {
@@ -1803,20 +1664,25 @@ shinqlx.ClientCommandChannel(player)
             ..pyshinqlx_test_support::default_test_player()
         };
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let client_command_channel = Bound::new(
-                    py,
-                    ClientCommandChannel::py_new(py, &player, py.None().bind(py), None),
-                )
-                .expect("this should not happen");
+        Python::attach(|py| {
+            let client_command_channel = Bound::new(
+                py,
+                ClientCommandChannel::py_new(py, &player, py.None().bind(py), None),
+            )
+            .expect("this should not happen");
 
-                let result = client_command_channel.reply("asdf", 100, " ");
-                assert!(result.is_ok());
+            let result = client_command_channel.reply("asdf", 100, " ");
+            assert!(result.is_ok());
 
-                let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
-            });
+            let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
         });
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::ServerCommand {
+                client_id: Some(2),
+                command: "print \"asdf\n\"\n".to_owned()
+            }]
+        );
     }
 }
 
@@ -1919,7 +1785,7 @@ def create(player):
     #[serial]
     fn the_client_command_channel_exposes_its_tell_channel_and_recipient(_pyshinqlx_setup: ()) {
         pyshinqlx_test_support::with_connected_players(
-            MockEngineBuilder::default(),
+            MemoryCvars::default(),
             &[(2, "Ada")],
             || {
                 Python::attach(|py| {
@@ -1951,7 +1817,7 @@ def create(player):
     #[serial]
     fn the_tell_channel_exposes_its_recipient(_pyshinqlx_setup: ()) {
         pyshinqlx_test_support::with_connected_players(
-            MockEngineBuilder::default(),
+            MemoryCvars::default(),
             &[(2, "Ada")],
             || {
                 Python::attach(|py| {

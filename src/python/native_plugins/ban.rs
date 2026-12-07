@@ -816,7 +816,7 @@ mod ban_tests {
     }
 
     fn with_ban_in<F>(
-        engine: MockEngineBuilder,
+        cvars: MemoryCvars,
         redis: &'static CStr,
         players: &[(i32, &'static str)],
         seating: [team_t; 3],
@@ -836,7 +836,7 @@ mod ban_tests {
                 .map(|(id, name)| (*id, *name, team_t::TEAM_SPECTATOR)),
         )
         .collect::<Vec<_>>();
-        pyshinqlx_test_support::with_connected_teamed_players(engine, &connected, || {
+        pyshinqlx_test_support::with_connected_teamed_players(cvars, &connected, || {
             let commands = ServerCommands::capture();
             Python::attach(|py| {
                 let _fake_redis = FakeRedis::install(py, redis);
@@ -885,7 +885,7 @@ mod ban_tests {
         F: FnOnce(Fixtures<'_>),
     {
         with_ban_in(
-            pyshinqlx_test_support::engine_with_cvars(&[("qlx_leaverBan", c"0")]),
+            pyshinqlx_test_support::memory_cvars(&[("qlx_leaverBan", c"0")]),
             redis,
             players,
             SPECTATING,
@@ -904,14 +904,14 @@ mod ban_tests {
     where
         F: FnOnce(Fixtures<'_>),
     {
-        let engine = pyshinqlx_test_support::engine_with_cvars(&LEAVER_CVARS);
+        let cvars = pyshinqlx_test_support::memory_cvars(&LEAVER_CVARS);
         let _configstrings = game_state.map(|state| {
             replace_configstrings(
                 MemoryConfigstrings::default()
                     .with(CS_SERVERINFO as u16, format!(r"\g_gameState\{state}")),
             )
         });
-        with_ban_in(engine, REDIS_5, &[], seating, test);
+        with_ban_in(cvars, REDIS_5, &[], seating, test);
     }
 
     fn msg(words: &[&str]) -> Vec<String> {
@@ -1766,7 +1766,7 @@ mod ban_tests {
             &[("qlx_leaverBan", c"0")]
         };
         with_ban_in(
-            pyshinqlx_test_support::engine_with_cvars(cvars),
+            pyshinqlx_test_support::memory_cvars(cvars),
             REDIS_5,
             &[],
             SPECTATING,
@@ -2113,66 +2113,68 @@ mod ban_creation_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn creating_the_plugin_registers_the_hooks_the_commands_and_the_cvars(_pyshinqlx_setup: ()) {
-        let mut engine = pyshinqlx_test_support::engine_with_cvars(&[
-            ("zmq_stats_enable", c"1"),
-            ("qlx_leaverBan", c"0"),
-            ("qlx_leaverBanThreshold", c"0.63"),
-            ("qlx_leaverBanWarnThreshold", c"0.78"),
-            ("qlx_leaverBanMinimumGames", c"15"),
-        ]);
-        engine.run(|| {
-            Python::attach(|py| {
-                let module = PyModule::from_code(
-                    py,
-                    c"
+        pyshinqlx_test_support::with_cvars(
+            pyshinqlx_test_support::memory_cvars(&[
+                ("zmq_stats_enable", c"1"),
+                ("qlx_leaverBan", c"0"),
+                ("qlx_leaverBanThreshold", c"0.63"),
+                ("qlx_leaverBanWarnThreshold", c"0.78"),
+                ("qlx_leaverBanMinimumGames", c"15"),
+            ]),
+            || {
+                Python::attach(|py| {
+                    let module = PyModule::from_code(
+                        py,
+                        c"
 class Database:
     def __init__(self, plugin):
         pass
 ",
-                    c"",
-                    c"",
-                )
-                .expect("could not create the fixtures");
-                let plugin_class = py.get_type::<Plugin>();
-                let _restore_database =
-                    RestoredAttribute::capture(plugin_class.as_any(), "database");
-                plugin_class
-                    .setattr("database", module.getattr("Database").expect("no Database"))
-                    .expect("could not set the database");
-                let dispatchers = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                for dispatcher in [
-                    py.get_type::<PlayerConnectDispatcher>(),
-                    py.get_type::<PlayerLoadedDispatcher>(),
-                    py.get_type::<PlayerDisconnectDispatcher>(),
-                    py.get_type::<GameCountdownDispatcher>(),
-                    py.get_type::<GameStartDispatcher>(),
-                    py.get_type::<GameEndDispatcher>(),
-                    py.get_type::<TeamSwitchDispatcher>(),
-                ] {
-                    dispatchers
-                        .add_dispatcher(&dispatcher)
-                        .expect("could not add the dispatcher");
-                }
-                EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
-                COMMANDS.store(Some(
-                    Py::new(py, CommandInvoker::py_new())
-                        .expect("could not create the command invoker")
-                        .into(),
-                ));
+                        c"",
+                        c"",
+                    )
+                    .expect("could not create the fixtures");
+                    let plugin_class = py.get_type::<Plugin>();
+                    let _restore_database =
+                        RestoredAttribute::capture(plugin_class.as_any(), "database");
+                    plugin_class
+                        .setattr("database", module.getattr("Database").expect("no Database"))
+                        .expect("could not set the database");
+                    let dispatchers = Bound::new(py, EventDispatcherManager::default())
+                        .expect("this should not happen");
+                    for dispatcher in [
+                        py.get_type::<PlayerConnectDispatcher>(),
+                        py.get_type::<PlayerLoadedDispatcher>(),
+                        py.get_type::<PlayerDisconnectDispatcher>(),
+                        py.get_type::<GameCountdownDispatcher>(),
+                        py.get_type::<GameStartDispatcher>(),
+                        py.get_type::<GameEndDispatcher>(),
+                        py.get_type::<TeamSwitchDispatcher>(),
+                    ] {
+                        dispatchers
+                            .add_dispatcher(&dispatcher)
+                            .expect("could not add the dispatcher");
+                    }
+                    EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
+                    COMMANDS.store(Some(
+                        Py::new(py, CommandInvoker::py_new())
+                            .expect("could not create the command invoker")
+                            .into(),
+                    ));
 
-                let plugin = create(py).expect("could not create the plugin");
+                    let plugin = create(py).expect("could not create the plugin");
 
-                let count = |attribute: &str| {
-                    plugin
-                        .getattr(attribute)
-                        .and_then(|items| items.len())
-                        .expect("could not count")
-                };
-                assert_eq!(count("hooks"), 7);
-                assert_eq!(count("commands"), 4);
-                assert!(plugin.hasattr(intern!(py, "cmd_ban")).unwrap_or(false));
-            });
-        });
+                    let count = |attribute: &str| {
+                        plugin
+                            .getattr(attribute)
+                            .and_then(|items| items.len())
+                            .expect("could not count")
+                    };
+                    assert_eq!(count("hooks"), 7);
+                    assert_eq!(count("commands"), 4);
+                    assert!(plugin.hasattr(intern!(py, "cmd_ban")).unwrap_or(false));
+                });
+            },
+        );
     }
 }

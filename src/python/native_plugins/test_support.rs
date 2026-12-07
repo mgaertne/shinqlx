@@ -1,17 +1,18 @@
-use alloc::{ffi::CString, sync::Arc};
-use core::{any::Any, ffi::CStr};
+use alloc::ffi::CString;
+use core::ffi::CStr;
 
-use parking_lot::Mutex;
 use pyo3::types::{PyDict, PySet};
 
 use crate::{
-    hooks::mock_hooks,
+    composition::ClientCommandsReset,
+    domain::client_commands::ClientCall,
     python::{
         AbstractChannel, Player,
         prelude::*,
         pyshinqlx_test_support,
         pyshinqlx_test_support::{default_test_player, drop_pending_frame_tasks},
     },
+    test_prelude::*,
 };
 
 pub(super) const REDIS_5: &CStr = c"VERSION = (5, 0, 0)\n";
@@ -261,71 +262,69 @@ pub(super) fn named_channel<'py>(py: Python<'py>, name: &str) -> Bound<'py, Abst
         .expect("could not create the channel")
 }
 
-/// Records the commands that the mocked engine is told to send to the clients.
+/// The number of client slots `ServerCommands` accepts commands for.
+const MAX_CAPTURED_CLIENTS: i32 = 64;
+
+/// Records the commands that the engine is told to send to the clients.
 pub(super) struct ServerCommands {
-    sent: Arc<Mutex<Vec<String>>>,
-    executed: Arc<Mutex<Vec<String>>>,
-    dropped: Arc<Mutex<Vec<String>>>,
-    _contexts: Vec<Box<dyn Any>>,
+    clients: MemoryClientCommands,
+    _guard: ClientCommandsReset,
 }
 
 impl ServerCommands {
     pub(super) fn capture() -> Self {
-        let sent = Arc::new(Mutex::new(Vec::new()));
-        let recorded = sent.clone();
-        let context = mock_hooks::shinqlx_send_server_command_context();
-        context.expect().returning(move |_client, command| {
-            recorded.lock().push(command.to_owned());
-        });
-        let executed = Arc::new(Mutex::new(Vec::new()));
-        let recorded = executed.clone();
-        let execute_context = mock_hooks::shinqlx_execute_client_command_context();
-        execute_context
-            .expect()
-            .returning(move |_client, command, _client_ok| {
-                recorded.lock().push(command.to_owned());
+        let clients = (0..MAX_CAPTURED_CLIENTS)
+            .fold(MemoryClientCommands::default(), |clients, id| {
+                clients.with_client(id)
             });
-        let dropped = Arc::new(Mutex::new(Vec::new()));
-        let recorded = dropped.clone();
-        let drop_context = mock_hooks::shinqlx_drop_client_context();
-        drop_context.expect().returning(move |_client, reason| {
-            recorded.lock().push(reason.to_owned());
-        });
+        let guard = replace_client_commands(clients.clone());
         Python::attach(drop_pending_frame_tasks);
-        sent.lock().clear();
-        executed.lock().clear();
         Self {
-            sent,
-            executed,
-            dropped,
-            _contexts: vec![
-                Box::new(context),
-                Box::new(execute_context),
-                Box::new(drop_context),
-            ],
+            clients,
+            _guard: guard,
         }
     }
 
     /// The reasons of the clients that were dropped from the server.
     pub(super) fn dropped(&self) -> Vec<String> {
-        self.dropped.lock().clone()
+        self.clients
+            .calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                ClientCall::Drop { reason, .. } => Some(reason),
+                _ => None,
+            })
+            .collect()
     }
 
     /// All server commands the engine was told to send, in order.
     pub(super) fn sent(&self) -> Vec<String> {
-        self.sent.lock().clone()
+        self.clients
+            .calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                ClientCall::ServerCommand { command, .. } => Some(command),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The client commands the engine was told to execute, e.g. for a changed name.
     pub(super) fn executed(&self) -> Vec<String> {
-        self.executed.lock().clone()
+        self.clients
+            .calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                ClientCall::Execute { command, .. } => Some(command),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The texts of the `print` commands, which is what `tell` and the chat send.
     pub(super) fn printed(&self, py: Python<'_>) -> Vec<String> {
         let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
-        self.sent
-            .lock()
+        self.sent()
             .iter()
             .filter_map(|command| {
                 command

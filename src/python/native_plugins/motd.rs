@@ -296,17 +296,13 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 
 #[cfg(test)]
 mod motd_tests {
-    use core::{borrow::BorrowMut, ffi::CStr};
+    use core::ffi::CStr;
 
     use pyo3::intern;
     use rstest::rstest;
 
     use super::{Motd, STOP_EVENT, USAGE};
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             AbstractChannel, Player, Plugin,
             native_plugins::{test_support, test_support::ServerCommands},
@@ -369,28 +365,11 @@ mod motd_tests {
         }
     }
 
-    fn engine(cvars: &[(&'static str, &'static CStr)]) -> MockEngineBuilder {
-        cvars
-            .iter()
-            .fold(MockEngineBuilder::default(), |engine, (name, value)| {
-                let name = *name;
-                let mut raw_cvar = CVarBuilder::default()
-                    .string(value.as_ptr().cast_mut())
-                    .build()
-                    .expect("this should not happen");
-                engine.with_find_cvar(
-                    move |cmd| cmd == name,
-                    move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                    0..,
-                )
-            })
-    }
-
     fn with_motd<F>(sound: &'static CStr, test: F)
     where
         F: FnOnce(Fixtures<'_>),
     {
-        let engine = engine(&[
+        let engine = pyshinqlx_test_support::memory_cvars(&[
             ("qlx_motdHeader", c"HEAD1\\nHEAD2"),
             ("qlx_motdSound", sound),
         ]);
@@ -814,17 +793,12 @@ class Database:
 
 #[cfg(test)]
 mod motd_creation_tests {
-    use core::{borrow::BorrowMut, ffi::CStr};
 
     use pyo3::intern;
     use rstest::rstest;
 
     use super::create;
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             COMMANDS, EVENT_DISPATCHERS, Plugin,
             commands::CommandInvoker,
@@ -833,39 +807,23 @@ mod motd_creation_tests {
             },
             prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
+            pyshinqlx_test_support,
             pyshinqlx_test_support::RestoredAttribute,
         },
         test_prelude::*,
     };
 
-    fn engine(cvars: &[(&'static str, &'static CStr)]) -> MockEngineBuilder {
-        cvars
-            .iter()
-            .fold(MockEngineBuilder::default(), |engine, (name, value)| {
-                let name = *name;
-                let mut raw_cvar = CVarBuilder::default()
-                    .string(value.as_ptr().cast_mut())
-                    .build()
-                    .expect("this should not happen");
-                engine.with_find_cvar(
-                    move |cmd| cmd == name,
-                    move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                    0..,
-                )
-            })
-    }
-
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn creating_the_plugin_registers_the_hook_the_commands_and_the_server(_pyshinqlx_setup: ()) {
-        let mut engine = engine(&[
+        let engine = pyshinqlx_test_support::memory_cvars(&[
             ("fs_homepath", c"/ql"),
             ("zmq_stats_enable", c"0"),
             ("qlx_motdSound", c"0"),
             ("qlx_motdHeader", c"HEAD"),
         ]);
-        engine.run(|| {
+        pyshinqlx_test_support::with_cvars(engine, || {
             Python::attach(|py| {
                 let module = PyModule::from_code(
                     py,

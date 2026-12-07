@@ -430,11 +430,11 @@ mod silence_tests {
     where
         F: FnOnce(Fixtures<'_>),
     {
-        with_silence_engine(MockEngineBuilder::default(), redis, players, test);
+        with_silence_engine(MemoryCvars::default(), redis, players, test);
     }
 
     fn with_silence_engine<F>(
-        engine: MockEngineBuilder,
+        cvars: MemoryCvars,
         redis: &'static CStr,
         players: &[(i32, &'static str)],
         test: F,
@@ -445,7 +445,7 @@ mod silence_tests {
             .into_iter()
             .chain(players.iter().copied())
             .collect::<Vec<_>>();
-        pyshinqlx_test_support::with_connected_players(engine, &connected, || {
+        pyshinqlx_test_support::with_connected_players(cvars, &connected, || {
             let commands = ServerCommands::capture();
             Python::attach(|py| {
                 let _fake_redis = FakeRedis::install(py, redis);
@@ -568,7 +568,7 @@ mod silence_tests {
     #[serial]
     fn a_connected_player_goes_before_one_who_left(_pyshinqlx_setup: ()) {
         let _console = replace_console(MemoryConsole::default().expecting("mute 3", 1));
-        with_silence_engine(MockEngineBuilder::default(), REDIS_5, &[], |fixtures| {
+        with_silence_engine(MemoryCvars::default(), REDIS_5, &[], |fixtures| {
             leave(&fixtures, 76_561, "Evelyn^7");
 
             let result = silence(&fixtures, "eve");
@@ -584,7 +584,7 @@ mod silence_tests {
     #[serial]
     fn someone_who_is_back_under_another_name_is_a_connected_player(_pyshinqlx_setup: ()) {
         let _console = replace_console(MemoryConsole::default().expecting("mute 3", 1));
-        with_silence_engine(MockEngineBuilder::default(), REDIS_5, &[], |fixtures| {
+        with_silence_engine(MemoryCvars::default(), REDIS_5, &[], |fixtures| {
             leave(&fixtures, TARGET_ID, "Mallory^7");
 
             let result = silence(&fixtures, "mallory");
@@ -748,7 +748,7 @@ mod silence_tests {
         #[case] hset_supports_mapping: bool,
     ) {
         let _console = replace_console(MemoryConsole::default().expecting("mute 3", 1));
-        with_silence_engine(MockEngineBuilder::default(), redis, &[], |fixtures| {
+        with_silence_engine(MemoryCvars::default(), redis, &[], |fixtures| {
             fixtures
                 .database
                 .setattr("hset_supports_mapping", hset_supports_mapping)
@@ -854,7 +854,7 @@ mod silence_tests {
     #[serial]
     fn unsilence_lifts_every_active_silence(_pyshinqlx_setup: (), #[case] redis: &'static CStr) {
         let _console = replace_console(MemoryConsole::default().expecting("unmute 3", 1));
-        with_silence_engine(MockEngineBuilder::default(), redis, &[], |fixtures| {
+        with_silence_engine(MemoryCvars::default(), redis, &[], |fixtures| {
             fixtures.silence(TARGET_ID, 0, FAR_FUTURE, "2096-10-02 12:00:00", "one");
             fixtures.silence(
                 TARGET_ID,
@@ -968,7 +968,7 @@ mod silence_tests {
         #[case] expected: &str,
     ) {
         let _console = replace_console(MemoryConsole::default().expecting("mute 3", 1));
-        with_silence_engine(MockEngineBuilder::default(), REDIS_5, &[], |fixtures| {
+        with_silence_engine(MemoryCvars::default(), REDIS_5, &[], |fixtures| {
             fixtures.silence(TARGET_ID, 0, FAR_FUTURE, "2096-10-02 12:00:00", reason);
 
             let result = Silence::handle_player_loaded(&fixtures.plugin, &fixtures.target);
@@ -1077,7 +1077,7 @@ mod silence_tests {
         _pyshinqlx_setup: (),
     ) {
         let _console = replace_console(MemoryConsole::default().expecting("unmute 3", 1));
-        with_silence_engine(MockEngineBuilder::default(), REDIS_5, &[], |fixtures| {
+        with_silence_engine(MemoryCvars::default(), REDIS_5, &[], |fixtures| {
             fixtures.remember(TARGET_ID, 1.0, "");
 
             let result = Silence::handle_client_command(
@@ -1224,57 +1224,59 @@ mod silence_creation_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn creating_the_plugin_registers_the_hooks_and_the_commands(_pyshinqlx_setup: ()) {
-        let mut engine = pyshinqlx_test_support::engine_with_cvars(&[("zmq_stats_enable", c"0")]);
-        engine.run(|| {
-            Python::attach(|py| {
-                let module = PyModule::from_code(
-                    py,
-                    c"
+        pyshinqlx_test_support::with_cvars(
+            pyshinqlx_test_support::memory_cvars(&[("zmq_stats_enable", c"0")]),
+            || {
+                Python::attach(|py| {
+                    let module = PyModule::from_code(
+                        py,
+                        c"
 class Database:
     def __init__(self, plugin):
         pass
 ",
-                    c"",
-                    c"",
-                )
-                .expect("could not create the fixtures");
-                let plugin_class = py.get_type::<Plugin>();
-                let _restore_database =
-                    RestoredAttribute::capture(plugin_class.as_any(), "database");
-                plugin_class
-                    .setattr("database", module.getattr("Database").expect("no Database"))
-                    .expect("could not set the database");
-                let dispatchers = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                for dispatcher in [
-                    py.get_type::<PlayerLoadedDispatcher>(),
-                    py.get_type::<PlayerDisconnectDispatcher>(),
-                    py.get_type::<ClientCommandDispatcher>(),
-                    py.get_type::<UserinfoDispatcher>(),
-                ] {
-                    dispatchers
-                        .add_dispatcher(&dispatcher)
-                        .expect("could not add the dispatcher");
-                }
-                EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
-                COMMANDS.store(Some(
-                    Py::new(py, CommandInvoker::py_new())
-                        .expect("could not create the command invoker")
-                        .into(),
-                ));
+                        c"",
+                        c"",
+                    )
+                    .expect("could not create the fixtures");
+                    let plugin_class = py.get_type::<Plugin>();
+                    let _restore_database =
+                        RestoredAttribute::capture(plugin_class.as_any(), "database");
+                    plugin_class
+                        .setattr("database", module.getattr("Database").expect("no Database"))
+                        .expect("could not set the database");
+                    let dispatchers = Bound::new(py, EventDispatcherManager::default())
+                        .expect("this should not happen");
+                    for dispatcher in [
+                        py.get_type::<PlayerLoadedDispatcher>(),
+                        py.get_type::<PlayerDisconnectDispatcher>(),
+                        py.get_type::<ClientCommandDispatcher>(),
+                        py.get_type::<UserinfoDispatcher>(),
+                    ] {
+                        dispatchers
+                            .add_dispatcher(&dispatcher)
+                            .expect("could not add the dispatcher");
+                    }
+                    EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
+                    COMMANDS.store(Some(
+                        Py::new(py, CommandInvoker::py_new())
+                            .expect("could not create the command invoker")
+                            .into(),
+                    ));
 
-                let plugin = create(py).expect("could not create the plugin");
+                    let plugin = create(py).expect("could not create the plugin");
 
-                let count = |attribute: &str| {
-                    plugin
-                        .getattr(attribute)
-                        .and_then(|items| items.len())
-                        .expect("could not count")
-                };
-                assert_eq!(count("hooks"), 4);
-                assert_eq!(count("commands"), 3);
-                assert!(plugin.hasattr(intern!(py, "cmd_silence")).unwrap_or(false));
-            });
-        });
+                    let count = |attribute: &str| {
+                        plugin
+                            .getattr(attribute)
+                            .and_then(|items| items.len())
+                            .expect("could not count")
+                    };
+                    assert_eq!(count("hooks"), 4);
+                    assert_eq!(count("commands"), 3);
+                    assert!(plugin.hasattr(intern!(py, "cmd_silence")).unwrap_or(false));
+                });
+            },
+        );
     }
 }

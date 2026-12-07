@@ -233,13 +233,9 @@ mod permission_tests {
     where
         F: FnOnce(Fixtures<'_>),
     {
-        let owner = c"76561198000000001";
-        let raw_owner_cvar = owner.to_str().expect("test values are UTF-8");
-
-        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", raw_owner_cvar));
-        let engine = MockEngineBuilder::default();
+        let cvars = MemoryCvars::default().with("qlx_owner", "76561198000000001");
         let players = [players, &[(CALLER_ID, "Caller")]].concat();
-        pyshinqlx_test_support::with_connected_players(engine, &players, || {
+        pyshinqlx_test_support::with_connected_players(cvars, &players, || {
             let commands = ServerCommands::capture();
             Python::attach(|py| {
                 let module = PyModule::from_code(

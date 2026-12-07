@@ -1444,7 +1444,7 @@ impl<'py> RedisMethods<'py> for Bound<'py, Redis> {
 
 #[cfg(test)]
 mod redis_tests {
-    use core::{borrow::BorrowMut, ffi::CStr};
+    use core::ffi::CStr;
 
     use pyo3::{
         exceptions::{
@@ -1461,10 +1461,6 @@ mod redis_tests {
         AbstractDatabaseMethods, Redis, RedisMethods,
     };
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::prelude::*,
         test_prelude::{pyshinqlx_setup, *},
     };
@@ -1591,38 +1587,22 @@ class Redis:
         }
     }
 
-    fn with_cvar(
-        engine: MockEngineBuilder,
-        name: &'static str,
-        value: Option<&'static CStr>,
-    ) -> MockEngineBuilder {
-        let Some(value) = value else {
-            return engine.with_find_cvar(move |cmd| cmd == name, |_| None, 0..);
-        };
-        let mut raw_cvar = CVarBuilder::default()
-            .string(value.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        engine.with_find_cvar(
-            move |cmd| cmd == name,
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            0..,
-        )
+    fn with_cvar(cvars: MemoryCvars, name: &str, value: Option<&CStr>) -> MemoryCvars {
+        match value {
+            Some(value) => cvars.with(name, value.to_str().expect("test values are UTF-8")),
+            None => cvars,
+        }
     }
 
-    fn redis_engine(cvars: RedisCvars) -> MockEngineBuilder {
-        let engine = with_cvar(
-            MockEngineBuilder::default(),
-            "qlx_redisAddress",
-            cvars.address,
-        );
-        let engine = with_cvar(engine, "qlx_redisDatabase", cvars.database);
-        let engine = with_cvar(engine, "qlx_redisUnixSocket", cvars.unix_socket);
-        with_cvar(engine, "qlx_redisPassword", cvars.password)
+    fn redis_cvars(cvars: RedisCvars) -> MemoryCvars {
+        let memory = with_cvar(MemoryCvars::default(), "qlx_redisAddress", cvars.address);
+        let memory = with_cvar(memory, "qlx_redisDatabase", cvars.database);
+        let memory = with_cvar(memory, "qlx_redisUnixSocket", cvars.unix_socket);
+        with_cvar(memory, "qlx_redisPassword", cvars.password)
     }
 
-    fn owner_engine(owner: &'static CStr) -> MockEngineBuilder {
-        with_cvar(MockEngineBuilder::default(), "qlx_owner", Some(owner))
+    fn owner_cvars(owner: &CStr) -> MemoryCvars {
+        with_cvar(MemoryCvars::default(), "qlx_owner", Some(owner))
     }
 
     fn with_fake_redis<F>(test: F)
@@ -1640,11 +1620,12 @@ class Redis:
         });
     }
 
-    fn with_redis<F>(mut engine: MockEngineBuilder, test: F)
+    fn with_redis<F>(cvars: MemoryCvars, test: F)
     where
         F: for<'py> FnOnce(Python<'py>, Bound<'py, Redis>),
     {
-        engine.run(|| with_fake_redis(test));
+        let _cvars = replace_cvars(cvars);
+        with_fake_redis(test);
     }
 
     fn connected<'py>(redis: &Bound<'py, Redis>) -> Bound<'py, PyAny> {
@@ -1702,7 +1683,7 @@ class Redis:
             address: Some(address),
             ..default_cvars()
         };
-        with_redis(redis_engine(cvars), |py, redis| {
+        with_redis(redis_cvars(cvars), |py, redis| {
             let connection = redis.connect().expect("could not connect");
 
             let pool = py
@@ -1735,7 +1716,7 @@ class Redis:
             unix_socket: Some(c"1"),
             ..default_cvars()
         };
-        with_redis(redis_engine(cvars), |py, redis| {
+        with_redis(redis_cvars(cvars), |py, redis| {
             let connection = redis.connect().expect("could not connect");
 
             assert_eq!(kwarg(&connection, "unix_socket_path"), "/tmp/redis.sock");
@@ -1776,7 +1757,7 @@ class Redis:
         #[case] cvars: RedisCvars,
         #[case] message: &str,
     ) {
-        with_redis(redis_engine(cvars), |py, redis| {
+        with_redis(redis_cvars(cvars), |py, redis| {
             let result = redis.connect();
 
             assert!(
@@ -1952,7 +1933,7 @@ class Redis:
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn close_shared_closes_the_default_connection_of_all_instances(_pyshinqlx_setup: ()) {
-        with_redis(redis_engine(default_cvars()), |py, redis| {
+        with_redis(redis_cvars(default_cvars()), |py, redis| {
             let plugin = test_plugin(py)
                 .call0()
                 .expect("could not create the plugin");
@@ -1973,7 +1954,7 @@ class Redis:
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn a_with_block_connects_and_closes(_pyshinqlx_setup: ()) {
-        with_redis(redis_engine(default_cvars()), |py, redis| {
+        with_redis(redis_cvars(default_cvars()), |py, redis| {
             let locals = PyDict::new(py);
             locals
                 .set_item("db", &redis)
@@ -2006,7 +1987,7 @@ assert pool.disconnects == 1
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn close_of_the_last_instance_closes_the_default_connection(_pyshinqlx_setup: ()) {
-        with_redis(redis_engine(default_cvars()), |py, redis| {
+        with_redis(redis_cvars(default_cvars()), |py, redis| {
             redis.connect().expect("could not connect");
             let redis_type = py.get_type::<Redis>();
             let pool = redis_type.getattr("_pool").expect("no pool created");
@@ -2023,7 +2004,7 @@ assert pool.disconnects == 1
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn close_keeps_the_default_connection_while_other_instances_use_it(_pyshinqlx_setup: ()) {
-        with_redis(redis_engine(default_cvars()), |py, redis| {
+        with_redis(redis_cvars(default_cvars()), |py, redis| {
             let plugin = test_plugin(py)
                 .call0()
                 .expect("could not create the plugin");
@@ -2130,7 +2111,7 @@ assert pool.disconnects == 1
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_permission_stores_the_level_per_steam_id(_pyshinqlx_setup: ()) {
-        with_redis(owner_engine(c"76561198000000001"), |py, redis| {
+        with_redis(owner_cvars(c"76561198000000001"), |py, redis| {
             let connection = connected(&redis);
             let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                 .expect("this should not happen");
@@ -2160,7 +2141,7 @@ assert pool.disconnects == 1
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_permission_returns_zero_for_unknown_players(_pyshinqlx_setup: ()) {
-        with_redis(owner_engine(c"76561198000000001"), |py, redis| {
+        with_redis(owner_cvars(c"76561198000000001"), |py, redis| {
             connected(&redis);
             let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                 .expect("this should not happen");
@@ -2191,7 +2172,7 @@ assert pool.disconnects == 1
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_permission_returns_stored_levels(_pyshinqlx_setup: ()) {
-        with_redis(owner_engine(c"76561198000000001"), |py, redis| {
+        with_redis(owner_cvars(c"76561198000000001"), |py, redis| {
             let connection = connected(&redis);
             let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                 .expect("this should not happen");
@@ -2242,7 +2223,7 @@ assert pool.disconnects == 1
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_permission_of_the_owner_is_five(_pyshinqlx_setup: ()) {
-        with_redis(owner_engine(c"1234567890"), |py, redis| {
+        with_redis(owner_cvars(c"1234567890"), |py, redis| {
             connected(&redis);
             let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
                 .expect("this should not happen");
@@ -2266,7 +2247,7 @@ assert pool.disconnects == 1
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_permission_with_an_invalid_player_fails(_pyshinqlx_setup: ()) {
-        with_redis(owner_engine(c"76561198000000001"), |py, redis| {
+        with_redis(owner_cvars(c"76561198000000001"), |py, redis| {
             connected(&redis);
 
             let result = redis.get_permission(&pyshinqlx_test_support::database_player(
@@ -2285,7 +2266,7 @@ assert pool.disconnects == 1
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_permission_with_a_corrupt_stored_level_fails(_pyshinqlx_setup: ()) {
-        with_redis(owner_engine(c"76561198000000001"), |py, redis| {
+        with_redis(owner_cvars(c"76561198000000001"), |py, redis| {
             let connection = connected(&redis);
             connection
                 .getattr("data")
@@ -2431,7 +2412,7 @@ assert pool.disconnects == 1
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_permission_with_a_number_that_is_no_int_fails(_pyshinqlx_setup: ()) {
-        with_redis(owner_engine(c"76561198000000001"), |py, redis| {
+        with_redis(owner_cvars(c"76561198000000001"), |py, redis| {
             connected(&redis);
 
             let result = redis.get_permission(&pyshinqlx_test_support::database_player(
@@ -2753,7 +2734,7 @@ assert pool.disconnects == 1
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn permissions_can_be_managed_from_python(_pyshinqlx_setup: ()) {
-        with_redis(owner_engine(c"76561198000000001"), |py, redis| {
+        with_redis(owner_cvars(c"76561198000000001"), |py, redis| {
             connected(&redis);
 
             redis
@@ -2823,7 +2804,7 @@ assert pool.disconnects == 1
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn connect_from_python_without_a_host_uses_the_cvars(_pyshinqlx_setup: ()) {
-        with_redis(redis_engine(default_cvars()), |_py, redis| {
+        with_redis(redis_cvars(default_cvars()), |_py, redis| {
             let connection = redis
                 .call_method0("connect")
                 .expect("could not connect from python");
