@@ -1854,12 +1854,12 @@ mod hooks_tests {
         prelude::*,
         python::{
             events,
-            mock_python_tests::{
+            prelude::*,
+            test_mocks::mock_python_tests::{
                 __client_command_dispatcher, __client_connect_dispatcher,
                 __client_loaded_dispatcher, __damage_dispatcher, __new_game_dispatcher,
                 __server_command_dispatcher, __set_configstring_dispatcher,
             },
-            prelude::*,
         },
         test_prelude::*,
     };

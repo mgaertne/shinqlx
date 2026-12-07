@@ -40,6 +40,8 @@ mod powerups;
 
 mod stats_listener;
 pub(crate) mod string_enums;
+#[cfg(test)]
+pub(crate) mod test_mocks;
 mod text;
 mod vector3;
 mod weapons;
@@ -62,7 +64,7 @@ pub(crate) mod prelude {
     };
 
     #[cfg(test)]
-    pub(crate) use super::mock_python_tests::{
+    pub(crate) use super::test_mocks::mock_python_tests::{
         pyshinqlx_initialize, pyshinqlx_is_initialized, pyshinqlx_reload,
     };
     pub(crate) use super::{
@@ -161,26 +163,24 @@ pub(crate) use weapons::Weapons;
 pub(crate) use {
     channels::{ChatChannelMethods, ClientCommandChannelMethods, TellChannelMethods},
     commands::CommandMethods,
-    handlers::{
-        Outcome,
-        mock_handlers::{
-            handle_client_command_outcome, handle_client_command_outcome_context,
-            handle_console_print_outcome, handle_console_print_outcome_context,
-            handle_cvar_changed, handle_cvar_changed_context, handle_damage, handle_damage_context,
-            handle_flag_status, handle_flag_status_context, handle_frame, handle_frame_context,
-            handle_item_pickup, handle_item_pickup_context, handle_item_touch,
-            handle_item_touch_context, handle_kamikaze_explode, handle_kamikaze_explode_context,
-            handle_kamikaze_use, handle_kamikaze_use_context, handle_medal, handle_medal_context,
-            handle_new_game, handle_new_game_context, handle_objective, handle_objective_context,
-            handle_player_connect, handle_player_connect_context, handle_player_disconnect,
-            handle_player_disconnect_context, handle_player_loaded, handle_player_loaded_context,
-            handle_player_spawn, handle_player_spawn_context, handle_rcon, handle_rcon_context,
-            handle_server_command_outcome, handle_server_command_outcome_context,
-            handle_set_configstring_outcome, handle_set_configstring_outcome_context,
-            handle_weapon_fired, handle_weapon_fired_context, register_handlers,
-        },
+    handlers::Outcome,
+    test_mocks::mock_handlers::{
+        handle_client_command_outcome, handle_client_command_outcome_context,
+        handle_console_print_outcome, handle_console_print_outcome_context, handle_cvar_changed,
+        handle_cvar_changed_context, handle_damage, handle_damage_context, handle_flag_status,
+        handle_flag_status_context, handle_frame, handle_frame_context, handle_item_pickup,
+        handle_item_pickup_context, handle_item_touch, handle_item_touch_context,
+        handle_kamikaze_explode, handle_kamikaze_explode_context, handle_kamikaze_use,
+        handle_kamikaze_use_context, handle_medal, handle_medal_context, handle_new_game,
+        handle_new_game_context, handle_objective, handle_objective_context, handle_player_connect,
+        handle_player_connect_context, handle_player_disconnect, handle_player_disconnect_context,
+        handle_player_loaded, handle_player_loaded_context, handle_player_spawn,
+        handle_player_spawn_context, handle_rcon, handle_rcon_context,
+        handle_server_command_outcome, handle_server_command_outcome_context,
+        handle_set_configstring_outcome, handle_set_configstring_outcome_context,
+        handle_weapon_fired, handle_weapon_fired_context, register_handlers,
     },
-    mock_python_tests::{
+    test_mocks::mock_python_tests::{
         client_command_dispatcher, client_command_dispatcher_context, client_connect_dispatcher,
         client_connect_dispatcher_context, client_disconnect_dispatcher,
         client_disconnect_dispatcher_context, client_loaded_dispatcher,
@@ -2214,111 +2214,6 @@ def raises_exception(*args, **kwargs):
         .expect("this should not happen")
         .getattr(intern!(py, "raises_exception"))
         .expect("this should not happen")
-    }
-}
-
-#[cfg(test)]
-#[mockall::automock]
-#[allow(
-    dead_code,
-    reason = "mock module, not every function is called in tests"
-)]
-pub(crate) mod python_tests {
-    use alloc::borrow::Cow;
-
-    use super::PythonInitializationError;
-
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn rcon_dispatcher<T>(_cmd: T)
-    where
-        T: AsRef<str> + 'static,
-    {
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn client_command_dispatcher(
-        _client_id: i32,
-        _cmd: &str,
-    ) -> Option<Cow<'static, str>> {
-        None
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn server_command_dispatcher(
-        _client_id: Option<i32>,
-        _cmd: &str,
-    ) -> Option<Cow<'static, str>> {
-        None
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn client_loaded_dispatcher(_client_id: i32) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn set_configstring_dispatcher(
-        _index: u32,
-        _value: &str,
-    ) -> Option<Cow<'static, str>> {
-        None
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn client_disconnect_dispatcher(_client_id: i32, _reason: &str) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn console_print_dispatcher(_msg: &str) -> Option<Cow<'static, str>> {
-        None
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn new_game_dispatcher(_restart: bool) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn frame_dispatcher() {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn client_connect_dispatcher(_client_id: i32, _is_bot: bool) -> Option<String> {
-        None
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn client_spawn_dispatcher(_client_id: i32) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn kamikaze_use_dispatcher(_client_id: i32) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn weapon_fired_dispatcher(_client_id: i32, _weapon: i32) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn objective_dispatcher(_client_id: i32, _kind: &str, _count: i32) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn medal_dispatcher(_client_id: i32, _medal: &str, _total: i32) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn stats_feed_dispatcher() {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn flag_status_dispatcher(_team: i32, _status: i32, _carrier_id: Option<i32>) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn cvar_changed_dispatcher(_name: &str, _old_value: &str, _new_value: &str) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn item_pickup_dispatcher(_client_id: i32, _entity_id: i32, _classname: &str) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn item_touch_dispatcher(
-        _client_id: i32,
-        _entity_id: i32,
-        _classname: &str,
-    ) -> bool {
-        true
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn kamikaze_explode_dispatcher(_client_id: i32, _is_used_on_demand: bool) {}
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn damage_dispatcher(
-        _target_client_id: i32,
-        _attacker_client_id: Option<i32>,
-        _damage: i32,
-        _dflags: i32,
-        _means_of_death: i32,
-    ) {
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn pyshinqlx_is_initialized() -> bool {
-        false
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn pyshinqlx_initialize() -> Result<(), PythonInitializationError> {
-        Ok(())
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn pyshinqlx_reload() -> Result<(), PythonInitializationError> {
-        Ok(())
     }
 }
 
