@@ -1,33 +1,12 @@
-use tap::TryConv;
-
-use crate::{engine::qagame::game_entity::entity_id_limit, prelude::*, python::prelude::*};
+use crate::{composition, python::prelude::*};
 
 /// Removes all current kamikaze timers.
 #[pyfunction]
 #[pyo3(name = "destroy_kamikaze_timers")]
 pub(crate) fn pyshinqlx_destroy_kamikaze_timers(py: Python<'_>) -> PyResult<bool> {
-    py.detach(|| {
-        let mut in_use_entities: Vec<GameEntity> = (0..entity_id_limit())
-            .filter_map(|i| (i as i32).try_conv::<GameEntity>().ok())
-            .filter(|game_entity| game_entity.in_use())
-            .collect();
+    py.detach(|| composition::entity_control().destroy_kamikaze_timers());
 
-        let dead_clients = in_use_entities
-            .iter()
-            .filter(|&game_entity| game_entity.get_health() <= 0)
-            .filter_map(|game_entity| game_entity.get_game_client().ok());
-        for mut game_client in dead_clients {
-            game_client.remove_kamikaze_flag();
-        }
-
-        for game_entity in &mut in_use_entities {
-            if game_entity.is_kamikaze_timer() {
-                game_entity.free_entity();
-            }
-        }
-
-        Ok(true)
-    })
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -223,5 +202,18 @@ mod destroy_kamikaze_timers_tests {
 
         let result = Python::attach(pyshinqlx_destroy_kamikaze_timers);
         assert_eq!(result.expect("result was not OK"), true);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn destroy_kamikaze_timers_asks_the_entity_control(_pyshinqlx_setup: ()) {
+        let control = MemoryEntityControl::default();
+        let _control = replace_entity_control(control.clone());
+
+        let result = Python::attach(pyshinqlx_destroy_kamikaze_timers);
+
+        assert_eq!(result.expect("result was not OK"), true);
+        assert_eq!(control.calls(), [EntityCall::DestroyKamikazeTimers]);
     }
 }

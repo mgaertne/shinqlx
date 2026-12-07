@@ -1,21 +1,10 @@
-use tap::TryConv;
-
-use crate::{engine::qagame::game_entity::entity_id_limit, prelude::*, python::prelude::*};
+use crate::{composition, python::prelude::*};
 
 /// Removes all dropped items.
 #[pyfunction]
 #[pyo3(name = "remove_dropped_items")]
 pub(crate) fn pyshinqlx_remove_dropped_items(py: Python<'_>) -> PyResult<bool> {
-    py.detach(|| {
-        let dropped_items = (0..entity_id_limit())
-            .filter_map(|i| (i as i32).try_conv::<GameEntity>().ok())
-            .filter(|game_entity| {
-                game_entity.in_use() && game_entity.has_flags() && game_entity.is_dropped_item()
-            });
-        for mut game_entity in dropped_items {
-            game_entity.free_entity();
-        }
-    });
+    py.detach(|| composition::entity_control().remove_dropped_items());
 
     Ok(true)
 }
@@ -142,5 +131,18 @@ mod remove_dropped_items_tests {
 
         let result = Python::attach(pyshinqlx_remove_dropped_items);
         assert_eq!(result.expect("result was not OK"), true);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn remove_dropped_items_asks_the_entity_control(_pyshinqlx_setup: ()) {
+        let control = MemoryEntityControl::default();
+        let _control = replace_entity_control(control.clone());
+
+        let result = Python::attach(pyshinqlx_remove_dropped_items);
+
+        assert_eq!(result.expect("result was not OK"), true);
+        assert_eq!(control.calls(), [EntityCall::RemoveDroppedItems]);
     }
 }

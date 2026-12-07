@@ -1,33 +1,30 @@
 use core::hint::cold_path;
 
 use pyo3::exceptions::PyValueError;
-use tap::TryConv;
 
 use crate::{
-    engine::{
-        qagame::game_entity::entity_id_limit,
-        types::{MAX_GENTITIES, entityType_t},
-    },
-    prelude::*,
+    composition, domain::entity_control::EntityChange, engine::types::MAX_GENTITIES,
     python::prelude::*,
 };
 
 fn determine_item_id(item: &Bound<PyAny>) -> PyResult<i32> {
     match item.extract::<i32>() {
-        Ok(item_id) if (0..GameItem::get_num_items()).contains(&item_id) => Ok(item_id),
+        Ok(item_id) if (0..composition::entities().item_count()).contains(&item_id) => Ok(item_id),
         Ok(_) => {
             cold_path();
             Err(PyValueError::new_err(format!(
                 "item2 needs to be between 0 and {}.",
-                GameItem::get_num_items() - 1
+                composition::entities().item_count() - 1
             )))
         }
         Err(_) => match item.extract::<String>() {
             Ok(item_classname) => item.py().detach(|| {
-                (1..GameItem::get_num_items())
+                let entities = composition::entities();
+                (1..entities.item_count())
                     .filter(|&i| {
-                        i.try_conv::<GameItem>()
-                            .is_ok_and(|game_item| game_item.get_classname() == item_classname)
+                        entities
+                            .item_classname(i)
+                            .is_some_and(|classname| classname == item_classname)
                     })
                     .take(1)
                     .next()
@@ -58,24 +55,14 @@ pub(crate) fn pyshinqlx_replace_items(
 
     match item1.extract::<i32>() {
         Ok(item1_id) if (0..MAX_GENTITIES as i32).contains(&item1_id) => py.detach(|| {
-            item1_id
-                .try_conv::<GameEntity>()
-                .ok()
-                .filter(|game_entity| {
-                    game_entity.in_use() && game_entity.is_game_item(entityType_t::ET_ITEM)
-                })
-                .map_or_else(
-                    || {
-                        cold_path();
-                        Err(PyValueError::new_err(format!(
-                            "entity #{item1_id} is not a valid game item"
-                        )))
-                    },
-                    |mut game_entity| {
-                        game_entity.replace_item(item2_id);
-                        Ok(true)
-                    },
-                )
+            if composition::entity_control().apply(item1_id, EntityChange::ReplaceItem(item2_id)) {
+                Ok(true)
+            } else {
+                cold_path();
+                Err(PyValueError::new_err(format!(
+                    "entity #{item1_id} is not a valid game item"
+                )))
+            }
         }),
         Ok(_) => {
             cold_path();
@@ -86,20 +73,17 @@ pub(crate) fn pyshinqlx_replace_items(
         }
         Err(_) => match item1.extract::<String>() {
             Ok(item1_classname) => py.detach(|| {
-                let mut matching_item1_entities: Vec<GameEntity> = (0..entity_id_limit())
-                    .filter_map(|i| (i as i32).try_conv::<GameEntity>().ok())
-                    .filter(|game_entity| {
-                        game_entity.in_use()
-                            && game_entity.is_game_item(entityType_t::ET_ITEM)
-                            && game_entity.get_classname() == item1_classname
+                let entities = composition::entities();
+                let control = composition::entity_control();
+                let replaced = (0..entities.limit())
+                    .filter_map(|i| entities.entity(i as i32))
+                    .filter(|entity| {
+                        entity.in_use && entity.is_item() && entity.classname == item1_classname
                     })
-                    .collect();
+                    .filter(|entity| control.apply(entity.id, EntityChange::ReplaceItem(item2_id)))
+                    .count();
 
-                for game_entity in &mut matching_item1_entities {
-                    game_entity.replace_item(item2_id);
-                }
-
-                Ok(!matching_item1_entities.is_empty())
+                Ok(replaced > 0)
             }),
             Err(_) => {
                 cold_path();
@@ -113,7 +97,6 @@ pub(crate) fn pyshinqlx_replace_items(
 
 #[cfg(test)]
 mod replace_items_tests {
-    use mockall::predicate;
     use pretty_assertions::assert_eq;
     use pyo3::{
         exceptions::PyValueError,
@@ -122,22 +105,37 @@ mod replace_items_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::types::{MAX_GENTITIES, entityType_t},
+        domain::entities::ENTITY_TYPE_ITEM,
+        engine::types::MAX_GENTITIES,
         python::{embed::pyshinqlx_replace_items, prelude::*},
         test_prelude::*,
     };
 
+    fn item_names() -> Vec<&'static str> {
+        let mut names = vec!["available_classname"; 42];
+        names[2] = "weapon_bfg";
+        names
+    }
+
+    fn entities_with_items() -> MemoryEntities {
+        MemoryEntities::default().with_items(&item_names())
+    }
+
+    fn replace(item1: &Bound<'_, PyAny>, item2: &Bound<'_, PyAny>) -> PyResult<bool> {
+        pyshinqlx_replace_items(item1.py(), item1, item2)
+    }
+
     #[rstest]
+    #[case(-1)]
+    #[case(MAX_GENTITIES as i32)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn replace_items_for_too_small_item1_id(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
+    fn replace_items_for_invalid_item1_id(_pyshinqlx_setup: (), #[case] item1: i32) {
+        let _entities = replace_entities(entities_with_items());
 
         Python::attach(|py| {
-            let result = pyshinqlx_replace_items(
-                py,
-                PyInt::new(py, -1i32).as_any(),
+            let result = replace(
+                PyInt::new(py, item1).as_any(),
                 PyInt::new(py, 1i32).as_any(),
             );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
@@ -145,17 +143,17 @@ mod replace_items_tests {
     }
 
     #[rstest]
+    #[case(-1)]
+    #[case(43)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn replace_items_for_too_large_item1_id(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
+    fn replace_items_for_invalid_item2_id(_pyshinqlx_setup: (), #[case] item2: i32) {
+        let _entities = replace_entities(entities_with_items());
 
         Python::attach(|py| {
-            let result = pyshinqlx_replace_items(
-                py,
-                PyInt::new(py, MAX_GENTITIES as i32).as_any(),
+            let result = replace(
                 PyInt::new(py, 1i32).as_any(),
+                PyInt::new(py, item2).as_any(),
             );
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
@@ -165,81 +163,32 @@ mod replace_items_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn replace_items_replaces_an_entity_with_an_id_beyond_the_item_count(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
-
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(500))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| true);
-                mock_game_entity
-                    .expect_replace_item()
-                    .with(predicate::eq(2))
-                    .times(1);
-                mock_game_entity
-            });
+        let _entities = replace_entities(entities_with_items());
+        let control = MemoryEntityControl::default().with_entity(500);
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| {
-            pyshinqlx_replace_items(
-                py,
+            replace(
                 PyInt::new(py, 500i32).as_any(),
                 PyInt::new(py, 2i32).as_any(),
             )
         });
+
         assert_eq!(result.expect("result was not OK"), true);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn replace_items_for_too_small_item2_id(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
-
-        Python::attach(|py| {
-            let result = pyshinqlx_replace_items(
-                py,
-                PyInt::new(py, 1i32).as_any(),
-                PyInt::new(py, -1i32).as_any(),
-            );
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn replace_items_for_too_large_item2_id(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
-
-        Python::attach(|py| {
-            let result = pyshinqlx_replace_items(
-                py,
-                PyInt::new(py, 1i32).as_any(),
-                PyInt::new(py, 43i32).as_any(),
-            );
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-        });
+        assert_eq!(
+            control.calls(),
+            [EntityCall::Change(500, EntityChange::ReplaceItem(2))]
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn replace_items_for_item1_not_integer_nor_string(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
+        let _entities = replace_entities(entities_with_items());
 
         Python::attach(|py| {
-            let result = pyshinqlx_replace_items(
-                py,
+            let result = replace(
                 PyTuple::new(py, [1i32, 2i32])
                     .expect("this should not happen")
                     .as_ref(),
@@ -253,12 +202,10 @@ mod replace_items_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn replace_items_for_item2_not_integer_nor_string(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
+        let _entities = replace_entities(entities_with_items());
 
         Python::attach(|py| {
-            let result = pyshinqlx_replace_items(
-                py,
+            let result = replace(
                 PyInt::new(py, 1i32).as_any(),
                 PyTuple::new(py, [1i32, 2i32])
                     .expect("this should not happen")
@@ -272,52 +219,35 @@ mod replace_items_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn replace_items_for_item1_string_not_existing_classname(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
-
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx.expect().returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_in_use().returning(|| true);
-            mock_game_entity
-                .expect_is_game_item()
-                .with(predicate::eq(entityType_t::ET_ITEM))
-                .returning(|_| true);
-            mock_game_entity
-                .expect_get_classname()
-                .returning(|| "available_classname".into());
-            mock_game_entity
-        });
+        let _entities = replace_entities(entities_with_items().with_entity(
+            1,
+            "available_classname",
+            ENTITY_TYPE_ITEM,
+            [0.0; 3],
+            true,
+        ));
+        let control = MemoryEntityControl::default().with_entity(1);
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| {
-            pyshinqlx_replace_items(
-                py,
+            replace(
                 PyString::intern(py, "not existing classname").as_ref(),
                 PyInt::new(py, 1i32).as_any(),
             )
         });
+
         assert_eq!(result.expect("result was not OK"), false);
+        assert_eq!(control.calls(), []);
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn replace_items_for_item2_string_not_existing_classname(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
-
-        let game_item_from_ctx = MockGameItem::from_context();
-        game_item_from_ctx.expect().returning(|_| {
-            let mut mock_game_item = MockGameItem::new();
-            mock_game_item
-                .expect_get_classname()
-                .returning(|| "available_classname".into());
-            mock_game_item
-        });
+        let _entities = replace_entities(entities_with_items());
 
         Python::attach(|py| {
-            let result = pyshinqlx_replace_items(
-                py,
+            let result = replace(
                 PyInt::new(py, 1i32).as_any(),
                 PyString::intern(py, "not existing classname").as_ref(),
             );
@@ -328,57 +258,12 @@ mod replace_items_tests {
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn replace_items_for_not_in_use_item(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
-
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(1))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| false);
-                mock_game_entity
-            });
+    fn replace_items_for_item1_id_the_control_rejects(_pyshinqlx_setup: ()) {
+        let _entities = replace_entities(entities_with_items());
+        let _control = replace_entity_control(MemoryEntityControl::default());
 
         Python::attach(|py| {
-            let result = pyshinqlx_replace_items(
-                py,
-                PyInt::new(py, 1i32).as_any(),
-                PyInt::new(py, 2i32).as_any(),
-            );
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn replace_items_for_non_game_item(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
-
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(1))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| false);
-                mock_game_entity
-            });
-
-        Python::attach(|py| {
-            let result = pyshinqlx_replace_items(
-                py,
-                PyInt::new(py, 1i32).as_any(),
-                PyInt::new(py, 2i32).as_any(),
-            );
+            let result = replace(PyInt::new(py, 1i32).as_any(), PyInt::new(py, 2i32).as_any());
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
@@ -387,295 +272,77 @@ mod replace_items_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn replace_items_replaces_item1_by_item2_id(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
-
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(1))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| true);
-                mock_game_entity
-                    .expect_replace_item()
-                    .with(predicate::eq(2))
-                    .times(1);
-                mock_game_entity
-            });
+        let _entities = replace_entities(entities_with_items());
+        let control = MemoryEntityControl::default().with_entity(1);
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| {
-            pyshinqlx_replace_items(
-                py,
-                PyInt::new(py, 1i32).as_any(),
-                PyInt::new(py, 2i32).as_any(),
-            )
+            replace(PyInt::new(py, 1i32).as_any(), PyInt::new(py, 2i32).as_any())
         });
+
         assert_eq!(result.expect("result was not OK"), true);
+        assert_eq!(
+            control.calls(),
+            [EntityCall::Change(1, EntityChange::ReplaceItem(2))]
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn replace_items_replaces_item1_id_by_item2_clssname(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
-
-        let game_item_from_ctx = MockGameItem::from_context();
-        game_item_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_| {
-                let mut mock_game_item = MockGameItem::new();
-                mock_game_item
-                    .expect_get_classname()
-                    .returning(|| "weapon_bfg".into());
-                mock_game_item
-            });
-        game_item_from_ctx.expect().returning(|_| {
-            let mut mock_game_item = MockGameItem::new();
-            mock_game_item
-                .expect_get_classname()
-                .returning(|| "available_classname".into());
-            mock_game_item
-        });
-
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(1))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| true);
-                mock_game_entity
-                    .expect_replace_item()
-                    .with(predicate::eq(2))
-                    .times(1);
-                mock_game_entity
-            });
+        let _entities = replace_entities(entities_with_items());
+        let control = MemoryEntityControl::default().with_entity(1);
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| {
-            pyshinqlx_replace_items(
-                py,
+            replace(
                 PyInt::new(py, 1i32).as_any(),
                 PyString::intern(py, "weapon_bfg").as_ref(),
             )
         });
+
         assert_eq!(result.expect("result was not OK"), true);
+        assert_eq!(
+            control.calls(),
+            [EntityCall::Change(1, EntityChange::ReplaceItem(2))]
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn replace_items_replaces_item1_string_by_item2_clssname(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
-
-        let game_item_from_ctx = MockGameItem::from_context();
-        game_item_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_| {
-                let mut mock_game_item = MockGameItem::new();
-                mock_game_item
-                    .expect_get_classname()
-                    .returning(|| "weapon_bfg".into());
-                mock_game_item
-            });
-        game_item_from_ctx.expect().returning(|_| {
-            let mut mock_game_item = MockGameItem::new();
-            mock_game_item
-                .expect_get_classname()
-                .returning(|| "available_classname".into());
-            mock_game_item
-        });
-
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(1))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| false);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| true);
-                mock_game_entity
-                    .expect_get_classname()
-                    .returning(|| "weapon_railgun".into());
-                mock_game_entity.expect_replace_item().times(0);
-                mock_game_entity
-            });
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| false);
-                mock_game_entity
-                    .expect_get_classname()
-                    .returning(|| "weapon_railgun".into());
-                mock_game_entity.expect_replace_item().times(0);
-                mock_game_entity
-            });
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(3))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| true);
-                mock_game_entity
-                    .expect_get_classname()
-                    .returning(|| "weapon_shotgun".into());
-                mock_game_entity.expect_replace_item().times(0);
-                mock_game_entity
-            });
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(4))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| true);
-                mock_game_entity
-                    .expect_get_classname()
-                    .returning(|| "weapon_railgun".into());
-                mock_game_entity
-                    .expect_replace_item()
-                    .with(predicate::eq(2))
-                    .times(1);
-                mock_game_entity
-            });
-        game_entity_from_ctx.expect().returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_in_use().returning(|| true);
-            mock_game_entity
-                .expect_is_game_item()
-                .with(predicate::eq(entityType_t::ET_ITEM))
-                .returning(|_| true);
-            mock_game_entity
-                .expect_get_classname()
-                .returning(|| "other_classname".into());
-            mock_game_entity.expect_replace_item().times(0);
-            mock_game_entity
-        });
+    fn replace_items_replaces_the_matching_items_by_item2_clssname(_pyshinqlx_setup: ()) {
+        let _entities = replace_entities(
+            entities_with_items()
+                .with_entity(1, "weapon_railgun", ENTITY_TYPE_ITEM, [0.0; 3], false)
+                .with_entity(2, "weapon_railgun", 0, [0.0; 3], true)
+                .with_entity(3, "weapon_shotgun", ENTITY_TYPE_ITEM, [0.0; 3], true)
+                .with_entity(4, "weapon_railgun", ENTITY_TYPE_ITEM, [0.0; 3], true)
+                .with_entity(42, "weapon_railgun", ENTITY_TYPE_ITEM, [0.0; 3], true),
+        );
+        let control = MemoryEntityControl::default()
+            .with_entity(1)
+            .with_entity(2)
+            .with_entity(3)
+            .with_entity(4)
+            .with_entity(42);
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| {
-            pyshinqlx_replace_items(
-                py,
+            replace(
                 PyString::intern(py, "weapon_railgun").as_ref(),
                 PyString::intern(py, "weapon_bfg").as_ref(),
             )
         });
+
         assert_eq!(result.expect("result was not OK"), true);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn replace_items_replaces_item1_string_items_by_item2_clssname(_pyshinqlx_setup: ()) {
-        let get_num_items_ctx = MockGameItem::get_num_items_context();
-        get_num_items_ctx.expect().returning(|| 42);
-
-        let game_item_from_ctx = MockGameItem::from_context();
-        game_item_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_| {
-                let mut mock_game_item = MockGameItem::new();
-                mock_game_item
-                    .expect_get_classname()
-                    .returning(|| "weapon_bfg".into());
-                mock_game_item
-            });
-        game_item_from_ctx.expect().returning(|_| {
-            let mut mock_game_item = MockGameItem::new();
-            mock_game_item
-                .expect_get_classname()
-                .returning(|| "available_classname".into());
-            mock_game_item
-        });
-
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(1))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| true);
-                mock_game_entity
-                    .expect_get_classname()
-                    .returning(|| "weapon_railgun".into());
-                mock_game_entity
-                    .expect_replace_item()
-                    .with(predicate::eq(2))
-                    .times(1);
-                mock_game_entity
-            });
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| true);
-                mock_game_entity
-                    .expect_get_classname()
-                    .returning(|| "weapon_railgun".into());
-                mock_game_entity
-                    .expect_replace_item()
-                    .with(predicate::eq(2))
-                    .times(1);
-                mock_game_entity
-            });
-        game_entity_from_ctx.expect().returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_in_use().returning(|| true);
-            mock_game_entity
-                .expect_is_game_item()
-                .with(predicate::eq(entityType_t::ET_ITEM))
-                .returning(|_| true);
-            mock_game_entity
-                .expect_get_classname()
-                .returning(|| "other_classname".into());
-            mock_game_entity.expect_replace_item().times(0);
-            mock_game_entity
-        });
-
-        let result = Python::attach(|py| {
-            pyshinqlx_replace_items(
-                py,
-                PyString::intern(py, "weapon_railgun").as_ref(),
-                PyString::intern(py, "weapon_bfg").as_ref(),
-            )
-        });
-        assert_eq!(result.expect("result was not OK"), true);
+        assert_eq!(
+            control.calls(),
+            [
+                EntityCall::Change(4, EntityChange::ReplaceItem(2)),
+                EntityCall::Change(42, EntityChange::ReplaceItem(2)),
+            ]
+        );
     }
 }

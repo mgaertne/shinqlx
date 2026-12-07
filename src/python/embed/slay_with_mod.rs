@@ -1,10 +1,13 @@
 use core::hint::cold_path;
 
 use pyo3::exceptions::PyValueError;
-use tap::{TapOptional, TryConv};
+use tap::TryConv;
 
 use super::validate_client_id;
-use crate::{engine::types::meansOfDeath_t, prelude::*, python::prelude::*};
+use crate::{
+    composition, domain::entity_control::EntityChange, engine::types::meansOfDeath_t,
+    python::prelude::*,
+};
 
 /// Kills a player in the game with a means of death.
 #[pyfunction]
@@ -24,17 +27,9 @@ pub(crate) fn pyshinqlx_slay_with_mod(
                     "means of death needs to be a valid enum value.",
                 ))
             },
-            |means_of_death| {
-                Ok(client_id
-                    .try_conv::<GameEntity>()
-                    .ok()
-                    .filter(|game_entity| game_entity.get_game_client().is_ok())
-                    .tap_some_mut(|game_entity| {
-                        if game_entity.get_health() > 0 {
-                            game_entity.slay_with_mod(means_of_death);
-                        }
-                    })
-                    .is_some())
+            |_| {
+                Ok(composition::entity_control()
+                    .apply(client_id, EntityChange::Slay(mean_of_death)))
             },
         )
     })
@@ -42,14 +37,13 @@ pub(crate) fn pyshinqlx_slay_with_mod(
 
 #[cfg(test)]
 mod slay_with_mod_tests {
-    use mockall::predicate;
+
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
     use crate::{
         engine::types::meansOfDeath_t,
-        prelude::*,
         python::{embed::pyshinqlx_slay_with_mod, prelude::*},
         test_prelude::*,
     };
@@ -105,52 +99,37 @@ mod slay_with_mod_tests {
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn slay_with_mod_for_existing_game_client_with_remaining_health(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| Ok(MockGameClient::new()))
-            .with_health(42, 1..)
-            .with_slay_with_mod(predicate::eq(meansOfDeath_t::MOD_PROXIMITY_MINE), 1)
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| {
-                        pyshinqlx_slay_with_mod(py, 2, meansOfDeath_t::MOD_PROXIMITY_MINE as i32)
-                    });
-                    assert_eq!(result.expect("result was not OK"), true);
-                });
-            });
-    }
+    fn slay_with_mod_slays_an_existing_game_client(_pyshinqlx_setup: ()) {
+        let control = MemoryEntityControl::default().with_entity(2);
+        let _control = replace_entity_control(control.clone());
 
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn slay_with_mod_for_existing_game_client_with_no_remaining_health(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| Ok(MockGameClient::new()))
-            .with_health(0, 1..)
-            .with_slay_with_mod(predicate::always(), 0)
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| {
-                        pyshinqlx_slay_with_mod(py, 2, meansOfDeath_t::MOD_PROXIMITY_MINE as i32)
-                    });
-                    assert_eq!(result.expect("result was not OK"), true);
-                });
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| {
+                pyshinqlx_slay_with_mod(py, 2, meansOfDeath_t::MOD_PROXIMITY_MINE as i32)
             });
+            assert_eq!(result.expect("result was not OK"), true);
+        });
+
+        assert_eq!(
+            control.calls(),
+            [EntityCall::Change(
+                2,
+                EntityChange::Slay(meansOfDeath_t::MOD_PROXIMITY_MINE as i32)
+            )]
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn slay_with_mod_for_entity_with_no_game_client(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| {
-                        pyshinqlx_slay_with_mod(py, 2, meansOfDeath_t::MOD_CRUSH as i32)
-                    });
-                    assert_eq!(result.expect("result was not OK"), false);
-                });
+        let _control = replace_entity_control(MemoryEntityControl::default());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| {
+                pyshinqlx_slay_with_mod(py, 2, meansOfDeath_t::MOD_CRUSH as i32)
             });
+            assert_eq!(result.expect("result was not OK"), false);
+        });
     }
 }

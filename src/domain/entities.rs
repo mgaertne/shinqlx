@@ -30,6 +30,12 @@ pub(crate) trait Entities: Send + Sync {
 
     /// The numbers of the entities that target the entity.
     fn targetting(&self, entity_id: i32) -> Vec<u32>;
+
+    /// The number of items the game knows, the item numbers go from 1 up to one below it.
+    fn item_count(&self) -> i32;
+
+    /// The classname of the item with the number.
+    fn item_classname(&self, item_id: i32) -> Option<String>;
 }
 
 #[cfg(test)]
@@ -44,6 +50,7 @@ pub(crate) mod memory {
     struct State {
         entities: BTreeMap<i32, EntityView>,
         targetting: BTreeMap<i32, Vec<u32>>,
+        items: Vec<String>,
     }
 
     /// Entities in memory, so tests need no engine structures.
@@ -76,6 +83,12 @@ pub(crate) mod memory {
             self
         }
 
+        /// The item classnames, item 0 being the first one given.
+        pub(crate) fn with_items(self, classnames: &[&str]) -> Self {
+            self.state.lock().items = classnames.iter().map(|name| (*name).to_owned()).collect();
+            self
+        }
+
         pub(crate) fn with_targetting(self, id: i32, targetting: Vec<u32>) -> Self {
             self.state.lock().targetting.insert(id, targetting);
             self
@@ -103,6 +116,15 @@ pub(crate) mod memory {
                 .get(&entity_id)
                 .cloned()
                 .unwrap_or_default()
+        }
+
+        fn item_count(&self) -> i32 {
+            i32::try_from(self.state.lock().items.len()).unwrap_or(i32::MAX)
+        }
+
+        fn item_classname(&self, item_id: i32) -> Option<String> {
+            let index = usize::try_from(item_id).ok()?;
+            self.state.lock().items.get(index).cloned()
         }
     }
 }

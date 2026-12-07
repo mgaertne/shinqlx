@@ -5,6 +5,7 @@ pub(crate) mod callbacks;
 #[cfg(test)]
 mod engine_layout_tests;
 mod entities;
+mod entity_control;
 mod error;
 mod instance;
 mod level;
@@ -25,6 +26,7 @@ mod test_helpers;
 pub(crate) mod types;
 
 pub(crate) use entities::EngineEntities;
+pub(crate) use entity_control::EngineEntityControl;
 pub use error::{PythonInitializationError, QuakeLiveEngineError};
 pub(crate) use instance::QuakeLiveEngine;
 pub(crate) use level::EngineLevel;

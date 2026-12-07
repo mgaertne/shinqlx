@@ -1,12 +1,11 @@
 use core::hint::cold_path;
 
 use pyo3::{exceptions::PyValueError, types::PyDict};
-use tap::TryConv;
 
 use crate::{
     composition,
+    domain::entity_control::EntityChange,
     engine::types::{MAX_CLIENTS, MAX_GENTITIES},
-    prelude::*,
     python::{EntityInfo, entity_classes, prelude::*},
 };
 
@@ -42,16 +41,7 @@ pub(crate) fn pyshinqlx_remove_entity(py: Python<'_>, entity_id: i32) -> PyResul
         )));
     }
 
-    py.detach(|| {
-        Ok(entity_id
-            .try_conv::<GameEntity>()
-            .ok()
-            .filter(|game_entity| game_entity.in_use())
-            .is_some_and(|mut game_entity| {
-                game_entity.free_entity();
-                true
-            }))
-    })
+    py.detach(|| Ok(composition::entity_control().apply(entity_id, EntityChange::Free)))
 }
 
 /// Puts an entity at a standstill at a new position, e.g. an item or a trigger.
@@ -77,16 +67,7 @@ pub(crate) fn pyshinqlx_move_entity(
         return Err(PyValueError::new_err("the position needs finite numbers."));
     }
 
-    py.detach(|| {
-        Ok(entity_id
-            .try_conv::<GameEntity>()
-            .ok()
-            .filter(|game_entity| game_entity.in_use())
-            .is_some_and(|mut game_entity| {
-                game_entity.set_origin([x, y, z]);
-                game_entity.link()
-            }))
-    })
+    py.detach(|| Ok(composition::entity_control().apply(entity_id, EntityChange::Move([x, y, z]))))
 }
 
 fn entity_ids_in_use() -> Vec<i32> {
@@ -144,7 +125,7 @@ pub(crate) fn pyshinqlx_spawn_entity(
 
     py.detach(|| {
         let before = entity_ids_in_use();
-        if !GameEntity::spawn_from_vars(&vars) {
+        if !composition::entity_control().spawn(&vars) {
             return Ok(None);
         }
 

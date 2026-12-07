@@ -27,11 +27,12 @@ use crate::{
     },
     domain::{
         configstring::ConfigstringStore, console::Console, cvar::CvarStore, entities::Entities,
-        level::Level, player_control::PlayerControl, players::Players,
+        entity_control::EntityControl, level::Level, player_control::PlayerControl,
+        players::Players,
     },
     engine::{
-        EngineConfigstrings, EngineConsole, EngineCvars, EngineEntities, EngineLevel,
-        EnginePlayerControl, EnginePlayers,
+        EngineConfigstrings, EngineConsole, EngineCvars, EngineEntities, EngineEntityControl,
+        EngineLevel, EnginePlayerControl, EnginePlayers,
         callbacks::{
             ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
             ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
@@ -200,6 +201,31 @@ pub(crate) struct EntitiesReset;
 impl Drop for EntitiesReset {
     fn drop(&mut self) {
         ENTITIES.store(Arc::new(Arc::new(EngineEntities)));
+    }
+}
+
+static ENTITY_CONTROL: LazyLock<ArcSwap<Arc<dyn EntityControl>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineEntityControl)));
+
+/// Changes the entities of the game; the adapter of the running engine unless a test replaced it.
+pub(crate) fn entity_control() -> Arc<dyn EntityControl> {
+    Arc::clone(&**ENTITY_CONTROL.load())
+}
+
+/// Puts `control` in place of the entity control of the engine until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_entity_control(control: impl EntityControl + 'static) -> EntityControlReset {
+    ENTITY_CONTROL.store(Arc::new(Arc::new(control)));
+    EntityControlReset
+}
+
+#[cfg(test)]
+pub(crate) struct EntityControlReset;
+
+#[cfg(test)]
+impl Drop for EntityControlReset {
+    fn drop(&mut self) {
+        ENTITY_CONTROL.store(Arc::new(Arc::new(EngineEntityControl)));
     }
 }
 

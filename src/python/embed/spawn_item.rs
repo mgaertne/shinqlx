@@ -1,20 +1,12 @@
 use core::hint::cold_path;
 
 use pyo3::exceptions::PyValueError;
-use tap::TryConv;
 
-use crate::{prelude::*, python::prelude::*};
+use crate::{composition, python::prelude::*};
 
 /// Spawns an item at the given coordinates.
 #[pyfunction]
 #[pyo3(name = "spawn_item")]
-#[cfg_attr(
-    test,
-    allow(
-        irrefutable_let_patterns,
-        reason = "the mocked item converts infallibly"
-    )
-)]
 pub(crate) fn pyshinqlx_spawn_item(
     py: Python<'_>,
     item_id: i32,
@@ -23,7 +15,7 @@ pub(crate) fn pyshinqlx_spawn_item(
     z: i32,
 ) -> PyResult<bool> {
     py.detach(|| {
-        let max_items: i32 = GameItem::get_num_items();
+        let max_items = composition::entities().item_count();
         if !(1..max_items).contains(&item_id) {
             cold_path();
             return Err(PyValueError::new_err(format!(
@@ -32,9 +24,7 @@ pub(crate) fn pyshinqlx_spawn_item(
             )));
         }
 
-        if let Ok(mut gitem) = item_id.try_conv::<GameItem>() {
-            gitem.spawn((x, y, z));
-        }
+        composition::entity_control().spawn_item(item_id, [x, y, z]);
 
         Ok(true)
     })
@@ -42,7 +32,7 @@ pub(crate) fn pyshinqlx_spawn_item(
 
 #[cfg(test)]
 mod spawn_item_tests {
-    use mockall::predicate;
+
     use pretty_assertions::assert_eq;
     use pyo3::exceptions::PyValueError;
     use rstest::rstest;
@@ -56,8 +46,7 @@ mod spawn_item_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn spawn_item_for_too_small_item_id(_pyshinqlx_setup: ()) {
-        let get_num_item_ctx = MockGameItem::get_num_items_context();
-        get_num_item_ctx.expect().returning(|| 1);
+        let _entities = replace_entities(MemoryEntities::default().with_items(&["item"]));
 
         Python::attach(|py| {
             let result = pyshinqlx_spawn_item(py, -1, 0, 0, 0);
@@ -69,8 +58,7 @@ mod spawn_item_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn spawn_item_for_too_large_item_id(_pyshinqlx_setup: ()) {
-        let get_num_item_ctx = MockGameItem::get_num_items_context();
-        get_num_item_ctx.expect().returning(|| 64);
+        let _entities = replace_entities(MemoryEntities::default().with_items(&["item"; 64]));
 
         Python::attach(|py| {
             let result = pyshinqlx_spawn_item(py, 64, 0, 0, 0);
@@ -82,24 +70,13 @@ mod spawn_item_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn spawn_item_spawns_item(_pyshinqlx_setup: ()) {
-        let get_num_item_ctx = MockGameItem::get_num_items_context();
-        get_num_item_ctx.expect().returning(|| 64);
-
-        let item_from_ctx = MockGameItem::from_context();
-        item_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_| {
-                let mut mock_item = MockGameItem::new();
-                mock_item
-                    .expect_spawn()
-                    .with(predicate::eq((1, 2, 3)))
-                    .times(1);
-                mock_item
-            });
+        let _entities = replace_entities(MemoryEntities::default().with_items(&["item"; 64]));
+        let control = MemoryEntityControl::default();
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| pyshinqlx_spawn_item(py, 42, 1, 2, 3));
 
         assert_eq!(result.expect("result was not OK"), true);
+        assert_eq!(control.calls(), [EntityCall::SpawnItem(42, [1, 2, 3])]);
     }
 }

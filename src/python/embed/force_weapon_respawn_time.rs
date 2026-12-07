@@ -1,9 +1,8 @@
 use core::hint::cold_path;
 
 use pyo3::exceptions::PyValueError;
-use tap::TryConv;
 
-use crate::{engine::qagame::game_entity::entity_id_limit, prelude::*, python::prelude::*};
+use crate::{composition, python::prelude::*};
 
 /// Forces all weapons to a respawn time, overriding custom respawn times of the map.
 #[pyfunction]
@@ -20,12 +19,7 @@ pub(crate) fn pyshinqlx_force_weapon_respawn_time(
             ));
         }
 
-        let respawning_weapons = (0..entity_id_limit())
-            .filter_map(|i| (i as i32).try_conv::<GameEntity>().ok())
-            .filter(|game_entity| game_entity.in_use() && game_entity.is_respawning_weapon());
-        for mut game_entity in respawning_weapons {
-            game_entity.set_respawn_time(respawn_time);
-        }
+        composition::entity_control().set_weapon_respawn_time(respawn_time);
 
         Ok(true)
     })
@@ -137,5 +131,18 @@ mod force_weapon_respawn_time_tests {
 
         let result = Python::attach(|py| pyshinqlx_force_weapon_respawn_time(py, 123));
         assert_eq!(result.expect("result was not OK"), true);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn force_weapon_respawn_time_hands_the_time_to_the_entity_control(_pyshinqlx_setup: ()) {
+        let control = MemoryEntityControl::default();
+        let _control = replace_entity_control(control.clone());
+
+        let result = Python::attach(|py| pyshinqlx_force_weapon_respawn_time(py, 20));
+
+        assert_eq!(result.expect("result was not OK"), true);
+        assert_eq!(control.calls(), [EntityCall::SetWeaponRespawnTime(20)]);
     }
 }

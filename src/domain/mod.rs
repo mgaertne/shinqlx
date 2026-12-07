@@ -8,6 +8,7 @@ pub(crate) mod configstring;
 pub(crate) mod console;
 pub(crate) mod cvar;
 pub(crate) mod entities;
+pub(crate) mod entity_control;
 pub(crate) mod level;
 pub(crate) mod player_control;
 pub(crate) mod players;

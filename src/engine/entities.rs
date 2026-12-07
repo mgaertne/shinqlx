@@ -1,6 +1,6 @@
 use tap::TryConv;
 
-use super::GameEntity;
+use super::{GameEntity, GameItem};
 use crate::{
     domain::entities::{Entities, EntityView},
     engine::qagame::game_entity::entity_id_limit,
@@ -32,6 +32,17 @@ impl Entities for EngineEntities {
         entity_id
             .try_conv::<GameEntity>()
             .map_or_else(|_| vec![], |entity| entity.get_targetting_entity_ids())
+    }
+
+    fn item_count(&self) -> i32 {
+        GameItem::get_num_items()
+    }
+
+    fn item_classname(&self, item_id: i32) -> Option<String> {
+        item_id
+            .try_conv::<GameItem>()
+            .ok()
+            .map(|game_item| game_item.get_classname().into_owned())
     }
 }
 
