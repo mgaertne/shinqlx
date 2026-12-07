@@ -905,14 +905,12 @@ mod ban_tests {
         F: FnOnce(Fixtures<'_>),
     {
         let engine = pyshinqlx_test_support::engine_with_cvars(&LEAVER_CVARS);
-        let engine = match game_state {
-            Some(state) => engine.with_get_configstring(
-                CS_SERVERINFO as u16,
-                format!(r"\g_gameState\{state}"),
-                0..,
-            ),
-            None => engine,
-        };
+        let _configstrings = game_state.map(|state| {
+            replace_configstrings(
+                MemoryConfigstrings::default()
+                    .with(CS_SERVERINFO as u16, format!(r"\g_gameState\{state}")),
+            )
+        });
         with_ban_in(engine, REDIS_5, &[], seating, test);
     }
 

@@ -22,9 +22,9 @@ use super::{
     put, quoted_text, tempban, unmute,
 };
 use crate::{
-    MAIN_ENGINE,
+    MAIN_ENGINE, composition,
     engine::{
-        GameAddEvent, GetConfigstring, SetConfigstring,
+        GameAddEvent,
         types::{CS_PLAYERS, clientState_t, entity_event_t, privileges_t, weapon_t},
     },
     prelude::*,
@@ -1097,28 +1097,24 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn get_clan(&self) -> String {
-        MAIN_ENGINE
-            .load()
-            .as_ref()
-            .and_then(|main_engine| {
-                let configstring =
-                    main_engine.get_configstring(CS_PLAYERS as u16 + self.get().id as u16);
-                python::parse_variables(&configstring).get("cn")
-            })
+        composition::configstrings()
+            .get(CS_PLAYERS as u16 + self.get().id as u16)
+            .ok()
+            .and_then(|configstring| python::parse_variables(&configstring).get("cn"))
             .unwrap_or_default()
     }
 
     fn set_clan(&self, tag: &str) {
         let config_index = CS_PLAYERS as u16 + self.get().id as u16;
+        let configstrings = composition::configstrings();
 
-        MAIN_ENGINE.load().as_ref().tap_some(|main_engine| {
-            let configstring = main_engine.get_configstring(config_index);
+        let _ = configstrings.get(config_index).map(|configstring| {
             let mut parsed_variables = python::parse_variables(&configstring);
             parsed_variables.set("xcn", tag);
             parsed_variables.set("cn", tag);
 
             let new_configstring: String = parsed_variables.into();
-            main_engine.set_configstring(config_index as i32, &new_configstring);
+            let _ = configstrings.set(config_index, &new_configstring);
         });
     }
 

@@ -380,11 +380,11 @@ class Database:
             )
             .times(1);
 
-        let engine = MockEngineBuilder::default().with_get_configstring(
+        let _configstrings = replace_configstrings(MemoryConfigstrings::default().with(
             (CS_PLAYERS + CLIENT_ID) as u16,
             "n\\Ada\\cn\\Tag\\xcn\\Tag\\t\\1",
-            1,
-        );
+        ));
+        let engine = MockEngineBuilder::default();
         with_clan_engine(engine, |fixtures| {
             fixtures.store("Tag");
 
@@ -435,11 +435,10 @@ class Database:
             )
             .times(1);
 
-        let engine = MockEngineBuilder::default().with_get_configstring(
-            (CS_PLAYERS + CLIENT_ID) as u16,
-            "n\\Ada\\t\\1",
-            1,
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with((CS_PLAYERS + CLIENT_ID) as u16, "n\\Ada\\t\\1"),
         );
+        let engine = MockEngineBuilder::default();
         with_clan_engine(engine, |fixtures| {
             let result = Clan::cmd_clan(
                 &fixtures.plugin,

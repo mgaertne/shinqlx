@@ -43,11 +43,11 @@ mod get_configstring_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_configstring_forwards_call_to_engine(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(666, "asdf".to_string(), 1)
-            .run(|| {
-                let result = Python::attach(|py| pyshinqlx_get_configstring(py, 666));
-                assert_eq!(result.expect("result was not OK"), "asdf");
-            });
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(666, "asdf".to_string()));
+        MockEngineBuilder::default().run(|| {
+            let result = Python::attach(|py| pyshinqlx_get_configstring(py, 666));
+            assert_eq!(result.expect("result was not OK"), "asdf");
+        });
     }
 }

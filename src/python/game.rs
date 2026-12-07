@@ -15,10 +15,7 @@ use super::{
     opsay, put, set_teamsize, tempban, unban, unlock, unmute,
 };
 use crate::{
-    engine::{
-        GetConfigstring, SetConfigstring,
-        types::{CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS},
-    },
+    engine::types::{CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS},
     prelude::CurrentLevel,
     python,
     python::{MapInfo, MemberName, PlayerRef, embed, game_enums::RoundState, prelude::*},
@@ -86,8 +83,8 @@ impl Game {
     #[pyo3(signature = (cached = true), text_signature = "(cached = True)")]
     pub(crate) fn py_new(py: Python<'_>, cached: bool) -> PyResult<Self> {
         py.detach(|| {
-            python::with_main_engine(|main_engine| {
-                let configstring = main_engine.get_configstring(CS_SERVERINFO as u16);
+            python::with_configstrings(|configstrings| {
+                let configstring = configstrings.get(CS_SERVERINFO as u16)?;
 
                 if configstring.is_empty() {
                     cold_path();
@@ -126,8 +123,8 @@ impl Game {
     }
 
     fn __contains__(slf: &Bound<'_, Self>, item: &str) -> PyResult<bool> {
-        python::with_main_engine(|main_engine| {
-            let configstring = main_engine.get_configstring(CS_SERVERINFO as u16);
+        python::with_configstrings(|configstrings| {
+            let configstring = configstrings.get(CS_SERVERINFO as u16)?;
 
             if configstring.is_empty() {
                 cold_path();
@@ -599,8 +596,8 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
     }
 
     fn get_cvars(&self) -> PyResult<Bound<'py, PyDict>> {
-        python::with_main_engine(|main_engine| {
-            let configstring = main_engine.get_configstring(CS_SERVERINFO as u16);
+        python::with_configstrings(|configstrings| {
+            let configstring = configstrings.get(CS_SERVERINFO as u16)?;
             if configstring.is_empty() {
                 cold_path();
                 self.get().valid.store(false, Ordering::Release);
@@ -614,8 +611,8 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
     }
 
     fn cvar(&self, name: &str) -> PyResult<String> {
-        python::with_main_engine(|main_engine| {
-            let configstring = main_engine.get_configstring(CS_SERVERINFO as u16);
+        python::with_configstrings(|configstrings| {
+            let configstring = configstrings.get(CS_SERVERINFO as u16)?;
 
             if configstring.is_empty() {
                 cold_path();
@@ -675,8 +672,8 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn get_red_score(&self) -> PyResult<i32> {
         {
-            python::with_main_engine(|main_engine| {
-                let configstring = main_engine.get_configstring(CS_SCORES1 as u16);
+            python::with_configstrings(|configstrings| {
+                let configstring = configstrings.get(CS_SCORES1 as u16)?;
                 Ok(configstring.parse::<i32>().unwrap_or_default())
             })
         }
@@ -684,8 +681,8 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn get_blue_score(&self) -> PyResult<i32> {
         {
-            python::with_main_engine(|main_engine| {
-                let configstring = main_engine.get_configstring(CS_SCORES2 as u16);
+            python::with_configstrings(|configstrings| {
+                let configstring = configstrings.get(CS_SCORES2 as u16)?;
                 Ok(configstring.parse::<i32>().unwrap_or_default())
             })
         }
@@ -855,8 +852,8 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 
     fn get_workshop_items(&self) -> PyResult<Vec<u64>> {
         self.py().detach(|| {
-            python::with_main_engine(|main_engine| {
-                let configstring = main_engine.get_configstring(CS_STEAM_WORKSHOP_IDS as u16);
+            python::with_configstrings(|configstrings| {
+                let configstring = configstrings.get(CS_STEAM_WORKSHOP_IDS as u16)?;
                 Ok(configstring
                     .split(' ')
                     .filter_map(|value| value.parse::<u64>().ok())
@@ -872,8 +869,8 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
         };
 
         self.py().detach(|| {
-            python::with_main_engine(|main_engine| {
-                main_engine.set_configstring(CS_STEAM_WORKSHOP_IDS as i32, &workshop_items_str);
+            python::with_configstrings(|configstrings| {
+                configstrings.set(CS_STEAM_WORKSHOP_IDS as u16, &workshop_items_str)?;
                 Ok(())
             })
         })
@@ -990,28 +987,27 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn pyconstructor_with_empty_configstring(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let result = Game::py_new(py, true);
-                    assert!(
-                        result.is_err_and(|err| err.is_instance_of::<NonexistentGameError>(py))
-                    );
-                });
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, ""));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let result = Game::py_new(py, true);
+                assert!(result.is_err_and(|err| err.is_instance_of::<NonexistentGameError>(py)));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn pyconstructor_with_nonempty_configstring(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "asdf", 1)
-            .run(|| {
-                let result = Python::attach(|py| Game::py_new(py, true));
-                assert_eq!(result.expect("result was not OK"), default_game());
-            });
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, "asdf"),
+        );
+        MockEngineBuilder::default().run(|| {
+            let result = Python::attach(|py| Game::py_new(py, true));
+            assert_eq!(result.expect("result was not OK"), default_game());
+        });
     }
 
     #[rstest]
@@ -1031,72 +1027,72 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn repr_with_empty_configstring(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "", 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, ""));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.repr();
+                let result = game.repr();
 
-                    assert!(result.is_ok_and(|repr| repr == "Game(N/A@N/A)"));
-                });
+                assert!(result.is_ok_and(|repr| repr == "Game(N/A@N/A)"));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn repr_with_empty_map_configstring(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\g_gametype\4", 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\g_gametype\4"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.repr();
+                let result = game.repr();
 
-                    assert!(result.is_ok_and(|repr| repr == "Game(N/A@N/A)"));
-                });
+                assert!(result.is_ok_and(|repr| repr == "Game(N/A@N/A)"));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn repr_with_empty_gametype_configstring(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\mapname\thunderstruck", 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\mapname\thunderstruck"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.repr();
+                let result = game.repr();
 
-                    assert!(result.is_ok_and(|repr| repr == "Game(N/A@N/A)"));
-                });
+                assert!(result.is_ok_and(|repr| repr == "Game(N/A@N/A)"));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn repr_with_nonempty_configstring(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(
-                CS_SERVERINFO as u16,
-                r"\mapname\thunderstruck\g_gametype\4",
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_SERVERINFO as u16, r"\mapname\thunderstruck\g_gametype\4"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.repr();
+                let result = game.repr();
 
-                    assert!(result.is_ok_and(|repr| repr == "Game(Clan Arena@thunderstruck)"));
-                });
+                assert!(result.is_ok_and(|repr| repr == "Game(Clan Arena@thunderstruck)"));
             });
+        });
     }
 
     #[rstest]
@@ -1116,72 +1112,72 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn str_with_empty_configstring(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, ""));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.str();
+                let result = game.str();
 
-                    assert!(result.is_ok_and(|game_str| game_str == "Invalid game"));
-                });
+                assert!(result.is_ok_and(|game_str| game_str == "Invalid game"));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn str_with_empty_map_configstring(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\g_gametype\4", 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\g_gametype\4"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.str();
+                let result = game.str();
 
-                    assert!(result.is_ok_and(|game_str| game_str == "Invalid game"));
-                });
+                assert!(result.is_ok_and(|game_str| game_str == "Invalid game"));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn str_with_empty_gametype_configstring(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\mapname\thunderstruck", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\mapname\thunderstruck"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.str();
+                let result = game.str();
 
-                    assert!(result.is_ok_and(|game_str| game_str == "Invalid game"));
-                });
+                assert!(result.is_ok_and(|game_str| game_str == "Invalid game"));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn str_with_nonempty_configstring(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(
-                CS_SERVERINFO as u16,
-                r"\mapname\thunderstruck\g_gametype\4",
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_SERVERINFO as u16, r"\mapname\thunderstruck\g_gametype\4"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.str();
+                let result = game.str();
 
-                    assert!(result.is_ok_and(|game_str| game_str == "Clan Arena on thunderstruck"));
-                });
+                assert!(result.is_ok_and(|game_str| game_str == "Clan Arena on thunderstruck"));
             });
+        });
     }
 
     #[rstest]
@@ -1201,87 +1197,88 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn contains_when_configstring_variables_are_unparseable(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, ""));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.contains("asdf");
+                let result = game.contains("asdf");
 
-                    assert!(
-                        result.is_err_and(|err| err.is_instance_of::<NonexistentGameError>(py))
-                    );
-                });
+                assert!(result.is_err_and(|err| err.is_instance_of::<NonexistentGameError>(py)));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn contains_when_value_is_in_configstring_variables(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\asdf\12", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\asdf\12"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.contains("asdf");
+                let result = game.contains("asdf");
 
-                    assert_eq!(result.expect("result was not OK"), true);
-                });
+                assert_eq!(result.expect("result was not OK"), true);
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn contains_when_value_is_not_in_configstring_variables(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\asdf\12", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\asdf\12"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.contains("qwertz");
+                let result = game.contains("qwertz");
 
-                    assert_eq!(result.expect("result was not OK"), false);
-                });
+                assert_eq!(result.expect("result was not OK"), false);
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn contains_when_configstring_parses_empty(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.contains("asdf");
+                let result = game.contains("asdf");
 
-                    assert_eq!(result.expect("result was not OK"), false);
-                });
+                assert_eq!(result.expect("result was not OK"), false);
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn contains_when_configstring_parses_to_none(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "qwertz", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, "qwertz"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.contains("asdf");
+                let result = game.contains("asdf");
 
-                    assert_eq!(result.expect("result was not OK"), false);
-                });
+                assert_eq!(result.expect("result was not OK"), false);
             });
+        });
     }
 
     #[rstest]
@@ -1301,87 +1298,88 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn getitem_when_configstring_variables_are_unparseable(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, ""));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_item(intern!(py, "asdf"));
+                let result = game.get_item(intern!(py, "asdf"));
 
-                    assert!(
-                        result.is_err_and(|err| err.is_instance_of::<NonexistentGameError>(py))
-                    );
-                });
+                assert!(result.is_err_and(|err| err.is_instance_of::<NonexistentGameError>(py)));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn getitem_when_value_is_in_configstring_variables(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\asdf\12", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\asdf\12"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_item(intern!(py, "asdf"));
+                let result = game.get_item(intern!(py, "asdf"));
 
-                    assert!(result.is_ok_and(|py_result| py_result.to_string() == "12"));
-                });
+                assert!(result.is_ok_and(|py_result| py_result.to_string() == "12"));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn getitem_when_value_is_not_in_configstring_variables(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\asdf\12", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\asdf\12"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_item(intern!(py, "qwertz"));
+                let result = game.get_item(intern!(py, "qwertz"));
 
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyKeyError>(py)));
-                });
+                assert!(result.is_err_and(|err| err.is_instance_of::<PyKeyError>(py)));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn getitem_when_configstring_parses_empty(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_item(intern!(py, "asdf"));
+                let result = game.get_item(intern!(py, "asdf"));
 
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyKeyError>(py)));
-                });
+                assert!(result.is_err_and(|err| err.is_instance_of::<PyKeyError>(py)));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn getitems_when_configstring_parses_to_none(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "qwertz", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, "qwertz"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_item(intern!(py, "asdf"));
+                let result = game.get_item(intern!(py, "asdf"));
 
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyKeyError>(py)));
-                });
+                assert!(result.is_err_and(|err| err.is_instance_of::<PyKeyError>(py)));
             });
+        });
     }
 
     #[rstest]
@@ -1400,41 +1398,41 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn cvars_with_empty_configstring(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, ""));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let cvars_result = game.get_cvars();
-                    assert!(
-                        cvars_result
-                            .is_err_and(|err| err.is_instance_of::<NonexistentGameError>(py))
-                    );
-                });
+                let cvars_result = game.get_cvars();
+                assert!(
+                    cvars_result.is_err_and(|err| err.is_instance_of::<NonexistentGameError>(py))
+                );
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn cvars_contains_parsed_configstring_zero(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\asdf\42", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\asdf\42"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let cvars_result = game.get_cvars();
-                    assert!(cvars_result.is_ok_and(|cvars| {
-                        cvars.get_item(intern!(py, "asdf")).is_ok_and(|opt_value| {
-                            opt_value.is_some_and(|value| {
-                                value.extract::<String>().expect("this should not happen") == "42"
-                            })
+                let cvars_result = game.get_cvars();
+                assert!(cvars_result.is_ok_and(|cvars| {
+                    cvars.get_item(intern!(py, "asdf")).is_ok_and(|opt_value| {
+                        opt_value.is_some_and(|value| {
+                            value.extract::<String>().expect("this should not happen") == "42"
                         })
-                    }));
-                });
+                    })
+                }));
             });
+        });
     }
 
     #[rstest]
@@ -1453,16 +1451,17 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_type_for_unparseable_gametype(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\g_gametype\asdf", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\g_gametype\asdf"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_gametype();
-                    assert_eq!(result.expect("result was not OK"), "unknown");
-                });
+                let result = game.get_gametype();
+                assert_eq!(result.expect("result was not OK"), "unknown");
             });
+        });
     }
 
     #[rstest]
@@ -1487,20 +1486,18 @@ mod pyshinqlx_game_tests {
         #[case] g_gametype: i32,
         #[case] expected_string: &str,
     ) {
-        MockEngineBuilder::default()
-            .with_get_configstring(
-                CS_SERVERINFO as u16,
-                format!(r"\g_gametype\{g_gametype}"),
-                1,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_SERVERINFO as u16, format!(r"\g_gametype\{g_gametype}")),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_gametype();
-                    assert_eq!(result.expect("result was not OK"), expected_string);
-                });
+                let result = game.get_gametype();
+                assert_eq!(result.expect("result was not OK"), expected_string);
             });
+        });
     }
 
     #[rstest]
@@ -1519,16 +1516,17 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_type_short_for_unparseable_gametype(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\g_gametype\asdf", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\g_gametype\asdf"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_gametype_short();
-                    assert_eq!(result.expect("result was not OK"), "N/A");
-                });
+                let result = game.get_gametype_short();
+                assert_eq!(result.expect("result was not OK"), "N/A");
             });
+        });
     }
 
     #[rstest]
@@ -1553,36 +1551,35 @@ mod pyshinqlx_game_tests {
         #[case] g_gametype: i32,
         #[case] expected_string: &str,
     ) {
-        MockEngineBuilder::default()
-            .with_get_configstring(
-                CS_SERVERINFO as u16,
-                format!(r"\g_gametype\{g_gametype}"),
-                1,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_SERVERINFO as u16, format!(r"\g_gametype\{g_gametype}")),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_gametype_short();
-                    assert_eq!(result.expect("result was not OK"), expected_string);
-                });
+                let result = game.get_gametype_short();
+                assert_eq!(result.expect("result was not OK"), expected_string);
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_map_returns_current_map(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\mapname\thunderstruck", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\mapname\thunderstruck"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_map();
-                    assert_eq!(result.expect("result was not OK"), "thunderstruck");
-                });
+                let result = game.get_map();
+                assert_eq!(result.expect("result was not OK"), "thunderstruck");
             });
+        });
     }
 
     #[rstest]
@@ -1595,34 +1592,36 @@ mod pyshinqlx_game_tests {
         snapshot.maps.insert(info.key(), info);
         crate::maps::store::publish(snapshot);
 
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\mapname\THUNDERSTRUCK", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\mapname\THUNDERSTRUCK"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let found = game.get_map_info().expect("result was not OK");
-                    assert_eq!(
-                        found.map(|info| info.0.name),
-                        Some("Thunderstruck".to_owned())
-                    );
-                });
+                let found = game.get_map_info().expect("result was not OK");
+                assert_eq!(
+                    found.map(|info| info.0.name),
+                    Some("Thunderstruck".to_owned())
+                );
             });
+        });
 
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\mapname\elsewhere", 2)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\mapname\elsewhere"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    assert!(game.get_map_info().expect("result was not OK").is_none());
-                    assert!(
-                        game.getattr("map_info")
-                            .expect("result was not OK")
-                            .is_none()
-                    );
-                });
+                assert!(game.get_map_info().expect("result was not OK").is_none());
+                assert!(
+                    game.getattr("map_info")
+                        .expect("result was not OK")
+                        .is_none()
+                );
             });
+        });
     }
 
     #[rstest]
@@ -1710,32 +1709,32 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_red_score_returns_red_score(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SCORES1 as u16, "7", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SCORES1 as u16, "7"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_red_score();
-                    assert_eq!(result.expect("result was not OK"), 7);
-                });
+                let result = game.get_red_score();
+                assert_eq!(result.expect("result was not OK"), 7);
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_red_score_defaults_when_unpareable(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SCORES1 as u16, "asdf", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SCORES1 as u16, "asdf"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_red_score();
-                    assert_eq!(result.expect("result was not OK"), 0);
-                });
+                let result = game.get_red_score();
+                assert_eq!(result.expect("result was not OK"), 0);
             });
+        });
     }
 
     #[rstest]
@@ -1754,32 +1753,32 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_blue_score_returns_blue_score(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SCORES2 as u16, "5", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SCORES2 as u16, "5"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_blue_score();
-                    assert_eq!(result.expect("result was not OK"), 5);
-                });
+                let result = game.get_blue_score();
+                assert_eq!(result.expect("result was not OK"), 5);
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_blue_score_defaults_when_unparsable(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SCORES2 as u16, "asdf", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SCORES2 as u16, "asdf"));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_blue_score();
-                    assert_eq!(result.expect("result was not OK"), 0);
-                });
+                let result = game.get_blue_score();
+                assert_eq!(result.expect("result was not OK"), 0);
             });
+        });
     }
 
     #[rstest]
@@ -1806,21 +1805,19 @@ mod pyshinqlx_game_tests {
         #[case] cvar_value: String,
         #[case] expected_return: &str,
     ) {
-        MockEngineBuilder::default()
-            .with_get_configstring(
-                CS_SERVERINFO as u16,
-                format!(r"\g_gameState\{cvar_value}"),
-                1,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_SERVERINFO as u16, format!(r"\g_gameState\{cvar_value}")),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_state();
+                let result = game.get_state();
 
-                    assert_eq!(result.expect("result was not OK"), expected_return);
-                });
+                assert_eq!(result.expect("result was not OK"), expected_return);
             });
+        });
     }
 
     #[rstest]
@@ -1926,26 +1923,29 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_factory_returns_factory(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\g_factory\ca", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\g_factory\ca"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_factory();
+                let result = game.get_factory();
 
-                    assert_eq!(result.expect("result was not OK"), "ca");
-                });
+                assert_eq!(result.expect("result was not OK"), "ca");
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_factory_sets_factory_and_reloads(_pyshinqlx_setup: ()) {
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\mapname\theatreofpain"),
+        );
         MockEngineBuilder::default()
             .with_execute_console_command("map theatreofpain ffa", 1)
-            .with_get_configstring(CS_SERVERINFO as u16, r"\mapname\theatreofpain", 1)
             .run(|| {
                 Python::attach(|py| {
                     let game = Bound::new(py, default_game()).expect("this should not happen");
@@ -1971,34 +1971,38 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_factory_title_returns_factory_title(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\g_factoryTitle\Clan Arena", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_SERVERINFO as u16, r"\g_factoryTitle\Clan Arena"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_factory_title();
+                let result = game.get_factory_title();
 
-                    assert_eq!(result.expect("result was not OK"), "Clan Arena");
-                });
+                assert_eq!(result.expect("result was not OK"), "Clan Arena");
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_hostname_returns_hostname(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\sv_hostname\Awesome server!", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_SERVERINFO as u16, r"\sv_hostname\Awesome server!"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_hostname();
+                let result = game.get_hostname();
 
-                    assert_eq!(result.expect("result was not OK"), "Awesome server!");
-                });
+                assert_eq!(result.expect("result was not OK"), "Awesome server!");
             });
+        });
     }
 
     #[rstest]
@@ -2031,17 +2035,19 @@ mod pyshinqlx_game_tests {
         #[case] mode: i32,
         #[case] expected: bool,
     ) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, format!(r"\g_instagib\{mode}"), 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_SERVERINFO as u16, format!(r"\g_instagib\{mode}")),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_instagib();
+                let result = game.get_instagib();
 
-                    assert_eq!(result.expect("result was not OK"), expected);
-                });
+                assert_eq!(result.expect("result was not OK"), expected);
             });
+        });
     }
 
     #[rstest]
@@ -2124,17 +2130,19 @@ mod pyshinqlx_game_tests {
         #[case] mode: i32,
         #[case] expected: bool,
     ) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, format!(r"\g_loadout\{mode}"), 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_SERVERINFO as u16, format!(r"\g_loadout\{mode}")),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_loadout();
+                let result = game.get_loadout();
 
-                    assert_eq!(result.expect("result was not OK"), expected);
-                });
+                assert_eq!(result.expect("result was not OK"), expected);
             });
+        });
     }
 
     #[rstest]
@@ -2211,17 +2219,18 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_maxclients_returns_maxclients(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\sv_maxclients\8", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\sv_maxclients\8"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_maxclients();
+                let result = game.get_maxclients();
 
-                    assert_eq!(result.expect("result was not OK"), 8);
-                });
+                assert_eq!(result.expect("result was not OK"), 8);
             });
+        });
     }
 
     #[rstest]
@@ -2247,17 +2256,18 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_timelimit_returns_timelimit(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\timelimit\20", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\timelimit\20"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_timelimit();
+                let result = game.get_timelimit();
 
-                    assert_eq!(result.expect("result was not OK"), 20);
-                });
+                assert_eq!(result.expect("result was not OK"), 20);
             });
+        });
     }
 
     #[rstest]
@@ -2280,17 +2290,18 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_fraglimit_returns_fraglimit(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\fraglimit\10", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\fraglimit\10"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_fraglimit();
+                let result = game.get_fraglimit();
 
-                    assert_eq!(result.expect("result was not OK"), 10);
-                });
+                assert_eq!(result.expect("result was not OK"), 10);
             });
+        });
     }
 
     #[rstest]
@@ -2313,17 +2324,18 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_roundlimit_returns_roundlimit(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\roundlimit\11", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\roundlimit\11"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_roundlimit();
+                let result = game.get_roundlimit();
 
-                    assert_eq!(result.expect("result was not OK"), 11);
-                });
+                assert_eq!(result.expect("result was not OK"), 11);
             });
+        });
     }
 
     #[rstest]
@@ -2349,17 +2361,18 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_roundtimelimit_returns_roundtimelimit(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\roundtimelimit\240", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\roundtimelimit\240"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_roundtimelimit();
+                let result = game.get_roundtimelimit();
 
-                    assert_eq!(result.expect("result was not OK"), 240);
-                });
+                assert_eq!(result.expect("result was not OK"), 240);
             });
+        });
     }
 
     #[rstest]
@@ -2386,17 +2399,18 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_scorelimit_returns_scorelimit(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\scorelimit\10", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\scorelimit\10"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_scorelimit();
+                let result = game.get_scorelimit();
 
-                    assert_eq!(result.expect("result was not OK"), 10);
-                });
+                assert_eq!(result.expect("result was not OK"), 10);
             });
+        });
     }
 
     #[rstest]
@@ -2419,17 +2433,18 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_capturelimit_returns_capturelimit(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\capturelimit\10", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\capturelimit\10"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_capturelimit();
+                let result = game.get_capturelimit();
 
-                    assert_eq!(result.expect("result was not OK"), 10);
-                });
+                assert_eq!(result.expect("result was not OK"), 10);
             });
+        });
     }
 
     #[rstest]
@@ -2457,17 +2472,18 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_teamsize_returns_teamsize(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\teamsize\4", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\teamsize\4"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_teamsize();
+                let result = game.get_teamsize();
 
-                    assert_eq!(result.expect("result was not OK"), 4);
-                });
+                assert_eq!(result.expect("result was not OK"), 4);
             });
+        });
     }
 
     #[rstest]
@@ -2490,20 +2506,21 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_tags_returns_tags(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, r"\sv_tags\tag1,tag2,tag3", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\sv_tags\tag1,tag2,tag3"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_tags();
+                let result = game.get_tags();
 
-                    assert_eq!(
-                        result.expect("result was not OK"),
-                        vec!["tag1", "tag2", "tag3"]
-                    );
-                });
+                assert_eq!(
+                    result.expect("result was not OK"),
+                    vec!["tag1", "tag2", "tag3"]
+                );
             });
+        });
     }
 
     #[rstest]
@@ -2571,17 +2588,18 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_workshop_items_returns_workshop_items(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_STEAM_WORKSHOP_IDS as u16, "1234 5678 9101", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_STEAM_WORKSHOP_IDS as u16, "1234 5678 9101"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let result = game.get_workshop_items();
+                let result = game.get_workshop_items();
 
-                    assert_eq!(result.expect("result was not OK"), vec![1234, 5678, 9101]);
-                });
+                assert_eq!(result.expect("result was not OK"), vec![1234, 5678, 9101]);
             });
+        });
     }
 
     #[rstest]

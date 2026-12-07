@@ -117,8 +117,11 @@ pub(crate) mod test_prelude {
     pub(crate) use serial_test::serial;
 
     pub(crate) use crate::{
-        composition::replace_cvars,
-        domain::cvar::memory::MemoryCvars,
+        composition::{replace_configstrings, replace_cvars},
+        domain::{
+            configstring::{ConfigstringStore, memory::MemoryConfigstrings},
+            cvar::memory::MemoryCvars,
+        },
         engine::{
             MockActivator, MockClient, MockCurrentLevel, MockEngineBuilder, MockGameClient,
             MockGameEntity, MockGameEntityBuilder, MockGameItem, MockServerStatic,

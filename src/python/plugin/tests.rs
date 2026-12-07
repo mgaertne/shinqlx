@@ -304,23 +304,23 @@ fn game_property_when_no_game_running(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn game_property_when_a_game_exists(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring(CS_SERVERINFO as u16, "asdf", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let plugin = Bound::new(
-                    py,
-                    Plugin {
-                        hooks: Default::default(),
-                        commands: Default::default(),
-                        db_instance: py.None().into(),
-                    },
-                )
-                .expect("this should not happen");
+    let _configstrings =
+        replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, "asdf"));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let plugin = Bound::new(
+                py,
+                Plugin {
+                    hooks: Default::default(),
+                    commands: Default::default(),
+                    db_instance: py.None().into(),
+                },
+            )
+            .expect("this should not happen");
 
-                assert!(plugin.get_game().is_some());
-            });
+            assert!(plugin.get_game().is_some());
         });
+    });
 }
 
 #[rstest]
@@ -3169,26 +3169,27 @@ fn tell_sends_msg_to_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn is_vote_active_when_configstring_set(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring(CS_VOTE_STRING as u16, "vote is active", 1)
-        .run(|| {
-            Python::attach(|py| {
-                assert_eq!(Plugin::is_vote_active(&py.get_type::<Plugin>()), true);
-            });
+    let _configstrings = replace_configstrings(
+        MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "vote is active"),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            assert_eq!(Plugin::is_vote_active(&py.get_type::<Plugin>()), true);
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn is_vote_active_when_configstring_empty(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring(CS_VOTE_STRING as u16, "", 1)
-        .run(|| {
-            Python::attach(|py| {
-                assert_eq!(Plugin::is_vote_active(&py.get_type::<Plugin>()), false);
-            });
+    let _configstrings =
+        replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            assert_eq!(Plugin::is_vote_active(&py.get_type::<Plugin>()), false);
         });
+    });
 }
 
 #[rstest]
@@ -3214,99 +3215,110 @@ fn current_vote_count_when_main_engine_not_set(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn current_vote_count_when_yes_votes_are_empty(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring(CS_VOTE_YES as u16, "", 1)
-        .with_get_configstring(CS_VOTE_NO as u16, "42", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::current_vote_count(&py.get_type::<Plugin>());
-                assert!(result.is_ok_and(|value| value.is_none()));
-            });
+    let _configstrings = replace_configstrings(
+        MemoryConfigstrings::default()
+            .with(CS_VOTE_YES as u16, "")
+            .with(CS_VOTE_NO as u16, "42"),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::current_vote_count(&py.get_type::<Plugin>());
+            assert!(result.is_ok_and(|value| value.is_none()));
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn current_vote_count_when_no_votes_are_empty(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring(CS_VOTE_YES as u16, "42", 1)
-        .with_get_configstring(CS_VOTE_NO as u16, "", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::current_vote_count(&py.get_type::<Plugin>());
-                assert!(result.is_ok_and(|value| value.is_none()));
-            });
+    let _configstrings = replace_configstrings(
+        MemoryConfigstrings::default()
+            .with(CS_VOTE_YES as u16, "42")
+            .with(CS_VOTE_NO as u16, ""),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::current_vote_count(&py.get_type::<Plugin>());
+            assert!(result.is_ok_and(|value| value.is_none()));
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn current_vote_count_with_proper_vote_counts(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring(CS_VOTE_YES as u16, "42", 1)
-        .with_get_configstring(CS_VOTE_NO as u16, "21", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::current_vote_count(&py.get_type::<Plugin>());
-                assert!(
-                    result
-                        .expect("result was not ok")
-                        .eq(PyTuple::new(py, vec![42, 21]).expect("this should not happen"))
-                        .expect("comparison was not ok")
-                );
-            });
+    let _configstrings = replace_configstrings(
+        MemoryConfigstrings::default()
+            .with(CS_VOTE_YES as u16, "42")
+            .with(CS_VOTE_NO as u16, "21"),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::current_vote_count(&py.get_type::<Plugin>());
+            assert!(
+                result
+                    .expect("result was not ok")
+                    .eq(PyTuple::new(py, vec![42, 21]).expect("this should not happen"))
+                    .expect("comparison was not ok")
+            );
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn current_vote_count_with_unparseable_yes_vote_counts(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring(CS_VOTE_YES as u16, "asdf", 1)
-        .with_get_configstring(CS_VOTE_NO as u16, "21", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::current_vote_count(&py.get_type::<Plugin>());
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+    let _configstrings = replace_configstrings(
+        MemoryConfigstrings::default()
+            .with(CS_VOTE_YES as u16, "asdf")
+            .with(CS_VOTE_NO as u16, "21"),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::current_vote_count(&py.get_type::<Plugin>());
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn current_vote_count_with_unparseable_no_vote_counts(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring(CS_VOTE_YES as u16, "42", 1)
-        .with_get_configstring(CS_VOTE_NO as u16, "asdf", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::current_vote_count(&py.get_type::<Plugin>());
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+    let _configstrings = replace_configstrings(
+        MemoryConfigstrings::default()
+            .with(CS_VOTE_YES as u16, "42")
+            .with(CS_VOTE_NO as u16, "asdf"),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::current_vote_count(&py.get_type::<Plugin>());
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn callvote_when_vote_is_active(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring(CS_VOTE_STRING as u16, "map overkill ca", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::callvote(
-                    &py.get_type::<Plugin>(),
-                    "map thunderstruck ca",
-                    "map thunderstruck ca",
-                    30,
-                );
-                assert!(result.is_ok_and(|value| !value));
-            });
+    let _configstrings = replace_configstrings(
+        MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map overkill ca"),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::callvote(
+                &py.get_type::<Plugin>(),
+                "map thunderstruck ca",
+                "map thunderstruck ca",
+                30,
+            );
+            assert!(result.is_ok_and(|value| !value));
         });
+    });
 }
 
 #[rstest]
@@ -3327,26 +3339,26 @@ fn callvote_calls_vote(_pyshinqlx_setup: ()) {
         Ok(mock_level)
     });
 
-    MockEngineBuilder::default()
-        .with_get_configstring(CS_VOTE_STRING as u16, "", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                    .expect("this should not happen");
-                event_dispatcher
-                    .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                    .expect("could not add vote_started dispatcher");
-                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+    let _configstrings =
+        replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                let result = Plugin::callvote(
-                    &py.get_type::<Plugin>(),
-                    "map thunderstruck ca",
-                    "map thunderstruck ca",
-                    30,
-                );
-                assert!(result.is_ok_and(|value| value),);
-            });
+            let result = Plugin::callvote(
+                &py.get_type::<Plugin>(),
+                "map thunderstruck ca",
+                "map thunderstruck ca",
+                30,
+            );
+            assert!(result.is_ok_and(|value| value),);
         });
+    });
 }
 
 #[rstest]
@@ -3355,19 +3367,19 @@ fn callvote_calls_vote(_pyshinqlx_setup: ()) {
 fn callvote_when_event_dispatcher_not_available(_pyshinqlx_setup: ()) {
     EVENT_DISPATCHERS.store(None);
 
-    MockEngineBuilder::default()
-        .with_get_configstring(CS_VOTE_STRING as u16, "", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::callvote(
-                    &py.get_type::<Plugin>(),
-                    "map thunderstruck ca",
-                    "map thunderstruck ca",
-                    30,
-                );
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-            });
+    let _configstrings =
+        replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::callvote(
+                &py.get_type::<Plugin>(),
+                "map thunderstruck ca",
+                "map thunderstruck ca",
+                30,
+            );
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
         });
+    });
 }
 
 #[rstest]

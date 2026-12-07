@@ -112,21 +112,34 @@ fn with_vote(
     let (yes, no) = counts.map_or_else(Default::default, |(yes, no)| {
         (yes.to_string(), no.to_string())
     });
+    announce(|configstrings| {
+        configstrings
+            .with(
+                CS_VOTE_STRING as u16,
+                if active { "map campgrounds" } else { "" },
+            )
+            .with(CS_VOTE_YES as u16, yes)
+            .with(CS_VOTE_NO as u16, no)
+    });
     engine
-        .with_get_configstring(
-            CS_VOTE_STRING as u16,
-            if active { "map campgrounds" } else { "" },
-            0..,
-        )
-        .with_get_configstring(CS_VOTE_YES as u16, yes, 0..)
-        .with_get_configstring(CS_VOTE_NO as u16, no, 0..)
 }
 
 fn with_game(engine: MockEngineBuilder, state: Option<&str>) -> MockEngineBuilder {
     let serverinfo = state.map_or_else(String::new, |state| {
         format!(r"\g_gameState\{state}\g_factory\ca\mapname\campgrounds")
     });
-    engine.with_get_configstring(CS_SERVERINFO as u16, serverinfo, 0..)
+    announce(|configstrings| configstrings.with(CS_SERVERINFO as u16, serverinfo));
+    engine
+}
+
+// Configstrings set by `with_vote` and `with_game` wait here until the engine is started; the tests
+// are serial.
+static PENDING_CONFIGSTRINGS: parking_lot::Mutex<Option<MemoryConfigstrings>> =
+    parking_lot::Mutex::new(None);
+
+fn announce(add: impl FnOnce(MemoryConfigstrings) -> MemoryConfigstrings) {
+    let mut pending = PENDING_CONFIGSTRINGS.lock();
+    *pending = Some(add(pending.take().unwrap_or_default()));
 }
 
 const IN_TEAMS: [(i32, &str, team_t); 2] = [
@@ -149,11 +162,8 @@ fn with_essentials_players<F>(
 ) where
     F: FnOnce(Fixtures<'_>),
 {
-    let engine = engine
-        .with_get_configstring(CS_VOTE_STRING as u16, "", 0..)
-        .with_get_configstring(CS_VOTE_YES as u16, "", 0..)
-        .with_get_configstring(CS_VOTE_NO as u16, "", 0..)
-        .with_get_configstring(CS_SERVERINFO as u16, "", 0..);
+    let _configstrings =
+        replace_configstrings(PENDING_CONFIGSTRINGS.lock().take().unwrap_or_default());
     pyshinqlx_test_support::with_connected_teamed_players(engine, players, || {
         let vote_time = MockCurrentLevel::try_get_context();
         vote_time.expect().returning(|| {

@@ -13,9 +13,12 @@ use crate::hooks::mock_hooks::shinqlx_set_configstring;
 use crate::hooks::shinqlx_set_configstring;
 use crate::{
     MAIN_ENGINE, composition,
-    domain::cvar::CvarError,
+    domain::{
+        configstring::{ConfigstringError, ConfigstringStore},
+        cvar::CvarError,
+    },
     engine::{
-        ConsoleCommand, GetConfigstring,
+        ConsoleCommand,
         types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
     },
     prelude::QuakeLiveEngine,
@@ -42,6 +45,20 @@ impl From<CvarError> for PyErr {
         cold_path();
         PyEnvironmentError::new_err(error.to_string())
     }
+}
+
+impl From<ConfigstringError> for PyErr {
+    fn from(error: ConfigstringError) -> Self {
+        cold_path();
+        PyEnvironmentError::new_err(error.to_string())
+    }
+}
+
+/// Runs `action` with the configstrings of the server.
+pub(crate) fn with_configstrings<T>(
+    action: impl FnOnce(&dyn ConfigstringStore) -> PyResult<T>,
+) -> PyResult<T> {
+    action(&*composition::configstrings())
 }
 
 pub(crate) fn get_cvar(cvar: &str) -> PyResult<Option<String>> {
@@ -108,7 +125,7 @@ pub(crate) fn get_configstring(index: u16) -> PyResult<String> {
         )));
     }
 
-    with_main_engine(|main_engine| Ok(main_engine.get_configstring(index)))
+    Ok(composition::configstrings().get(index)?)
 }
 
 pub(crate) fn set_configstring(index: u16, value: &str) -> PyResult<()> {
@@ -440,46 +457,48 @@ mod set_map_subtitles_tests {
             .with(predicate::eq(CS_AUTHOR2), predicate::eq(map_subtitle2))
             .times(1);
 
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_MESSAGE as u16, "thunderstruck", 1)
-            .with_get_configstring(CS_AUTHOR as u16, "Till 'Firestarter' Merker", 1)
-            .with_get_configstring(CS_AUTHOR2 as u16, "Second author would go here", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let _reset = PluginsVersionReset;
-                    let shinqlx_module = py
-                        .import(intern!(py, "shinqlx"))
-                        .expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_MESSAGE as u16, "thunderstruck")
+                .with(CS_AUTHOR as u16, "Till 'Firestarter' Merker")
+                .with(CS_AUTHOR2 as u16, "Second author would go here"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let _reset = PluginsVersionReset;
+                let shinqlx_module = py
+                    .import(intern!(py, "shinqlx"))
+                    .expect("this should not happen");
+                shinqlx_module
+                    .setattr(intern!(py, "__plugins_version__"), "1.3.3.7")
+                    .expect("this should not happen");
+                let result = set_map_subtitles(&shinqlx_module);
+                assert!(result.is_ok());
+                assert_eq!(
+                    map_titles(),
+                    MapTitles {
+                        title: "thunderstruck".to_string(),
+                        subtitle1: "Till 'Firestarter' Merker".to_string(),
+                        subtitle2: "Second author would go here".to_string(),
+                    }
+                );
+                assert!(
                     shinqlx_module
-                        .setattr(intern!(py, "__plugins_version__"), "1.3.3.7")
-                        .expect("this should not happen");
-                    let result = set_map_subtitles(&shinqlx_module);
-                    assert!(result.is_ok());
-                    assert_eq!(
-                        map_titles(),
-                        MapTitles {
-                            title: "thunderstruck".to_string(),
-                            subtitle1: "Till 'Firestarter' Merker".to_string(),
-                            subtitle2: "Second author would go here".to_string(),
-                        }
-                    );
-                    assert!(
-                        shinqlx_module
-                            .getattr(intern!(py, "_map_title"))
-                            .is_ok_and(|value| value.to_string() == "thunderstruck")
-                    );
-                    assert!(
-                        shinqlx_module
-                            .getattr(intern!(py, "_map_subtitle1"))
-                            .is_ok_and(|value| value.to_string() == "Till 'Firestarter' Merker")
-                    );
-                    assert!(
-                        shinqlx_module
-                            .getattr(intern!(py, "_map_subtitle2"))
-                            .is_ok_and(|value| value.to_string() == "Second author would go here")
-                    );
-                });
+                        .getattr(intern!(py, "_map_title"))
+                        .is_ok_and(|value| value.to_string() == "thunderstruck")
+                );
+                assert!(
+                    shinqlx_module
+                        .getattr(intern!(py, "_map_subtitle1"))
+                        .is_ok_and(|value| value.to_string() == "Till 'Firestarter' Merker")
+                );
+                assert!(
+                    shinqlx_module
+                        .getattr(intern!(py, "_map_subtitle2"))
+                        .is_ok_and(|value| value.to_string() == "Second author would go here")
+                );
             });
+        });
     }
 
     #[rstest]
@@ -501,37 +520,39 @@ mod set_map_subtitles_tests {
             .with(predicate::eq(CS_AUTHOR2), predicate::eq(map_subtitle2))
             .times(1);
 
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_MESSAGE as u16, "thunderstruck", 1)
-            .with_get_configstring(CS_AUTHOR as u16, "", 1)
-            .with_get_configstring(CS_AUTHOR2 as u16, "", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let _reset = PluginsVersionReset;
-                    let shinqlx_module = py
-                        .import(intern!(py, "shinqlx"))
-                        .expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_MESSAGE as u16, "thunderstruck")
+                .with(CS_AUTHOR as u16, "")
+                .with(CS_AUTHOR2 as u16, ""),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let _reset = PluginsVersionReset;
+                let shinqlx_module = py
+                    .import(intern!(py, "shinqlx"))
+                    .expect("this should not happen");
+                shinqlx_module
+                    .delattr(intern!(py, "__plugins_version__"))
+                    .expect("this should not happen");
+                let result = set_map_subtitles(&shinqlx_module);
+                assert!(result.is_ok());
+                assert!(
                     shinqlx_module
-                        .delattr(intern!(py, "__plugins_version__"))
-                        .expect("this should not happen");
-                    let result = set_map_subtitles(&shinqlx_module);
-                    assert!(result.is_ok());
-                    assert!(
-                        shinqlx_module
-                            .getattr(intern!(py, "_map_title"))
-                            .is_ok_and(|value| value.to_string() == "thunderstruck")
-                    );
-                    assert!(
-                        shinqlx_module
-                            .getattr(intern!(py, "_map_subtitle1"))
-                            .is_ok_and(|value| value.to_string() == "")
-                    );
-                    assert!(
-                        shinqlx_module
-                            .getattr(intern!(py, "_map_subtitle2"))
-                            .is_ok_and(|value| value.to_string() == "")
-                    );
-                });
+                        .getattr(intern!(py, "_map_title"))
+                        .is_ok_and(|value| value.to_string() == "thunderstruck")
+                );
+                assert!(
+                    shinqlx_module
+                        .getattr(intern!(py, "_map_subtitle1"))
+                        .is_ok_and(|value| value.to_string() == "")
+                );
+                assert!(
+                    shinqlx_module
+                        .getattr(intern!(py, "_map_subtitle2"))
+                        .is_ok_and(|value| value.to_string() == "")
+                );
             });
+        });
     }
 }

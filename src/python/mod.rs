@@ -106,7 +106,7 @@ pub(crate) use engine_api::{
     abort, addadmin, addmod, addscore, addteamscore, allready, ban, change_map, console_command,
     console_word, demote, get_configstring, get_cvar, is_vote_active, lock, mute, opsay, pause,
     put, quoted_text, set_configstring, set_cvar, set_map_subtitles, set_teamsize, shuffle,
-    tempban, unban, unlock, unmute, unpause, with_main_engine,
+    tempban, unban, unlock, unmute, unpause, with_configstrings, with_main_engine,
 };
 pub(crate) use entity_info::EntityInfo;
 use events::EventDispatcherManager;

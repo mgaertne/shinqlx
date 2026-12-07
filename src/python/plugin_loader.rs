@@ -595,33 +595,33 @@ mod native_plugin_loading_tests {
         let raw_zmq_cvar = zmq_stats_enable.to_str().expect("test values are UTF-8");
 
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_zmq_cvar));
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "", 0..)
-            .run(|| {
-                Python::attach(|py| {
-                    let plugin_class = py.get_type::<Plugin>();
-                    let _restore_loaded_plugins =
-                        RestoredAttribute::capture(plugin_class.as_any(), "_loaded_plugins");
-                    plugin_class
-                        .setattr(intern!(py, "_loaded_plugins"), PyDict::new(py))
-                        .expect("could not set loaded plugins");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, ""));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let plugin_class = py.get_type::<Plugin>();
+                let _restore_loaded_plugins =
+                    RestoredAttribute::capture(plugin_class.as_any(), "_loaded_plugins");
+                plugin_class
+                    .setattr(intern!(py, "_loaded_plugins"), PyDict::new(py))
+                    .expect("could not set loaded plugins");
 
-                    let event_dispatchers = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatchers
-                        .add_dispatcher(&py.get_type::<MapDispatcher>())
-                        .expect("could not add map dispatcher");
-                    event_dispatchers
-                        .add_dispatcher(&py.get_type::<UnloadDispatcher>())
-                        .expect("could not add unload dispatcher");
-                    event_dispatchers
-                        .add_dispatcher(&py.get_type::<ConsolePrintDispatcher>())
-                        .expect("could not add console print dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatchers.unbind().into()));
+                let event_dispatchers = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatchers
+                    .add_dispatcher(&py.get_type::<MapDispatcher>())
+                    .expect("could not add map dispatcher");
+                event_dispatchers
+                    .add_dispatcher(&py.get_type::<UnloadDispatcher>())
+                    .expect("could not add unload dispatcher");
+                event_dispatchers
+                    .add_dispatcher(&py.get_type::<ConsolePrintDispatcher>())
+                    .expect("could not add console print dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatchers.unbind().into()));
 
-                    test(py);
-                });
+                test(py);
             });
+        });
     }
 
     fn loaded_hooks(py: Python<'_>, plugin: &str) -> usize {

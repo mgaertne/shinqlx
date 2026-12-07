@@ -530,7 +530,6 @@ mod workshop_tests {
         sync::atomic::{AtomicU32, Ordering},
     };
 
-    use mockall::predicate;
     use pyo3::types::PyTuple;
     use rstest::rstest;
 
@@ -641,13 +640,14 @@ mod workshop_tests {
         let list = write_list_file(&home, "7\n");
         let root = install_item(&base, 7, &["a.pk3"]);
 
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_SERVERINFO as u16, r"\mapname\x")
+                .with(CS_STEAM_WORKSHOP_IDS as u16, "5 7"),
+        );
         with_engine(
             &directory_cvars(&home, &base),
-            |engine| {
-                engine
-                    .with_get_configstring(CS_SERVERINFO as u16, "\\mapname\\x", 1..)
-                    .with_get_configstring(CS_STEAM_WORKSHOP_IDS as u16, "5 7", 2)
-            },
+            |engine| engine,
             || {
                 Python::attach(|py| {
                     let plugin = workshop_plugin(py);
@@ -833,26 +833,22 @@ mod workshop_tests {
         let _cvars = replace_cvars(
             MemoryCvars::default().with("qlx_workshopReferences", raw_references_cvar),
         );
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "\\mapname\\campgrounds", 1..)
-            .with_get_configstring(CS_STEAM_WORKSHOP_IDS as u16, "1234 5678", 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_configstring()
-                    .with(
-                        predicate::eq(CS_STEAM_WORKSHOP_IDS as i32),
-                        predicate::eq("1234 5678 9999 8888"),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let result =
-                        Workshop::handle_map(&workshop_plugin(py), &PyTuple::empty(py), None);
+        let configstrings = MemoryConfigstrings::default()
+            .with(CS_SERVERINFO as u16, "\\mapname\\campgrounds")
+            .with(CS_STEAM_WORKSHOP_IDS as u16, "1234 5678");
+        let _configstrings = replace_configstrings(configstrings.clone());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let result = Workshop::handle_map(&workshop_plugin(py), &PyTuple::empty(py), None);
 
-                    assert!(result.is_ok());
-                });
+                assert!(result.is_ok());
             });
+        });
+
+        assert_eq!(
+            configstrings.get(CS_STEAM_WORKSHOP_IDS as u16),
+            Ok("1234 5678 9999 8888".into())
+        );
     }
 
     #[rstest]
@@ -865,41 +861,37 @@ mod workshop_tests {
         let _cvars = replace_cvars(
             MemoryCvars::default().with("qlx_workshopReferences", raw_references_cvar),
         );
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "\\mapname\\campgrounds", 1..)
-            .with_get_configstring(CS_STEAM_WORKSHOP_IDS as u16, "1234 5678", 1)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_configstring()
-                    .with(
-                        predicate::eq(CS_STEAM_WORKSHOP_IDS as i32),
-                        predicate::eq("1234 5678 9999"),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let result = add_references(&workshop_plugin(py));
+        let configstrings = MemoryConfigstrings::default()
+            .with(CS_SERVERINFO as u16, "\\mapname\\campgrounds")
+            .with(CS_STEAM_WORKSHOP_IDS as u16, "1234 5678");
+        let _configstrings = replace_configstrings(configstrings.clone());
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let result = add_references(&workshop_plugin(py));
 
-                    assert!(result.is_ok());
-                });
+                assert!(result.is_ok());
             });
+        });
+
+        assert_eq!(
+            configstrings.get(CS_STEAM_WORKSHOP_IDS as u16),
+            Ok("1234 5678 9999".into())
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_map_without_a_game_does_nothing(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_SERVERINFO as u16, "", 1..)
-            .run(|| {
-                Python::attach(|py| {
-                    let result =
-                        Workshop::handle_map(&workshop_plugin(py), &PyTuple::empty(py), None);
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, ""));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let result = Workshop::handle_map(&workshop_plugin(py), &PyTuple::empty(py), None);
 
-                    assert!(result.is_ok());
-                });
+                assert!(result.is_ok());
             });
+        });
     }
 
     fn leaked_cvar(value: &str) -> *mut cvar_t {
@@ -916,11 +908,8 @@ mod workshop_tests {
     }
 
     fn without_a_game(values: &[(&'static str, String)], test: impl FnOnce()) {
-        with_engine(
-            values,
-            |engine| engine.with_get_configstring(CS_SERVERINFO as u16, "", 1..),
-            test,
-        );
+        let _configstrings = replace_configstrings(MemoryConfigstrings::default());
+        with_engine(values, |engine| engine, test);
     }
 
     fn with_cvars(values: &[(&'static str, String)], test: impl FnOnce()) {

@@ -23,9 +23,9 @@ use crate::{
         cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command,
         cmd_slap, cmd_slay,
     },
-    domain::cvar::CvarStore,
+    domain::{configstring::ConfigstringStore, cvar::CvarStore},
     engine::{
-        EngineCvars,
+        EngineConfigstrings, EngineCvars,
         callbacks::{
             ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
             ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
@@ -117,6 +117,31 @@ pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
     set_configstring: shinqlx_set_configstring,
     initialize_scripting: pyshinqlx_initialize,
 };
+
+static CONFIGSTRINGS: LazyLock<ArcSwap<Arc<dyn ConfigstringStore>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineConfigstrings)));
+
+/// The configstrings of the server; the adapter of the running engine unless a test replaced it.
+pub(crate) fn configstrings() -> Arc<dyn ConfigstringStore> {
+    Arc::clone(&**CONFIGSTRINGS.load())
+}
+
+/// Puts `store` in place of the configstrings of the engine until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_configstrings(store: impl ConfigstringStore + 'static) -> ConfigstringsReset {
+    CONFIGSTRINGS.store(Arc::new(Arc::new(store)));
+    ConfigstringsReset
+}
+
+#[cfg(test)]
+pub(crate) struct ConfigstringsReset;
+
+#[cfg(test)]
+impl Drop for ConfigstringsReset {
+    fn drop(&mut self) {
+        CONFIGSTRINGS.store(Arc::new(Arc::new(EngineConfigstrings)));
+    }
+}
 
 static CVARS: LazyLock<ArcSwap<Arc<dyn CvarStore>>> =
     LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineCvars)));

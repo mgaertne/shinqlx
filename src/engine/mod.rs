@@ -45,8 +45,8 @@ pub(crate) use qzeroded::{
     console::{AddCommand, CmdArgc, CmdArgs, CmdArgv, ComPrintf, ConsoleCommand},
     cvar::{CVar, EngineCvars, FindCVar, SetCVarForced, SetCvarUndetected},
     server::{
-        ClientEnterWorld, ExecuteClientCommand, GetConfigstring, SendServerCommand,
-        SetConfigstring, SpawnServer,
+        ClientEnterWorld, EngineConfigstrings, ExecuteClientCommand, GetConfigstring,
+        SendServerCommand, SetConfigstring, SpawnServer,
     },
 };
 #[cfg(test)]

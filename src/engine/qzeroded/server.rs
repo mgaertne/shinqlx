@@ -14,13 +14,18 @@ use {crate::engine::symbols::try_find_static_function, procfs::process::MemoryMa
 
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
 use crate::engine::types::{msg_t, netadr_t};
-use crate::engine::{
-    QuakeLiveEngine, QuakeLiveEngineError,
-    patterns::QuakeLiveFunction,
-    types::{MAX_STRING_CHARS, client_t, qboolean, usercmd_t},
-};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
+use crate::{
+    MAIN_ENGINE,
+    domain::configstring::{ConfigstringError, ConfigstringStore},
+    engine::{
+        QuakeLiveEngine, QuakeLiveEngineError,
+        patterns::QuakeLiveFunction,
+        types::{MAX_STRING_CHARS, client_t, qboolean, usercmd_t},
+    },
+    prelude::QuakeLiveEngine as MainEngine,
+};
 
 pub(crate) trait ExecuteClientCommand<T: AsMut<client_t>, U: AsRef<str>, V: Into<qboolean>> {
     fn execute_client_command(&self, client: Option<T>, cmd: U, client_ok: V);
@@ -500,6 +505,76 @@ impl<T: Into<c_int>> GetConfigstring<T> for QuakeLiveEngine {
                     .into()
             },
         )
+    }
+}
+
+/// Adapter of the configstring port: the configstrings of the running engine, looked up through
+/// `MAIN_ENGINE` on each call.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct EngineConfigstrings;
+
+impl EngineConfigstrings {
+    fn with_engine<T>(action: impl FnOnce(&MainEngine) -> T) -> Result<T, ConfigstringError> {
+        MAIN_ENGINE
+            .load()
+            .as_ref()
+            .map(|main_engine| action(main_engine))
+            .ok_or_else(|| {
+                cold_path();
+                ConfigstringError::EngineUnavailable
+            })
+    }
+}
+
+impl ConfigstringStore for EngineConfigstrings {
+    fn get(&self, index: u16) -> Result<String, ConfigstringError> {
+        Self::with_engine(|engine| engine.get_configstring(index))
+    }
+
+    fn set(&self, index: u16, value: &str) -> Result<(), ConfigstringError> {
+        Self::with_engine(|engine| engine.set_configstring(i32::from(index), value))
+    }
+}
+
+#[cfg(test)]
+mod engine_configstrings_tests {
+    use pretty_assertions::assert_eq;
+
+    use super::{ConfigstringError, ConfigstringStore, EngineConfigstrings};
+    use crate::test_prelude::*;
+
+    #[test]
+    #[serial]
+    fn every_operation_without_engine_reports_it() {
+        let configstrings = EngineConfigstrings;
+
+        assert_eq!(
+            configstrings.get(42),
+            Err(ConfigstringError::EngineUnavailable)
+        );
+        assert_eq!(
+            configstrings.set(42, "asdf"),
+            Err(ConfigstringError::EngineUnavailable)
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn operations_reach_the_main_engine() {
+        MockEngineBuilder::default()
+            .with_get_configstring(42, "value", 1)
+            .configure(|mock_engine| {
+                mock_engine
+                    .expect_set_configstring()
+                    .withf(|index, value| *index == 43 && value == "new")
+                    .times(1);
+            })
+            .run(|| {
+                let configstrings = EngineConfigstrings;
+
+                assert_eq!(configstrings.get(42), Ok("value".into()));
+                assert_eq!(configstrings.set(43, "new"), Ok(()));
+            });
     }
 }
 

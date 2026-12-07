@@ -6,10 +6,7 @@ use regex_lite::Regex;
 
 use super::dispatcher_debug_log;
 use crate::{
-    engine::{
-        GetConfigstring,
-        types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES},
-    },
+    engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES},
     python,
     python::{events_enum::EventName, prelude::*},
 };
@@ -54,8 +51,8 @@ pub(crate) trait VoteEndedDispatcherMethods<'py> {
 
 impl<'py> VoteEndedDispatcherMethods<'py> for Bound<'py, VoteEndedDispatcher> {
     fn dispatch(&self, passed: bool) -> PyResult<()> {
-        let configstring = python::with_main_engine(|main_engine| {
-            Ok(main_engine.get_configstring(CS_VOTE_STRING as u16))
+        let configstring = python::with_configstrings(|configstrings| {
+            Ok(configstrings.get(CS_VOTE_STRING as u16)?)
         })?;
 
         if configstring.is_empty() {
@@ -78,14 +75,14 @@ impl<'py> VoteEndedDispatcherMethods<'py> for Bound<'py, VoteEndedDispatcher> {
             .name("args")
             .map(|value| value.as_str())
             .unwrap_or("");
-        let (yes_votes, no_votes) = python::with_main_engine(|main_engine| {
+        let (yes_votes, no_votes) = python::with_configstrings(|configstrings| {
             Ok((
-                main_engine
-                    .get_configstring(CS_VOTE_YES as u16)
+                configstrings
+                    .get(CS_VOTE_YES as u16)?
                     .parse::<i32>()
                     .unwrap_or(0),
-                main_engine
-                    .get_configstring(CS_VOTE_NO as u16)
+                configstrings
+                    .get(CS_VOTE_NO as u16)?
                     .parse::<i32>()
                     .unwrap_or(0),
             ))
@@ -126,19 +123,21 @@ mod vote_ended_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dispatch_with_no_handlers_registered(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
-            .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
-            .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
-                        .expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_VOTE_STRING as u16, "map thunderstruck ca")
+                .with(CS_VOTE_YES as u16, "0")
+                .with(CS_VOTE_NO as u16, "8"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
+                    .expect("this should not happen");
 
-                    let result = dispatcher.dispatch(true);
-                    assert!(result.is_ok());
-                });
+                let result = dispatcher.dispatch(true);
+                assert!(result.is_ok());
             });
+        });
     }
 
     #[rstest]
@@ -146,30 +145,32 @@ mod vote_ended_dispatcher_tests {
     #[serial]
     fn dispatch_when_handler_returns_exception(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
-            .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
-            .with_get_configstring(CS_VOTE_NO as u16, "0", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
-                        .expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_VOTE_STRING as u16, "map thunderstruck ca")
+                .with(CS_VOTE_YES as u16, "0")
+                .with(CS_VOTE_NO as u16, "0"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
+                    .expect("this should not happen");
 
-                    let throws_exception_hook =
-                        pyshinqlx_test_support::python_function_raising_exception(py);
-                    dispatcher
-                        .as_super()
-                        .add_hook(
-                            "test_plugin",
-                            &throws_exception_hook,
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                        .expect("this should not happen");
+                let throws_exception_hook =
+                    pyshinqlx_test_support::python_function_raising_exception(py);
+                dispatcher
+                    .as_super()
+                    .add_hook(
+                        "test_plugin",
+                        &throws_exception_hook,
+                        CommandPriorities::PRI_NORMAL as i32,
+                    )
+                    .expect("this should not happen");
 
-                    let result = dispatcher.dispatch(true);
-                    assert!(result.is_ok());
-                });
+                let result = dispatcher.dispatch(true);
+                assert!(result.is_ok());
             });
+        });
     }
 
     #[rstest]
@@ -177,32 +178,34 @@ mod vote_ended_dispatcher_tests {
     #[serial]
     fn dispatch_when_handler_returns_none(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
-            .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
-            .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
-                        .expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_VOTE_STRING as u16, "map thunderstruck ca")
+                .with(CS_VOTE_YES as u16, "0")
+                .with(CS_VOTE_NO as u16, "8"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
+                    .expect("this should not happen");
 
-                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &py.None().into_bound(py),
-                    );
-                    dispatcher
-                        .as_super()
-                        .add_hook(
-                            "test_plugin",
-                            &returns_none_hook,
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                        .expect("this should not happen");
+                let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &py.None().into_bound(py),
+                );
+                dispatcher
+                    .as_super()
+                    .add_hook(
+                        "test_plugin",
+                        &returns_none_hook,
+                        CommandPriorities::PRI_NORMAL as i32,
+                    )
+                    .expect("this should not happen");
 
-                    let result = dispatcher.dispatch(true);
-                    assert!(result.is_ok());
-                });
+                let result = dispatcher.dispatch(true);
+                assert!(result.is_ok());
             });
+        });
     }
 
     #[rstest]
@@ -210,32 +213,34 @@ mod vote_ended_dispatcher_tests {
     #[serial]
     fn dispatch_when_handler_returns_ret_none(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
-            .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
-            .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
-                        .expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_VOTE_STRING as u16, "map thunderstruck ca")
+                .with(CS_VOTE_YES as u16, "0")
+                .with(CS_VOTE_NO as u16, "8"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
+                    .expect("this should not happen");
 
-                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &(PythonReturnCodes::RET_NONE as i32),
-                    );
-                    dispatcher
-                        .as_super()
-                        .add_hook(
-                            "test_plugin",
-                            &returns_none_hook,
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                        .expect("this should not happen");
+                let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &(PythonReturnCodes::RET_NONE as i32),
+                );
+                dispatcher
+                    .as_super()
+                    .add_hook(
+                        "test_plugin",
+                        &returns_none_hook,
+                        CommandPriorities::PRI_NORMAL as i32,
+                    )
+                    .expect("this should not happen");
 
-                    let result = dispatcher.dispatch(true);
-                    assert!(result.is_ok());
-                });
+                let result = dispatcher.dispatch(true);
+                assert!(result.is_ok());
             });
+        });
     }
 
     #[rstest]
@@ -243,32 +248,34 @@ mod vote_ended_dispatcher_tests {
     #[serial]
     fn dispatch_when_handler_returns_ret_stop(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
-            .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
-            .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
-                        .expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_VOTE_STRING as u16, "map thunderstruck ca")
+                .with(CS_VOTE_YES as u16, "0")
+                .with(CS_VOTE_NO as u16, "8"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
+                    .expect("this should not happen");
 
-                    let returns_stop_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &(PythonReturnCodes::RET_STOP as i32),
-                    );
-                    dispatcher
-                        .as_super()
-                        .add_hook(
-                            "test_plugin",
-                            &returns_stop_hook,
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                        .expect("this should not happen");
+                let returns_stop_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &(PythonReturnCodes::RET_STOP as i32),
+                );
+                dispatcher
+                    .as_super()
+                    .add_hook(
+                        "test_plugin",
+                        &returns_stop_hook,
+                        CommandPriorities::PRI_NORMAL as i32,
+                    )
+                    .expect("this should not happen");
 
-                    let result = dispatcher.dispatch(true);
-                    assert!(result.is_ok());
-                });
+                let result = dispatcher.dispatch(true);
+                assert!(result.is_ok());
             });
+        });
     }
 
     #[rstest]
@@ -276,32 +283,34 @@ mod vote_ended_dispatcher_tests {
     #[serial]
     fn dispatch_when_handler_returns_ret_stop_event(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
-            .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
-            .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
-                        .expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_VOTE_STRING as u16, "map thunderstruck ca")
+                .with(CS_VOTE_YES as u16, "0")
+                .with(CS_VOTE_NO as u16, "8"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
+                    .expect("this should not happen");
 
-                    let returns_stop_event_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &(PythonReturnCodes::RET_STOP_EVENT as i32),
-                    );
-                    dispatcher
-                        .as_super()
-                        .add_hook(
-                            "test_plugin",
-                            &returns_stop_event_hook,
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                        .expect("this should not happen");
+                let returns_stop_event_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &(PythonReturnCodes::RET_STOP_EVENT as i32),
+                );
+                dispatcher
+                    .as_super()
+                    .add_hook(
+                        "test_plugin",
+                        &returns_stop_event_hook,
+                        CommandPriorities::PRI_NORMAL as i32,
+                    )
+                    .expect("this should not happen");
 
-                    let result = dispatcher.dispatch(true);
-                    assert!(result.is_ok());
-                });
+                let result = dispatcher.dispatch(true);
+                assert!(result.is_ok());
             });
+        });
     }
 
     #[rstest]
@@ -309,32 +318,34 @@ mod vote_ended_dispatcher_tests {
     #[serial]
     fn dispatch_when_handler_returns_ret_stop_all(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
-            .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
-            .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
-                        .expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_VOTE_STRING as u16, "map thunderstruck ca")
+                .with(CS_VOTE_YES as u16, "0")
+                .with(CS_VOTE_NO as u16, "8"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
+                    .expect("this should not happen");
 
-                    let returns_stop_all_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &(PythonReturnCodes::RET_STOP_ALL as i32),
-                    );
-                    dispatcher
-                        .as_super()
-                        .add_hook(
-                            "test_plugin",
-                            &returns_stop_all_hook,
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                        .expect("this should not happen");
+                let returns_stop_all_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &(PythonReturnCodes::RET_STOP_ALL as i32),
+                );
+                dispatcher
+                    .as_super()
+                    .add_hook(
+                        "test_plugin",
+                        &returns_stop_all_hook,
+                        CommandPriorities::PRI_NORMAL as i32,
+                    )
+                    .expect("this should not happen");
 
-                    let result = dispatcher.dispatch(true);
-                    assert!(result.is_ok());
-                });
+                let result = dispatcher.dispatch(true);
+                assert!(result.is_ok());
             });
+        });
     }
 
     #[rstest]
@@ -342,30 +353,32 @@ mod vote_ended_dispatcher_tests {
     #[serial]
     fn dispatch_when_handler_returns_string(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_VOTE_STRING as u16, "map thunderstruck ca", 1)
-            .with_get_configstring(CS_VOTE_YES as u16, "0", 1)
-            .with_get_configstring(CS_VOTE_NO as u16, "8", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
-                        .expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_VOTE_STRING as u16, "map thunderstruck ca")
+                .with(CS_VOTE_YES as u16, "0")
+                .with(CS_VOTE_NO as u16, "8"),
+        );
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
+                    .expect("this should not happen");
 
-                    let returns_string_hook =
-                        pyshinqlx_test_support::python_function_returning(py, &"return string");
-                    dispatcher
-                        .as_super()
-                        .add_hook(
-                            "test_plugin",
-                            &returns_string_hook,
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                        .expect("this should not happen");
+                let returns_string_hook =
+                    pyshinqlx_test_support::python_function_returning(py, &"return string");
+                dispatcher
+                    .as_super()
+                    .add_hook(
+                        "test_plugin",
+                        &returns_string_hook,
+                        CommandPriorities::PRI_NORMAL as i32,
+                    )
+                    .expect("this should not happen");
 
-                    let result = dispatcher.dispatch(true);
-                    assert!(result.is_ok());
-                });
+                let result = dispatcher.dispatch(true);
+                assert!(result.is_ok());
             });
+        });
     }
 
     #[rstest]
@@ -373,30 +386,30 @@ mod vote_ended_dispatcher_tests {
     #[serial]
     fn dispatch_with_no_vote_running(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_VOTE_STRING as u16, "", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
-                        .expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
+                    .expect("this should not happen");
 
-                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &py.None().into_bound(py),
-                    );
-                    dispatcher
-                        .as_super()
-                        .add_hook(
-                            "test_plugin",
-                            &returns_none_hook,
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                        .expect("this should not happen");
+                let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &py.None().into_bound(py),
+                );
+                dispatcher
+                    .as_super()
+                    .add_hook(
+                        "test_plugin",
+                        &returns_none_hook,
+                        CommandPriorities::PRI_NORMAL as i32,
+                    )
+                    .expect("this should not happen");
 
-                    let result = dispatcher.dispatch(true);
-                    assert!(result.is_ok());
-                });
+                let result = dispatcher.dispatch(true);
+                assert!(result.is_ok());
             });
+        });
     }
 
     #[rstest]
@@ -404,29 +417,29 @@ mod vote_ended_dispatcher_tests {
     #[serial]
     fn dispatch_with_unmatched_configstring(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        MockEngineBuilder::default()
-            .with_get_configstring(CS_VOTE_STRING as u16, "", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
-                        .expect("this should not happen");
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let dispatcher = Bound::new(py, VoteEndedDispatcher::py_new(py))
+                    .expect("this should not happen");
 
-                    let returns_none_hook = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &py.None().into_bound(py),
-                    );
-                    dispatcher
-                        .as_super()
-                        .add_hook(
-                            "test_plugin",
-                            &returns_none_hook,
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                        .expect("this should not happen");
+                let returns_none_hook = pyshinqlx_test_support::python_function_returning(
+                    py,
+                    &py.None().into_bound(py),
+                );
+                dispatcher
+                    .as_super()
+                    .add_hook(
+                        "test_plugin",
+                        &returns_none_hook,
+                        CommandPriorities::PRI_NORMAL as i32,
+                    )
+                    .expect("this should not happen");
 
-                    let result = dispatcher.dispatch(true);
-                    assert!(result.is_ok());
-                });
+                let result = dispatcher.dispatch(true);
+                assert!(result.is_ok());
             });
+        });
     }
 }

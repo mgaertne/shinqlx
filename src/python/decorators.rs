@@ -1037,17 +1037,15 @@ mod decorators_tests {
         F: FnOnce(Python<'_>),
     {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
-        let mut engine = MockEngineBuilder::default();
-        if let Some(game_state) = game_state {
-            let serverinfo = if game_state.is_empty() {
-                String::new()
-            } else {
-                format!(r"\g_gameState\{game_state}")
-            };
-            engine = engine.with_get_configstring(CS_SERVERINFO as u16, serverinfo, 0..);
-        }
+        let serverinfo = game_state
+            .filter(|game_state| !game_state.is_empty())
+            .map(|game_state| format!(r"\g_gameState\{game_state}"))
+            .unwrap_or_default();
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, serverinfo),
+        );
 
-        engine.run(|| {
+        MockEngineBuilder::default().run(|| {
             Python::attach(|py| {
                 let event_dispatchers = Bound::new(py, EventDispatcherManager::default())
                     .expect("this should not happen");

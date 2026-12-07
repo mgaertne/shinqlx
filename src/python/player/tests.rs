@@ -851,32 +851,33 @@ fn get_clan_with_no_main_engine(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_clan_with_no_clan_set(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring((CS_PLAYERS + 2) as u16, "", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
-                let result = player.get_clan();
-                assert_eq!(result, "");
-            });
+    let _configstrings =
+        replace_configstrings(MemoryConfigstrings::default().with((CS_PLAYERS + 2) as u16, ""));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
+            let result = player.get_clan();
+            assert_eq!(result, "");
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_clan_with_clan_set(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring((CS_PLAYERS + 2) as u16, r"\cn\asdf", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
-                let result = player.get_clan();
-                assert_eq!(result, "asdf");
-            });
+    let _configstrings = replace_configstrings(
+        MemoryConfigstrings::default().with((CS_PLAYERS + 2) as u16, r"\cn\asdf"),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
+            let result = player.get_clan();
+            assert_eq!(result, "asdf");
         });
+    });
 }
 
 #[rstest]
@@ -895,52 +896,52 @@ fn set_clan_with_no_main_engine(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_clan_with_no_clan_set(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring((CS_PLAYERS + 2) as u16, "", 1)
-        .configure(|mock_engine| {
-            mock_engine
-                .expect_set_configstring()
-                .withf(|index, value| {
-                    *index == 531i32 && value.contains(r"\cn\clan") && value.contains(r"\xcn\clan")
-                })
-                .times(1);
-        })
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let configstrings = MemoryConfigstrings::default().with((CS_PLAYERS + 2) as u16, "");
+    let _guard = replace_configstrings(configstrings.clone());
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                player.set_clan("clan")
-            });
+            player.set_clan("clan")
         });
+    });
+
+    let written = configstrings
+        .get((CS_PLAYERS + 2) as u16)
+        .expect("memory configstrings never fail");
+    assert!(
+        written.contains(r"\cn\clan") && written.contains(r"\xcn\clan"),
+        "{written}"
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_clan_with_clan_set(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_get_configstring((CS_PLAYERS + 2) as u16, r"\xcn\asdf\cn\asdf", 1)
-        .configure(|mock_engine| {
-            mock_engine
-                .expect_set_configstring()
-                .withf(|index, value| {
-                    *index == 531i32
-                        && value.contains(r"\cn\clan")
-                        && value.contains(r"\xcn\clan")
-                        && !value.contains(r"\cn\asdf")
-                        && !value.contains(r"\xcn\asdf")
-                })
-                .times(1);
-        })
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let configstrings =
+        MemoryConfigstrings::default().with((CS_PLAYERS + 2) as u16, r"\xcn\asdf\cn\asdf");
+    let _guard = replace_configstrings(configstrings.clone());
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                player.set_clan("clan")
-            });
+            player.set_clan("clan")
         });
+    });
+
+    let written = configstrings
+        .get((CS_PLAYERS + 2) as u16)
+        .expect("memory configstrings never fail");
+    assert!(
+        written.contains(r"\cn\clan")
+            && written.contains(r"\xcn\clan")
+            && !written.contains(r"\cn\asdf")
+            && !written.contains(r"\xcn\asdf"),
+        "{written}"
+    );
 }
 
 #[rstest]

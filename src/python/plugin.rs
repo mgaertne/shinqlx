@@ -32,17 +32,11 @@ use super::{
     event_dispatcher, is_vote_active, lock, mute, opsay, pause, put, pyshinqlx_get_logger,
     quoted_text, set_teamsize, shuffle, tempban, unban, unlock, unmute, unpause,
 };
+use crate::engine::types::{CS_VOTE_NO, CS_VOTE_YES};
 #[cfg(test)]
 use crate::hooks::mock_hooks::shinqlx_com_printf;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_com_printf;
-use crate::{
-    MAIN_ENGINE,
-    engine::{
-        GetConfigstring,
-        types::{CS_VOTE_NO, CS_VOTE_YES},
-    },
-};
 
 /// Sends the message to everybody in the chat.
 pub(crate) fn chat(py: Python<'_>, msg: &str, limit: i32, delimiter: &str) -> PyResult<()> {
@@ -793,13 +787,14 @@ impl Plugin {
     /// Retrieve the current vote count.
     #[classmethod]
     pub(crate) fn current_vote_count<'py>(cls: &Bound<'py, PyType>) -> PyResult<Bound<'py, PyAny>> {
-        let Some(ref main_engine) = *MAIN_ENGINE.load() else {
+        let configstrings = composition::configstrings();
+        let (Ok(yes_votes), Ok(no_votes)) = (
+            configstrings.get(CS_VOTE_YES as u16),
+            configstrings.get(CS_VOTE_NO as u16),
+        ) else {
             cold_path();
             return Ok(cls.py().None().into_bound(cls.py()));
         };
-
-        let yes_votes = main_engine.get_configstring(CS_VOTE_YES as u16);
-        let no_votes = main_engine.get_configstring(CS_VOTE_NO as u16);
 
         if yes_votes.is_empty() || no_votes.is_empty() {
             return Ok(cls.py().None().into_bound(cls.py()));
