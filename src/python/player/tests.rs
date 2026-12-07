@@ -1,6 +1,5 @@
 use core::sync::atomic::Ordering;
 
-use mockall::{Sequence, predicate};
 use pretty_assertions::assert_eq;
 use pyo3::{
     IntoPyObjectExt,
@@ -12,9 +11,12 @@ use rstest::rstest;
 
 use super::{NonexistentPlayerError, PlayerMethods};
 use crate::{
+    domain::{
+        entity_control::{EntityChange, memory::EntityCall},
+        player_control::PlayerChange,
+        players::{PlayerStateView, PlayerStatsView},
+    },
     engine::types::{CS_PLAYERS, clientState_t, meansOfDeath_t, privileges_t, team_t, weapon_t},
-    hooks::mock_hooks,
-    prelude::*,
     python::{
         Flight, Holdable, PlayerInfo, PlayerState, PlayerStats, Powerups, Vector3, Weapons,
         prelude::*, pyshinqlx_test_support,
@@ -25,41 +27,30 @@ use crate::{
 #[test]
 #[serial]
 fn pyconstructor_with_empty_playerinfo() {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx
-        .expect()
-        .with(predicate::eq(2))
-        .returning(|_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .return_const(clientState_t::CS_CONNECTED);
-            mock_client.expect_get_user_info().return_const("");
-            mock_client
-                .expect_get_steam_id()
-                .return_const(1234567890u64);
-            mock_client
-        });
-
-    MockGameEntityBuilder::default()
-        .with_player_name(|| "UnnamedPlayer".to_string(), 1..)
-        .with_team(|| team_t::TEAM_SPECTATOR, 1..)
-        .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-        .run(predicate::eq(2), || {
-            let result = Player::py_new(2, None);
-            assert_eq!(
-                result.expect("result was not OK"),
-                Player {
-                    name: "UnnamedPlayer".to_string().into(),
-                    player_info: PlayerInfo {
-                        name: "UnnamedPlayer".to_string(),
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                }
-            );
-        });
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, clientState_t::CS_CONNECTED.0, "", 1234567890)
+            .with_entity(
+                2,
+                "UnnamedPlayer",
+                team_t::TEAM_SPECTATOR.0,
+                privileges_t::PRIV_NONE.0,
+            ),
+    );
+    let result = Player::py_new(2, None);
+    assert_eq!(
+        result.expect("result was not OK"),
+        Player {
+            name: "UnnamedPlayer".to_string().into(),
+            player_info: PlayerInfo {
+                name: "UnnamedPlayer".to_string(),
+                ..pyshinqlx_test_support::default_test_player_info()
+            }
+            .into(),
+            ..pyshinqlx_test_support::default_test_player()
+        }
+    );
 }
 
 #[test]
@@ -544,42 +535,31 @@ shinqlx.Player(42, player_info) < shinqlx.Player(42, player_info)
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn update_with_different_steam_id(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx
-        .expect()
-        .with(predicate::eq(2))
-        .returning(|_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .return_const(clientState_t::CS_CONNECTED);
-            mock_client.expect_get_user_info().return_const("");
-            mock_client
-                .expect_get_steam_id()
-                .return_const(1234567891u64);
-            mock_client
-        });
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, clientState_t::CS_CONNECTED.0, "", 1234567891)
+            .with_entity(
+                2,
+                "UnnamedPlayer",
+                team_t::TEAM_SPECTATOR.0,
+                privileges_t::PRIV_NONE.0,
+            ),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                steam_id: 1234567890,
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-    MockGameEntityBuilder::default()
-        .with_player_name(|| "UnnamedPlayer".to_string(), 1..)
-        .with_team(|| team_t::TEAM_SPECTATOR, 1..)
-        .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-        .run(predicate::eq(2), || {
-            Python::attach(|py| {
-                let player = Bound::new(
-                    py,
-                    Player {
-                        steam_id: 1234567890,
-                        ..pyshinqlx_test_support::default_test_player()
-                    },
-                )
-                .expect("this should not happen");
-
-                let result = player.update();
-                assert!(result.is_err_and(|err| err.is_instance_of::<NonexistentPlayerError>(py)));
-                assert_eq!(player.get().valid.load(Ordering::Acquire), false);
-            });
-        });
+        let result = player.update();
+        assert!(result.is_err_and(|err| err.is_instance_of::<NonexistentPlayerError>(py)));
+        assert_eq!(player.get().valid.load(Ordering::Acquire), false);
+    });
 }
 
 #[rstest]
@@ -587,44 +567,32 @@ fn update_with_different_steam_id(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn update_can_be_called_from_python(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx
-        .expect()
-        .with(predicate::eq(2))
-        .returning(|_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .return_const(clientState_t::CS_CONNECTED);
-            mock_client.expect_get_user_info().return_const("");
-            mock_client
-                .expect_get_steam_id()
-                .return_const(1234567890u64);
-            mock_client
-        });
-
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, clientState_t::CS_CONNECTED.0, "", 1234567890)
+            .with_entity(
+                2,
+                "UnnamedPlayer",
+                team_t::TEAM_SPECTATOR.0,
+                privileges_t::PRIV_NONE.0,
+            ),
+    );
     let player = Player {
         steam_id: 1234567890,
         ..pyshinqlx_test_support::default_test_player()
     };
-
-    MockGameEntityBuilder::default()
-        .with_player_name(|| "UnnamedPlayer".to_string(), 1..)
-        .with_team(|| team_t::TEAM_SPECTATOR, 1..)
-        .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-        .run(predicate::eq(2), || {
-            let result = Python::attach(|py| {
-                py.run(
-                    cr#"
+    let result = Python::attach(|py| {
+        py.run(
+            cr#"
 player.update()
 assert(player._valid)
             "#,
-                    None,
-                    Some(&[("player", Bound::new(py, player)?)].into_py_dict(py)?),
-                )
-            });
-            assert!(result.is_ok());
-        });
+            None,
+            Some(&[("player", Bound::new(py, player)?)].into_py_dict(py)?),
+        )
+    });
+    assert!(result.is_ok());
 }
 
 #[rstest]
@@ -632,42 +600,31 @@ assert(player._valid)
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn update_updates_new_player_name(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx
-        .expect()
-        .with(predicate::eq(2))
-        .returning(|_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .return_const(clientState_t::CS_CONNECTED);
-            mock_client.expect_get_user_info().return_const("");
-            mock_client
-                .expect_get_steam_id()
-                .return_const(1234567890u64);
-            mock_client
-        });
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, clientState_t::CS_CONNECTED.0, "", 1234567890)
+            .with_entity(
+                2,
+                "NewUnnamedPlayer",
+                team_t::TEAM_SPECTATOR.0,
+                privileges_t::PRIV_NONE.0,
+            ),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                steam_id: 1234567890,
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-    MockGameEntityBuilder::default()
-        .with_player_name(|| "NewUnnamedPlayer".to_string(), 1..)
-        .with_team(|| team_t::TEAM_SPECTATOR, 1..)
-        .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-        .run(predicate::eq(2), || {
-            Python::attach(|py| {
-                let player = Bound::new(
-                    py,
-                    Player {
-                        steam_id: 1234567890,
-                        ..pyshinqlx_test_support::default_test_player()
-                    },
-                )
-                .expect("this should not happen");
-
-                player.update().expect("this should not happen");
-                assert_eq!(player.get().valid.load(Ordering::Acquire), true);
-                assert_eq!(&*player.get().name.read(), "NewUnnamedPlayer");
-            });
-        });
+        player.update().expect("this should not happen");
+        assert_eq!(player.get().valid.load(Ordering::Acquire), true);
+        assert_eq!(&*player.get().name.read(), "NewUnnamedPlayer");
+    });
 }
 
 #[rstest]
@@ -675,44 +632,31 @@ fn update_updates_new_player_name(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn update_updates_new_player_name_from_userinfo(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx
-        .expect()
-        .with(predicate::eq(2))
-        .returning(|_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .return_const(clientState_t::CS_CONNECTED);
-            mock_client
-                .expect_get_user_info()
-                .return_const(r"\name\NewUnnamedPlayer");
-            mock_client
-                .expect_get_steam_id()
-                .return_const(1234567890u64);
-            mock_client
-        });
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(
+                2,
+                clientState_t::CS_CONNECTED.0,
+                r"\name\NewUnnamedPlayer",
+                1234567890,
+            )
+            .with_entity(2, "", team_t::TEAM_SPECTATOR.0, privileges_t::PRIV_NONE.0),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                steam_id: 1234567890,
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-    MockGameEntityBuilder::default()
-        .with_player_name(|| "".to_string(), 1..)
-        .with_team(|| team_t::TEAM_SPECTATOR, 1..)
-        .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-        .run(predicate::eq(2), || {
-            Python::attach(|py| {
-                let player = Bound::new(
-                    py,
-                    Player {
-                        steam_id: 1234567890,
-                        ..pyshinqlx_test_support::default_test_player()
-                    },
-                )
-                .expect("this should not happen");
-
-                player.update().expect("this should not happen");
-                assert_eq!(player.get().valid.load(Ordering::Acquire), true);
-                assert_eq!(&*player.get().name.read(), "NewUnnamedPlayer");
-            });
-        });
+        player.update().expect("this should not happen");
+        assert_eq!(player.get().valid.load(Ordering::Acquire), true);
+        assert_eq!(&*player.get().name.read(), "NewUnnamedPlayer");
+    });
 }
 
 #[rstest]
@@ -2149,18 +2093,14 @@ fn get_state_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_state_for_client_without_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_state();
-                assert_eq!(result.expect("result was not OK"), None);
-            });
-        });
+        let result = player.get_state();
+        assert_eq!(result.expect("result was not OK"), None);
+    });
 }
 
 #[rstest]
@@ -2168,74 +2108,36 @@ fn get_state_for_client_without_game_client(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_state_transforms_from_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(123, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_get_position()
-                .returning(|| (1.0, 2.0, 3.0));
-            mock_game_client
-                .expect_get_velocity()
-                .returning(|| (4.0, 5.0, 6.0));
-            mock_game_client.expect_is_alive().returning(|| true);
-            mock_game_client.expect_get_armor().returning(|| 456);
-            mock_game_client.expect_get_noclip().returning(|| true);
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_NAILGUN);
-            mock_game_client
-                .expect_get_weapons()
-                .returning(|| [1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1]);
-            mock_game_client
-                .expect_get_ammos()
-                .returning(|| [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-            mock_game_client
-                .expect_get_powerups()
-                .returning(|| [12, 34, 56, 78, 90, 24]);
-            mock_game_client
-                .expect_get_holdable()
-                .returning(|| Holdable::Kamikaze.into());
-            mock_game_client
-                .expect_get_current_flight_fuel()
-                .returning(|| 12);
-            mock_game_client
-                .expect_get_max_flight_fuel()
-                .returning(|| 34);
-            mock_game_client.expect_get_flight_thrust().returning(|| 56);
-            mock_game_client.expect_get_flight_refuel().returning(|| 78);
-            mock_game_client.expect_is_chatting().returning(|| true);
-            mock_game_client.expect_is_frozen().returning(|| true);
-            Ok(mock_game_client)
-        })
-        .run(predicate::eq(2), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_state();
-                assert_eq!(
-                    result.expect("result was not OK"),
-                    Some(PlayerState {
-                        is_alive: true,
-                        position: Vector3(1, 2, 3),
-                        velocity: Vector3(4, 5, 6),
-                        health: 123,
-                        armor: 456,
-                        noclip: true,
-                        weapon: weapon_t::WP_NAILGUN.into(),
-                        weapons: Weapons(1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1),
-                        ammo: Weapons(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
-                        powerups: Powerups(12, 34, 56, 78, 90, 24),
-                        holdable: Holdable::Kamikaze,
-                        flight: Flight(12, 34, 56, 78),
-                        is_chatting: true,
-                        is_frozen: true,
-                    })
-                );
-            });
-        });
+        let result = player.get_state();
+        assert_eq!(
+            result.expect("result was not OK"),
+            Some(PlayerState {
+                is_alive: true,
+                position: Vector3(1, 2, 3),
+                velocity: Vector3(4, 5, 6),
+                health: 123,
+                armor: 456,
+                noclip: true,
+                weapon: weapon_t::WP_NAILGUN.into(),
+                weapons: Weapons(1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1),
+                ammo: Weapons(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+                powerups: Powerups(12, 34, 56, 78, 90, 24),
+                holdable: Holdable::Kamikaze,
+                flight: Flight(12, 34, 56, 78),
+                is_chatting: true,
+                is_frozen: true,
+            })
+        );
+    });
 }
 
 #[rstest]
@@ -2284,25 +2186,24 @@ fn set_privileges_for_valid_values(
     #[case] opt_priv: Option<&str>,
     #[case] privileges: &'static privileges_t,
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_privileges()
-                .with(predicate::eq(privileges.0))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.set_privileges(opt_priv);
-                assert!(result.is_ok());
-            });
-        });
+        let result = player.set_privileges(opt_priv);
+        assert!(result.is_ok());
+    });
+    assert_eq!(
+        control.applied(),
+        [(2, PlayerChange::Privileges(privileges.0))]
+    );
 }
 
 #[rstest]
@@ -2435,46 +2336,32 @@ fn get_stats_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_stats_for_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_score().returning(|| 42);
-            mock_game_client.expect_get_kills().returning(|| 7);
-            mock_game_client.expect_get_deaths().returning(|| 9);
-            mock_game_client
-                .expect_get_damage_dealt()
-                .returning(|| 5000);
-            mock_game_client
-                .expect_get_damage_taken()
-                .returning(|| 4200);
-            mock_game_client.expect_get_time_on_team().returning(|| 123);
-            mock_game_client.expect_get_ping().returning(|| 9);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_stats(2, pyshinqlx_test_support::default_player_stats_view()),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_stats();
+        let result = player.get_stats();
 
-                assert_eq!(
-                    result
-                        .expect("result was not OK")
-                        .expect("result was not Some"),
-                    PlayerStats {
-                        score: 42,
-                        kills: 7,
-                        deaths: 9,
-                        damage_dealt: 5000,
-                        damage_taken: 4200,
-                        time: 123,
-                        ping: 9,
-                    }
-                );
-            });
-        });
+        assert_eq!(
+            result
+                .expect("result was not OK")
+                .expect("result was not Some"),
+            PlayerStats {
+                score: 42,
+                kills: 7,
+                deaths: 9,
+                damage_dealt: 5000,
+                damage_taken: 4200,
+                time: 123,
+                ping: 9,
+            }
+        );
+    });
 }
 
 #[rstest]
@@ -2482,19 +2369,15 @@ fn get_stats_for_game_client(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_stats_for_game_entiy_with_no_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_stats();
+        let result = player.get_stats();
 
-                assert_eq!(result.expect("result was not OK"), None);
-            });
-        });
+        assert_eq!(result.expect("result was not OK"), None);
+    });
 }
 
 #[rstest]
@@ -2516,33 +2399,21 @@ fn get_ping_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_ping_for_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_score().returning(|| 42);
-            mock_game_client.expect_get_kills().returning(|| 7);
-            mock_game_client.expect_get_deaths().returning(|| 9);
-            mock_game_client
-                .expect_get_damage_dealt()
-                .returning(|| 5000);
-            mock_game_client
-                .expect_get_damage_taken()
-                .returning(|| 4200);
-            mock_game_client.expect_get_time_on_team().returning(|| 123);
-            mock_game_client.expect_get_ping().returning(|| 42);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_stats(
+        2,
+        PlayerStatsView {
+            ping: 42,
+            ..pyshinqlx_test_support::default_player_stats_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_ping();
+        let result = player.get_ping();
 
-                assert_eq!(result.expect("result was not OK"), 42);
-            });
-        });
+        assert_eq!(result.expect("result was not OK"), 42);
+    });
 }
 
 #[rstest]
@@ -2550,124 +2421,50 @@ fn get_ping_for_game_client(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_ping_for_game_entiy_with_no_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_ping();
+        let result = player.get_ping();
 
-                assert_eq!(result.expect("result was not OK"), 999);
-            });
-        });
+        assert_eq!(result.expect("result was not OK"), 999);
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn position_gathers_players_position_with_no_kwargs(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_get_position()
-                .returning(|| (1.0, 2.0, 3.0));
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.position(false, None);
-                assert!(result.is_ok_and(|value| {
-                    value.current().expect("result was not a Vector3") == Vector3(1, 2, 3)
-                }));
-            });
-        });
+        let result = player.position(false, None);
+        assert!(result.is_ok_and(|value| {
+            value.current().expect("result was not a Vector3") == Vector3(1, 2, 3)
+        }));
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn position_sets_players_position_when_provided(_pyshinqlx_setup: ()) {
-    let mut seq = Sequence::new();
-
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_get_position()
-                    .returning(|| (1.0, 2.0, 3.0));
-                mock_game_client.expect_get_velocity();
-                mock_game_client.expect_is_alive();
-                mock_game_client.expect_get_armor();
-                mock_game_client.expect_get_noclip();
-                mock_game_client
-                    .expect_get_weapon()
-                    .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-                mock_game_client.expect_get_weapons();
-                mock_game_client.expect_get_ammos();
-                mock_game_client.expect_get_powerups();
-                mock_game_client.expect_get_holdable();
-                mock_game_client.expect_get_current_flight_fuel();
-                mock_game_client.expect_get_max_flight_fuel();
-                mock_game_client.expect_get_flight_thrust();
-                mock_game_client.expect_get_flight_refuel();
-                mock_game_client.expect_is_chatting();
-                mock_game_client.expect_is_frozen();
-                Ok(mock_game_client)
-            });
-            mock_game_entity.expect_get_health();
-            mock_game_entity
-        });
-
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_position()
-                    .with(predicate::eq((4.0, 5.0, 6.0)))
-                    .times(1);
-                Ok(mock_game_client)
-            });
-            mock_game_entity
-        });
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            holdable: Holdable::Flight.into(),
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -2688,6 +2485,10 @@ fn position_sets_players_position_when_provided(_pyshinqlx_setup: ()) {
             true
         );
     });
+    assert_eq!(
+        control.applied(),
+        [(2, PlayerChange::Position([4.0, 5.0, 6.0]))]
+    );
 }
 
 #[rstest]
@@ -2701,50 +2502,48 @@ fn position_resets_players_position_with_single_value(
     #[case] position: [(&str, i32); 1],
     #[case] expected_position: (f32, f32, f32),
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_position()
-                .with(predicate::eq(expected_position))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.position(
-                    true,
-                    Some(&position.into_py_dict(py).expect("this should not happen")),
-                );
-                assert_eq!(
-                    result
-                        .expect("result was not Ok")
-                        .written()
-                        .expect("result was not a bool value"),
-                    true
-                );
-            });
-        });
+        let result = player.position(
+            true,
+            Some(&position.into_py_dict(py).expect("this should not happen")),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
+    });
+    assert_eq!(
+        control.applied(),
+        [(
+            2,
+            PlayerChange::Position([
+                expected_position.0,
+                expected_position.1,
+                expected_position.2
+            ])
+        )]
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn position_sets_players_position_with_no_game_client(_pyshinqlx_setup: ()) {
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx.expect().returning(|_| {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity
-            .expect_get_game_client()
-            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
-        mock_game_entity
-    });
-
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _control = replace_player_control(MemoryPlayerControl::default());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -2771,105 +2570,37 @@ fn position_sets_players_position_with_no_game_client(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn velocity_gathers_players_velocity_with_no_kwargs(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client
-                .expect_get_velocity()
-                .returning(|| (1.0, 2.0, 3.0));
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            velocity: (1.0, 2.0, 3.0),
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.velocity(false, None);
-                assert!(result.is_ok_and(|value| {
-                    value.current().expect("result was not a Vector3") == Vector3(1, 2, 3)
-                }));
-            });
-        });
+        let result = player.velocity(false, None);
+        assert!(result.is_ok_and(|value| {
+            value.current().expect("result was not a Vector3") == Vector3(1, 2, 3)
+        }));
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn velocity_sets_players_velocity_when_provided(_pyshinqlx_setup: ()) {
-    let mut seq = Sequence::new();
-
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client.expect_get_position();
-                mock_game_client
-                    .expect_get_velocity()
-                    .returning(|| (1.0, 2.0, 3.0));
-                mock_game_client.expect_is_alive();
-                mock_game_client.expect_get_armor();
-                mock_game_client.expect_get_noclip();
-                mock_game_client
-                    .expect_get_weapon()
-                    .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-                mock_game_client.expect_get_weapons();
-                mock_game_client.expect_get_ammos();
-                mock_game_client.expect_get_powerups();
-                mock_game_client.expect_get_holdable();
-                mock_game_client.expect_get_current_flight_fuel();
-                mock_game_client.expect_get_max_flight_fuel();
-                mock_game_client.expect_get_flight_thrust();
-                mock_game_client.expect_get_flight_refuel();
-                mock_game_client.expect_is_chatting();
-                mock_game_client.expect_is_frozen();
-                Ok(mock_game_client)
-            });
-            mock_game_entity.expect_get_health();
-            mock_game_entity
-        });
-
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_velocity()
-                    .with(predicate::eq((4.0, 5.0, 6.0)))
-                    .times(1);
-                Ok(mock_game_client)
-            });
-            mock_game_entity
-        });
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            holdable: Holdable::Flight.into(),
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -2890,6 +2621,10 @@ fn velocity_sets_players_velocity_when_provided(_pyshinqlx_setup: ()) {
             true
         );
     });
+    assert_eq!(
+        control.applied(),
+        [(2, PlayerChange::Velocity([4.0, 5.0, 6.0]))]
+    );
 }
 
 #[rstest]
@@ -2903,50 +2638,48 @@ fn velocity_resets_players_veloity_with_single_value(
     #[case] velocity: [(&str, i32); 1],
     #[case] expected_velocity: (f32, f32, f32),
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_velocity()
-                .with(predicate::eq(expected_velocity))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.velocity(
-                    true,
-                    Some(&velocity.into_py_dict(py).expect("this should not happen")),
-                );
-                assert_eq!(
-                    result
-                        .expect("result was not Ok")
-                        .written()
-                        .expect("result was not a bool value"),
-                    true
-                );
-            });
-        });
+        let result = player.velocity(
+            true,
+            Some(&velocity.into_py_dict(py).expect("this should not happen")),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
+    });
+    assert_eq!(
+        control.applied(),
+        [(
+            2,
+            PlayerChange::Velocity([
+                expected_velocity.0,
+                expected_velocity.1,
+                expected_velocity.2
+            ])
+        )]
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn velocity_sets_players_velocity_with_no_game_client(_pyshinqlx_setup: ()) {
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx.expect().returning(|_| {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity
-            .expect_get_game_client()
-            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
-        mock_game_entity
-    });
-
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _control = replace_player_control(MemoryPlayerControl::default());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -2973,106 +2706,38 @@ fn velocity_sets_players_velocity_with_no_game_client(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn weapons_gathers_players_weapons_with_no_kwargs(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client
-                .expect_get_weapons()
-                .returning(|| [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]);
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            weapons: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.weapons(false, None);
-                assert!(result.is_ok_and(|value| {
-                    value.current().expect("result was not Weapons")
-                        == Weapons(1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1)
-                }));
-            });
-        });
+        let result = player.weapons(false, None);
+        assert!(result.is_ok_and(|value| {
+            value.current().expect("result was not Weapons")
+                == Weapons(1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1)
+        }));
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn weapons_sets_players_weapons_when_provided(_pyshinqlx_setup: ()) {
-    let mut seq = Sequence::new();
-
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client.expect_get_position();
-                mock_game_client.expect_get_velocity();
-                mock_game_client.expect_is_alive();
-                mock_game_client.expect_get_armor();
-                mock_game_client.expect_get_noclip();
-                mock_game_client
-                    .expect_get_weapon()
-                    .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-                mock_game_client
-                    .expect_get_weapons()
-                    .returning(|| [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]);
-                mock_game_client.expect_get_ammos();
-                mock_game_client.expect_get_powerups();
-                mock_game_client.expect_get_holdable();
-                mock_game_client.expect_get_current_flight_fuel();
-                mock_game_client.expect_get_max_flight_fuel();
-                mock_game_client.expect_get_flight_thrust();
-                mock_game_client.expect_get_flight_refuel();
-                mock_game_client.expect_is_chatting();
-                mock_game_client.expect_is_frozen();
-                Ok(mock_game_client)
-            });
-            mock_game_entity.expect_get_health();
-            mock_game_entity
-        });
-
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_weapons()
-                    .with(predicate::eq([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]))
-                    .times(1);
-                Ok(mock_game_client)
-            });
-            mock_game_entity
-        });
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            holdable: Holdable::Flight.into(),
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -3109,6 +2774,13 @@ fn weapons_sets_players_weapons_when_provided(_pyshinqlx_setup: ()) {
             true
         );
     });
+    assert_eq!(
+        control.applied(),
+        [(
+            2,
+            PlayerChange::Weapons([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1])
+        )]
+    );
 }
 
 #[rstest]
@@ -3134,50 +2806,41 @@ fn weapons_resets_players_weapons_with_single_value(
     #[case] weapons: [(&str, i32); 1],
     #[case] expected_weapons: [i32; 15],
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_weapons()
-                .with(predicate::eq(expected_weapons))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.weapons(
-                    true,
-                    Some(&weapons.into_py_dict(py).expect("this should not happen")),
-                );
-                assert_eq!(
-                    result
-                        .expect("result was not Ok")
-                        .written()
-                        .expect("result was not a bool value"),
-                    true
-                );
-            });
-        });
+        let result = player.weapons(
+            true,
+            Some(&weapons.into_py_dict(py).expect("this should not happen")),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
+    });
+    assert_eq!(
+        control.applied(),
+        [(2, PlayerChange::Weapons(expected_weapons))]
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn weapons_sets_players_weapons_with_no_game_client(_pyshinqlx_setup: ()) {
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx.expect().returning(|_| {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity
-            .expect_get_game_client()
-            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
-        mock_game_entity
-    });
-
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _control = replace_player_control(MemoryPlayerControl::default());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -3235,70 +2898,46 @@ fn weapons_sets_players_weapons_with_no_game_client(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn weapon_gets_currently_held_weapon(_pyshinqlx_setup: (), #[case] weapon: weapon_t) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(move || weapon);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            weapon: weapon.into(),
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.weapon(None);
-                assert_eq!(
-                    result
-                        .expect("result was not Ok")
-                        .current()
-                        .expect("result was not an integer"),
-                    weapon as i32
-                )
-            });
-        });
+        let result = player.weapon(None);
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .current()
+                .expect("result was not an integer"),
+            weapon as i32
+        )
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn weapon_gets_currently_held_weapon_with_no_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.weapon(None);
-                assert_eq!(
-                    result
-                        .expect("result was not Ok")
-                        .current()
-                        .expect("result was not an integer"),
-                    weapon_t::WP_HANDS as i32
-                )
-            });
-        });
+        let result = player.weapon(None);
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .current()
+                .expect("result was not an integer"),
+            weapon_t::WP_HANDS as i32
+        )
+    });
 }
 
 #[rstest]
@@ -3324,31 +2963,30 @@ fn weapon_sets_players_weapon_from_str(
     #[case] weapon_str: &str,
     #[case] expected_weapon: weapon_t,
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_weapon()
-                .with(predicate::eq(expected_weapon as i32))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.weapon(Some(PyString::intern(py, weapon_str).into_any()));
-                assert_eq!(
-                    result
-                        .expect("result was not Ok")
-                        .written()
-                        .expect("result was not a bool value"),
-                    true
-                );
-            });
-        });
+        let result = player.weapon(Some(PyString::intern(py, weapon_str).into_any()));
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
+    });
+    assert_eq!(
+        control.applied(),
+        [(2, PlayerChange::Weapon(expected_weapon as i32))]
+    );
 }
 
 #[rstest]
@@ -3387,31 +3025,30 @@ fn weapon_sets_players_weapon_from_int(
     #[case] weapon_index: i32,
     #[case] expected_weapon: weapon_t,
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_weapon()
-                .with(predicate::eq(expected_weapon as i32))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.weapon(Some(PyInt::new(py, weapon_index).into_any()));
-                assert_eq!(
-                    result
-                        .expect("result was not Ok")
-                        .written()
-                        .expect("result was not a bool value"),
-                    true
-                );
-            });
-        });
+        let result = player.weapon(Some(PyInt::new(py, weapon_index).into_any()));
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
+    });
+    assert_eq!(
+        control.applied(),
+        [(2, PlayerChange::Weapon(expected_weapon as i32))]
+    );
 }
 
 #[rstest]
@@ -3431,106 +3068,36 @@ fn weapon_sets_players_weapon_from_invalid_int(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn ammo_gathers_players_ammo_with_no_kwargs(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client
-                .expect_get_ammos()
-                .returning(|| [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.ammo(false, None);
-                assert!(result.is_ok_and(|value| {
-                    value.current().expect("result was not Weapons")
-                        == Weapons(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
-                }));
-            });
-        });
+        let result = player.ammo(false, None);
+        assert!(result.is_ok_and(|value| {
+            value.current().expect("result was not Weapons")
+                == Weapons(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+        }));
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn ammo_sets_players_ammo_when_provided(_pyshinqlx_setup: ()) {
-    let mut seq = Sequence::new();
-
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client.expect_get_position();
-                mock_game_client.expect_get_velocity();
-                mock_game_client.expect_is_alive();
-                mock_game_client.expect_get_armor();
-                mock_game_client.expect_get_noclip();
-                mock_game_client
-                    .expect_get_weapon()
-                    .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-                mock_game_client.expect_get_weapons();
-                mock_game_client.expect_get_ammos();
-                mock_game_client.expect_get_powerups();
-                mock_game_client.expect_get_holdable();
-                mock_game_client.expect_get_current_flight_fuel();
-                mock_game_client.expect_get_max_flight_fuel();
-                mock_game_client.expect_get_flight_thrust();
-                mock_game_client.expect_get_flight_refuel();
-                mock_game_client.expect_is_chatting();
-                mock_game_client.expect_is_frozen();
-                Ok(mock_game_client)
-            });
-            mock_game_entity.expect_get_health();
-            mock_game_entity
-        });
-
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_ammos()
-                    .with(predicate::eq([
-                        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-                    ]))
-                    .times(1);
-                Ok(mock_game_client)
-            });
-            mock_game_entity
-        });
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            holdable: Holdable::Flight.into(),
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -3567,6 +3134,13 @@ fn ammo_sets_players_ammo_when_provided(_pyshinqlx_setup: ()) {
             true
         );
     });
+    assert_eq!(
+        control.applied(),
+        [(
+            2,
+            PlayerChange::Ammos([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+        )]
+    );
 }
 
 #[rstest]
@@ -3592,50 +3166,41 @@ fn ammo_resets_players_ammos_with_single_value(
     #[case] ammos: [(&str, i32); 1],
     #[case] expected_ammos: [i32; 15],
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_ammos()
-                .with(predicate::eq(expected_ammos))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.ammo(
-                    true,
-                    Some(&ammos.into_py_dict(py).expect("this should not happen")),
-                );
-                assert_eq!(
-                    result
-                        .expect("result was not Ok")
-                        .written()
-                        .expect("result was not a bool value"),
-                    true
-                );
-            });
-        });
+        let result = player.ammo(
+            true,
+            Some(&ammos.into_py_dict(py).expect("this should not happen")),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
+    });
+    assert_eq!(
+        control.applied(),
+        [(2, PlayerChange::Ammos(expected_ammos))]
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn ammo_sets_players_ammo_with_no_game_client(_pyshinqlx_setup: ()) {
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx.expect().returning(|_| {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity
-            .expect_get_game_client()
-            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
-        mock_game_entity
-    });
-
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _control = replace_player_control(MemoryPlayerControl::default());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -3678,106 +3243,38 @@ fn ammo_sets_players_ammo_with_no_game_client(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn powerups_gathers_players_powerups_with_no_kwargs(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client
-                .expect_get_powerups()
-                .returning(|| [1000, 2000, 3000, 4000, 5000, 6000]);
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            powerups: [1000, 2000, 3000, 4000, 5000, 6000],
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.powerups(false, None);
-                assert!(result.is_ok_and(|value| {
-                    value.current().expect("result was not a Powerups")
-                        == Powerups(1000, 2000, 3000, 4000, 5000, 6000)
-                }));
-            });
-        });
+        let result = player.powerups(false, None);
+        assert!(result.is_ok_and(|value| {
+            value.current().expect("result was not a Powerups")
+                == Powerups(1000, 2000, 3000, 4000, 5000, 6000)
+        }));
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn powerups_sets_players_powerups_when_provided(_pyshinqlx_setup: ()) {
-    let mut seq = Sequence::new();
-
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client.expect_get_position();
-                mock_game_client.expect_get_velocity();
-                mock_game_client.expect_is_alive();
-                mock_game_client.expect_get_armor();
-                mock_game_client.expect_get_noclip();
-                mock_game_client
-                    .expect_get_weapon()
-                    .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-                mock_game_client.expect_get_weapons();
-                mock_game_client.expect_get_ammos();
-                mock_game_client
-                    .expect_get_powerups()
-                    .returning(|| [1000, 2000, 3000, 4000, 5000, 6000]);
-                mock_game_client.expect_get_holdable();
-                mock_game_client.expect_get_current_flight_fuel();
-                mock_game_client.expect_get_max_flight_fuel();
-                mock_game_client.expect_get_flight_thrust();
-                mock_game_client.expect_get_flight_refuel();
-                mock_game_client.expect_is_chatting();
-                mock_game_client.expect_is_frozen();
-                Ok(mock_game_client)
-            });
-            mock_game_entity.expect_get_health();
-            mock_game_entity
-        });
-
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_powerups()
-                    .with(predicate::eq([6500, 5000, 4250, 3000, 2125, 1000]))
-                    .times(1);
-                Ok(mock_game_client)
-            });
-            mock_game_entity
-        });
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            holdable: Holdable::Flight.into(),
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -3805,6 +3302,13 @@ fn powerups_sets_players_powerups_when_provided(_pyshinqlx_setup: ()) {
             true
         );
     });
+    assert_eq!(
+        control.applied(),
+        [(
+            2,
+            PlayerChange::Powerups([6500, 5000, 4250, 3000, 2125, 1000])
+        )]
+    );
 }
 
 #[rstest]
@@ -3821,50 +3325,41 @@ fn powerups_resets_players_powerups_with_single_value(
     #[case] powerups: [(&str, i32); 1],
     #[case] expected_powerups: [i32; 6],
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_powerups()
-                .with(predicate::eq(expected_powerups))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.powerups(
-                    true,
-                    Some(&powerups.into_py_dict(py).expect("this should not happen")),
-                );
-                assert_eq!(
-                    result
-                        .expect("result was not Ok")
-                        .written()
-                        .expect("result was not a bool value"),
-                    true
-                );
-            });
-        });
+        let result = player.powerups(
+            true,
+            Some(&powerups.into_py_dict(py).expect("this should not happen")),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
+    });
+    assert_eq!(
+        control.applied(),
+        [(2, PlayerChange::Powerups(expected_powerups))]
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn powerups_sets_players_powerups_with_no_game_client(_pyshinqlx_setup: ()) {
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx.expect().returning(|_| {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity
-            .expect_get_game_client()
-            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
-        mock_game_entity
-    });
-
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _control = replace_player_control(MemoryPlayerControl::default());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -3924,45 +3419,23 @@ fn get_holdable_with_various_values(
     #[case] holdable: Holdable,
     #[case] expected_result: Option<&str>,
 ) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client
-                .expect_get_holdable()
-                .returning(move || holdable.into());
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            holdable: holdable.into(),
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_holdable();
-                assert_eq!(
-                    result.expect("result was not Ok").as_deref(),
-                    expected_result
-                );
-            });
-        });
+        let result = player.get_holdable();
+        assert_eq!(
+            result.expect("result was not Ok").as_deref(),
+            expected_result
+        );
+    });
 }
 
 #[rstest]
@@ -4008,69 +3481,33 @@ fn set_holdable_for_various_values(
     #[case] new_holdable: Option<&str>,
     #[case] expected_holdable: Holdable,
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_holdable()
-                .with(predicate::eq(i32::from(expected_holdable)))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.set_holdable(new_holdable);
-                assert!(result.is_ok());
-            });
-        });
+        let result = player.set_holdable(new_holdable);
+        assert!(result.is_ok());
+    });
+    assert_eq!(
+        control.applied(),
+        [(2, PlayerChange::Holdable(i32::from(expected_holdable)))]
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_holdable_for_flight(_pyshinqlx_setup: ()) {
-    let mut seq = Sequence::new();
-
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_holdable()
-                    .with(predicate::eq(i32::from(Holdable::Flight)))
-                    .times(1);
-                Ok(mock_game_client)
-            });
-            mock_game_entity
-        });
-
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_flight::<[i32; 4]>()
-                    .with(predicate::eq([16_000, 16_000, 1_200, 0]))
-                    .times(1);
-                Ok(mock_game_client)
-            });
-            mock_game_entity
-        });
-
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -4078,47 +3515,22 @@ fn set_holdable_for_flight(_pyshinqlx_setup: ()) {
         let result = player.set_holdable(Some("flight"));
         assert!(result.is_ok());
     });
+    assert_eq!(
+        control.applied(),
+        [
+            (2, PlayerChange::Holdable(i32::from(Holdable::Flight))),
+            (2, PlayerChange::Flight([16_000, 16_000, 1_200, 0]))
+        ]
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn drop_holdable_when_player_holds_one(_pyshinqlx_setup: ()) {
-    let mut seq = Sequence::new();
-
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client.expect_remove_kamikaze_flag().times(1);
-                Ok(mock_game_client)
-            });
-            mock_game_entity
-        });
-
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_get_holdable()
-                    .returning(|| Holdable::Kamikaze as i32);
-                Ok(mock_game_client)
-            });
-            mock_game_entity.expect_drop_holdable().times(1);
-            mock_game_entity
-        });
-
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -4126,115 +3538,48 @@ fn drop_holdable_when_player_holds_one(_pyshinqlx_setup: ()) {
         let result = player.drop_holdable();
         assert!(result.is_ok());
     });
+    assert_eq!(control.applied(), [(2, PlayerChange::DropHoldable)]);
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn flight_gathers_players_flight_parameters_with_no_kwargs(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client
-                .expect_get_holdable()
-                .returning(|| Holdable::Flight as i32);
-            mock_game_client
-                .expect_get_current_flight_fuel()
-                .returning(|| 1);
-            mock_game_client
-                .expect_get_max_flight_fuel()
-                .returning(|| 2);
-            mock_game_client.expect_get_flight_thrust().returning(|| 3);
-            mock_game_client.expect_get_flight_refuel().returning(|| 4);
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            flight_fuel: 1,
+            flight_max_fuel: 2,
+            flight_thrust: 3,
+            flight_refuel: 4,
+            holdable: Holdable::Flight.into(),
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.flight(false, None);
-                assert!(result.is_ok_and(|value| {
-                    value.current().expect("result was not a Flight") == Flight(1, 2, 3, 4)
-                }));
-            });
-        });
+        let result = player.flight(false, None);
+        assert!(result.is_ok_and(|value| {
+            value.current().expect("result was not a Flight") == Flight(1, 2, 3, 4)
+        }));
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn flight_sets_players_flight_when_provided(_pyshinqlx_setup: ()) {
-    let mut seq = Sequence::new();
-
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client.expect_get_position();
-                mock_game_client.expect_get_velocity();
-                mock_game_client.expect_is_alive();
-                mock_game_client.expect_get_armor();
-                mock_game_client.expect_get_noclip();
-                mock_game_client
-                    .expect_get_weapon()
-                    .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-                mock_game_client.expect_get_weapons();
-                mock_game_client.expect_get_ammos();
-                mock_game_client.expect_get_powerups();
-                mock_game_client
-                    .expect_get_holdable()
-                    .returning(|| Holdable::Flight as i32);
-                mock_game_client.expect_get_current_flight_fuel();
-                mock_game_client.expect_get_max_flight_fuel();
-                mock_game_client.expect_get_flight_thrust();
-                mock_game_client.expect_get_flight_refuel();
-                mock_game_client.expect_is_chatting();
-                mock_game_client.expect_is_frozen();
-                Ok(mock_game_client)
-            });
-            mock_game_entity.expect_get_health();
-            mock_game_entity
-        });
-
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_flight::<[i32; 4]>()
-                    .with(predicate::eq([5, 6, 7, 8]))
-                    .times(1);
-                Ok(mock_game_client)
-            });
-            mock_game_entity
-        });
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            holdable: Holdable::Flight.into(),
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -4255,6 +3600,7 @@ fn flight_sets_players_flight_when_provided(_pyshinqlx_setup: ()) {
             true
         );
     });
+    assert_eq!(control.applied(), [(2, PlayerChange::Flight([5, 6, 7, 8]))]);
 }
 
 #[rstest]
@@ -4269,68 +3615,15 @@ fn flight_resets_players_flight_with_single_value(
     #[case] flight_opts: [(&str, i32); 1],
     #[case] expected_flight: Flight,
 ) {
-    let mut seq = Sequence::new();
-
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client.expect_get_position();
-                mock_game_client.expect_get_velocity();
-                mock_game_client.expect_is_alive();
-                mock_game_client.expect_get_armor();
-                mock_game_client.expect_get_noclip();
-                mock_game_client
-                    .expect_get_weapon()
-                    .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-                mock_game_client.expect_get_weapons();
-                mock_game_client.expect_get_ammos();
-                mock_game_client.expect_get_powerups();
-                mock_game_client
-                    .expect_get_holdable()
-                    .returning(|| Holdable::Flight as i32);
-                mock_game_client.expect_get_current_flight_fuel();
-                mock_game_client.expect_get_max_flight_fuel();
-                mock_game_client.expect_get_flight_thrust();
-                mock_game_client.expect_get_flight_refuel();
-                mock_game_client.expect_is_chatting();
-                mock_game_client.expect_is_frozen();
-                Ok(mock_game_client)
-            });
-            mock_game_entity.expect_get_health();
-            mock_game_entity
-        });
-
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(move |_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity
-                .expect_get_game_client()
-                .returning(move || {
-                    let mut mock_game_client = MockGameClient::new();
-                    mock_game_client
-                        .expect_set_flight::<[i32; 4]>()
-                        .with(predicate::eq([
-                            expected_flight.0,
-                            expected_flight.1,
-                            expected_flight.2,
-                            expected_flight.3,
-                        ]))
-                        .times(1);
-                    Ok(mock_game_client)
-                });
-            mock_game_entity
-        });
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            holdable: Holdable::Flight.into(),
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -4351,22 +3644,26 @@ fn flight_resets_players_flight_with_single_value(
             true
         );
     });
+    assert_eq!(
+        control.applied(),
+        [(
+            2,
+            PlayerChange::Flight([
+                expected_flight.0,
+                expected_flight.1,
+                expected_flight.2,
+                expected_flight.3
+            ])
+        )]
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn flight_sets_players_flight_with_no_game_client(_pyshinqlx_setup: ()) {
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx.expect().returning(|_| {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity
-            .expect_get_game_client()
-            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
-        mock_game_entity
-    });
-
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _control = replace_player_control(MemoryPlayerControl::default());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -4395,60 +3692,34 @@ fn flight_sets_players_flight_with_no_game_client(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_noclip_returns_players_noclip_state(_pyshinqlx_setup: (), #[case] noclip_state: bool) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client
-                .expect_get_noclip()
-                .returning(move || noclip_state);
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            noclip: noclip_state,
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_noclip();
-                assert_eq!(result.expect("result was not Ok"), noclip_state.to_owned());
-            });
-        });
+        let result = player.get_noclip();
+        assert_eq!(result.expect("result was not Ok"), noclip_state.to_owned());
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_noclip_for_player_without_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_noclip();
-                assert_eq!(result.expect("result was not Ok"), false);
-            });
-        });
+        let result = player.get_noclip();
+        assert_eq!(result.expect("result was not Ok"), false);
+    });
 }
 
 #[rstest]
@@ -4470,46 +3741,22 @@ fn get_noclip_with_no_main_engine(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_noclip_set_players_noclip_value_by_bool(_pyshinqlx_setup: (), #[case] noclip_value: bool) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client
-                .expect_get_noclip()
-                .returning(move || !noclip_value);
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            mock_game_client
-                .expect_set_noclip()
-                .with(predicate::eq(noclip_value))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.set_noclip(PyBool::new(py, noclip_value).to_owned().as_any());
+        let result = player.set_noclip(PyBool::new(py, noclip_value).to_owned().as_any());
 
-                assert!(result.is_ok());
-            });
-        });
+        assert!(result.is_ok());
+    });
+    assert_eq!(control.applied(), [(2, PlayerChange::Noclip(noclip_value))]);
 }
 
 #[rstest]
@@ -4522,46 +3769,25 @@ fn set_noclip_set_players_noclip_value_by_integer(
     #[case] noclip_value: i32,
     #[case] expected_noclip: bool,
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client
-                .expect_get_noclip()
-                .returning(move || !expected_noclip);
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            mock_game_client
-                .expect_set_noclip()
-                .with(predicate::eq(expected_noclip))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.set_noclip(PyInt::new(py, noclip_value).as_any());
+        let result = player.set_noclip(PyInt::new(py, noclip_value).as_any());
 
-                assert!(result.is_ok());
-            });
-        });
+        assert!(result.is_ok());
+    });
+    assert_eq!(
+        control.applied(),
+        [(2, PlayerChange::Noclip(expected_noclip))]
+    );
 }
 
 #[rstest]
@@ -4574,148 +3800,81 @@ fn set_noclip_set_players_noclip_value_by_string(
     #[case] noclip_value: &'static str,
     #[case] expected_noclip: bool,
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client
-                .expect_get_noclip()
-                .returning(move || !expected_noclip);
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            mock_game_client
-                .expect_set_noclip()
-                .with(predicate::eq(expected_noclip))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.set_noclip(PyString::intern(py, noclip_value).as_any());
+        let result = player.set_noclip(PyString::intern(py, noclip_value).as_any());
 
-                assert!(result.is_ok());
-            });
-        });
+        assert!(result.is_ok());
+    });
+    assert_eq!(
+        control.applied(),
+        [(2, PlayerChange::Noclip(expected_noclip))]
+    );
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_noclip_set_players_noclip_value_by_none(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip().returning(|| true);
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            mock_game_client
-                .expect_set_noclip()
-                .with(predicate::eq(false))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.set_noclip(py.None().bind(py));
+        let result = player.set_noclip(py.None().bind(py));
 
-                assert!(result.is_ok());
-            });
-        });
+        assert!(result.is_ok());
+    });
+    assert_eq!(control.applied(), [(2, PlayerChange::Noclip(false))]);
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_health_returns_players_health_state(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(42, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            health: 42,
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_health();
-                assert_eq!(result.expect("result was not Ok"), 42);
-            });
-        });
+        let result = player.get_health();
+        assert_eq!(result.expect("result was not Ok"), 42);
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_health_for_player_without_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_health();
-                assert_eq!(result.expect("result was not Ok"), 0);
-            });
-        });
+        let result = player.get_health();
+        assert_eq!(result.expect("result was not Ok"), 0);
+    });
 }
 
 #[rstest]
@@ -4735,77 +3894,51 @@ fn get_health_with_no_main_engine(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_health_set_players_health(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_set_health(predicate::eq(666), 1)
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.set_health(666);
-
-                assert!(result.is_ok());
-            });
-        });
+        let result = player.set_health(666);
+        assert!(result.is_ok());
+    });
+    assert_eq!(control.applied(), [(2, PlayerChange::Health(666))]);
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_armor_returns_players_armor_state(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor().returning(|| 42);
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            armor: 42,
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_armor();
-                assert_eq!(result.expect("result was not Ok"), 42);
-            });
-        });
+        let result = player.get_armor();
+        assert_eq!(result.expect("result was not Ok"), 42);
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_armor_for_player_without_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_health();
-                assert_eq!(result.expect("result was not Ok"), 0);
-            });
-        });
+        let result = player.get_health();
+        assert_eq!(result.expect("result was not Ok"), 0);
+    });
 }
 
 #[rstest]
@@ -4825,44 +3958,22 @@ fn get_armor_with_no_main_engine(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_armor_set_players_armor(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            mock_game_client
-                .expect_set_armor()
-                .with(predicate::eq(666))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.set_armor(666);
+        let result = player.set_armor(666);
 
-                assert!(result.is_ok());
-            });
-        });
+        assert!(result.is_ok());
+    });
+    assert_eq!(control.applied(), [(2, PlayerChange::Armor(666))]);
 }
 
 #[rstest]
@@ -4871,60 +3982,34 @@ fn set_armor_set_players_armor(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_is_alive_returns_players_is_alive_state(_pyshinqlx_setup: (), #[case] is_alive: bool) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client
-                .expect_is_alive()
-                .returning(move || is_alive);
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            is_alive,
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_is_alive();
-                assert_eq!(result.expect("result was not Ok"), is_alive);
-            });
-        });
+        let result = player.get_is_alive();
+        assert_eq!(result.expect("result was not Ok"), is_alive);
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_is_alive_for_player_without_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_is_alive();
-                assert_eq!(result.expect("result was not Ok"), false);
-            });
-        });
+        let result = player.get_is_alive();
+        assert_eq!(result.expect("result was not Ok"), false);
+    });
 }
 
 #[rstest]
@@ -4957,39 +4042,15 @@ fn set_is_alive_with_no_main_engine(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_is_alive_for_alive_player_with_false(_pyshinqlx_setup: ()) {
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx.expect().times(1).returning(|_| {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity.expect_get_game_client().returning(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive().returning(|| true);
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        });
-        mock_game_entity.expect_get_health();
-        mock_game_entity
-    });
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            is_alive: true,
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
     let control = MemoryPlayerControl::default().with_player(2);
     let _control = replace_player_control(control.clone());
-
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -4997,12 +4058,11 @@ fn set_is_alive_for_alive_player_with_false(_pyshinqlx_setup: ()) {
         let result = player.set_is_alive(false);
         assert!(result.is_ok());
     });
-
     assert_eq!(
         control.applied(),
         [
             (2, PlayerChange::Health(0)),
-            (2, PlayerChange::Event(PlayerEvent::Death))
+            (2, PlayerChange::Event(PlayerEvent::Death)),
         ]
     );
 }
@@ -5011,152 +4071,38 @@ fn set_is_alive_for_alive_player_with_false(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_is_alive_for_dead_player_with_false(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive().returning(|| false);
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            is_alive: false,
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.set_is_alive(false);
-                assert!(result.is_ok());
-            });
-        });
+        let result = player.set_is_alive(false);
+        assert!(result.is_ok());
+    });
+    assert_eq!(control.applied(), []);
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_is_alive_for_alive_player_with_true(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive().returning(|| true);
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
-
-                let result = player.set_is_alive(true);
-                assert!(result.is_ok());
-            });
-        });
-}
-
-#[rstest]
-#[cfg_attr(miri, ignore)]
-#[serial]
-fn set_is_alive_for_dead_player_with_true(_pyshinqlx_setup: ()) {
-    let mut seq = Sequence::new();
-
-    let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client.expect_get_position();
-                mock_game_client.expect_get_velocity();
-                mock_game_client.expect_is_alive().returning(|| false);
-                mock_game_client.expect_get_armor();
-                mock_game_client.expect_get_noclip();
-                mock_game_client
-                    .expect_get_weapon()
-                    .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-                mock_game_client.expect_get_weapons();
-                mock_game_client.expect_get_ammos();
-                mock_game_client.expect_get_powerups();
-                mock_game_client.expect_get_holdable();
-                mock_game_client.expect_get_current_flight_fuel();
-                mock_game_client.expect_get_max_flight_fuel();
-                mock_game_client.expect_get_flight_thrust();
-                mock_game_client.expect_get_flight_refuel();
-                mock_game_client.expect_is_chatting();
-                mock_game_client.expect_is_frozen();
-                Ok(mock_game_client)
-            });
-            mock_game_entity.expect_get_health();
-            mock_game_entity
-        });
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            let mut seq2 = Sequence::new();
-            mock_game_entity
-                .expect_get_game_client()
-                .times(1)
-                .in_sequence(&mut seq2)
-                .returning(|| {
-                    let mock_game_client = MockGameClient::new();
-                    Ok(mock_game_client)
-                });
-            mock_game_entity
-                .expect_get_game_client()
-                .times(1)
-                .in_sequence(&mut seq2)
-                .returning(|| {
-                    let mut mock_game_client = MockGameClient::new();
-                    mock_game_client.expect_spawn().times(1);
-                    Ok(mock_game_client)
-                });
-            mock_game_entity.expect_get_health();
-            mock_game_entity
-        });
-
-    let shinqlx_client_spawn_ctx = mock_hooks::shinqlx_client_spawn_context();
-    shinqlx_client_spawn_ctx.expect().times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            is_alive: true,
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -5164,6 +4110,30 @@ fn set_is_alive_for_dead_player_with_true(_pyshinqlx_setup: ()) {
         let result = player.set_is_alive(true);
         assert!(result.is_ok());
     });
+    assert_eq!(control.applied(), []);
+}
+
+#[rstest]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn set_is_alive_for_dead_player_with_true(_pyshinqlx_setup: ()) {
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            is_alive: false,
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
+
+        let result = player.set_is_alive(true);
+        assert!(result.is_ok());
+    });
+    assert_eq!(control.applied(), [(2, PlayerChange::Spawn)]);
 }
 
 #[rstest]
@@ -5172,60 +4142,34 @@ fn set_is_alive_for_dead_player_with_true(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_is_frozen_returns_players_is_frozen_state(_pyshinqlx_setup: (), #[case] is_frozen: bool) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client.expect_is_chatting();
-            mock_game_client
-                .expect_is_frozen()
-                .returning(move || is_frozen);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            is_frozen,
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_is_frozen();
-                assert_eq!(result.expect("result was not Ok"), is_frozen);
-            });
-        });
+        let result = player.get_is_frozen();
+        assert_eq!(result.expect("result was not Ok"), is_frozen);
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_is_frozen_for_player_without_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_is_frozen();
-                assert_eq!(result.expect("result was not Ok"), false);
-            });
-        });
+        let result = player.get_is_frozen();
+        assert_eq!(result.expect("result was not Ok"), false);
+    });
 }
 
 #[rstest]
@@ -5250,60 +4194,34 @@ fn get_is_chatting_returns_players_is_chatting_state(
     _pyshinqlx_setup: (),
     #[case] is_chatting: bool,
 ) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client.expect_is_alive();
-            mock_game_client.expect_get_armor();
-            mock_game_client.expect_get_noclip();
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-            mock_game_client.expect_get_weapons();
-            mock_game_client.expect_get_ammos();
-            mock_game_client.expect_get_powerups();
-            mock_game_client.expect_get_holdable();
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            mock_game_client
-                .expect_is_chatting()
-                .returning(move || is_chatting);
-            mock_game_client.expect_is_frozen();
-            Ok(mock_game_client)
-        })
-        .with_health(200, 0..)
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
+        2,
+        PlayerStateView {
+            is_chatting,
+            ..pyshinqlx_test_support::default_player_state_view()
+        },
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_is_chatting();
-                assert_eq!(result.expect("result was not Ok"), is_chatting);
-            });
-        });
+        let result = player.get_is_chatting();
+        assert_eq!(result.expect("result was not Ok"), is_chatting);
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_is_chatting_for_player_without_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_is_chatting();
-                assert_eq!(result.expect("result was not Ok"), false);
-            });
-        });
+        let result = player.get_is_chatting();
+        assert_eq!(result.expect("result was not Ok"), false);
+    });
 }
 
 #[rstest]
@@ -5338,32 +4256,18 @@ fn get_score_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_score_for_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client.expect_get_score().returning(|| 42);
-            mock_game_client.expect_get_kills().returning(|| 7);
-            mock_game_client.expect_get_deaths().returning(|| 9);
-            mock_game_client
-                .expect_get_damage_dealt()
-                .returning(|| 5000);
-            mock_game_client
-                .expect_get_damage_taken()
-                .returning(|| 4200);
-            mock_game_client.expect_get_time_on_team().returning(|| 123);
-            mock_game_client.expect_get_ping().returning(|| 9);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_stats(2, pyshinqlx_test_support::default_player_stats_view()),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_score();
-                assert_eq!(result.expect("result was not OK"), 42);
-            });
-        });
+        let result = player.get_score();
+        assert_eq!(result.expect("result was not OK"), 42);
+    });
 }
 
 #[rstest]
@@ -5371,18 +4275,14 @@ fn get_score_for_game_client(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_score_for_game_entiy_with_no_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.get_score();
-                assert_eq!(result.expect("result was not OK"), 0);
-            });
-        });
+        let result = player.get_score();
+        assert_eq!(result.expect("result was not OK"), 0);
+    });
 }
 
 #[rstest]
@@ -5404,25 +4304,21 @@ fn set_score_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_score_for_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_set_score()
-                .with(predicate::eq(42))
-                .times(1);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.set_score(42);
-                assert!(result.is_ok());
-            });
-        });
+        let result = player.set_score(42);
+        assert!(result.is_ok());
+    });
+    assert_eq!(control.applied(), [(2, PlayerChange::Score(42))]);
 }
 
 #[rstest]
@@ -5430,18 +4326,17 @@ fn set_score_for_game_client(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_score_for_game_entiy_with_no_game_client(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let control = MemoryPlayerControl::default();
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.set_score(42);
-                assert!(result.is_ok());
-            });
-        });
+        let result = player.set_score(42);
+        assert!(result.is_ok());
+    });
+    assert_eq!(control.applied(), []);
 }
 
 #[rstest]
@@ -5958,20 +4853,23 @@ fn slay_slays_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn slay_with_mod_slays_with_mod(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_slay_with_mod(predicate::always(), 0)
-        .with_game_client(|| Ok(MockGameClient::new()))
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let control = MemoryEntityControl::default().with_entity(2);
+    let _control = replace_entity_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = player.slay_with_mod(meansOfDeath_t::MOD_PROXIMITY_MINE as i32);
-                assert!(result.is_ok());
-            });
-        });
+        let result = player.slay_with_mod(meansOfDeath_t::MOD_PROXIMITY_MINE as i32);
+        assert!(result.is_ok());
+    });
+    assert_eq!(
+        control.calls(),
+        [EntityCall::Change(
+            2,
+            EntityChange::Slay(meansOfDeath_t::MOD_PROXIMITY_MINE as i32)
+        )]
+    );
 }
 
 #[rstest]
@@ -6031,23 +4929,6 @@ fn all_players_for_existing_clients(_pyshinqlx_setup: ()) {
     );
 }
 
-fn state_mock_client() -> MockGameClient {
-    let mut mock_game_client = MockGameClient::new();
-    mock_game_client.expect_is_alive();
-    mock_game_client.expect_get_armor();
-    mock_game_client.expect_get_noclip();
-    mock_game_client
-        .expect_get_weapon()
-        .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-    mock_game_client.expect_get_weapons();
-    mock_game_client.expect_get_ammos();
-    mock_game_client.expect_get_powerups();
-    mock_game_client.expect_get_holdable();
-    mock_game_client.expect_is_chatting();
-    mock_game_client.expect_is_frozen();
-    mock_game_client
-}
-
 #[rstest]
 #[case::location(true, Vector3(1, 2, 3))]
 #[case::speed(false, Vector3(4, 5, 6))]
@@ -6058,70 +4939,42 @@ fn get_location_and_get_speed_return_the_vectors_of_the_state(
     #[case] location: bool,
     #[case] expected: Vector3,
 ) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = state_mock_client();
-            mock_game_client
-                .expect_get_position()
-                .returning(|| (1.0, 2.0, 3.0));
-            mock_game_client
-                .expect_get_velocity()
-                .returning(|| (4.0, 5.0, 6.0));
-            mock_game_client.expect_get_current_flight_fuel();
-            mock_game_client.expect_get_max_flight_fuel();
-            mock_game_client.expect_get_flight_thrust();
-            mock_game_client.expect_get_flight_refuel();
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = if location {
-                    player.get_location()
-                } else {
-                    player.get_speed()
-                };
-                assert_eq!(result.expect("result was not Ok"), expected);
-            });
-        });
+        let result = if location {
+            player.get_location()
+        } else {
+            player.get_speed()
+        };
+        assert_eq!(result.expect("result was not Ok"), expected);
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn get_flight_state_returns_the_flight_of_the_state(_pyshinqlx_setup: ()) {
-    MockGameEntityBuilder::default()
-        .with_health(0, 1..)
-        .with_game_client(|| {
-            let mut mock_game_client = state_mock_client();
-            mock_game_client.expect_get_position();
-            mock_game_client.expect_get_velocity();
-            mock_game_client
-                .expect_get_current_flight_fuel()
-                .returning(|| 1);
-            mock_game_client
-                .expect_get_max_flight_fuel()
-                .returning(|| 2);
-            mock_game_client.expect_get_flight_thrust().returning(|| 3);
-            mock_game_client.expect_get_flight_refuel().returning(|| 4);
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                assert_eq!(
-                    player.get_flight_state().expect("result was not Ok"),
-                    Flight(1, 2, 3, 4)
-                );
-            });
-        });
+        assert_eq!(
+            player.get_flight_state().expect("result was not Ok"),
+            Flight(12, 34, 56, 78)
+        );
+    });
 }
 
 #[rstest]
@@ -6130,34 +4983,28 @@ fn get_flight_state_returns_the_flight_of_the_state(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_location_and_set_speed_write_the_vectors(_pyshinqlx_setup: (), #[case] location: bool) {
-    MockGameEntityBuilder::default()
-        .with_game_client(move || {
-            let mut mock_game_client = MockGameClient::new();
-            if location {
-                mock_game_client
-                    .expect_set_position()
-                    .with(predicate::eq((7.0, 8.0, 9.0)))
-                    .times(1);
-            } else {
-                mock_game_client
-                    .expect_set_velocity()
-                    .with(predicate::eq((7.0, 8.0, 9.0)))
-                    .times(1);
-            }
-            Ok(mock_game_client)
-        })
-        .run(predicate::always(), || {
-            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_state(2, pyshinqlx_test_support::default_player_state_view()),
+    );
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-                let result = if location {
-                    player.set_location(&Vector3(7, 8, 9))
-                } else {
-                    player.set_speed(&Vector3(7, 8, 9))
-                };
-                assert!(result.is_ok_and(|ok| ok));
-            });
-        });
+        let result = if location {
+            player.set_location(&Vector3(7, 8, 9))
+        } else {
+            player.set_speed(&Vector3(7, 8, 9))
+        };
+        assert!(result.is_ok_and(|ok| ok));
+    });
+    let expected = if location {
+        PlayerChange::Position([7.0, 8.0, 9.0])
+    } else {
+        PlayerChange::Velocity([7.0, 8.0, 9.0])
+    };
+    assert_eq!(control.applied(), [(2, expected)]);
 }

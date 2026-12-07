@@ -1823,7 +1823,7 @@ pub(crate) mod pyshinqlx_test_support {
         PlayerRef, PlayerState, Powerups, Vector3, Weapons,
     };
     use crate::{
-        domain::players::{CLIENT_ACTIVE, CLIENT_FREE},
+        domain::players::{CLIENT_ACTIVE, CLIENT_FREE, PlayerStateView, PlayerStatsView},
         engine::types::{clientState_t, privileges_t, team_t, weapon_t},
         python::prelude::*,
         test_prelude::*,
@@ -2077,6 +2077,40 @@ while not shinqlx.next_frame_tasks.empty():
             flight: Flight(12, 34, 56, 78),
             is_chatting: true,
             is_frozen: true,
+        }
+    }
+
+    pub(crate) fn default_player_state_view() -> PlayerStateView {
+        PlayerStateView {
+            is_alive: true,
+            position: (1.0, 2.0, 3.0),
+            velocity: (4.0, 5.0, 6.0),
+            health: 123,
+            armor: 456,
+            noclip: true,
+            weapon: weapon_t::WP_NAILGUN.into(),
+            weapons: [1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1],
+            ammo: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+            powerups: [12, 34, 56, 78, 90, 24],
+            holdable: Holdable::Kamikaze.into(),
+            flight_fuel: 12,
+            flight_max_fuel: 34,
+            flight_thrust: 56,
+            flight_refuel: 78,
+            is_chatting: true,
+            is_frozen: true,
+        }
+    }
+
+    pub(crate) fn default_player_stats_view() -> PlayerStatsView {
+        PlayerStatsView {
+            score: 42,
+            kills: 7,
+            deaths: 9,
+            damage_dealt: 5000,
+            damage_taken: 4200,
+            time_on_team: 123,
+            ping: 9,
         }
     }
 

@@ -1,6 +1,6 @@
 use derive_more::Display;
 
-use crate::{prelude::*, python::prelude::*};
+use crate::{domain::players::PlayerStatsView, python::prelude::*};
 
 /// A player's score and some basic stats.
 #[pyclass(
@@ -34,16 +34,16 @@ pub(crate) struct PlayerStats {
     pub(crate) ping: i32,
 }
 
-impl From<GameClient> for PlayerStats {
-    fn from(game_client: GameClient) -> Self {
+impl From<PlayerStatsView> for PlayerStats {
+    fn from(view: PlayerStatsView) -> Self {
         Self {
-            score: game_client.get_score(),
-            kills: game_client.get_kills(),
-            deaths: game_client.get_deaths(),
-            damage_dealt: game_client.get_damage_dealt(),
-            damage_taken: game_client.get_damage_taken(),
-            time: game_client.get_time_on_team(),
-            ping: game_client.get_ping(),
+            score: view.score,
+            kills: view.kills,
+            deaths: view.deaths,
+            damage_dealt: view.damage_dealt,
+            damage_taken: view.damage_taken,
+            time: view.time_on_team,
+            ping: view.ping,
         }
     }
 }
@@ -60,7 +60,7 @@ mod player_stats_tests {
     use pretty_assertions::assert_eq;
 
     use super::PlayerStats;
-    use crate::test_prelude::*;
+    use crate::python::pyshinqlx_test_support;
 
     fn default_player_stats() -> PlayerStats {
         PlayerStats {
@@ -93,21 +93,10 @@ mod player_stats_tests {
     }
 
     #[test]
-    #[serial]
-    fn player_state_from_game_client() {
-        let mut mock_game_client = MockGameClient::new();
-        mock_game_client.expect_get_score().returning(|| 42);
-        mock_game_client.expect_get_kills().returning(|| 7);
-        mock_game_client.expect_get_deaths().returning(|| 9);
-        mock_game_client
-            .expect_get_damage_dealt()
-            .returning(|| 5000);
-        mock_game_client
-            .expect_get_damage_taken()
-            .returning(|| 4200);
-        mock_game_client.expect_get_time_on_team().returning(|| 123);
-        mock_game_client.expect_get_ping().returning(|| 9);
-
-        assert_eq!(PlayerStats::from(mock_game_client), default_player_stats())
+    fn player_stats_from_view() {
+        assert_eq!(
+            PlayerStats::from(pyshinqlx_test_support::default_player_stats_view()),
+            default_player_stats()
+        );
     }
 }

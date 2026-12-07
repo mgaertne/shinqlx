@@ -641,20 +641,6 @@ impl MockGameEntityBuilder {
         self
     }
 
-    pub(crate) fn with_set_health<F, G>(mut self, health: F, times: G) -> Self
-    where
-        F: mockall::Predicate<i32> + Send + 'static,
-        G: Into<mockall::TimesRange>,
-    {
-        self.0.as_mut().map(|mock_game_entity| {
-            mock_game_entity
-                .expect_set_health()
-                .with(health)
-                .times(times)
-        });
-        self
-    }
-
     pub(crate) fn with_game_client<F>(mut self, returned: F) -> Self
     where
         F: FnMut() -> Result<MockGameClient, QuakeLiveEngineError> + 'static,
@@ -663,20 +649,6 @@ impl MockGameEntityBuilder {
             mock_game_entity
                 .expect_get_game_client()
                 .returning_st(returned)
-        });
-        self
-    }
-
-    pub(crate) fn with_slay_with_mod<F, G>(mut self, means_of_death: F, times: G) -> Self
-    where
-        F: mockall::Predicate<meansOfDeath_t> + Send + 'static,
-        G: Into<mockall::TimesRange>,
-    {
-        self.0.as_mut().map(|mock_game_entity| {
-            mock_game_entity
-                .expect_slay_with_mod()
-                .with(means_of_death)
-                .times(times)
         });
         self
     }

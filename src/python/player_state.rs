@@ -1,7 +1,7 @@
 use derive_more::Display;
 
 use crate::{
-    prelude::{GameEntity, QuakeLiveEngineError},
+    domain::players::PlayerStateView,
     python::{Flight, Holdable, Powerups, Vector3, Weapons, prelude::*},
 };
 
@@ -52,34 +52,29 @@ pub(crate) struct PlayerState {
     pub(crate) is_frozen: bool,
 }
 
-impl TryFrom<GameEntity> for PlayerState {
-    type Error = QuakeLiveEngineError;
-
-    fn try_from(game_entity: GameEntity) -> Result<Self, Self::Error> {
-        let game_client = game_entity.get_game_client()?;
-        let position = game_client.get_position();
-        let velocity = game_client.get_velocity();
-        Ok(Self {
-            is_alive: game_client.is_alive(),
-            position: Vector3::from(position),
-            velocity: Vector3::from(velocity),
-            health: game_entity.get_health(),
-            armor: game_client.get_armor(),
-            noclip: game_client.get_noclip(),
-            weapon: game_client.get_weapon().into(),
-            weapons: Weapons::from(game_client.get_weapons()),
-            ammo: Weapons::from(game_client.get_ammos()),
-            powerups: Powerups::from(game_client.get_powerups()),
-            holdable: game_client.get_holdable().into(),
+impl From<PlayerStateView> for PlayerState {
+    fn from(view: PlayerStateView) -> Self {
+        Self {
+            is_alive: view.is_alive,
+            position: Vector3::from(view.position),
+            velocity: Vector3::from(view.velocity),
+            health: view.health,
+            armor: view.armor,
+            noclip: view.noclip,
+            weapon: view.weapon,
+            weapons: Weapons::from(view.weapons),
+            ammo: Weapons::from(view.ammo),
+            powerups: Powerups::from(view.powerups),
+            holdable: view.holdable.into(),
             flight: Flight(
-                game_client.get_current_flight_fuel(),
-                game_client.get_max_flight_fuel(),
-                game_client.get_flight_thrust(),
-                game_client.get_flight_refuel(),
+                view.flight_fuel,
+                view.flight_max_fuel,
+                view.flight_thrust,
+                view.flight_refuel,
             ),
-            is_chatting: game_client.is_chatting(),
-            is_frozen: game_client.is_frozen(),
-        })
+            is_chatting: view.is_chatting,
+            is_frozen: view.is_frozen,
+        }
     }
 }
 
@@ -94,72 +89,14 @@ impl PlayerState {
 mod player_state_tests {
     use pretty_assertions::assert_eq;
 
-    use crate::{
-        engine::types::weapon_t,
-        prelude::*,
-        python::{Holdable, PlayerState, pyshinqlx_test_support},
-        test_prelude::*,
-    };
+    use crate::python::{Holdable, PlayerState, pyshinqlx_test_support};
 
     #[test]
-    #[serial]
-    fn player_state_from_game_client() {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity.expect_get_game_client().returning(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_get_position()
-                .returning(|| (1.0, 2.0, 3.0));
-            mock_game_client
-                .expect_get_velocity()
-                .returning(|| (4.0, 5.0, 6.0));
-            mock_game_client.expect_is_alive().returning(|| true);
-            mock_game_client.expect_get_armor().returning(|| 456);
-            mock_game_client.expect_get_noclip().returning(|| true);
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_NAILGUN);
-            mock_game_client
-                .expect_get_weapons()
-                .returning(|| [1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1]);
-            mock_game_client
-                .expect_get_ammos()
-                .returning(|| [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-            mock_game_client
-                .expect_get_powerups()
-                .returning(|| [12, 34, 56, 78, 90, 24]);
-            mock_game_client
-                .expect_get_holdable()
-                .returning(|| Holdable::Kamikaze.into());
-            mock_game_client
-                .expect_get_current_flight_fuel()
-                .returning(|| 12);
-            mock_game_client
-                .expect_get_max_flight_fuel()
-                .returning(|| 34);
-            mock_game_client.expect_get_flight_thrust().returning(|| 56);
-            mock_game_client.expect_get_flight_refuel().returning(|| 78);
-            mock_game_client.expect_is_chatting().returning(|| true);
-            mock_game_client.expect_is_frozen().returning(|| true);
-            Ok(mock_game_client)
-        });
-        mock_game_entity.expect_get_health().returning(|| 123);
-
+    fn player_state_from_view() {
         assert_eq!(
-            PlayerState::try_from(mock_game_entity).ok(),
-            Some(pyshinqlx_test_support::default_player_state())
+            PlayerState::from(pyshinqlx_test_support::default_player_state_view()),
+            pyshinqlx_test_support::default_player_state()
         );
-    }
-
-    #[test]
-    #[serial]
-    fn player_state_from_entity_without_game_client() {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity
-            .expect_get_game_client()
-            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
-
-        assert!(PlayerState::try_from(mock_game_entity).is_err());
     }
 
     #[test]

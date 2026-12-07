@@ -61,6 +61,43 @@ pub(crate) struct EntityView {
     pub(crate) privileges: i32,
 }
 
+/// What the game knows about the state of a player in the game.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PlayerStateView {
+    pub(crate) is_alive: bool,
+    pub(crate) position: (f32, f32, f32),
+    pub(crate) velocity: (f32, f32, f32),
+    pub(crate) health: i32,
+    pub(crate) armor: i32,
+    pub(crate) noclip: bool,
+    /// The raw number of the weapon in use.
+    pub(crate) weapon: i32,
+    pub(crate) weapons: [i32; 15],
+    pub(crate) ammo: [i32; 15],
+    pub(crate) powerups: [i32; 6],
+    /// The raw number of the holdable item, `0` for none.
+    pub(crate) holdable: i32,
+    pub(crate) flight_fuel: i32,
+    pub(crate) flight_max_fuel: i32,
+    pub(crate) flight_thrust: i32,
+    pub(crate) flight_refuel: i32,
+    pub(crate) is_chatting: bool,
+    pub(crate) is_frozen: bool,
+}
+
+/// What the game knows about the score of a player.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PlayerStatsView {
+    pub(crate) score: i32,
+    pub(crate) kills: i32,
+    pub(crate) deaths: i32,
+    pub(crate) damage_dealt: i32,
+    pub(crate) damage_taken: i32,
+    /// The time in milliseconds the player has been on a team.
+    pub(crate) time_on_team: i32,
+    pub(crate) ping: i32,
+}
+
 /// Reads the client slots and the player entities of the server.
 pub(crate) trait Players: Send + Sync {
     /// The number of client slots of the server.
@@ -71,6 +108,12 @@ pub(crate) trait Players: Send + Sync {
 
     /// The player entity of the slot, or `None` if the game has no such entity.
     fn entity(&self, client_id: i32) -> Option<EntityView>;
+
+    /// The state of the player in the slot, or `None` if the game has no player there.
+    fn state(&self, client_id: i32) -> Option<PlayerStateView>;
+
+    /// The stats of the player in the slot, or `None` if the game has no player there.
+    fn stats(&self, client_id: i32) -> Option<PlayerStatsView>;
 }
 
 #[cfg(test)]
@@ -79,13 +122,15 @@ pub(crate) mod memory {
 
     use parking_lot::Mutex;
 
-    use super::{ClientView, EntityView, Players, PlayersError};
+    use super::{ClientView, EntityView, PlayerStateView, PlayerStatsView, Players, PlayersError};
 
     #[derive(Debug, Default)]
     struct State {
         max_clients: Option<i32>,
         clients: BTreeMap<i32, ClientView>,
         entities: BTreeMap<i32, EntityView>,
+        states: BTreeMap<i32, PlayerStateView>,
+        stats: BTreeMap<i32, PlayerStatsView>,
     }
 
     /// Players in memory, so tests need no engine structures.
@@ -137,6 +182,16 @@ pub(crate) mod memory {
             );
             self
         }
+
+        pub(crate) fn with_state(self, client_id: i32, state: PlayerStateView) -> Self {
+            self.state.lock().states.insert(client_id, state);
+            self
+        }
+
+        pub(crate) fn with_stats(self, client_id: i32, stats: PlayerStatsView) -> Self {
+            self.state.lock().stats.insert(client_id, stats);
+            self
+        }
     }
 
     impl Players for MemoryPlayers {
@@ -153,6 +208,14 @@ pub(crate) mod memory {
 
         fn entity(&self, client_id: i32) -> Option<EntityView> {
             self.state.lock().entities.get(&client_id).cloned()
+        }
+
+        fn state(&self, client_id: i32) -> Option<PlayerStateView> {
+            self.state.lock().states.get(&client_id).cloned()
+        }
+
+        fn stats(&self, client_id: i32) -> Option<PlayerStatsView> {
+            self.state.lock().stats.get(&client_id).cloned()
         }
     }
 }

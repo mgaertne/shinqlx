@@ -5,7 +5,9 @@ use tap::TryConv;
 use super::{Client, GameEntity};
 use crate::{
     MAIN_ENGINE,
-    domain::players::{ClientView, EntityView, Players, PlayersError},
+    domain::players::{
+        ClientView, EntityView, PlayerStateView, PlayerStatsView, Players, PlayersError,
+    },
 };
 
 /// Adapter of the players port: the clients and entities of the running engine, looked up on each
@@ -46,16 +48,60 @@ impl Players for EnginePlayers {
                 privileges: game_entity.get_privileges().0,
             })
     }
+
+    fn state(&self, client_id: i32) -> Option<PlayerStateView> {
+        let game_entity = client_id.try_conv::<GameEntity>().ok()?;
+        let game_client = game_entity.get_game_client().ok()?;
+        Some(PlayerStateView {
+            is_alive: game_client.is_alive(),
+            position: game_client.get_position(),
+            velocity: game_client.get_velocity(),
+            health: game_entity.get_health(),
+            armor: game_client.get_armor(),
+            noclip: game_client.get_noclip(),
+            weapon: game_client.get_weapon().into(),
+            weapons: game_client.get_weapons(),
+            ammo: game_client.get_ammos(),
+            powerups: game_client.get_powerups(),
+            holdable: game_client.get_holdable(),
+            flight_fuel: game_client.get_current_flight_fuel(),
+            flight_max_fuel: game_client.get_max_flight_fuel(),
+            flight_thrust: game_client.get_flight_thrust(),
+            flight_refuel: game_client.get_flight_refuel(),
+            is_chatting: game_client.is_chatting(),
+            is_frozen: game_client.is_frozen(),
+        })
+    }
+
+    fn stats(&self, client_id: i32) -> Option<PlayerStatsView> {
+        let game_client = client_id
+            .try_conv::<GameEntity>()
+            .ok()?
+            .get_game_client()
+            .ok()?;
+        Some(PlayerStatsView {
+            score: game_client.get_score(),
+            kills: game_client.get_kills(),
+            deaths: game_client.get_deaths(),
+            damage_dealt: game_client.get_damage_dealt(),
+            damage_taken: game_client.get_damage_taken(),
+            time_on_team: game_client.get_time_on_team(),
+            ping: game_client.get_ping(),
+        })
+    }
 }
 
 #[cfg(test)]
 mod engine_players_tests {
+    use mockall::predicate;
     use pretty_assertions::assert_eq;
 
     use super::{EnginePlayers, Players, PlayersError};
     use crate::{
         domain::players::{CLIENT_ACTIVE, CLIENT_FREE},
-        engine::types::clientState_t,
+        engine::types::{clientState_t, weapon_t},
+        prelude::*,
+        python::{Holdable, pyshinqlx_test_support},
         test_prelude::*,
     };
 
@@ -74,6 +120,107 @@ mod engine_players_tests {
         MockEngineBuilder::default()
             .with_max_clients(16)
             .run(|| assert_eq!(EnginePlayers.max_clients(), Ok(16)));
+    }
+
+    fn game_entity_with_client() -> MockGameEntity {
+        let mut mock_game_entity = MockGameEntity::new();
+        mock_game_entity.expect_get_game_client().returning(|| {
+            let mut mock_game_client = MockGameClient::new();
+            mock_game_client
+                .expect_get_position()
+                .returning(|| (1.0, 2.0, 3.0));
+            mock_game_client
+                .expect_get_velocity()
+                .returning(|| (4.0, 5.0, 6.0));
+            mock_game_client.expect_is_alive().returning(|| true);
+            mock_game_client.expect_get_armor().returning(|| 456);
+            mock_game_client.expect_get_noclip().returning(|| true);
+            mock_game_client
+                .expect_get_weapon()
+                .returning(|| weapon_t::WP_NAILGUN);
+            mock_game_client
+                .expect_get_weapons()
+                .returning(|| [1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1]);
+            mock_game_client
+                .expect_get_ammos()
+                .returning(|| [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+            mock_game_client
+                .expect_get_powerups()
+                .returning(|| [12, 34, 56, 78, 90, 24]);
+            mock_game_client
+                .expect_get_holdable()
+                .returning(|| Holdable::Kamikaze.into());
+            mock_game_client
+                .expect_get_current_flight_fuel()
+                .returning(|| 12);
+            mock_game_client
+                .expect_get_max_flight_fuel()
+                .returning(|| 34);
+            mock_game_client.expect_get_flight_thrust().returning(|| 56);
+            mock_game_client.expect_get_flight_refuel().returning(|| 78);
+            mock_game_client.expect_is_chatting().returning(|| true);
+            mock_game_client.expect_is_frozen().returning(|| true);
+            mock_game_client.expect_get_score().returning(|| 42);
+            mock_game_client.expect_get_kills().returning(|| 7);
+            mock_game_client.expect_get_deaths().returning(|| 9);
+            mock_game_client
+                .expect_get_damage_dealt()
+                .returning(|| 5000);
+            mock_game_client
+                .expect_get_damage_taken()
+                .returning(|| 4200);
+            mock_game_client.expect_get_time_on_team().returning(|| 123);
+            mock_game_client.expect_get_ping().returning(|| 9);
+            Ok(mock_game_client)
+        });
+        mock_game_entity.expect_get_health().returning(|| 123);
+        mock_game_entity
+    }
+
+    #[test]
+    #[serial]
+    fn the_state_comes_from_the_game_client_of_the_entity() {
+        let from_ctx = MockGameEntity::from_context();
+        from_ctx
+            .expect()
+            .with(predicate::eq(2))
+            .returning(|_| game_entity_with_client());
+
+        assert_eq!(
+            EnginePlayers.state(2),
+            Some(pyshinqlx_test_support::default_player_state_view())
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn the_stats_come_from_the_game_client_of_the_entity() {
+        let from_ctx = MockGameEntity::from_context();
+        from_ctx
+            .expect()
+            .with(predicate::eq(2))
+            .returning(|_| game_entity_with_client());
+
+        assert_eq!(
+            EnginePlayers.stats(2),
+            Some(pyshinqlx_test_support::default_player_stats_view())
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn an_entity_without_game_client_has_neither_state_nor_stats() {
+        let from_ctx = MockGameEntity::from_context();
+        from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity
+                .expect_get_game_client()
+                .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+            mock_game_entity
+        });
+
+        assert_eq!(EnginePlayers.state(2), None);
+        assert_eq!(EnginePlayers.stats(2), None);
     }
 
     #[test]
