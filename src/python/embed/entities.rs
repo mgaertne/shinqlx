@@ -4,10 +4,8 @@ use pyo3::{exceptions::PyValueError, types::PyDict};
 use tap::TryConv;
 
 use crate::{
-    engine::{
-        qagame::game_entity::entity_id_limit,
-        types::{MAX_CLIENTS, MAX_GENTITIES},
-    },
+    composition,
+    engine::types::{MAX_CLIENTS, MAX_GENTITIES},
     prelude::*,
     python::{EntityInfo, entity_classes, prelude::*},
 };
@@ -21,10 +19,11 @@ pub(crate) fn pyshinqlx_entities(
     etype: Option<&str>,
 ) -> Vec<EntityInfo> {
     py.detach(|| {
-        (0..entity_id_limit())
-            .filter_map(|entity_id| (entity_id as i32).try_conv::<GameEntity>().ok())
-            .filter(|game_entity| !in_use || game_entity.in_use())
-            .map(|game_entity| EntityInfo::from(&game_entity))
+        let entities = composition::entities();
+        (0..entities.limit())
+            .filter_map(|entity_id| entities.entity(entity_id as i32))
+            .filter(|view| !in_use || view.in_use)
+            .map(EntityInfo::from)
             .filter(|info| etype.is_none_or(|etype| info.etype == etype))
             .collect()
     })
@@ -91,12 +90,9 @@ pub(crate) fn pyshinqlx_move_entity(
 }
 
 fn entity_ids_in_use() -> Vec<i32> {
+    let entities = composition::entities();
     (MAX_CLIENTS as i32..MAX_GENTITIES as i32)
-        .filter(|&entity_id| {
-            entity_id
-                .try_conv::<GameEntity>()
-                .is_ok_and(|game_entity| game_entity.in_use())
-        })
+        .filter(|&entity_id| entities.entity(entity_id).is_some_and(|view| view.in_use))
         .collect()
 }
 
@@ -152,11 +148,12 @@ pub(crate) fn pyshinqlx_spawn_entity(
             return Ok(None);
         }
 
+        let entities = composition::entities();
         Ok(entity_ids_in_use()
             .into_iter()
             .filter(|entity_id| !before.contains(entity_id))
-            .filter_map(|entity_id| entity_id.try_conv::<GameEntity>().ok())
-            .map(|game_entity| EntityInfo::from(&game_entity))
+            .filter_map(|entity_id| entities.entity(entity_id))
+            .map(EntityInfo::from)
             .find(|info| info.classname == classname))
     })
 }
@@ -203,10 +200,13 @@ mod entities_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn entities_lists_the_entities_in_use_with_their_type(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .returning(|entity_id| mock_entity(entity_id, entity_id == 2, 2));
+        let _entities = replace_entities(MemoryEntities::default().with_entity(
+            2,
+            "entity 2",
+            2,
+            [1.0, 2.0, 3.0],
+            true,
+        ));
 
         let result = Python::attach(|py| pyshinqlx_entities(py, true, None));
 
@@ -227,10 +227,11 @@ mod entities_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn entities_can_include_unused_slots_and_filter_by_type(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx.expect().returning(|entity_id| {
-            mock_entity(entity_id, false, if entity_id == 7 { 4 } else { 0 })
-        });
+        let _entities = replace_entities(
+            MemoryEntities::default()
+                .with_entity(5, "entity 5", 0, [0.0; 3], false)
+                .with_entity(7, "entity 7", 4, [0.0; 3], false),
+        );
 
         let result = Python::attach(|py| pyshinqlx_entities(py, false, Some("mover")));
 

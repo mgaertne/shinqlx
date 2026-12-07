@@ -2,7 +2,7 @@ use derive_more::Display;
 
 use super::string_enums::EntityType;
 use crate::{
-    prelude::*,
+    domain::entities::EntityView,
     python::{Vector3, prelude::*},
 };
 
@@ -42,17 +42,16 @@ impl EntityInfo {
     }
 }
 
-impl From<&GameEntity> for EntityInfo {
-    fn from(game_entity: &GameEntity) -> Self {
-        let type_id = game_entity.get_entity_type();
-        let [x, y, z] = game_entity.get_origin();
+impl From<EntityView> for EntityInfo {
+    fn from(view: EntityView) -> Self {
+        let [x, y, z] = view.origin;
         Self {
-            id: game_entity.get_entity_id(),
-            classname: game_entity.get_classname().into_owned(),
-            etype: EntityType::from(type_id).as_str().to_string(),
-            type_id,
+            id: view.id,
+            classname: view.classname,
+            etype: EntityType::from(view.entity_type).as_str().to_string(),
+            type_id: view.entity_type,
             position: Vector3::from((x, y, z)),
-            in_use: game_entity.in_use(),
+            in_use: view.in_use,
         }
     }
 }

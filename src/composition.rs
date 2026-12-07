@@ -26,12 +26,12 @@ use crate::{
         cmd_slap, cmd_slay,
     },
     domain::{
-        configstring::ConfigstringStore, console::Console, cvar::CvarStore, level::Level,
-        player_control::PlayerControl, players::Players,
+        configstring::ConfigstringStore, console::Console, cvar::CvarStore, entities::Entities,
+        level::Level, player_control::PlayerControl, players::Players,
     },
     engine::{
-        EngineConfigstrings, EngineConsole, EngineCvars, EngineLevel, EnginePlayerControl,
-        EnginePlayers,
+        EngineConfigstrings, EngineConsole, EngineCvars, EngineEntities, EngineLevel,
+        EnginePlayerControl, EnginePlayers,
         callbacks::{
             ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
             ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
@@ -175,6 +175,31 @@ pub(crate) struct ConfigstringsReset;
 impl Drop for ConfigstringsReset {
     fn drop(&mut self) {
         CONFIGSTRINGS.store(Arc::new(Arc::new(EngineConfigstrings)));
+    }
+}
+
+static ENTITIES: LazyLock<ArcSwap<Arc<dyn Entities>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineEntities)));
+
+/// The entities of the game; the adapter of the running engine unless a test replaced it.
+pub(crate) fn entities() -> Arc<dyn Entities> {
+    Arc::clone(&**ENTITIES.load())
+}
+
+/// Puts `entities` in place of the entities of the engine until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_entities(entities: impl Entities + 'static) -> EntitiesReset {
+    ENTITIES.store(Arc::new(Arc::new(entities)));
+    EntitiesReset
+}
+
+#[cfg(test)]
+pub(crate) struct EntitiesReset;
+
+#[cfg(test)]
+impl Drop for EntitiesReset {
+    fn drop(&mut self) {
+        ENTITIES.store(Arc::new(Arc::new(EngineEntities)));
     }
 }
 

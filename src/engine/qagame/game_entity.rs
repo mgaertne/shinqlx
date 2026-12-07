@@ -667,20 +667,6 @@ impl MockGameEntityBuilder {
         self
     }
 
-    pub(crate) fn with_targetting_entity_ids<F, G>(mut self, entities: F, times: G) -> Self
-    where
-        F: FnMut() -> Vec<u32> + Send + 'static,
-        G: Into<mockall::TimesRange>,
-    {
-        self.0.as_mut().map(|mock_game_entity| {
-            mock_game_entity
-                .expect_get_targetting_entity_ids()
-                .returning_st(entities)
-                .times(times)
-        });
-        self
-    }
-
     pub(crate) fn with_slay_with_mod<F, G>(mut self, means_of_death: F, times: G) -> Self
     where
         F: mockall::Predicate<meansOfDeath_t> + Send + 'static,

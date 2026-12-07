@@ -1,29 +1,15 @@
-use tap::TryConv;
-
-use crate::{
-    composition,
-    engine::{qagame::game_entity::entity_id_limit, types::entityType_t},
-    prelude::*,
-    python::prelude::*,
-};
+use crate::{composition, python::prelude::*};
 
 /// Prints all items and entity numbers to the server console.
 #[pyfunction]
 #[pyo3(name = "dev_print_items")]
 pub(crate) fn pyshinqlx_dev_print_items(py: Python<'_>) -> PyResult<()> {
     py.detach(|| {
-        let formatted_items: Vec<String> = (0..entity_id_limit())
-            .filter_map(|i| (i as i32).try_conv::<GameEntity>().ok())
-            .filter(|game_entity| {
-                game_entity.in_use() && game_entity.is_game_item(entityType_t::ET_ITEM)
-            })
-            .map(|game_entity| {
-                format!(
-                    "{} {}",
-                    game_entity.get_entity_id(),
-                    game_entity.get_classname()
-                )
-            })
+        let entities = composition::entities();
+        let formatted_items: Vec<String> = (0..entities.limit())
+            .filter_map(|i| entities.entity(i as i32))
+            .filter(|entity| entity.in_use && entity.is_item())
+            .map(|entity| format!("{} {}", entity.id, entity.classname))
             .collect();
         let mut str_length = 0;
         let printed_items = formatted_items
@@ -55,12 +41,12 @@ pub(crate) fn pyshinqlx_dev_print_items(py: Python<'_>) -> PyResult<()> {
 
 #[cfg(test)]
 mod dev_print_items_tests {
-    use mockall::predicate;
+    use pretty_assertions::assert_eq;
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
     use crate::{
-        engine::types::entityType_t,
+        domain::entities::ENTITY_TYPE_ITEM,
         python::{embed::pyshinqlx_dev_print_items, prelude::*},
         test_prelude::*,
     };
@@ -69,28 +55,13 @@ mod dev_print_items_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dev_print_items_with_no_main_engine(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| false);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| true);
-                mock_game_entity
-            });
-        game_entity_from_ctx.expect().returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_in_use().returning(|| false);
-            mock_game_entity
-                .expect_is_game_item()
-                .with(predicate::eq(entityType_t::ET_ITEM))
-                .returning(|_| false);
-            mock_game_entity
-        });
+        let _entities = replace_entities(MemoryEntities::default().with_entity(
+            2,
+            "item_armor_body",
+            ENTITY_TYPE_ITEM,
+            [0.0; 3],
+            true,
+        ));
 
         Python::attach(|py| {
             let result = pyshinqlx_dev_print_items(py);
@@ -99,71 +70,22 @@ mod dev_print_items_tests {
     }
 
     #[rstest]
+    #[case(ENTITY_TYPE_ITEM, false)]
+    #[case(0, true)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn dev_print_items_for_unused_game_item(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| false);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| true);
-                mock_game_entity
-            });
-        game_entity_from_ctx.expect().returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_in_use().returning(|| false);
-            mock_game_entity
-                .expect_is_game_item()
-                .with(predicate::eq(entityType_t::ET_ITEM))
-                .returning(|_| false);
-            mock_game_entity
-        });
-
-        let console = MemoryConsole::default();
-        let _console = replace_console(console.clone());
-
-        let result = Python::attach(pyshinqlx_dev_print_items);
-
-        assert!(result.is_ok());
-        assert_eq!(
-            console.broadcasts(),
-            ["print \"No items found in the map\n\""]
-        );
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn dev_print_items_for_non_et_item(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| false);
-                mock_game_entity
-            });
-        game_entity_from_ctx.expect().returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_in_use().returning(|| false);
-            mock_game_entity
-                .expect_is_game_item()
-                .with(predicate::eq(entityType_t::ET_ITEM))
-                .returning(|_| false);
-            mock_game_entity
-        });
-
+    fn dev_print_items_ignores_unused_entities_and_non_items(
+        _pyshinqlx_setup: (),
+        #[case] entity_type: i32,
+        #[case] in_use: bool,
+    ) {
+        let _entities = replace_entities(MemoryEntities::default().with_entity(
+            2,
+            "item_armor_body",
+            entity_type,
+            [0.0; 3],
+            in_use,
+        ));
         let console = MemoryConsole::default();
         let _console = replace_console(console.clone());
 
@@ -180,35 +102,13 @@ mod dev_print_items_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn dev_print_items_prints_single_item(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|entity_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_is_game_item()
-                    .with(predicate::eq(entityType_t::ET_ITEM))
-                    .returning(|_| true);
-                mock_game_entity
-                    .expect_get_entity_id()
-                    .returning(move || entity_id);
-                mock_game_entity
-                    .expect_get_classname()
-                    .returning(|| "super important entity".into());
-                mock_game_entity
-            });
-        game_entity_from_ctx.expect().returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_in_use().returning(|| false);
-            mock_game_entity
-                .expect_is_game_item()
-                .with(predicate::eq(entityType_t::ET_ITEM))
-                .returning(|_| false);
-            mock_game_entity
-        });
-
+        let _entities = replace_entities(MemoryEntities::default().with_entity(
+            2,
+            "super important entity",
+            ENTITY_TYPE_ITEM,
+            [0.0; 3],
+            true,
+        ));
         let console = MemoryConsole::default();
         let _console = replace_console(console.clone());
 
@@ -227,23 +127,16 @@ mod dev_print_items_tests {
     fn dev_print_items_with_too_many_items_notifies_players_and_prints_remaining_items(
         _pyshinqlx_setup: (),
     ) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx.expect().returning(|entity_id| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_in_use().returning(|| true);
-            mock_game_entity
-                .expect_is_game_item()
-                .with(predicate::eq(entityType_t::ET_ITEM))
-                .returning(|_| true);
-            mock_game_entity
-                .expect_get_entity_id()
-                .returning(move || entity_id);
-            mock_game_entity
-                .expect_get_classname()
-                .returning(move || format!("super important entity {entity_id}").into());
-            mock_game_entity
+        let entities = (0..200).fold(MemoryEntities::default(), |entities, id| {
+            entities.with_entity(
+                id,
+                format!("super important entity {id}"),
+                ENTITY_TYPE_ITEM,
+                [0.0; 3],
+                true,
+            )
         });
-
+        let _entities = replace_entities(entities);
         let console = MemoryConsole::default();
         let _console = replace_console(console.clone());
 
