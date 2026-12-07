@@ -413,7 +413,6 @@ mod zmq_rcon_tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    #[cfg_attr(miri, ignore)]
     fn missing_pattern_is_reported_as_not_found_function() {
         use crate::engine::{QuakeLiveEngineError, patterns::QuakeLiveFunction};
 

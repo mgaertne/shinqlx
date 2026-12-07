@@ -375,7 +375,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "allocates more than 128 MiB")]
     fn a_bsp_that_cannot_be_read_is_reported_but_the_map_stays() {
         let big = vec![0_u8; usize::try_from(BSP_LIMIT).expect("fits") + 1];
         let fs = MemoryFileSystem::default().with_file("maps/huge.bsp", big);

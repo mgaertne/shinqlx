@@ -391,7 +391,6 @@ mod vm_functions_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
     #[cfg(target_os = "linux")]
     pub(in crate::engine) fn read_vm_call_table_reads_the_function_pointers() {
         let memory = [9usize << 24, 0, 0x1111, 0x2222, 0, 0x3333, 0, 0, 0x4444, 0];

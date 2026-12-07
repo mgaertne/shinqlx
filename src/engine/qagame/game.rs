@@ -753,7 +753,6 @@ mod vm_accessor_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn g_init_game_orig_when_function_pointer_set() {
         let quake_engine = test_helpers::default_quake_engine();
         quake_engine
@@ -781,7 +780,6 @@ mod vm_accessor_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn g_shutdown_game_orig_when_function_pointer_set() {
         let quake_engine = test_helpers::default_quake_engine();
         quake_engine
@@ -811,7 +809,6 @@ mod vm_accessor_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn g_run_frame_orig_when_function_pointer_set() {
         let quake_engine = test_helpers::default_quake_engine();
         quake_engine

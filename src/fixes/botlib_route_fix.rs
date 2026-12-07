@@ -354,10 +354,6 @@ mod botlib_route_fix_tests {
     }
 
     #[test]
-    #[cfg_attr(
-        miri,
-        ignore = "reads the engine statics through addresses computed from code bytes"
-    )]
     fn world_follows_the_displacements_of_the_code() {
         let mut code = [0x90_u8; 0xe0];
         code[AREA_SETTINGS_INSTRUCTION_OFFSET..AREA_SETTINGS_INSTRUCTION_OFFSET + 3]

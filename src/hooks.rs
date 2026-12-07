@@ -1999,7 +1999,6 @@ mod hooks_tests {
 
     #[test]
     #[serial]
-    #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn sys_setmoduleoffset_vm_init_ok() {
         let module_string = c"qagame";
         MockEngineBuilder::default()

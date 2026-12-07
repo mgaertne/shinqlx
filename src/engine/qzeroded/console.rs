@@ -441,6 +441,10 @@ mod engine_console_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "Miri gives function pointers no stable address to compare"
+    )]
     #[serial]
     fn add_python_command_registers_the_python_handler() {
         MockEngineBuilder::default()

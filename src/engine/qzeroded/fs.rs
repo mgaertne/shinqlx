@@ -840,7 +840,6 @@ mod tests {
 
     #[test]
     #[serial]
-    #[cfg_attr(miri, ignore = "turns addresses into function pointers")]
     fn the_source_of_a_file_is_the_archive_that_the_search_path_list_names() {
         let mut engine = FakeEngine::new();
         let fs = fake_engine_fs(&mut engine);

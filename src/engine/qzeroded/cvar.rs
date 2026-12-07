@@ -176,7 +176,6 @@ mod engine_cvars_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_reads_string_and_integer_of_the_engine_cvar() {
         let string = c"16";

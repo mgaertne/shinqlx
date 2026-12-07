@@ -136,7 +136,6 @@ mod engine_player_control_tests {
     };
 
     #[rstest]
-    #[cfg_attr(miri, ignore)]
     #[serial]
     fn game_client_changes_without_game_client_are_refused() {
         MockGameEntityBuilder::default()
@@ -149,7 +148,6 @@ mod engine_player_control_tests {
     #[rstest]
     #[case(0, false)]
     #[case(27, true)]
-    #[cfg_attr(miri, ignore)]
     #[serial]
     fn drop_holdable_removes_the_kamikaze_flag_and_drops_a_carried_item(
         #[case] carried: i32,
@@ -196,7 +194,6 @@ mod engine_player_control_tests {
     }
 
     #[rstest]
-    #[cfg_attr(miri, ignore)]
     #[serial]
     fn spawn_resets_the_game_client_and_calls_the_spawn_hook() {
         let client_spawn_ctx = mock_hooks::shinqlx_client_spawn_context();
@@ -218,7 +215,6 @@ mod engine_player_control_tests {
     #[case(true, false, true)]
     #[case(false, true, true)]
     #[case(false, false, false)]
-    #[cfg_attr(miri, ignore)]
     #[serial]
     fn noclip_only_changes_when_the_state_differs(
         #[case] current: bool,

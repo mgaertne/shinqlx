@@ -417,7 +417,6 @@ mod quake_live_function_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "turns the addresses of a memory map into pointers")]
     fn pattern_search_module_skips_regions_that_are_not_executable() {
         let mut bytes = vec![0x90; 16];
         bytes[5..12].copy_from_slice(&CMD_ARGC_BYTES);
@@ -430,7 +429,6 @@ mod quake_live_function_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore = "turns the addresses of a memory map into pointers")]
     fn pattern_search_module_searches_readable_executable_regions() {
         let mut bytes = vec![0x90; 16];
         bytes[5..12].copy_from_slice(&CMD_ARGC_BYTES);
