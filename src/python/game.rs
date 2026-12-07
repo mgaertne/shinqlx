@@ -884,7 +884,6 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
 mod pyshinqlx_game_tests {
     use core::ffi::CStr;
 
-    use mockall::predicate;
     use pretty_assertions::assert_eq;
     use pyo3::{
         exceptions::{PyEnvironmentError, PyKeyError, PyValueError},
@@ -2452,28 +2451,22 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_workshop_items_with_iterable_items(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_configstring()
-                    .with(
-                        predicate::eq(CS_STEAM_WORKSHOP_IDS as i32),
-                        predicate::eq("1234 5678 9101"),
-                    )
-                    .times(1);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(MemoryConfigstrings::default());
+        Python::attach(|py| {
+            let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    game.set_workshop_items(
-                        PyList::new(py, [1234, 5678, 9101])
-                            .expect("this should not happen")
-                            .as_any(),
-                    )
-                    .expect("this should not happen");
-                });
-            });
+            game.set_workshop_items(
+                PyList::new(py, [1234, 5678, 9101])
+                    .expect("this should not happen")
+                    .as_any(),
+            )
+            .expect("this should not happen");
+        });
+
+        assert_eq!(
+            composition::configstrings().get(CS_STEAM_WORKSHOP_IDS as u16),
+            Ok("1234 5678 9101".to_owned())
+        );
     }
 
     #[rstest]
@@ -2482,25 +2475,21 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_workshop_items_with_invalid_value(_pyshinqlx_setup: (), #[case] value: &CStr) {
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_set_configstring()
-                    .with(
-                        predicate::eq(CS_STEAM_WORKSHOP_IDS as i32),
-                        predicate::always(),
-                    )
-                    .times(0);
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let game = Bound::new(py, default_game()).expect("this should not happen");
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_STEAM_WORKSHOP_IDS as u16, "7"),
+        );
+        Python::attach(|py| {
+            let game = Bound::new(py, default_game()).expect("this should not happen");
 
-                    let value = py.eval(value, None, None).expect("a Python expression");
-                    let result = game.set_workshop_items(&value);
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-                });
-            });
+            let value = py.eval(value, None, None).expect("a Python expression");
+            let result = game.set_workshop_items(&value);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
+        });
+
+        assert_eq!(
+            composition::configstrings().get(CS_STEAM_WORKSHOP_IDS as u16),
+            Ok("7".to_owned())
+        );
     }
 
     #[rstest]
@@ -2561,19 +2550,15 @@ mod pyshinqlx_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn lock_with_invalid_team(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .configure(|_mock_engine| {})
-            .run(|| {
-                Python::attach(|py| {
-                    let result = Game::lock(
-                        &py.get_type::<Game>(),
-                        Some(pyshinqlx_test_support::member_name(
-                            PyString::new(py, "invalid_team").as_any(),
-                        )),
-                    );
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-                });
-            });
+        Python::attach(|py| {
+            let result = Game::lock(
+                &py.get_type::<Game>(),
+                Some(pyshinqlx_test_support::member_name(
+                    PyString::new(py, "invalid_team").as_any(),
+                )),
+            );
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
+        });
     }
 
     #[rstest]
