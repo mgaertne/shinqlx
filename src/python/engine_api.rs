@@ -15,12 +15,10 @@ use crate::{
     MAIN_ENGINE, composition,
     domain::{
         configstring::{ConfigstringError, ConfigstringStore},
+        console::ConsoleError,
         cvar::CvarError,
     },
-    engine::{
-        ConsoleCommand,
-        types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
-    },
+    engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
     prelude::QuakeLiveEngine,
     python::{PlayerRef, prelude::*},
 };
@@ -76,10 +74,14 @@ pub(crate) fn set_cvar(cvar: &str, value: &str, flags: Option<i32>) -> PyResult<
 }
 
 pub(crate) fn console_command(cmd: &str) -> PyResult<()> {
-    with_main_engine(|main_engine| {
-        main_engine.execute_console_command(cmd);
-        Ok(())
-    })
+    Ok(composition::console().execute(cmd)?)
+}
+
+impl From<ConsoleError> for PyErr {
+    fn from(error: ConsoleError) -> Self {
+        cold_path();
+        PyEnvironmentError::new_err(error.to_string())
+    }
 }
 
 pub(crate) fn shuffle(py: Python<'_>) -> PyResult<()> {

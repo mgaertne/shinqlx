@@ -31,11 +31,10 @@ mod console_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn console_command_with_main_engine_set(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_execute_console_command("asdf", 1)
-            .run(|| {
-                let result = Python::attach(|py| pyshinqlx_console_command(py, "asdf"));
-                assert!(result.is_ok());
-            });
+        let _console = replace_console(MemoryConsole::default().expecting("asdf", 1));
+        MockEngineBuilder::default().run(|| {
+            let result = Python::attach(|py| pyshinqlx_console_command(py, "asdf"));
+            assert!(result.is_ok());
+        });
     }
 }

@@ -679,9 +679,11 @@ mod workshop_tests {
         );
         let root = install_item(&base, 42, &["a.pk3"]);
 
+        let _console =
+            replace_console(MemoryConsole::default().expecting("steam_downloadugc 42", 1));
         with_engine(
             &directory_cvars(&home, &base),
-            |engine| engine.with_execute_console_command("steam_downloadugc 42", 1),
+            |engine| engine,
             || {
                 Python::attach(|py| {
                     let steam = FakeSteam::default();
@@ -706,9 +708,11 @@ mod workshop_tests {
         );
         install_item(&base, 7, &["a.pk3"]);
 
+        let _console =
+            replace_console(MemoryConsole::default().expecting("steam_downloadugc 99", 2));
         with_engine(
             &directory_cvars(&home, &base),
-            |engine| engine.with_execute_console_command("steam_downloadugc 99", 2),
+            |engine| engine,
             || {
                 Python::attach(|py| {
                     let plugin = workshop_plugin(py);
@@ -789,9 +793,11 @@ mod workshop_tests {
         );
         install_item(&base, 7, &["a.pk3"]);
 
+        let _console =
+            replace_console(MemoryConsole::default().expecting("steam_downloadugc 7", mounts));
         with_engine(
             &directory_cvars(&home, &base),
-            |engine| engine.with_execute_console_command("steam_downloadugc 7", mounts),
+            |engine| engine,
             || {
                 Python::attach(|py| {
                     let steam = FakeSteam::default();
@@ -1141,9 +1147,11 @@ mod workshop_tests {
         );
         install_item(&base, 7, &["a.pk3"]);
 
+        let _console =
+            replace_console(MemoryConsole::default().expecting("steam_downloadugc 7", 1));
         with_engine(
             &directory_cvars(&home, &base),
-            |engine| engine.with_execute_console_command("steam_downloadugc 7", 1),
+            |engine| engine,
             || {
                 Python::attach(|py| {
                     let plugin = workshop_plugin(py);
@@ -1175,9 +1183,11 @@ mod workshop_tests {
         );
         install_item(&base, 7, &["a.pk3"]);
 
+        let _console =
+            replace_console(MemoryConsole::default().expecting("steam_downloadugc 99", 1));
         with_engine(
             &directory_cvars(&home, &base),
-            |engine| engine.with_execute_console_command("steam_downloadugc 99", 1),
+            |engine| engine,
             || {
                 Python::attach(|py| {
                     let plugin = workshop_plugin(py);
@@ -1205,13 +1215,14 @@ mod workshop_tests {
         );
         install_item(&base, 7, &["a.pk3"]);
 
+        let _console = replace_console(
+            MemoryConsole::default()
+                .expecting("steam_downloadugc 99", 2)
+                .expecting("steam_downloadugc 100", 1),
+        );
         with_engine(
             &directory_cvars(&home, &base),
-            |engine| {
-                engine
-                    .with_execute_console_command("steam_downloadugc 99", 2)
-                    .with_execute_console_command("steam_downloadugc 100", 1)
-            },
+            |engine| engine,
             || {
                 Python::attach(|py| {
                     let plugin = workshop_plugin(py);

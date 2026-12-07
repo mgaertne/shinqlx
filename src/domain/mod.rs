@@ -5,6 +5,7 @@
 //! binary, `python` makes the domain usable from plugins, and `composition` connects both.
 
 pub(crate) mod configstring;
+pub(crate) mod console;
 pub(crate) mod cvar;
 
 #[cfg(test)]

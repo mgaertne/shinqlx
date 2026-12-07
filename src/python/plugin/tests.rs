@@ -1687,19 +1687,18 @@ fn set_cvar_for_not_existing_cvar(_pyshinqlx_setup: ()) {
 #[serial]
 fn set_cvar_for_already_existing_cvar(_pyshinqlx_setup: ()) {
     let _guard = replace_cvars(MemoryCvars::default().with("sv_maxclients", "16"));
-    MockEngineBuilder::default()
-        .with_execute_console_command(r#"sv_maxclients "64""#, 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::set_cvar(
-                    &py.get_type::<Plugin>(),
-                    "sv_maxclients",
-                    PyString::intern(py, "64").as_any(),
-                    cvar_flags::CVAR_ROM as i32,
-                )
-            });
-            assert_eq!(result.expect("result was not OK"), false);
+    let _console = replace_console(MemoryConsole::default().expecting(r#"sv_maxclients "64""#, 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::set_cvar(
+                &py.get_type::<Plugin>(),
+                "sv_maxclients",
+                PyString::intern(py, "64").as_any(),
+                cvar_flags::CVAR_ROM as i32,
+            )
         });
+        assert_eq!(result.expect("result was not OK"), false);
+    });
 }
 
 #[rstest]
@@ -3592,41 +3591,37 @@ fn kick_for_existing_player_with_reason(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn shuffle_forces_shuffle(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("forceshuffle", 1)
-        .run(|| {
-            let result = Python::attach(|py| Plugin::shuffle(&py.get_type::<Plugin>()));
-            assert!(result.is_ok());
-        });
+    let _console = replace_console(MemoryConsole::default().expecting("forceshuffle", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| Plugin::shuffle(&py.get_type::<Plugin>()));
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn change_map_with_no_factory(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("map thunderstruck", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::change_map(&py.get_type::<Plugin>(), "thunderstruck", None);
-                assert!(result.is_ok());
-            });
+    let _console = replace_console(MemoryConsole::default().expecting("map thunderstruck", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::change_map(&py.get_type::<Plugin>(), "thunderstruck", None);
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn change_map_with_factory(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("map thunderstruck ffa", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result =
-                    Plugin::change_map(&py.get_type::<Plugin>(), "thunderstruck", Some("ffa"));
-                assert!(result.is_ok());
-            });
+    let _console = replace_console(MemoryConsole::default().expecting("map thunderstruck ffa", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::change_map(&py.get_type::<Plugin>(), "thunderstruck", Some("ffa"));
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -3733,19 +3728,21 @@ fn switch_with_players_on_different_team(_pyshinqlx_setup: ()) {
         ..pyshinqlx_test_support::default_test_player()
     };
 
-    MockEngineBuilder::default()
-        .with_execute_console_command("put 0 blue", 1)
-        .with_execute_console_command("put 1 red", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::switch(
-                    &py.get_type::<Plugin>(),
-                    PlayerRef::Player(Bound::new(py, player1).expect("this should not happen")),
-                    PlayerRef::Player(Bound::new(py, player2).expect("this should not happen")),
-                );
-                assert!(result.is_ok());
-            });
+    let _console = replace_console(
+        MemoryConsole::default()
+            .expecting("put 0 blue", 1)
+            .expecting("put 1 red", 1),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::switch(
+                &py.get_type::<Plugin>(),
+                PlayerRef::Player(Bound::new(py, player1).expect("this should not happen")),
+                PlayerRef::Player(Bound::new(py, player2).expect("this should not happen")),
+            );
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -4012,18 +4009,17 @@ fn slap_for_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn slap_for_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("slap 21 42", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::slap(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 21i32).as_any()),
-                    42,
-                );
-                assert!(result.is_ok());
-            });
+    let _console = replace_console(MemoryConsole::default().expecting("slap 21 42", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::slap(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 21i32).as_any()),
+                42,
+            );
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -4043,77 +4039,71 @@ fn slay_for_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn slay_for_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("slay 21", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::slay(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 21i32).as_any()),
-                );
-                assert!(result.is_ok());
-            });
+    let _console = replace_console(MemoryConsole::default().expecting("slay 21", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Plugin::slay(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 21i32).as_any()),
+            );
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn timeout_pauses_game(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("timeout", 1)
-        .run(|| {
-            let result = Python::attach(|py| Plugin::timeout(&py.get_type::<Plugin>()));
-            assert!(result.is_ok());
-        })
+    let _console = replace_console(MemoryConsole::default().expecting("timeout", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| Plugin::timeout(&py.get_type::<Plugin>()));
+        assert!(result.is_ok());
+    })
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn timein_unpauses_game(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("timein", 1)
-        .run(|| {
-            let result = Python::attach(|py| Plugin::timein(&py.get_type::<Plugin>()));
-            assert!(result.is_ok());
-        });
+    let _console = replace_console(MemoryConsole::default().expecting("timein", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| Plugin::timein(&py.get_type::<Plugin>()));
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn allready_readies_all_players(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("allready", 1)
-        .run(|| {
-            let result = Python::attach(|py| Plugin::allready(&py.get_type::<Plugin>()));
-            assert!(result.is_ok());
-        });
+    let _console = replace_console(MemoryConsole::default().expecting("allready", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| Plugin::allready(&py.get_type::<Plugin>()));
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn pause_pauses_game(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("pause", 1)
-        .run(|| {
-            let result = Python::attach(|py| Plugin::pause(&py.get_type::<Plugin>()));
-            assert!(result.is_ok());
-        });
+    let _console = replace_console(MemoryConsole::default().expecting("pause", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| Plugin::pause(&py.get_type::<Plugin>()));
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn unpause_unpauses_game(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("unpause", 1)
-        .run(|| {
-            let result = Python::attach(|py| Plugin::unpause(&py.get_type::<Plugin>()));
-            assert!(result.is_ok());
-        });
+    let _console = replace_console(MemoryConsole::default().expecting("unpause", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| Plugin::unpause(&py.get_type::<Plugin>()));
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4139,12 +4129,11 @@ fn lock_with_invalid_team(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn lock_with_no_team(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("lock", 1)
-        .run(|| {
-            let result = Python::attach(|py| Plugin::lock(&py.get_type::<Plugin>(), None));
-            assert!(result.is_ok());
-        });
+    let _console = replace_console(MemoryConsole::default().expecting("lock", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| Plugin::lock(&py.get_type::<Plugin>(), None));
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4156,19 +4145,20 @@ fn lock_with_no_team(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn lock_a_specific_team(_pyshinqlx_setup: (), #[case] locked_team: &str) {
-    MockEngineBuilder::default()
-        .with_execute_console_command(format!("lock {}", locked_team.to_lowercase()), 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::lock(
-                    &py.get_type::<Plugin>(),
-                    Some(pyshinqlx_test_support::member_name(
-                        PyString::new(py, locked_team).as_any(),
-                    )),
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(
+        MemoryConsole::default().expecting(format!("lock {}", locked_team.to_lowercase()), 1),
+    );
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::lock(
+                &py.get_type::<Plugin>(),
+                Some(pyshinqlx_test_support::member_name(
+                    PyString::new(py, locked_team).as_any(),
+                )),
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4194,12 +4184,11 @@ fn unlock_with_invalid_team(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn unlock_with_no_team(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("unlock", 1)
-        .run(|| {
-            let result = Python::attach(|py| Plugin::unlock(&py.get_type::<Plugin>(), None));
-            assert!(result.is_ok());
-        });
+    let _console = replace_console(MemoryConsole::default().expecting("unlock", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| Plugin::unlock(&py.get_type::<Plugin>(), None));
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4211,19 +4200,20 @@ fn unlock_with_no_team(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn unlock_a_specific_team(_pyshinqlx_setup: (), #[case] locked_team: &str) {
-    MockEngineBuilder::default()
-        .with_execute_console_command(format!("unlock {}", locked_team.to_lowercase()), 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::unlock(
-                    &py.get_type::<Plugin>(),
-                    Some(pyshinqlx_test_support::member_name(
-                        PyString::new(py, locked_team).as_any(),
-                    )),
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(
+        MemoryConsole::default().expecting(format!("unlock {}", locked_team.to_lowercase()), 1),
+    );
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::unlock(
+                &py.get_type::<Plugin>(),
+                Some(pyshinqlx_test_support::member_name(
+                    PyString::new(py, locked_team).as_any(),
+                )),
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4263,18 +4253,19 @@ fn put_with_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn put_put_player_on_a_specific_team(_pyshinqlx_setup: (), #[case] new_team: &str) {
-    MockEngineBuilder::default()
-        .with_execute_console_command(format!("put 2 {}", new_team.to_lowercase()), 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::put(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                    pyshinqlx_test_support::member_name(PyString::new(py, new_team).as_any()),
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(
+        MemoryConsole::default().expecting(format!("put 2 {}", new_team.to_lowercase()), 1),
+    );
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::put(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                pyshinqlx_test_support::member_name(PyString::new(py, new_team).as_any()),
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4294,17 +4285,16 @@ fn mute_with_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn mute_mutes_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("mute 2", 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::mute(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(MemoryConsole::default().expecting("mute 2", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::mute(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4324,17 +4314,16 @@ fn unmute_with_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn unmute_unmutes_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("unmute 2", 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::unmute(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(MemoryConsole::default().expecting("unmute 2", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::unmute(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4354,17 +4343,16 @@ fn tempban_with_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn tempban_tempbans_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("tempban 2", 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::tempban(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(MemoryConsole::default().expecting("tempban 2", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::tempban(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4384,17 +4372,16 @@ fn ban_with_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn ban_bans_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("ban 2", 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::ban(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(MemoryConsole::default().expecting("ban 2", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::ban(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4414,29 +4401,27 @@ fn unban_with_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn unban_unbans_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("unban 2", 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::unban(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(MemoryConsole::default().expecting("unban 2", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::unban(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn opsay_sends_op_message(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("opsay asdf", 1)
-        .run(|| {
-            let result = Python::attach(|py| Plugin::opsay(&py.get_type::<Plugin>(), "asdf"));
-            assert!(result.is_ok());
-        });
+    let _console = replace_console(MemoryConsole::default().expecting("opsay asdf", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| Plugin::opsay(&py.get_type::<Plugin>(), "asdf"));
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4456,17 +4441,16 @@ fn addadmin_with_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn addadmin_adds_player_to_admins(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("addadmin 2", 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::addadmin(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(MemoryConsole::default().expecting("addadmin 2", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::addadmin(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4486,17 +4470,16 @@ fn addmod_with_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn addmod_adds_player_to_moderators(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("addmod 2", 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::addmod(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(MemoryConsole::default().expecting("addmod 2", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::addmod(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4516,29 +4499,27 @@ fn demote_with_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn demote_demotes_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("demote 2", 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::demote(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(MemoryConsole::default().expecting("demote 2", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::demote(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn abort_aborts_game(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("map_restart", 1)
-        .run(|| {
-            let result = Python::attach(|py| Plugin::abort(&py.get_type::<Plugin>()));
-            assert!(result.is_ok());
-        });
+    let _console = replace_console(MemoryConsole::default().expecting("map_restart", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| Plugin::abort(&py.get_type::<Plugin>()));
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4559,18 +4540,17 @@ fn addscore_with_invalid_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn addscore_adds_score_to_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("addscore 2 42", 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::addscore(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
-                    42,
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(MemoryConsole::default().expecting("addscore 2 42", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::addscore(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::player_ref(PyInt::new(py, 2i32).as_any()),
+                42,
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
@@ -4596,30 +4576,30 @@ fn addteamscore_with_invalid_team(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn addteamscore_adds_score_to_team(_pyshinqlx_setup: (), #[case] team: &str) {
-    MockEngineBuilder::default()
-        .with_execute_console_command(format!("addteamscore {} 42", team.to_lowercase()), 1)
-        .run(|| {
-            let result = Python::attach(|py| {
-                Plugin::addteamscore(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::member_name(PyString::new(py, team).as_any()),
-                    42,
-                )
-            });
-            assert!(result.is_ok());
+    let _console = replace_console(
+        MemoryConsole::default().expecting(format!("addteamscore {} 42", team.to_lowercase()), 1),
+    );
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| {
+            Plugin::addteamscore(
+                &py.get_type::<Plugin>(),
+                pyshinqlx_test_support::member_name(PyString::new(py, team).as_any()),
+                42,
+            )
         });
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn setmatchtime_sets_match_time(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("setmatchtime 42", 1)
-        .run(|| {
-            let result = Python::attach(|py| Plugin::setmatchtime(&py.get_type::<Plugin>(), 42));
-            assert!(result.is_ok());
-        });
+    let _console = replace_console(MemoryConsole::default().expecting("setmatchtime 42", 1));
+    MockEngineBuilder::default().run(|| {
+        let result = Python::attach(|py| Plugin::setmatchtime(&py.get_type::<Plugin>(), 42));
+        assert!(result.is_ok());
+    });
 }
 
 #[rstest]

@@ -42,7 +42,7 @@ pub(crate) use qzeroded::cvar::{GetCVar, SetCVarLimit};
 pub(crate) use qzeroded::server::HandleSteamPacket;
 use qzeroded::{StaticDetours, StaticFunctions};
 pub(crate) use qzeroded::{
-    console::{AddCommand, CmdArgc, CmdArgs, CmdArgv, ComPrintf, ConsoleCommand},
+    console::{AddCommand, CmdArgc, CmdArgs, CmdArgv, ComPrintf, ConsoleCommand, EngineConsole},
     cvar::{CVar, EngineCvars, FindCVar, SetCVarForced, SetCvarUndetected},
     server::{
         ClientEnterWorld, EngineConfigstrings, ExecuteClientCommand, GetConfigstring,

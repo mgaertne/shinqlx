@@ -117,9 +117,10 @@ pub(crate) mod test_prelude {
     pub(crate) use serial_test::serial;
 
     pub(crate) use crate::{
-        composition::{replace_configstrings, replace_cvars},
+        composition::{replace_configstrings, replace_console, replace_cvars},
         domain::{
             configstring::{ConfigstringStore, memory::MemoryConfigstrings},
+            console::memory::MemoryConsole,
             cvar::memory::MemoryCvars,
         },
         engine::{

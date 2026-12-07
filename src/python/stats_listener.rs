@@ -3431,40 +3431,37 @@ mod handle_zmq_msg_tests {
             });
 
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        MockEngineBuilder::default()
-            .with_max_clients(16)
-            .with_execute_console_command("put 2 spectator", 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<StatsDispatcher>())
-                        .expect("could not add stats dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<TeamSwitchDispatcher>())
-                        .expect("could not add team_switch dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "team_switch"))
-                        .and_then(|team_switch_dispatcher| {
-                            team_switch_dispatcher.call_method1(
-                                intern!(py, "add_hook"),
-                                (
-                                    "asdf",
-                                    python_function_returning(py, &(RET_STOP_EVENT as i32)),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                ),
-                            )
-                        })
-                        .expect("could not add hook to team_switch dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        let _console = replace_console(MemoryConsole::default().expecting("put 2 spectator", 1));
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<StatsDispatcher>())
+                    .expect("could not add stats dispatcher");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<TeamSwitchDispatcher>())
+                    .expect("could not add team_switch dispatcher");
+                event_dispatcher
+                    .get_item(intern!(py, "team_switch"))
+                    .and_then(|team_switch_dispatcher| {
+                        team_switch_dispatcher.call_method1(
+                            intern!(py, "add_hook"),
+                            (
+                                "asdf",
+                                python_function_returning(py, &(RET_STOP_EVENT as i32)),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            ),
+                        )
+                    })
+                    .expect("could not add hook to team_switch dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let result = try_handle_zmq_msg(py, player_teamswitch_data);
-                    assert!(result.is_ok());
+                let result = try_handle_zmq_msg(py, player_teamswitch_data);
+                assert!(result.is_ok());
 
-                    pyshinqlx_test_support::run_all_frame_tasks(py)
-                        .expect("this should not happen");
-                });
+                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
             });
+        });
     }
 }

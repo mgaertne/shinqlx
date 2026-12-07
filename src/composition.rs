@@ -5,6 +5,8 @@ use std::sync::LazyLock;
 
 use arc_swap::ArcSwap;
 
+#[cfg(test)]
+use crate::domain::console::memory::MemoryConsole;
 #[cfg(target_os = "linux")]
 use crate::fixes::engine_functions_found;
 #[cfg(test)]
@@ -23,9 +25,9 @@ use crate::{
         cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command,
         cmd_slap, cmd_slay,
     },
-    domain::{configstring::ConfigstringStore, cvar::CvarStore},
+    domain::{configstring::ConfigstringStore, console::Console, cvar::CvarStore},
     engine::{
-        EngineConfigstrings, EngineCvars,
+        EngineConfigstrings, EngineConsole, EngineCvars,
         callbacks::{
             ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
             ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
@@ -117,6 +119,35 @@ pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
     set_configstring: shinqlx_set_configstring,
     initialize_scripting: pyshinqlx_initialize,
 };
+
+static CONSOLE: LazyLock<ArcSwap<Arc<dyn Console>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineConsole)));
+
+/// The console of the server; the adapter of the running engine unless a test replaced it.
+pub(crate) fn console() -> Arc<dyn Console> {
+    Arc::clone(&**CONSOLE.load())
+}
+
+/// Puts `console` in place of the console of the engine until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_console(console: MemoryConsole) -> ConsoleReset {
+    CONSOLE.store(Arc::new(Arc::new(console.clone())));
+    ConsoleReset(console)
+}
+
+/// Resets the console on drop and checks the commands the memory console was told to expect.
+#[cfg(test)]
+pub(crate) struct ConsoleReset(MemoryConsole);
+
+#[cfg(test)]
+impl Drop for ConsoleReset {
+    fn drop(&mut self) {
+        CONSOLE.store(Arc::new(Arc::new(EngineConsole)));
+        if !std::thread::panicking() {
+            self.0.assert_expected();
+        }
+    }
+}
 
 static CONFIGSTRINGS: LazyLock<ArcSwap<Arc<dyn ConfigstringStore>>> =
     LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineConfigstrings)));

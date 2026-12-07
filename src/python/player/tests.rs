@@ -1200,16 +1200,17 @@ fn set_team_with_invalid_team(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_team_puts_player_on_a_specific_team(_pyshinqlx_setup: (), #[case] new_team: &str) {
-    MockEngineBuilder::default()
-        .with_execute_console_command(format!("put 2 {}", new_team.to_lowercase()), 1)
-        .run(|| {
-            Python::attach(|py| {
-                let result = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen")
-                    .set_team(new_team);
-                assert!(result.is_ok());
-            });
+    let _console = replace_console(
+        MemoryConsole::default().expecting(format!("put 2 {}", new_team.to_lowercase()), 1),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let result = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen")
+                .set_team(new_team);
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -5890,17 +5891,16 @@ fn kick_kicks_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn ban_bans_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("ban 2", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _console = replace_console(MemoryConsole::default().expecting("ban 2", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                let result = player.ban();
-                assert!(result.is_ok());
-            });
+            let result = player.ban();
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -5908,17 +5908,16 @@ fn ban_bans_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn tempban_tempbans_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("tempban 2", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _console = replace_console(MemoryConsole::default().expecting("tempban 2", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                let result = player.tempban();
-                assert!(result.is_ok());
-            });
+            let result = player.tempban();
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -5926,17 +5925,16 @@ fn tempban_tempbans_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn addadmin_adds_player_to_admins(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("addadmin 2", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _console = replace_console(MemoryConsole::default().expecting("addadmin 2", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                let result = player.addadmin();
-                assert!(result.is_ok());
-            });
+            let result = player.addadmin();
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -5944,17 +5942,16 @@ fn addadmin_adds_player_to_admins(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn addmod_adds_player_to_mods(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("addmod 2", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _console = replace_console(MemoryConsole::default().expecting("addmod 2", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                let result = player.addmod();
-                assert!(result.is_ok());
-            });
+            let result = player.addmod();
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -5962,17 +5959,16 @@ fn addmod_adds_player_to_mods(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn demote_demotes_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("demote 2", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _console = replace_console(MemoryConsole::default().expecting("demote 2", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                let result = player.demote();
-                assert!(result.is_ok());
-            });
+            let result = player.demote();
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -5980,17 +5976,16 @@ fn demote_demotes_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn mute_mutes_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("mute 2", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _console = replace_console(MemoryConsole::default().expecting("mute 2", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                let result = player.mute();
-                assert!(result.is_ok());
-            });
+            let result = player.mute();
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -5998,17 +5993,16 @@ fn mute_mutes_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn unmute_unmutes_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("unmute 2", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _console = replace_console(MemoryConsole::default().expecting("unmute 2", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                let result = player.unmute();
-                assert!(result.is_ok());
-            });
+            let result = player.unmute();
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -6035,17 +6029,18 @@ fn put_with_invalid_team(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn put_put_player_on_a_specific_team(_pyshinqlx_setup: (), #[case] new_team: &str) {
-    MockEngineBuilder::default()
-        .with_execute_console_command(format!("put 2 {}", new_team.to_lowercase()), 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _console = replace_console(
+        MemoryConsole::default().expecting(format!("put 2 {}", new_team.to_lowercase()), 1),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                let result = player.put(new_team);
-                assert!(result.is_ok());
-            });
+            let result = player.put(new_team);
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -6053,17 +6048,16 @@ fn put_put_player_on_a_specific_team(_pyshinqlx_setup: (), #[case] new_team: &st
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn addscore_adds_score_to_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("addscore 2 42", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _console = replace_console(MemoryConsole::default().expecting("addscore 2 42", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                let result = player.addscore(42);
-                assert!(result.is_ok());
-            });
+            let result = player.addscore(42);
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -6109,42 +6103,44 @@ fn switch_with_player_on_same_team(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn switch_with_player_on_different_team(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("put 2 blue", 1)
-        .with_execute_console_command("put 1 red", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(
-                    py,
-                    Player {
-                        id: 2,
-                        player_info: PlayerInfo {
-                            team: team_t::TEAM_RED.0,
-                            ..pyshinqlx_test_support::default_test_player_info()
-                        }
-                        .into(),
-                        ..pyshinqlx_test_support::default_test_player()
-                    },
-                )
-                .expect("this should not happen");
-                let other_player = Bound::new(
-                    py,
-                    Player {
-                        id: 1,
-                        player_info: PlayerInfo {
-                            team: team_t::TEAM_BLUE.0,
-                            ..pyshinqlx_test_support::default_test_player_info()
-                        }
-                        .into(),
-                        ..pyshinqlx_test_support::default_test_player()
-                    },
-                )
-                .expect("this should not happen");
+    let _console = replace_console(
+        MemoryConsole::default()
+            .expecting("put 2 blue", 1)
+            .expecting("put 1 red", 1),
+    );
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(
+                py,
+                Player {
+                    id: 2,
+                    player_info: PlayerInfo {
+                        team: team_t::TEAM_RED.0,
+                        ..pyshinqlx_test_support::default_test_player_info()
+                    }
+                    .into(),
+                    ..pyshinqlx_test_support::default_test_player()
+                },
+            )
+            .expect("this should not happen");
+            let other_player = Bound::new(
+                py,
+                Player {
+                    id: 1,
+                    player_info: PlayerInfo {
+                        team: team_t::TEAM_BLUE.0,
+                        ..pyshinqlx_test_support::default_test_player_info()
+                    }
+                    .into(),
+                    ..pyshinqlx_test_support::default_test_player()
+                },
+            )
+            .expect("this should not happen");
 
-                let result = player.switch(&other_player);
-                assert!(result.is_ok());
-            });
+            let result = player.switch(&other_player);
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -6152,17 +6148,16 @@ fn switch_with_player_on_different_team(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn slap_slaps_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("slap 2 42", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _console = replace_console(MemoryConsole::default().expecting("slap 2 42", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                let result = player.slap(42);
-                assert!(result.is_ok());
-            });
+            let result = player.slap(42);
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]
@@ -6170,17 +6165,16 @@ fn slap_slaps_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn slay_slays_player(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .with_execute_console_command("slay 2", 1)
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _console = replace_console(MemoryConsole::default().expecting("slay 2", 1));
+    MockEngineBuilder::default().run(|| {
+        Python::attach(|py| {
+            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                .expect("this should not happen");
 
-                let result = player.slay();
-                assert!(result.is_ok());
-            });
+            let result = player.slay();
+            assert!(result.is_ok());
         });
+    });
 }
 
 #[rstest]

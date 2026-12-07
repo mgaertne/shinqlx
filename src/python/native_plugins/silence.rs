@@ -567,39 +567,31 @@ mod silence_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn a_connected_player_goes_before_one_who_left(_pyshinqlx_setup: ()) {
-        with_silence_engine(
-            MockEngineBuilder::default().with_execute_console_command("mute 3", 1),
-            REDIS_5,
-            &[],
-            |fixtures| {
-                leave(&fixtures, 76_561, "Evelyn^7");
+        let _console = replace_console(MemoryConsole::default().expecting("mute 3", 1));
+        with_silence_engine(MockEngineBuilder::default(), REDIS_5, &[], |fixtures| {
+            leave(&fixtures, 76_561, "Evelyn^7");
 
-                let result = silence(&fixtures, "eve");
+            let result = silence(&fixtures, "eve");
 
-                assert_eq!(result, Some(None));
-                assert!(fixtures.zsets().contains_key(&silences_key(TARGET_ID)));
-                assert!(!fixtures.zsets().contains_key(&silences_key(76_561)));
-            },
-        );
+            assert_eq!(result, Some(None));
+            assert!(fixtures.zsets().contains_key(&silences_key(TARGET_ID)));
+            assert!(!fixtures.zsets().contains_key(&silences_key(76_561)));
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn someone_who_is_back_under_another_name_is_a_connected_player(_pyshinqlx_setup: ()) {
-        with_silence_engine(
-            MockEngineBuilder::default().with_execute_console_command("mute 3", 1),
-            REDIS_5,
-            &[],
-            |fixtures| {
-                leave(&fixtures, TARGET_ID, "Mallory^7");
+        let _console = replace_console(MemoryConsole::default().expecting("mute 3", 1));
+        with_silence_engine(MockEngineBuilder::default(), REDIS_5, &[], |fixtures| {
+            leave(&fixtures, TARGET_ID, "Mallory^7");
 
-                let result = silence(&fixtures, "mallory");
+            let result = silence(&fixtures, "mallory");
 
-                assert_eq!(result, Some(None));
-                assert!(fixtures.remembered(TARGET_ID).is_some());
-            },
-        );
+            assert_eq!(result, Some(None));
+            assert!(fixtures.remembered(TARGET_ID).is_some());
+        });
     }
 
     #[rstest]
@@ -755,43 +747,39 @@ mod silence_tests {
         #[case] redis: &'static CStr,
         #[case] hset_supports_mapping: bool,
     ) {
-        with_silence_engine(
-            MockEngineBuilder::default().with_execute_console_command("mute 3", 1),
-            redis,
-            &[],
-            |fixtures| {
+        let _console = replace_console(MemoryConsole::default().expecting("mute 3", 1));
+        with_silence_engine(MockEngineBuilder::default(), redis, &[], |fixtures| {
+            fixtures
+                .database
+                .setattr("hset_supports_mapping", hset_supports_mapping)
+                .expect("could not configure the database");
+            let before = timed_entries::now();
+
+            let result = Silence::cmd_silence(
+                &fixtures.plugin,
+                &fixtures.caller,
+                msg(&["silence", "3", "1", "day", "very", "rude"]),
+                &fixtures.channel,
+            );
+
+            assert_eq!(result.ok(), Some(None));
+            let key = silences_key(TARGET_ID);
+            let score = fixtures.zsets()[&key]["0"];
+            assert!((before + 86_400.0..=timed_entries::now() + 86_400.0).contains(&score));
+            let details = &fixtures.hashes()[&format!("{key}:0")];
+            assert_eq!(details["reason"], "very rude");
+            assert_eq!(details["issued_by"], CALLER_ID.to_string());
+            assert_eq!(
                 fixtures
-                    .database
-                    .setattr("hset_supports_mapping", hset_supports_mapping)
-                    .expect("could not configure the database");
-                let before = timed_entries::now();
-
-                let result = Silence::cmd_silence(
-                    &fixtures.plugin,
-                    &fixtures.caller,
-                    msg(&["silence", "3", "1", "day", "very", "rude"]),
-                    &fixtures.channel,
-                );
-
-                assert_eq!(result.ok(), Some(None));
-                let key = silences_key(TARGET_ID);
-                let score = fixtures.zsets()[&key]["0"];
-                assert!((before + 86_400.0..=timed_entries::now() + 86_400.0).contains(&score));
-                let details = &fixtures.hashes()[&format!("{key}:0")];
-                assert_eq!(details["reason"], "very rude");
-                assert_eq!(details["issued_by"], CALLER_ID.to_string());
-                assert_eq!(
-                    fixtures
-                        .remembered(TARGET_ID)
-                        .map(|silenced| silenced.reason),
-                    Some("very rude".to_owned())
-                );
-                let replies = fixtures.replies();
-                assert_eq!(replies.len(), 1);
-                assert!(replies[0].starts_with("^6Eve ^7has been silenced. Silence expires on ^6"));
-                assert!(replies[0].ends_with("^7."));
-            },
-        );
+                    .remembered(TARGET_ID)
+                    .map(|silenced| silenced.reason),
+                Some("very rude".to_owned())
+            );
+            let replies = fixtures.replies();
+            assert_eq!(replies.len(), 1);
+            assert!(replies[0].starts_with("^6Eve ^7has been silenced. Silence expires on ^6"));
+            assert!(replies[0].ends_with("^7."));
+        });
     }
 
     #[rstest]
@@ -865,36 +853,32 @@ mod silence_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn unsilence_lifts_every_active_silence(_pyshinqlx_setup: (), #[case] redis: &'static CStr) {
-        with_silence_engine(
-            MockEngineBuilder::default().with_execute_console_command("unmute 3", 1),
-            redis,
-            &[],
-            |fixtures| {
-                fixtures.silence(TARGET_ID, 0, FAR_FUTURE, "2096-10-02 12:00:00", "one");
-                fixtures.silence(
-                    TARGET_ID,
-                    1,
-                    FAR_FUTURE + 10.0,
-                    "2096-10-02 12:00:10",
-                    "two",
-                );
-                fixtures.remember(TARGET_ID, FAR_FUTURE, "one");
+        let _console = replace_console(MemoryConsole::default().expecting("unmute 3", 1));
+        with_silence_engine(MockEngineBuilder::default(), redis, &[], |fixtures| {
+            fixtures.silence(TARGET_ID, 0, FAR_FUTURE, "2096-10-02 12:00:00", "one");
+            fixtures.silence(
+                TARGET_ID,
+                1,
+                FAR_FUTURE + 10.0,
+                "2096-10-02 12:00:10",
+                "two",
+            );
+            fixtures.remember(TARGET_ID, FAR_FUTURE, "one");
 
-                let result = Silence::cmd_unsilence(
-                    &fixtures.plugin,
-                    &fixtures.caller,
-                    msg(&["unsilence", "3"]),
-                    &fixtures.channel,
-                );
+            let result = Silence::cmd_unsilence(
+                &fixtures.plugin,
+                &fixtures.caller,
+                msg(&["unsilence", "3"]),
+                &fixtures.channel,
+            );
 
-                assert_eq!(result.ok(), Some(None));
-                let scores = &fixtures.zsets()[&silences_key(TARGET_ID)];
-                assert_eq!(scores["0"], 0.0);
-                assert_eq!(scores["1"], 0.0);
-                assert!(fixtures.remembered(TARGET_ID).is_none());
-                assert_eq!(fixtures.replies(), ["^6Eve^7 has been unsilenced."]);
-            },
-        );
+            assert_eq!(result.ok(), Some(None));
+            let scores = &fixtures.zsets()[&silences_key(TARGET_ID)];
+            assert_eq!(scores["0"], 0.0);
+            assert_eq!(scores["1"], 0.0);
+            assert!(fixtures.remembered(TARGET_ID).is_none());
+            assert_eq!(fixtures.replies(), ["^6Eve^7 has been unsilenced."]);
+        });
     }
 
     #[rstest]
@@ -983,25 +967,21 @@ mod silence_tests {
         #[case] reason: &str,
         #[case] expected: &str,
     ) {
-        with_silence_engine(
-            MockEngineBuilder::default().with_execute_console_command("mute 3", 1),
-            REDIS_5,
-            &[],
-            |fixtures| {
-                fixtures.silence(TARGET_ID, 0, FAR_FUTURE, "2096-10-02 12:00:00", reason);
+        let _console = replace_console(MemoryConsole::default().expecting("mute 3", 1));
+        with_silence_engine(MockEngineBuilder::default(), REDIS_5, &[], |fixtures| {
+            fixtures.silence(TARGET_ID, 0, FAR_FUTURE, "2096-10-02 12:00:00", reason);
 
-                let result = Silence::handle_player_loaded(&fixtures.plugin, &fixtures.target);
+            let result = Silence::handle_player_loaded(&fixtures.plugin, &fixtures.target);
 
-                assert!(result.is_ok());
-                assert_eq!(fixtures.printed(), [expected]);
-                assert_eq!(
-                    fixtures
-                        .remembered(TARGET_ID)
-                        .map(|silenced| silenced.score),
-                    Some(FAR_FUTURE)
-                );
-            },
-        );
+            assert!(result.is_ok());
+            assert_eq!(fixtures.printed(), [expected]);
+            assert_eq!(
+                fixtures
+                    .remembered(TARGET_ID)
+                    .map(|silenced| silenced.score),
+                Some(FAR_FUTURE)
+            );
+        });
     }
 
     #[rstest]
@@ -1096,41 +1076,37 @@ mod silence_tests {
     fn an_expired_silence_is_lifted_and_the_chat_message_repeated_in_the_next_frame(
         _pyshinqlx_setup: (),
     ) {
-        with_silence_engine(
-            MockEngineBuilder::default().with_execute_console_command("unmute 3", 1),
-            REDIS_5,
-            &[],
-            |fixtures| {
-                fixtures.remember(TARGET_ID, 1.0, "");
+        let _console = replace_console(MemoryConsole::default().expecting("unmute 3", 1));
+        with_silence_engine(MockEngineBuilder::default(), REDIS_5, &[], |fixtures| {
+            fixtures.remember(TARGET_ID, 1.0, "");
 
-                let result = Silence::handle_client_command(
-                    &fixtures.plugin,
-                    Some(&fixtures.target),
-                    "say hello",
+            let result = Silence::handle_client_command(
+                &fixtures.plugin,
+                Some(&fixtures.target),
+                "say hello",
+            );
+
+            assert_eq!(result.ok(), Some(Some(STOP_ALL)));
+            assert!(fixtures.remembered(TARGET_ID).is_none());
+
+            Python::attach(|py| {
+                let queued = py
+                    .import("shinqlx")
+                    .and_then(|shinqlx| shinqlx.getattr("next_frame_tasks"))
+                    .and_then(|tasks| tasks.call_method0("get_nowait"))
+                    .expect("the chat message should have been repeated");
+                let (function, args, _kwargs) = queued
+                    .extract::<(Bound<'_, PyAny>, (i32, String), Bound<'_, PyAny>)>()
+                    .expect("unexpected task");
+                assert!(
+                    function
+                        .getattr("__name__")
+                        .is_ok_and(|name| name.to_string() == "client_command")
                 );
-
-                assert_eq!(result.ok(), Some(Some(STOP_ALL)));
-                assert!(fixtures.remembered(TARGET_ID).is_none());
-
-                Python::attach(|py| {
-                    let queued = py
-                        .import("shinqlx")
-                        .and_then(|shinqlx| shinqlx.getattr("next_frame_tasks"))
-                        .and_then(|tasks| tasks.call_method0("get_nowait"))
-                        .expect("the chat message should have been repeated");
-                    let (function, args, _kwargs) = queued
-                        .extract::<(Bound<'_, PyAny>, (i32, String), Bound<'_, PyAny>)>()
-                        .expect("unexpected task");
-                    assert!(
-                        function
-                            .getattr("__name__")
-                            .is_ok_and(|name| name.to_string() == "client_command")
-                    );
-                    assert_eq!(args, (3, "say hello".to_owned()));
-                });
-                assert!(fixtures.printed().is_empty());
-            },
-        );
+                assert_eq!(args, (3, "say hello".to_owned()));
+            });
+            assert!(fixtures.printed().is_empty());
+        });
     }
 
     #[rstest]

@@ -14,11 +14,15 @@ use {
     procfs::process::MemoryMap,
 };
 
-use crate::engine::{
-    QuakeLiveEngine, QuakeLiveEngineError, patterns::QuakeLiveFunction, types::cbufExec_t,
-};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
+use crate::{
+    MAIN_ENGINE,
+    domain::console::{Console, ConsoleError},
+    engine::{
+        QuakeLiveEngine, QuakeLiveEngineError, patterns::QuakeLiveFunction, types::cbufExec_t,
+    },
+};
 
 pub(crate) trait AddCommand<T: AsRef<str>> {
     fn add_command(&self, cmd: T, func: unsafe extern "C" fn());
@@ -352,6 +356,58 @@ impl<T: AsRef<str>> ConsoleCommand<T> for QuakeLiveEngine {
                 original_func(c_cmd.as_ptr());
             });
         });
+    }
+}
+
+/// Adapter of the console port: the console of the running engine, looked up through `MAIN_ENGINE`
+/// on each call.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct EngineConsole;
+
+impl Console for EngineConsole {
+    fn execute(&self, command: &str) -> Result<(), ConsoleError> {
+        MAIN_ENGINE
+            .load()
+            .as_ref()
+            .map(|main_engine| main_engine.execute_console_command(command))
+            .ok_or_else(|| {
+                cold_path();
+                ConsoleError::EngineUnavailable
+            })
+    }
+}
+
+#[cfg(test)]
+mod engine_console_tests {
+    use pretty_assertions::assert_eq;
+
+    use super::{Console, ConsoleError, EngineConsole};
+    use crate::test_prelude::*;
+
+    #[test]
+    #[serial]
+    fn execute_without_engine_reports_it() {
+        assert_eq!(
+            EngineConsole.execute("pause"),
+            Err(ConsoleError::EngineUnavailable)
+        );
+    }
+
+    #[test]
+    #[serial]
+    #[should_panic(expected = "executed console commands")]
+    fn a_missing_expected_command_fails_the_test() {
+        let _console = replace_console(MemoryConsole::default().expecting("pause", 1));
+    }
+
+    #[test]
+    #[serial]
+    fn execute_reaches_the_main_engine() {
+        MockEngineBuilder::default()
+            .with_execute_console_command("pause", 1)
+            .run(|| {
+                assert_eq!(EngineConsole.execute("pause"), Ok(()));
+            });
     }
 }
 
