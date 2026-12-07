@@ -674,7 +674,6 @@ mod handle_client_command_tests {
     use std::sync::LazyLock;
 
     use arc_swap::ArcSwapOption;
-    use mockall::predicate;
     use pyo3::{
         exceptions::{PyAssertionError, PyEnvironmentError},
         intern,
@@ -684,7 +683,7 @@ mod handle_client_command_tests {
 
     use super::{handle_client_command, try_handle_client_command};
     use crate::{
-        engine::types::{CS_VOTE_STRING, clientState_t, privileges_t, team_t},
+        engine::types::{CS_VOTE_STRING, team_t},
         python::{
             BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, EVENT_DISPATCHERS, FREE_CHAT_CHANNEL,
             PythonReturnCodes::RET_STOP_EVENT,
@@ -702,7 +701,7 @@ mod handle_client_command_tests {
             pyshinqlx_test_support,
             pyshinqlx_test_support::{ReplacedGlobal, capturing_hook},
         },
-        test_prelude::{MockClient, MockGameEntityBuilder, *},
+        test_prelude::*,
     };
 
     #[rstest]
@@ -710,64 +709,48 @@ mod handle_client_command_tests {
     #[serial]
     fn try_handle_client_command_for_client_command_only(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "client_command"))
+                .and_then(|client_command_dispatcher| {
+                    client_command_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to client_command dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "client_command"))
-                        .and_then(|client_command_dispatcher| {
-                            client_command_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to client_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "cp \"asdf\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == "cp \"asdf\"")
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", "cp \"asdf\"",))
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_client_command(py, 42, "cp \"asdf\"");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == "cp \"asdf\"")
+            }));
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", "cp \"asdf\"",))
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -776,34 +759,18 @@ mod handle_client_command_tests {
     fn try_handle_client_command_for_client_command_with_no_event_dispatchers(
         _pyshinqlx_setup: (),
     ) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            EVENT_DISPATCHERS.store(None);
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    EVENT_DISPATCHERS.store(None);
-
-                    let result = try_handle_client_command(py, 42, "cp \"asdf\"");
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "cp \"asdf\"");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
     }
 
     #[rstest]
@@ -813,60 +780,44 @@ mod handle_client_command_tests {
         _pyshinqlx_setup: (),
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "client_command"))
+                .and_then(|client_command_dispatcher| {
+                    client_command_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &(RET_STOP_EVENT as i32),
+                            ),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to client_command dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "client_command"))
-                        .and_then(|client_command_dispatcher| {
-                            client_command_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(
-                                        py,
-                                        &(RET_STOP_EVENT as i32),
-                                    ),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to client_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "cp \"asdf\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "cp \"asdf\"");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| !bool_value.is_true())
+            }));
+        });
     }
 
     #[rstest]
@@ -876,56 +827,40 @@ mod handle_client_command_tests {
         _pyshinqlx_setup: (),
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "client_command"))
+                .and_then(|client_command_dispatcher| {
+                    client_command_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &pyshinqlx_test_support::python_function_returning(py, &"quit"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to client_command dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "client_command"))
-                        .and_then(|client_command_dispatcher| {
-                            client_command_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(py, &"quit"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to client_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "cp \"asdf\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == "quit")
-                    }));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "cp \"asdf\"");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == "quit")
+            }));
+        });
     }
 
     #[rstest]
@@ -933,85 +868,68 @@ mod handle_client_command_tests {
     #[serial]
     fn try_handle_client_command_for_msg_send(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let channel = Bound::new(
+                py,
+                TeamChatChannel::py_new(
+                    py,
+                    "all",
+                    "chat",
+                    "print \"{}\n\"\n",
+                    py.None().bind(py),
+                    None,
+                ),
+            )
+            .expect("could not create TeamChatchannel in python");
+            let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let channel = Bound::new(
-                        py,
-                        TeamChatChannel::py_new(
-                            py,
-                            "all",
-                            "chat",
-                            "print \"{}\n\"\n",
-                            py.None().bind(py),
-                            None,
-                        ),
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
+                .expect("could not add chat dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "chat"))
+                .and_then(|chat_dispatcher| {
+                    chat_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to chat dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+            let result = try_handle_client_command(py, 42, "say \"test with \"quotation marks\"\"");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == "say \"test with 'quotation marks'\"")
+            }),);
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        ("_", "test with 'quotation marks'", "_"),
                     )
-                    .expect("could not create TeamChatchannel in python");
-                    let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
-
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                        .expect("could not add chat dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "chat"))
-                        .and_then(|chat_dispatcher| {
-                            chat_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to chat dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result =
-                        try_handle_client_command(py, 42, "say \"test with \"quotation marks\"\"");
-                    assert!(result.is_ok_and(|value| {
-                        value.extract::<String>(py).is_ok_and(|str_value| {
-                            str_value == "say \"test with 'quotation marks'\""
-                        })
-                    }),);
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                ("_", "test with 'quotation marks'", "_"),
-                            )
-                            .is_ok()
-                    );
-                });
-            });
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -1019,182 +937,134 @@ mod handle_client_command_tests {
     #[serial]
     fn try_handle_client_command_for_msg_that_caused_panic(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let channel = Bound::new(
+                py,
+                TeamChatChannel::py_new(
+                    py,
+                    "all",
+                    "chat",
+                    "print \"{}\n\"\n",
+                    py.None().bind(py),
+                    None,
+                ),
+            )
+            .expect("could not create TeamChatchannel in python");
+            let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let channel = Bound::new(
-                        py,
-                        TeamChatChannel::py_new(
-                            py,
-                            "all",
-                            "chat",
-                            "print \"{}\n\"\n",
-                            py.None().bind(py),
-                            None,
-                        ),
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
+                .expect("could not add chat dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "chat"))
+                .and_then(|chat_dispatcher| {
+                    chat_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to chat dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+            let result =
+                try_handle_client_command(py, 42, "say \"bob: долбоеб ты оказывается)\"\n");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == "say \"bob: долбоеб ты оказывается)\"")
+            }),);
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        ("_", "bob: долбоеб ты оказывается)", "_"),
                     )
-                    .expect("could not create TeamChatchannel in python");
-                    let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
-
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                        .expect("could not add chat dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "chat"))
-                        .and_then(|chat_dispatcher| {
-                            chat_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to chat dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result =
-                        try_handle_client_command(py, 42, "say \"bob: долбоеб ты оказывается)\"\n");
-                    assert!(result.is_ok_and(|value| {
-                        value.extract::<String>(py).is_ok_and(|str_value| {
-                            str_value == "say \"bob: долбоеб ты оказывается)\""
-                        })
-                    }),);
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                ("_", "bob: долбоеб ты оказывается)", "_"),
-                            )
-                            .is_ok()
-                    );
-                });
-            });
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_client_command_for_msg_with_no_chat_dispatcher(_pyshinqlx_setup: ()) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let channel = Bound::new(
+                py,
+                TeamChatChannel::py_new(
+                    py,
+                    "all",
+                    "chat",
+                    "print \"{}\n\"\n",
+                    py.None().bind(py),
+                    None,
+                ),
+            )
+            .expect("could not create TeamChatchannel in python");
+            let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let channel = Bound::new(
-                        py,
-                        TeamChatChannel::py_new(
-                            py,
-                            "all",
-                            "chat",
-                            "print \"{}\n\"\n",
-                            py.None().bind(py),
-                            None,
-                        ),
-                    )
-                    .expect("could not create TeamChatchannel in python");
-                    let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "say \"hi @all\"");
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "say \"hi @all\"");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_client_command_for_msg_with_no_chat_channel(_pyshinqlx_setup: ()) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, None);
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, None);
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
+                .expect("could not add chat dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                        .expect("could not add chat dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "say \"hi @all\"");
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "say \"hi @all\"");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
     }
 
     #[rstest]
@@ -1202,77 +1072,61 @@ mod handle_client_command_tests {
     #[serial]
     fn try_handle_client_command_for_msg_when_dispatcher_returns_false(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let channel = Bound::new(
+                py,
+                TeamChatChannel::py_new(
+                    py,
+                    "all",
+                    "chat",
+                    "print \"{}\n\"\n",
+                    py.None().bind(py),
+                    None,
+                ),
+            )
+            .expect("could not create TeamChatchannel in python");
+            let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let channel = Bound::new(
-                        py,
-                        TeamChatChannel::py_new(
-                            py,
-                            "all",
-                            "chat",
-                            "print \"{}\n\"\n",
-                            py.None().bind(py),
-                            None,
-                        ),
-                    )
-                    .expect("could not create TeamChatchannel in python");
-                    let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
+                .expect("could not add chat dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "chat"))
+                .and_then(|chat_dispatcher| {
+                    chat_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &(RET_STOP_EVENT as i32),
+                            ),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to chat dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                        .expect("could not add chat dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "chat"))
-                        .and_then(|chat_dispatcher| {
-                            chat_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(
-                                        py,
-                                        &(RET_STOP_EVENT as i32),
-                                    ),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to chat dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "say \"hi @all\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "say \"hi @all\"");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| !bool_value.is_true())
+            }));
+        });
     }
 
     #[rstest]
@@ -1290,88 +1144,69 @@ mod handle_client_command_tests {
         #[case] channel: &LazyLock<ArcSwapOption<Py<TeamChatChannel>>>,
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team.0, 0),
+        );
+        Python::attach(|py| {
+            let py_channel = Bound::new(
+                py,
+                TeamChatChannel::py_new(
+                    py,
+                    team_str,
+                    team_name,
+                    "print \"{}\n\"\n",
+                    py.None().bind(py),
+                    None,
+                ),
+            )
+            .expect("could not create TeamChatchannel in python");
+            channel.store(Some(py_channel.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(move || team, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let py_channel = Bound::new(
-                        py,
-                        TeamChatChannel::py_new(
-                            py,
-                            team_str,
-                            team_name,
-                            "print \"{}\n\"\n",
-                            py.None().bind(py),
-                            None,
-                        ),
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
+                .expect("could not add chat dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "chat"))
+                .and_then(|chat_dispatcher| {
+                    chat_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to chat dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+            let result =
+                try_handle_client_command(py, 42, "say_team \"test with \"quotation marks\"\"");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == "say_team \"test with 'quotation marks'\"")
+            }));
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        ("_", "test with 'quotation marks'", "_"),
                     )
-                    .expect("could not create TeamChatchannel in python");
-                    channel.store(Some(py_channel.unbind().into()));
-
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                        .expect("could not add chat dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "chat"))
-                        .and_then(|chat_dispatcher| {
-                            chat_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to chat dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(
-                        py,
-                        42,
-                        "say_team \"test with \"quotation marks\"\"",
-                    );
-                    assert!(result.is_ok_and(|value| {
-                        value.extract::<String>(py).is_ok_and(|str_value| {
-                            str_value == "say_team \"test with 'quotation marks'\""
-                        })
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                ("_", "test with 'quotation marks'", "_"),
-                            )
-                            .is_ok()
-                    );
-                });
-            });
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -1386,48 +1221,29 @@ mod handle_client_command_tests {
         #[case] team: team_t,
         #[case] channel: &LazyLock<ArcSwapOption<Py<TeamChatChannel>>>,
     ) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team.0, 0),
+        );
+        Python::attach(|py| {
+            channel.store(None);
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(move || team, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    channel.store(None);
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
+                .expect("could not add chat dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                        .expect("could not add chat dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(
-                        py,
-                        42,
-                        "say_team \"test with \"quotation marks\"\"",
-                    );
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
-            });
+            let result =
+                try_handle_client_command(py, 42, "say_team \"test with \"quotation marks\"\"");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
     }
 
     #[rstest]
@@ -1444,53 +1260,37 @@ mod handle_client_command_tests {
         #[case] team_name: &str,
         #[case] channel: &LazyLock<ArcSwapOption<Py<TeamChatChannel>>>,
     ) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team.0, 0),
+        );
+        Python::attach(|py| {
+            let py_channel = Bound::new(
+                py,
+                TeamChatChannel::py_new(
+                    py,
+                    team_str,
+                    team_name,
+                    "print \"{}\n\"\n",
+                    py.None().bind(py),
+                    None,
+                ),
+            )
+            .expect("could not create TeamChatchannel in python");
+            channel.store(Some(py_channel.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(move || team, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let py_channel = Bound::new(
-                        py,
-                        TeamChatChannel::py_new(
-                            py,
-                            team_str,
-                            team_name,
-                            "print \"{}\n\"\n",
-                            py.None().bind(py),
-                            None,
-                        ),
-                    )
-                    .expect("could not create TeamChatchannel in python");
-                    channel.store(Some(py_channel.unbind().into()));
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "say_team \"hi @all\"");
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "say_team \"hi @all\"");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
     }
 
     #[rstest]
@@ -1508,77 +1308,61 @@ mod handle_client_command_tests {
         #[case] channel: &LazyLock<ArcSwapOption<Py<TeamChatChannel>>>,
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team.0, 0),
+        );
+        Python::attach(|py| {
+            let py_channel = Bound::new(
+                py,
+                TeamChatChannel::py_new(
+                    py,
+                    team_str,
+                    team_name,
+                    "print \"{}\n\"\n",
+                    py.None().bind(py),
+                    None,
+                ),
+            )
+            .expect("could not create TeamChatchannel in python");
+            channel.store(Some(py_channel.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(move || team, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let py_channel = Bound::new(
-                        py,
-                        TeamChatChannel::py_new(
-                            py,
-                            team_str,
-                            team_name,
-                            "print \"{}\n\"\n",
-                            py.None().bind(py),
-                            None,
-                        ),
-                    )
-                    .expect("could not create TeamChatchannel in python");
-                    channel.store(Some(py_channel.unbind().into()));
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("This should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
+                .expect("could not add chat dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "chat"))
+                .and_then(|chat_dispatcher| {
+                    chat_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &(RET_STOP_EVENT as i32),
+                            ),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to chat dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("This should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                        .expect("could not add chat dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "chat"))
-                        .and_then(|chat_dispatcher| {
-                            chat_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(
-                                        py,
-                                        &(RET_STOP_EVENT as i32),
-                                    ),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to chat dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "say_team \"hi @all\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "say_team \"hi @all\"");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| !bool_value.is_true())
+            }));
+        });
     }
 
     #[rstest]
@@ -1586,77 +1370,59 @@ mod handle_client_command_tests {
     #[serial]
     fn try_handle_client_command_for_callvote(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
+                .expect("could not add vote_called dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "vote_called"))
+                .and_then(|vote_called_dispatcher| {
+                    vote_called_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to vote_called dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                let _configstrings = replace_configstrings(
-                    MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""),
-                );
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
-                        .expect("could not add vote_called dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                        .expect("could not add vote_started dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "vote_called"))
-                        .and_then(|vote_called_dispatcher| {
-                            vote_called_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to vote_called dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result =
-                        try_handle_client_command(py, 42, "callvote map \"thunderstruck\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == "callvote map \"thunderstruck\"")
-                    }),);
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                ("_", "map", "thunderstruck")
-                            )
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_client_command(py, 42, "callvote map \"thunderstruck\"");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == "callvote map \"thunderstruck\"")
+            }),);
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        ("_", "map", "thunderstruck")
+                    )
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -1664,119 +1430,85 @@ mod handle_client_command_tests {
     #[serial]
     fn try_handle_client_command_for_callvote_when_vote_is_already_running(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "allready"),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
+                .expect("could not add vote_called dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "vote_called"))
+                .and_then(|vote_called_dispatcher| {
+                    vote_called_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to vote_called dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                let _configstrings = replace_configstrings(
-                    MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "allready"),
-                );
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
-                        .expect("could not add vote_called dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                        .expect("could not add vote_started dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "vote_called"))
-                        .and_then(|vote_called_dispatcher| {
-                            vote_called_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to vote_called dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result =
-                        try_handle_client_command(py, 42, "callvote map \"thunderstruck\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == "callvote map \"thunderstruck\"")
-                    }),);
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", "_", "_"))
-                            .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-                    );
-                });
-            });
+            let result = try_handle_client_command(py, 42, "callvote map \"thunderstruck\"");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == "callvote map \"thunderstruck\"")
+            }),);
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", "_", "_"))
+                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
+            );
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_client_command_for_callvote_with_no_vote_called_dispatcher(_pyshinqlx_setup: ()) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                let _configstrings = replace_configstrings(
-                    MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""),
-                );
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                        .expect("could not add vote_started dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "cv restart");
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "cv restart");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
     }
 
     #[rstest]
@@ -1785,45 +1517,28 @@ mod handle_client_command_tests {
     fn try_handle_client_command_for_callvote_with_no_vote_started_dispatcher(
         _pyshinqlx_setup: (),
     ) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
+                .expect("could not add vote_called dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                let _configstrings = replace_configstrings(
-                    MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""),
-                );
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
-                        .expect("could not add vote_called dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "cv restart");
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "cv restart");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
     }
 
     #[rstest]
@@ -1831,70 +1546,52 @@ mod handle_client_command_tests {
     #[serial]
     fn try_handle_client_command_for_callvote_when_dispatcher_returns_false(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
+                .expect("could not add vote_called dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "vote_called"))
+                .and_then(|vote_called_dispatcher| {
+                    vote_called_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &(RET_STOP_EVENT as i32),
+                            ),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to vote_called dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                let _configstrings = replace_configstrings(
-                    MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""),
-                );
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
-                        .expect("could not add vote_called dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                        .expect("could not add vote_started dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "vote_called"))
-                        .and_then(|vote_called_dispatcher| {
-                            vote_called_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(
-                                        py,
-                                        &(RET_STOP_EVENT as i32),
-                                    ),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to vote_called dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result =
-                        try_handle_client_command(py, 42, "callvote map \"thunderstruck\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "callvote map \"thunderstruck\"");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| !bool_value.is_true())
+            }));
+        });
     }
 
     #[rstest]
@@ -1912,71 +1609,55 @@ mod handle_client_command_tests {
         #[case] vote: bool,
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteDispatcher>())
+                .expect("could not add vote dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "vote"))
+                .and_then(|vote_dispatcher| {
+                    vote_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to vote dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                let _configstrings = replace_configstrings(
-                    MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
-                );
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteDispatcher>())
-                        .expect("could not add vote dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "vote"))
-                        .and_then(|vote_dispatcher| {
-                            vote_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to vote dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let client_command = format!("vote {vote_arg}");
-                    let result = try_handle_client_command(py, 42, &client_command);
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == client_command)
-                    }),);
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", vote,))
-                            .is_ok()
-                    );
-                });
-            });
+            let client_command = format!("vote {vote_arg}");
+            let result = try_handle_client_command(py, 42, &client_command);
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == client_command)
+            }),);
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", vote,))
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -1984,70 +1665,54 @@ mod handle_client_command_tests {
     #[serial]
     fn try_handle_client_command_for_vote_command_for_unhandled_vote(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteDispatcher>())
+                .expect("could not add vote dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "vote"))
+                .and_then(|vote_dispatcher| {
+                    vote_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to vote dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                let _configstrings = replace_configstrings(
-                    MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
-                );
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteDispatcher>())
-                        .expect("could not add vote dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "vote"))
-                        .and_then(|vote_dispatcher| {
-                            vote_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to vote dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "vote 3");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == "vote 3")
-                    }),);
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
-                            .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-                    );
-                });
-            });
+            let result = try_handle_client_command(py, 42, "vote 3");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == "vote 3")
+            }),);
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
+                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
+            );
+        });
     }
 
     #[rstest]
@@ -2064,113 +1729,80 @@ mod handle_client_command_tests {
         #[case] vote_arg: &str,
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        let _configstrings =
+            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not hapopen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteDispatcher>())
+                .expect("could not add vote dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "vote"))
+                .and_then(|vote_dispatcher| {
+                    vote_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to vote dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                let _configstrings = replace_configstrings(
-                    MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""),
-                );
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not hapopen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteDispatcher>())
-                        .expect("could not add vote dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "vote"))
-                        .and_then(|vote_dispatcher| {
-                            vote_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to vote dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let client_command = format!("vote {vote_arg}");
-                    let result = try_handle_client_command(py, 42, &client_command);
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == client_command)
-                    }),);
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
-                            .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-                    );
-                });
-            });
+            let client_command = format!("vote {vote_arg}");
+            let result = try_handle_client_command(py, 42, &client_command);
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == client_command)
+            }),);
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
+                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
+            );
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_client_command_for_vote_command_with_no_vote_dispatcher(_pyshinqlx_setup: ()) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                let _configstrings = replace_configstrings(
-                    MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
-                );
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "vote 1");
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "vote 1");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
     }
 
     #[rstest]
@@ -2187,67 +1819,51 @@ mod handle_client_command_tests {
         #[case] vote_arg: &str,
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteDispatcher>())
+                .expect("could not add vote dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "vote"))
+                .and_then(|vote_dispatcher| {
+                    vote_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &(RET_STOP_EVENT as i32),
+                            ),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to vote dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                let _configstrings = replace_configstrings(
-                    MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
-                );
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<VoteDispatcher>())
-                        .expect("could not add vote dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "vote"))
-                        .and_then(|vote_dispatcher| {
-                            vote_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(
-                                        py,
-                                        &(RET_STOP_EVENT as i32),
-                                    ),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to vote dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let client_command = format!("vote {vote_arg}");
-                    let result = try_handle_client_command(py, 42, &client_command);
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
-            });
+            let client_command = format!("vote {vote_arg}");
+            let result = try_handle_client_command(py, 42, &client_command);
+            assert!(result.is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| !bool_value.is_true())
+            }));
+        });
     }
 
     #[rstest]
@@ -2270,72 +1886,56 @@ mod handle_client_command_tests {
         #[case] player_team: team_t,
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", player_team.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add team_switch_attempt dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "team_switch_attempt"))
+                .and_then(|team_switch_attempt_dispatcher| {
+                    team_switch_attempt_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to team_switch_attempt dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(move || player_team, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                        .expect("could not add team_switch_attempt dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "team_switch_attempt"))
-                        .and_then(|team_switch_attempt_dispatcher| {
-                            team_switch_attempt_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to team_switch_attempt dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let client_command = format!("team {team_char}");
-                    let result = try_handle_client_command(py, 42, &client_command);
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == client_command)
-                    }),);
-                    let current_team = Teams::from(player_team).to_string();
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                ("_", current_team, team_str)
-                            )
-                            .is_ok()
-                    );
-                });
-            });
+            let client_command = format!("team {team_char}");
+            let result = try_handle_client_command(py, 42, &client_command);
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == client_command)
+            }),);
+            let current_team = Teams::from(player_team).to_string();
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        ("_", current_team, team_str)
+                    )
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -2343,67 +1943,51 @@ mod handle_client_command_tests {
     #[serial]
     fn try_handle_client_command_for_team_switch_for_unhandled_team(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add team_switch_attempt dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "team_switch_attempt"))
+                .and_then(|team_switch_attempt_dispatcher| {
+                    team_switch_attempt_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to team_switch_attempt dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                        .expect("could not add team_switch_attempt dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "team_switch_attempt"))
-                        .and_then(|team_switch_attempt_dispatcher| {
-                            team_switch_attempt_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to team_switch_attempt dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "team c");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == "team c")
-                    }),);
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
-                            .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-                    );
-                });
-            });
+            let result = try_handle_client_command(py, 42, "team c");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == "team c")
+            }),);
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
+                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
+            );
+        });
     }
 
     #[rstest]
@@ -2419,68 +2003,52 @@ mod handle_client_command_tests {
         #[case] player_team: team_t,
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", player_team.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add team_switch_attempt dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "team_switch_attempt"))
+                .and_then(|team_switch_attempt_dispatcher| {
+                    team_switch_attempt_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to team_switch_attempt dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(move || player_team, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                        .expect("could not add team_switch_attempt dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "team_switch_attempt"))
-                        .and_then(|team_switch_attempt_dispatcher| {
-                            team_switch_attempt_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to team_switch_attempt dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let client_command = format!("team {team_char}");
-                    let result = try_handle_client_command(py, 42, &client_command);
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == client_command)
-                    }),);
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", "_", "_",))
-                            .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-                    );
-                });
-            });
+            let client_command = format!("team {team_char}");
+            let result = try_handle_client_command(py, 42, &client_command);
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == client_command)
+            }),);
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", "_", "_",))
+                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
+            );
+        });
     }
 
     #[rstest]
@@ -2489,39 +2057,23 @@ mod handle_client_command_tests {
     fn try_handle_client_command_for_team_switch_attempt_command_with_no_dispatcher(
         _pyshinqlx_setup: (),
     ) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(py, 42, "team a");
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
-            });
+            let result = try_handle_client_command(py, 42, "team a");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
     }
 
     #[rstest]
@@ -2538,64 +2090,48 @@ mod handle_client_command_tests {
         #[case] player_team: team_t,
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(move |_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", player_team.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
+                .expect("could not add team_switch_attempt dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "team_switch_attempt"))
+                .and_then(|team_switch_attempt_dispatcher| {
+                    team_switch_attempt_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &(RET_STOP_EVENT as i32),
+                            ),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to team_switch_attempt dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(move || player_team, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                        .expect("could not add team_switch_attempt dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "team_switch_attempt"))
-                        .and_then(|team_switch_attempt_dispatcher| {
-                            team_switch_attempt_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(
-                                        py,
-                                        &(RET_STOP_EVENT as i32),
-                                    ),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to team_switch_attempt dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let client_command = format!("team {team_char}");
-                    let result = try_handle_client_command(py, 42, &client_command);
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
-            });
+            let client_command = format!("team {team_char}");
+            let result = try_handle_client_command(py, 42, &client_command);
+            assert!(result.is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| !bool_value.is_true())
+            }));
+        });
     }
 
     #[rstest]
@@ -2603,71 +2139,57 @@ mod handle_client_command_tests {
     #[serial]
     fn try_handle_client_command_for_userinfo_change_when_nothing_changed(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player\sex\male".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(
+                    42,
+                    crate::domain::players::CLIENT_ACTIVE,
+                    r"\name\Mocked Player\sex\male",
+                    1234,
+                )
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
+                .expect("could not add userinfo dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "userinfo"))
+                .and_then(|userinfo_dispatcher| {
+                    userinfo_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to userinfo dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
-                        .expect("could not add userinfo dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "userinfo"))
-                        .and_then(|userinfo_dispatcher| {
-                            userinfo_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to userinfo dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(
-                        py,
-                        42,
-                        r#"userinfo "\name\Mocked Player\sex\male""#,
-                    );
-                    assert!(result.is_ok_and(|value| {
-                        value.extract::<String>(py).is_ok_and(|str_value| {
-                            str_value == r#"userinfo "\name\Mocked Player\sex\male""#
-                        })
-                    }),);
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
-                            .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-                    );
-                });
-            });
+            let result =
+                try_handle_client_command(py, 42, r#"userinfo "\name\Mocked Player\sex\male""#);
+            assert!(result.is_ok_and(|value| {
+                value.extract::<String>(py).is_ok_and(|str_value| {
+                    str_value == r#"userinfo "\name\Mocked Player\sex\male""#
+                })
+            }),);
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
+                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
+            );
+        });
     }
 
     #[rstest]
@@ -2675,79 +2197,65 @@ mod handle_client_command_tests {
     #[serial]
     fn try_handle_client_command_for_userinfo_change_with_changes(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player\sex\male".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(
+                    42,
+                    crate::domain::players::CLIENT_ACTIVE,
+                    r"\name\Mocked Player\sex\male",
+                    1234,
+                )
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
+                .expect("could not add userinfo dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "userinfo"))
+                .and_then(|userinfo_dispatcher| {
+                    userinfo_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to userinfo dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
-                        .expect("could not add userinfo dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "userinfo"))
-                        .and_then(|userinfo_dispatcher| {
-                            userinfo_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to userinfo dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(
-                        py,
-                        42,
-                        r#"userinfo "\name\Mocked Player\sex\female""#,
-                    );
-                    assert!(result.is_ok_and(|value| {
-                        value.extract::<String>(py).is_ok_and(|str_value| {
-                            str_value == r#"userinfo "\name\Mocked Player\sex\female""#
-                        })
-                    }),);
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                (
-                                    "_",
-                                    [("sex", "female"),]
-                                        .into_py_dict(py)
-                                        .expect("this shouöld not happen"),
-                                )
-                            )
-                            .is_ok()
-                    );
-                });
-            });
+            let result =
+                try_handle_client_command(py, 42, r#"userinfo "\name\Mocked Player\sex\female""#);
+            assert!(result.is_ok_and(|value| {
+                value.extract::<String>(py).is_ok_and(|str_value| {
+                    str_value == r#"userinfo "\name\Mocked Player\sex\female""#
+                })
+            }),);
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (
+                            "_",
+                            [("sex", "female"),]
+                                .into_py_dict(py)
+                                .expect("this shouöld not happen"),
+                        )
+                    )
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -2756,43 +2264,29 @@ mod handle_client_command_tests {
     fn try_handle_client_command_for_userinfo_change_with_no_event_dispatcher(
         _pyshinqlx_setup: (),
     ) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player\sex\male".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(
+                    42,
+                    crate::domain::players::CLIENT_ACTIVE,
+                    r"\name\Mocked Player\sex\male",
+                    1234,
+                )
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(
-                        py,
-                        42,
-                        r#"userinfo "\name\Mocked Player\sex\female""#,
-                    );
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
-            });
+            let result =
+                try_handle_client_command(py, 42, r#"userinfo "\name\Mocked Player\sex\female""#);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
     }
 
     #[rstest]
@@ -2802,67 +2296,53 @@ mod handle_client_command_tests {
         _pyshinqlx_setup: (),
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player\sex\male".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(
+                    42,
+                    crate::domain::players::CLIENT_ACTIVE,
+                    r"\name\Mocked Player\sex\male",
+                    1234,
+                )
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
+                .expect("could not add userinfo dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "userinfo"))
+                .and_then(|userinfo_dispatcher| {
+                    userinfo_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &pyshinqlx_test_support::python_function_returning(
+                                py,
+                                &(RET_STOP_EVENT as i32),
+                            ),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to userinfo dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
-                        .expect("could not add userinfo dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "userinfo"))
-                        .and_then(|userinfo_dispatcher| {
-                            userinfo_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(
-                                        py,
-                                        &(RET_STOP_EVENT as i32),
-                                    ),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to userinfo dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_client_command(
-                        py,
-                        42,
-                        r#"userinfo "\name\Mocked Player\sex\female""#,
-                    );
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| !bool_value.is_true())
-                    }));
-                });
-            });
+            let result =
+                try_handle_client_command(py, 42, r#"userinfo "\name\Mocked Player\sex\female""#);
+            assert!(result.is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| !bool_value.is_true())
+            }));
+        });
     }
 
     #[rstest]
@@ -2872,113 +2352,88 @@ mod handle_client_command_tests {
         _pyshinqlx_setup: (),
     ) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player\sex\male".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                        .expect("could not add client_command dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
-                        .expect("could not add userinfo dispatcher");
-                    let returning_other_userinfo_module = PyModule::from_code(
-                        py,
-                        cr#"
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(
+                    42,
+                    crate::domain::players::CLIENT_ACTIVE,
+                    r"\name\Mocked Player\sex\male",
+                    1234,
+                )
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
+                .expect("could not add client_command dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
+                .expect("could not add userinfo dispatcher");
+            let returning_other_userinfo_module = PyModule::from_code(
+                py,
+                cr#"
 def returning_other_userinfo_hook(*args, **kwargs):
     return {"name": "Changed Player", "sex": "male", "country": "GB"}
                 "#,
-                        c"",
-                        c"",
-                    )
-                    .expect("could not create returning other userinfo module");
-                    event_dispatcher
-                        .get_item(intern!(py, "userinfo"))
-                        .and_then(|userinfo_dispatcher| {
-                            userinfo_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &returning_other_userinfo_module
-                                        .getattr(intern!(py, "returning_other_userinfo_hook"))
-                                        .expect("could not get hook from capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to userinfo dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+                c"",
+                c"",
+            )
+            .expect("could not create returning other userinfo module");
+            event_dispatcher
+                .get_item(intern!(py, "userinfo"))
+                .and_then(|userinfo_dispatcher| {
+                    userinfo_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &returning_other_userinfo_module
+                                .getattr(intern!(py, "returning_other_userinfo_hook"))
+                                .expect("could not get hook from capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to userinfo dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let result = try_handle_client_command(
-                        py,
-                        42,
-                        r#"userinfo "\name\Mocked Player\sex\female""#,
-                    );
-                    assert!(result.is_ok_and(|value| {
-                        value.extract::<String>(py).is_ok_and(|str_value| {
-                            str_value == r#"userinfo "\name\Changed Player\sex\male\country\GB""#
-                        })
-                    }),);
-                });
-            });
+            let result =
+                try_handle_client_command(py, 42, r#"userinfo "\name\Mocked Player\sex\female""#);
+            assert!(result.is_ok_and(|value| {
+                value.extract::<String>(py).is_ok_and(|str_value| {
+                    str_value == r#"userinfo "\name\Changed Player\sex\male\country\GB""#
+                })
+            }),);
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_client_command_with_no_event_dispatchers(_pyshinqlx_setup: ()) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player\sex\male".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(
+                    42,
+                    crate::domain::players::CLIENT_ACTIVE,
+                    r"\name\Mocked Player\sex\male",
+                    1234,
+                )
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
         EVENT_DISPATCHERS.store(None);
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let result = handle_client_command(py, 42, "asdf");
-                    assert!(
-                        result
-                            .cast_bound::<PyBool>(py)
-                            .is_ok_and(|value| value.is_true())
-                    );
-                });
-            });
+        Python::attach(|py| {
+            let result = handle_client_command(py, 42, "asdf");
+            assert!(
+                result
+                    .cast_bound::<PyBool>(py)
+                    .is_ok_and(|value| value.is_true())
+            );
+        });
     }
 }
 
@@ -3086,16 +2541,12 @@ pub(crate) fn handle_server_command(py: Python<'_>, client_id: i32, cmd: &str) -
 #[cfg(test)]
 mod handle_server_command_tests {
 
-    use mockall::predicate;
     use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
     use rstest::rstest;
 
     use super::{handle_server_command, try_handle_server_command};
     use crate::{
-        engine::{
-            qagame::game_entity::MockGameEntityBuilder,
-            types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, clientState_t, privileges_t, team_t},
-        },
+        engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, team_t},
         python::{
             EVENT_DISPATCHERS,
             PythonReturnCodes::RET_STOP_EVENT,
@@ -3109,7 +2560,7 @@ mod handle_server_command_tests {
             pyshinqlx_test_support,
             pyshinqlx_test_support::capturing_hook,
         },
-        test_prelude::{MockClient, *},
+        test_prelude::*,
     };
 
     #[rstest]
@@ -3185,64 +2636,53 @@ mod handle_server_command_tests {
     #[serial]
     fn handle_server_command_for_dedicated_player_server_command(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player\sex\male".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(
+                    42,
+                    crate::domain::players::CLIENT_ACTIVE,
+                    r"\name\Mocked Player\sex\male",
+                    1234,
+                )
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<ServerCommandDispatcher>())
+                .expect("could not add server_command dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "server_command"))
+                .and_then(|server_command_dispatcher| {
+                    server_command_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to server_command dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<ServerCommandDispatcher>())
-                        .expect("could not add server_command dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "server_command"))
-                        .and_then(|server_command_dispatcher| {
-                            server_command_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to server_command dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_server_command(py, 42, "cp \"asdf\"");
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>()
-                            .is_ok_and(|str_value| str_value == "cp \"asdf\"")
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", "cp \"asdf\"",))
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_server_command(py, 42, "cp \"asdf\"");
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>()
+                    .is_ok_and(|str_value| str_value == "cp \"asdf\"")
+            }));
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", "cp \"asdf\"",))
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -5785,13 +5225,12 @@ pub(crate) fn handle_player_connect(py: Python<'_>, client_id: i32, is_bot: bool
 #[cfg(test)]
 mod handle_player_connect_tests {
 
-    use mockall::predicate;
     use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
     use rstest::rstest;
 
     use super::{handle_player_connect, try_handle_player_connect};
     use crate::{
-        engine::types::{clientState_t, privileges_t, team_t},
+        engine::types::team_t,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -5804,7 +5243,7 @@ mod handle_player_connect_tests {
             pyshinqlx_test_support,
             pyshinqlx_test_support::capturing_hook,
         },
-        test_prelude::{MockClient, MockGameEntityBuilder, *},
+        test_prelude::*,
     };
 
     #[rstest]
@@ -5812,65 +5251,49 @@ mod handle_player_connect_tests {
     #[serial]
     fn try_handle_player_connect_forwards_to_dispatcher(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<PlayerConnectDispatcher>())
+                .expect("could not add player_connect dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "player_connect"))
+                .and_then(|player_connect_dispatcher| {
+                    player_connect_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to player_connect dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<PlayerConnectDispatcher>())
-                        .expect("could not add player_connect dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "player_connect"))
-                        .and_then(|player_connect_dispatcher| {
-                            player_connect_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to player_connect dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_player_connect(py, 42, false);
-                    assert!(result.as_ref().is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_",))
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_player_connect(py, 42, false);
+            assert!(result.as_ref().is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| bool_value.is_true())
+            }));
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_",))
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -5895,56 +5318,40 @@ mod handle_player_connect_tests {
     #[serial]
     fn try_handle_player_connect_when_dispatcher_returns_other_string(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<PlayerConnectDispatcher>())
+                .expect("could not add player_connect dispatcher");
+            event_dispatcher
+                .get_item(intern!(py, "player_connect"))
+                .and_then(|player_connect_dispatcher| {
+                    player_connect_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &pyshinqlx_test_support::python_function_returning(py, &"quit"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to player_connect dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<PlayerConnectDispatcher>())
-                        .expect("could not add player_connect dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "player_connect"))
-                        .and_then(|player_connect_dispatcher| {
-                            player_connect_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &pyshinqlx_test_support::python_function_returning(py, &"quit"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to player_connect dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_player_connect(py, 42, false);
-                    assert!(result.is_ok_and(|value| {
-                        value
-                            .extract::<String>(py)
-                            .is_ok_and(|str_value| str_value == "quit")
-                    }));
-                });
-            });
+            let result = try_handle_player_connect(py, 42, false);
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|str_value| str_value == "quit")
+            }));
+        });
     }
 
     #[rstest]
@@ -5999,13 +5406,12 @@ pub(crate) fn handle_player_loaded(py: Python<'_>, client_id: i32) -> Py<PyAny> 
 #[cfg(test)]
 mod handle_player_loaded_tests {
 
-    use mockall::predicate;
     use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
     use rstest::rstest;
 
     use super::{handle_player_loaded, try_handle_player_loaded};
     use crate::{
-        engine::types::{clientState_t, privileges_t, team_t},
+        engine::types::team_t,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -6017,7 +5423,7 @@ mod handle_player_loaded_tests {
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::capturing_hook,
         },
-        test_prelude::{MockClient, MockGameEntityBuilder, *},
+        test_prelude::*,
     };
 
     #[rstest]
@@ -6025,65 +5431,49 @@ mod handle_player_loaded_tests {
     #[serial]
     fn try_handle_player_loaded_forwards_to_dispatcher(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<PlayerLoadedDispatcher>())
+                .expect("could not add client_loaded dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "player_loaded"))
+                .and_then(|player_loaded_dispatcher| {
+                    player_loaded_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to player_loaded dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<PlayerLoadedDispatcher>())
-                        .expect("could not add client_loaded dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "player_loaded"))
-                        .and_then(|player_loaded_dispatcher| {
-                            player_loaded_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to player_loaded dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_player_loaded(py, 42);
-                    assert!(result.as_ref().is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_",))
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_player_loaded(py, 42);
+            assert!(result.as_ref().is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| bool_value.is_true())
+            }));
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_",))
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -6165,13 +5555,12 @@ pub(crate) fn handle_player_disconnect(
 #[cfg(test)]
 mod handle_player_disconnect_tests {
 
-    use mockall::predicate;
     use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
     use rstest::rstest;
 
     use super::{handle_player_disconnect, try_handle_player_disconnect};
     use crate::{
-        engine::types::{clientState_t, privileges_t, team_t},
+        engine::types::team_t,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -6183,7 +5572,7 @@ mod handle_player_disconnect_tests {
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::capturing_hook,
         },
-        test_prelude::{MockClient, MockGameEntityBuilder, *},
+        test_prelude::*,
     };
 
     #[rstest]
@@ -6191,65 +5580,49 @@ mod handle_player_disconnect_tests {
     #[serial]
     fn try_handle_player_disconnect_forwards_to_dispatcher(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<PlayerDisconnectDispatcher>())
+                .expect("could not add player_disconnect dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "player_disconnect"))
+                .and_then(|player_disconnect_dispatcher| {
+                    player_disconnect_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to player_disconnect dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<PlayerDisconnectDispatcher>())
-                        .expect("could not add player_disconnect dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "player_disconnect"))
-                        .and_then(|player_disconnect_dispatcher| {
-                            player_disconnect_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to player_disconnect dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_player_disconnect(py, 42, None);
-                    assert!(result.as_ref().is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", "_"))
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_player_disconnect(py, 42, None);
+            assert!(result.as_ref().is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| bool_value.is_true())
+            }));
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", "_"))
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -6321,13 +5694,12 @@ pub(crate) fn handle_player_spawn(py: Python<'_>, client_id: i32) -> Py<PyAny> {
 #[cfg(test)]
 mod handle_player_spawn_tests {
 
-    use mockall::predicate;
     use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
     use rstest::rstest;
 
     use super::{handle_player_spawn, try_handle_player_spawn};
     use crate::{
-        engine::types::{clientState_t, privileges_t, team_t},
+        engine::types::team_t,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -6339,7 +5711,7 @@ mod handle_player_spawn_tests {
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::capturing_hook,
         },
-        test_prelude::{MockClient, MockGameEntityBuilder, *},
+        test_prelude::*,
     };
 
     #[rstest]
@@ -6347,65 +5719,49 @@ mod handle_player_spawn_tests {
     #[serial]
     fn try_handle_player_spawn_forwards_to_dispatcher(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<PlayerSpawnDispatcher>())
+                .expect("could not add player_spawn dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "player_spawn"))
+                .and_then(|player_spawn_dispatcher| {
+                    player_spawn_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to player_spawn dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<PlayerSpawnDispatcher>())
-                        .expect("could not add player_spawn dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "player_spawn"))
-                        .and_then(|player_spawn_dispatcher| {
-                            player_spawn_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to player_spawn dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_player_spawn(py, 42);
-                    assert!(result.as_ref().is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_",))
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_player_spawn(py, 42);
+            assert!(result.as_ref().is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| bool_value.is_true())
+            }));
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_",))
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -7031,13 +6387,12 @@ pub(crate) fn handle_kamikaze_use(py: Python<'_>, client_id: i32) -> Py<PyAny> {
 #[cfg(test)]
 mod handle_kamikaze_use_tests {
 
-    use mockall::predicate;
     use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
     use rstest::rstest;
 
     use super::{handle_kamikaze_use, try_handle_kamikaze_use};
     use crate::{
-        engine::types::{clientState_t, privileges_t, team_t},
+        engine::types::team_t,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -7049,7 +6404,7 @@ mod handle_kamikaze_use_tests {
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::capturing_hook,
         },
-        test_prelude::{MockClient, MockGameEntityBuilder, *},
+        test_prelude::*,
     };
 
     #[rstest]
@@ -7057,65 +6412,49 @@ mod handle_kamikaze_use_tests {
     #[serial]
     fn try_handle_kamikaze_use_forwards_to_dispatcher(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<KamikazeUseDispatcher>())
+                .expect("could not add kamikaze_use dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "kamikaze_use"))
+                .and_then(|kamikaze_use_dispatcher| {
+                    kamikaze_use_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to kamikaze_use dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<KamikazeUseDispatcher>())
-                        .expect("could not add kamikaze_use dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "kamikaze_use"))
-                        .and_then(|kamikaze_use_dispatcher| {
-                            kamikaze_use_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to kamikaze_use dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_kamikaze_use(py, 42);
-                    assert!(result.as_ref().is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_",))
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_kamikaze_use(py, 42);
+            assert!(result.as_ref().is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| bool_value.is_true())
+            }));
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_",))
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -7206,13 +6545,12 @@ pub(crate) fn handle_kamikaze_explode(
 #[cfg(test)]
 mod handle_kamikaze_explode_tests {
 
-    use mockall::predicate;
     use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
     use rstest::rstest;
 
     use super::{handle_kamikaze_explode, try_handle_kamikaze_explode};
     use crate::{
-        engine::types::{clientState_t, privileges_t, team_t},
+        engine::types::team_t,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -7224,7 +6562,7 @@ mod handle_kamikaze_explode_tests {
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::capturing_hook,
         },
-        test_prelude::{MockClient, MockGameEntityBuilder, *},
+        test_prelude::*,
     };
 
     #[rstest]
@@ -7232,65 +6570,49 @@ mod handle_kamikaze_explode_tests {
     #[serial]
     fn try_handle_kamikaze_explode_forwards_to_dispatcher(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<KamikazeExplodeDispatcher>())
+                .expect("could not add kamikaze_explode dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "kamikaze_explode"))
+                .and_then(|kamikaze_explode_dispatcher| {
+                    kamikaze_explode_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to kamikaze_explode dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<KamikazeExplodeDispatcher>())
-                        .expect("could not add kamikaze_explode dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "kamikaze_explode"))
-                        .and_then(|kamikaze_explode_dispatcher| {
-                            kamikaze_explode_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to kamikaze_explode dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_kamikaze_explode(py, 42, false);
-                    assert!(result.as_ref().is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", false))
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_kamikaze_explode(py, 42, false);
+            assert!(result.as_ref().is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| bool_value.is_true())
+            }));
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", false))
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -7298,148 +6620,100 @@ mod handle_kamikaze_explode_tests {
     #[serial]
     fn try_handle_kamikaze_explode_used_on_demand_forwards_to_dispatcher(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<KamikazeExplodeDispatcher>())
+                .expect("could not add kamikaze_explode dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "kamikaze_explode"))
+                .and_then(|kamikaze_explode_dispatcher| {
+                    kamikaze_explode_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to kamikaze_explode dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<KamikazeExplodeDispatcher>())
-                        .expect("could not add kamikaze_explode dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "kamikaze_explode"))
-                        .and_then(|kamikaze_explode_dispatcher| {
-                            kamikaze_explode_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to kamikaze_explode dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_kamikaze_explode(py, 42, true);
-                    assert!(result.as_ref().is_ok_and(|value| {
-                        value
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    }));
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("_", true))
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_kamikaze_explode(py, 42, true);
+            assert!(result.as_ref().is_ok_and(|value| {
+                value
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| bool_value.is_true())
+            }));
+            assert!(
+                capturing_hook
+                    .call_method1(intern!(py, "assert_called_with"), ("_", true))
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_kamikaze_explode_with_no_dispatcher(_pyshinqlx_setup: ()) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher = EventDispatcherManager::default();
+            EVENT_DISPATCHERS.store(Some(
+                Py::new(py, event_dispatcher)
+                    .expect("could not create event dispatcher manager in python")
+                    .into(),
+            ));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = EventDispatcherManager::default();
-                    EVENT_DISPATCHERS.store(Some(
-                        Py::new(py, event_dispatcher)
-                            .expect("could not create event dispatcher manager in python")
-                            .into(),
-                    ));
-
-                    let result = try_handle_kamikaze_explode(py, 42, true);
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
-            });
+            let result = try_handle_kamikaze_explode(py, 42, true);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_kamikaze_explode_when_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher = EventDispatcherManager::default();
+            EVENT_DISPATCHERS.store(Some(
+                Py::new(py, event_dispatcher)
+                    .expect("could not create event dispatcher manager in python")
+                    .into(),
+            ));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = EventDispatcherManager::default();
-                    EVENT_DISPATCHERS.store(Some(
-                        Py::new(py, event_dispatcher)
-                            .expect("could not create event dispatcher manager in python")
-                            .into(),
-                    ));
-
-                    let result = handle_kamikaze_explode(py, 42, false);
-                    assert!(
-                        result
-                            .bind(py)
-                            .cast::<PyBool>()
-                            .is_ok_and(|bool_value| bool_value.is_true())
-                    );
-                });
-            });
+            let result = handle_kamikaze_explode(py, 42, false);
+            assert!(
+                result
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| bool_value.is_true())
+            );
+        });
     }
 }
 
@@ -7511,16 +6785,15 @@ pub(crate) fn handle_damage(
 #[cfg(test)]
 mod handle_damage_tests {
 
-    use mockall::predicate;
     use pyo3::{exceptions::PyEnvironmentError, intern};
     use rstest::rstest;
 
     use super::{handle_damage, try_handle_damage};
     use crate::{
         engine::types::{
-            DAMAGE_NO_ARMOR, DAMAGE_NO_PROTECTION, DAMAGE_RADIUS, clientState_t,
+            DAMAGE_NO_ARMOR, DAMAGE_NO_PROTECTION, DAMAGE_RADIUS,
             meansOfDeath_t::{MOD_ROCKET, MOD_ROCKET_SPLASH, MOD_TRIGGER_HURT},
-            privileges_t, team_t,
+            team_t,
         },
         python::{
             EVENT_DISPATCHERS,
@@ -7533,7 +6806,7 @@ mod handle_damage_tests {
             pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support::capturing_hook,
         },
-        test_prelude::{MockClient, MockGameEntityBuilder, *},
+        test_prelude::*,
     };
 
     #[rstest]
@@ -7566,70 +6839,54 @@ mod handle_damage_tests {
     #[serial]
     fn try_handle_damage_forwards_to_dispatcher(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<DamageDispatcher>())
+                .expect("could not add damage dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "damage"))
+                .and_then(|damage_dispatcher| {
+                    damage_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to damage dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<DamageDispatcher>())
-                        .expect("could not add damage dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "damage"))
-                        .and_then(|damage_dispatcher| {
-                            damage_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to damage dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_damage(
-                        py,
-                        42,
-                        None,
-                        42,
-                        DAMAGE_NO_PROTECTION as i32,
-                        MOD_ROCKET as i32,
-                    );
-                    assert!(result.as_ref().is_ok_and(|value| value.is_none()));
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                ("_", py.None(), 42, DAMAGE_NO_PROTECTION, MOD_ROCKET as i32)
-                            )
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_damage(
+                py,
+                42,
+                None,
+                42,
+                DAMAGE_NO_PROTECTION as i32,
+                MOD_ROCKET as i32,
+            );
+            assert!(result.as_ref().is_ok_and(|value| value.is_none()));
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        ("_", py.None(), 42, DAMAGE_NO_PROTECTION, MOD_ROCKET as i32)
+                    )
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -7637,70 +6894,54 @@ mod handle_damage_tests {
     #[serial]
     fn try_handle_damage_forwards_to_dispatcher_with_entity_target(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<DamageDispatcher>())
+                .expect("could not add damage dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "damage"))
+                .and_then(|damage_dispatcher| {
+                    damage_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to damage dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<DamageDispatcher>())
-                        .expect("could not add damage dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "damage"))
-                        .and_then(|damage_dispatcher| {
-                            damage_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to damage dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_damage(
-                        py,
-                        420,
-                        Some(42),
-                        42,
-                        DAMAGE_NO_PROTECTION as i32,
-                        MOD_ROCKET as i32,
-                    );
-                    assert!(result.as_ref().is_ok_and(|value| value.is_none()));
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                (420, "_", 42, DAMAGE_NO_PROTECTION, MOD_ROCKET as i32)
-                            )
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_damage(
+                py,
+                420,
+                Some(42),
+                42,
+                DAMAGE_NO_PROTECTION as i32,
+                MOD_ROCKET as i32,
+            );
+            assert!(result.as_ref().is_ok_and(|value| value.is_none()));
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        (420, "_", 42, DAMAGE_NO_PROTECTION, MOD_ROCKET as i32)
+                    )
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
@@ -7708,70 +6949,54 @@ mod handle_damage_tests {
     #[serial]
     fn try_handle_damage_forwards_to_dispatcher_with_entity_attacking(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(42))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| "asdf".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+        );
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<DamageDispatcher>())
+                .expect("could not add damage dispatcher");
+            let capturing_hook = capturing_hook(py);
+            event_dispatcher
+                .get_item(intern!(py, "damage"))
+                .and_then(|damage_dispatcher| {
+                    damage_dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &capturing_hook
+                                .getattr(intern!(py, "hook"))
+                                .expect("could not get capturing hook"),
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to damage dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "Mocked Player".to_string(), 1..)
-            .with_team(|| team_t::TEAM_RED, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::eq(42), || {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<DamageDispatcher>())
-                        .expect("could not add damage dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "damage"))
-                        .and_then(|damage_dispatcher| {
-                            damage_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to damage dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-                    let result = try_handle_damage(
-                        py,
-                        42,
-                        Some(420),
-                        42,
-                        DAMAGE_NO_PROTECTION as i32,
-                        MOD_ROCKET as i32,
-                    );
-                    assert!(result.as_ref().is_ok_and(|value| value.is_none()));
-                    assert!(
-                        capturing_hook
-                            .call_method1(
-                                intern!(py, "assert_called_with"),
-                                ("_", 420, 42, DAMAGE_NO_PROTECTION, MOD_ROCKET as i32)
-                            )
-                            .is_ok()
-                    );
-                });
-            });
+            let result = try_handle_damage(
+                py,
+                42,
+                Some(420),
+                42,
+                DAMAGE_NO_PROTECTION as i32,
+                MOD_ROCKET as i32,
+            );
+            assert!(result.as_ref().is_ok_and(|value| value.is_none()));
+            assert!(
+                capturing_hook
+                    .call_method1(
+                        intern!(py, "assert_called_with"),
+                        ("_", 420, 42, DAMAGE_NO_PROTECTION, MOD_ROCKET as i32)
+                    )
+                    .is_ok()
+            );
+        });
     }
 
     #[rstest]
