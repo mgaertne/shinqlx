@@ -525,10 +525,7 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 #[cfg(test)]
 mod workshop_tests {
     use alloc::sync::Arc;
-    use core::{
-        ptr,
-        sync::atomic::{AtomicU32, Ordering},
-    };
+    use core::sync::atomic::{AtomicU32, Ordering};
 
     use pyo3::types::PyTuple;
     use rstest::rstest;
@@ -537,10 +534,7 @@ mod workshop_tests {
         Workshop, WorkshopList, add_references, parse_id, pk3_warning, purge_item, update_list,
     };
     use crate::{
-        engine::{
-            CVar,
-            types::{CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, CVarBuilder, cvar_t},
-        },
+        engine::types::{CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS},
         python::{
             AbstractChannel, Plugin, PythonReturnCodes, prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
@@ -645,25 +639,21 @@ mod workshop_tests {
                 .with(CS_SERVERINFO as u16, r"\mapname\x")
                 .with(CS_STEAM_WORKSHOP_IDS as u16, "5 7"),
         );
-        with_engine(
-            &directory_cvars(&home, &base),
-            |engine| engine,
-            || {
-                Python::attach(|py| {
-                    let plugin = workshop_plugin(py);
-                    let channel = pyshinqlx_test_support::recording_channel(py);
+        with_cvars(&directory_cvars(&home, &base), || {
+            Python::attach(|py| {
+                let plugin = workshop_plugin(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
-                    command(&plugin, &channel, &["workshop", "remove", "7"]);
-                    command(&plugin, &channel, &["workshop", "remove", "7", "keep"]);
+                command(&plugin, &channel, &["workshop", "remove", "7"]);
+                command(&plugin, &channel, &["workshop", "remove", "7", "keep"]);
 
-                    let refusal = "Item 7 is in use by the running game and cannot be removed.";
-                    assert_eq!(
-                        pyshinqlx_test_support::recorded_replies(&channel),
-                        vec![refusal, refusal]
-                    );
-                });
-            },
-        );
+                let refusal = "Item 7 is in use by the running game and cannot be removed.";
+                assert_eq!(
+                    pyshinqlx_test_support::recorded_replies(&channel),
+                    vec![refusal, refusal]
+                );
+            });
+        });
 
         assert_eq!(std::fs::read_to_string(list).expect("list"), "7\n");
         assert!(root.join("7").exists());
@@ -681,19 +671,15 @@ mod workshop_tests {
 
         let _console =
             replace_console(MemoryConsole::default().expecting("steam_downloadugc 42", 1));
-        with_engine(
-            &directory_cvars(&home, &base),
-            |engine| engine,
-            || {
-                Python::attach(|py| {
-                    let steam = FakeSteam::default();
-                    steam.state.store(INSTALLED, Ordering::Relaxed);
-                    let plugin = plugin_with(py, Workshop::with_steam(Box::new(steam)));
+        with_cvars(&directory_cvars(&home, &base), || {
+            Python::attach(|py| {
+                let steam = FakeSteam::default();
+                steam.state.store(INSTALLED, Ordering::Relaxed);
+                let plugin = plugin_with(py, Workshop::with_steam(Box::new(steam)));
 
-                    purge_item(plugin.get(), 42).expect("answer");
-                });
-            },
-        );
+                purge_item(plugin.get(), 42).expect("answer");
+            });
+        });
 
         assert!(!root.join("42").exists());
     }
@@ -710,33 +696,29 @@ mod workshop_tests {
 
         let _console =
             replace_console(MemoryConsole::default().expecting("steam_downloadugc 99", 2));
-        with_engine(
-            &directory_cvars(&home, &base),
-            |engine| engine,
-            || {
-                Python::attach(|py| {
-                    let plugin = workshop_plugin(py);
-                    let channel = pyshinqlx_test_support::recording_channel(py);
+        with_cvars(&directory_cvars(&home, &base), || {
+            Python::attach(|py| {
+                let plugin = workshop_plugin(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
-                    command(&plugin, &channel, &["workshop", "add", "99"]);
-                    plugin
-                        .get()
-                        .handle_console_print("Download item 99 failed with EResult code 9\n");
-                    Workshop::check_download(&plugin, &channel, 99, 100).expect("failed");
-                    command(&plugin, &channel, &["workshop", "add", "99"]);
+                command(&plugin, &channel, &["workshop", "add", "99"]);
+                plugin
+                    .get()
+                    .handle_console_print("Download item 99 failed with EResult code 9\n");
+                Workshop::check_download(&plugin, &channel, 99, 100).expect("failed");
+                command(&plugin, &channel, &["workshop", "add", "99"]);
 
-                    assert_eq!(
-                        pyshinqlx_test_support::recorded_replies(&channel),
-                        vec![
-                            "Downloading item 99...",
-                            "The download of item 99 failed with EResult code 9.",
-                            "Downloading item 99...",
-                        ]
-                    );
-                    pyshinqlx_test_support::drop_pending_frame_tasks(py);
-                });
-            },
-        );
+                assert_eq!(
+                    pyshinqlx_test_support::recorded_replies(&channel),
+                    vec![
+                        "Downloading item 99...",
+                        "The download of item 99 failed with EResult code 9.",
+                        "Downloading item 99...",
+                    ]
+                );
+                pyshinqlx_test_support::drop_pending_frame_tasks(py);
+            });
+        });
     }
 
     #[rstest]
@@ -795,38 +777,34 @@ mod workshop_tests {
 
         let _console =
             replace_console(MemoryConsole::default().expecting("steam_downloadugc 7", mounts));
-        with_engine(
-            &directory_cvars(&home, &base),
-            |engine| engine,
-            || {
-                Python::attach(|py| {
-                    let steam = FakeSteam::default();
-                    steam.state.store(state, Ordering::Relaxed);
-                    let plugin = plugin_with(py, Workshop::with_steam(Box::new(steam)));
-                    let channel = pyshinqlx_test_support::recording_channel(py);
+        with_cvars(&directory_cvars(&home, &base), || {
+            Python::attach(|py| {
+                let steam = FakeSteam::default();
+                steam.state.store(state, Ordering::Relaxed);
+                let plugin = plugin_with(py, Workshop::with_steam(Box::new(steam)));
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
-                    command(&plugin, &channel, &["workshop", "add", "7"]);
-                    plugin
-                        .get()
-                        .handle_console_print("Download item 7 failed with EResult code 2");
-                    Workshop::check_download(&plugin, &channel, 7, 3).expect("failed");
+                command(&plugin, &channel, &["workshop", "add", "7"]);
+                plugin
+                    .get()
+                    .handle_console_print("Download item 7 failed with EResult code 2");
+                Workshop::check_download(&plugin, &channel, 7, 3).expect("failed");
 
-                    let replies = pyshinqlx_test_support::recorded_replies(&channel);
-                    assert_eq!(
-                        replies[1],
-                        "The download of item 7 failed with EResult code 2."
-                    );
-                    assert_eq!(replies.len(), expected_replies + 1, "{replies:?}");
-                    assert!(
-                        replies[2..]
-                            .iter()
-                            .all(|reply| reply.starts_with("Item 7 is installed")),
-                        "{replies:?}"
-                    );
-                    pyshinqlx_test_support::drop_pending_frame_tasks(py);
-                });
-            },
-        );
+                let replies = pyshinqlx_test_support::recorded_replies(&channel);
+                assert_eq!(
+                    replies[1],
+                    "The download of item 7 failed with EResult code 2."
+                );
+                assert_eq!(replies.len(), expected_replies + 1, "{replies:?}");
+                assert!(
+                    replies[2..]
+                        .iter()
+                        .all(|reply| reply.starts_with("Item 7 is installed")),
+                    "{replies:?}"
+                );
+                pyshinqlx_test_support::drop_pending_frame_tasks(py);
+            });
+        });
     }
 
     #[rstest]
@@ -894,45 +872,20 @@ mod workshop_tests {
         });
     }
 
-    fn leaked_cvar(value: &str) -> *mut cvar_t {
-        let text = alloc::ffi::CString::new(value)
-            .expect("no NUL in the test value")
-            .into_raw();
-        let raw = Box::leak(Box::new(
-            CVarBuilder::default()
-                .string(text)
-                .build()
-                .expect("this should not happen"),
-        ));
-        ptr::from_mut(raw)
-    }
-
     fn without_a_game(values: &[(&'static str, String)], test: impl FnOnce()) {
         let _configstrings = replace_configstrings(MemoryConfigstrings::default());
-        with_engine(values, |engine| engine, test);
+        with_cvars(values, test);
     }
 
     fn with_cvars(values: &[(&'static str, String)], test: impl FnOnce()) {
-        with_engine(values, |builder| builder, test);
-    }
-
-    fn with_engine(
-        values: &[(&'static str, String)],
-        configure: impl FnOnce(MockEngineBuilder) -> MockEngineBuilder,
-        test: impl FnOnce(),
-    ) {
-        let mut builder = MockEngineBuilder::default();
-        for (name, value) in values {
-            let (name, cvar) = (*name, leaked_cvar(value));
-            builder = builder.with_find_cvar(
-                move |cmd| cmd == name,
-                move |_| CVar::try_from(cvar).ok(),
-                0..,
-            );
-        }
-        configure(builder)
-            .with_find_cvar(|_| true, |_| None, 0..)
-            .run(test);
+        let _cvars = replace_cvars(
+            values
+                .iter()
+                .fold(MemoryCvars::default(), |cvars, (name, value)| {
+                    cvars.with(name, value)
+                }),
+        );
+        test();
     }
 
     fn command(
@@ -1143,25 +1096,21 @@ mod workshop_tests {
 
         let _console =
             replace_console(MemoryConsole::default().expecting("steam_downloadugc 7", 1));
-        with_engine(
-            &directory_cvars(&home, &base),
-            |engine| engine,
-            || {
-                Python::attach(|py| {
-                    let plugin = workshop_plugin(py);
-                    let channel = pyshinqlx_test_support::recording_channel(py);
+        with_cvars(&directory_cvars(&home, &base), || {
+            Python::attach(|py| {
+                let plugin = workshop_plugin(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
-                    assert_eq!(command(&plugin, &channel, &["workshop", "add", "7"]), None);
+                assert_eq!(command(&plugin, &channel, &["workshop", "add", "7"]), None);
 
-                    let replies = pyshinqlx_test_support::recorded_replies(&channel);
-                    assert!(
-                        replies[0].starts_with("Item 7 is installed: "),
-                        "{replies:?}"
-                    );
-                    assert_eq!(replies.len(), 1);
-                });
-            },
-        );
+                let replies = pyshinqlx_test_support::recorded_replies(&channel);
+                assert!(
+                    replies[0].starts_with("Item 7 is installed: "),
+                    "{replies:?}"
+                );
+                assert_eq!(replies.len(), 1);
+            });
+        });
 
         let list = std::fs::read_to_string(home.path().join("baseq3/workshop.txt")).expect("list");
         assert!(list.starts_with("7 # "), "{list}");
@@ -1179,24 +1128,20 @@ mod workshop_tests {
 
         let _console =
             replace_console(MemoryConsole::default().expecting("steam_downloadugc 99", 1));
-        with_engine(
-            &directory_cvars(&home, &base),
-            |engine| engine,
-            || {
-                Python::attach(|py| {
-                    let plugin = workshop_plugin(py);
-                    let channel = pyshinqlx_test_support::recording_channel(py);
+        with_cvars(&directory_cvars(&home, &base), || {
+            Python::attach(|py| {
+                let plugin = workshop_plugin(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
-                    command(&plugin, &channel, &["workshop", "add", "99"]);
+                command(&plugin, &channel, &["workshop", "add", "99"]);
 
-                    assert_eq!(
-                        pyshinqlx_test_support::recorded_replies(&channel),
-                        vec!["Downloading item 99..."]
-                    );
-                    pyshinqlx_test_support::drop_pending_frame_tasks(py);
-                });
-            },
-        );
+                assert_eq!(
+                    pyshinqlx_test_support::recorded_replies(&channel),
+                    vec!["Downloading item 99..."]
+                );
+                pyshinqlx_test_support::drop_pending_frame_tasks(py);
+            });
+        });
     }
 
     #[rstest]
@@ -1214,37 +1159,33 @@ mod workshop_tests {
                 .expecting("steam_downloadugc 99", 2)
                 .expecting("steam_downloadugc 100", 1),
         );
-        with_engine(
-            &directory_cvars(&home, &base),
-            |engine| engine,
-            || {
-                Python::attach(|py| {
-                    let plugin = workshop_plugin(py);
-                    let channel = pyshinqlx_test_support::recording_channel(py);
+        with_cvars(&directory_cvars(&home, &base), || {
+            Python::attach(|py| {
+                let plugin = workshop_plugin(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
 
-                    command(&plugin, &channel, &["workshop", "add", "99"]);
-                    command(&plugin, &channel, &["workshop", "add", "99"]);
-                    command(&plugin, &channel, &["workshop", "add", "100"]);
-                    Workshop::check_download(&plugin, &channel, 99, 1).expect("waits");
-                    command(&plugin, &channel, &["workshop", "add", "99"]);
-                    Workshop::check_download(&plugin, &channel, 99, 0).expect("gave up");
-                    command(&plugin, &channel, &["workshop", "add", "99"]);
+                command(&plugin, &channel, &["workshop", "add", "99"]);
+                command(&plugin, &channel, &["workshop", "add", "99"]);
+                command(&plugin, &channel, &["workshop", "add", "100"]);
+                Workshop::check_download(&plugin, &channel, 99, 1).expect("waits");
+                command(&plugin, &channel, &["workshop", "add", "99"]);
+                Workshop::check_download(&plugin, &channel, 99, 0).expect("gave up");
+                command(&plugin, &channel, &["workshop", "add", "99"]);
 
-                    assert_eq!(
-                        pyshinqlx_test_support::recorded_replies(&channel),
-                        vec![
-                            "Downloading item 99...",
-                            "Item 99 is still downloading.",
-                            "Downloading item 100...",
-                            "Item 99 is still downloading.",
-                            "Item 99 did not arrive, see the server log for the download result.",
-                            "Downloading item 99...",
-                        ]
-                    );
-                    pyshinqlx_test_support::drop_pending_frame_tasks(py);
-                });
-            },
-        );
+                assert_eq!(
+                    pyshinqlx_test_support::recorded_replies(&channel),
+                    vec![
+                        "Downloading item 99...",
+                        "Item 99 is still downloading.",
+                        "Downloading item 100...",
+                        "Item 99 is still downloading.",
+                        "Item 99 did not arrive, see the server log for the download result.",
+                        "Downloading item 99...",
+                    ]
+                );
+                pyshinqlx_test_support::drop_pending_frame_tasks(py);
+            });
+        });
     }
 
     #[rstest]
