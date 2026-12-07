@@ -1,8 +1,7 @@
-use tap::{TapOptional, TryConv};
-
 use super::validate_client_id;
 use crate::{
-    prelude::*,
+    composition,
+    domain::player_control::PlayerChange,
     python::{Holdable, prelude::*},
 };
 
@@ -17,15 +16,10 @@ pub(crate) fn pyshinqlx_set_holdable(
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(client_id
-            .try_conv::<GameEntity>()
-            .ok()
-            .and_then(|game_entity| game_entity.get_game_client().ok())
-            .tap_some_mut(|game_client| {
-                let ql_holdable: Holdable = holdable.into();
-                game_client.set_holdable(ql_holdable);
-            })
-            .is_some())
+        Ok(composition::player_control().apply(
+            client_id,
+            PlayerChange::Holdable(Holdable::from(holdable).into()),
+        ))
     })
 }
 
@@ -80,23 +74,34 @@ mod set_holdable_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_holdable_for_existing_game_client(_pyshinqlx_setup: ()) {
-        MockGameEntityBuilder::default()
-            .with_game_client(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client
-                    .expect_set_holdable()
-                    .with(predicate::eq(Holdable::Kamikaze))
-                    .times(1);
-                Ok(mock_game_client)
-            })
-            .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| {
-                        pyshinqlx_set_holdable(py, 2, Holdable::Kamikaze as i32)
-                    });
-                    assert_eq!(result.expect("result was not OK"), true);
-                });
-            });
+        let control = MemoryPlayerControl::default().with_player(2);
+        let _control = replace_player_control(control.clone());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result =
+                Python::attach(|py| pyshinqlx_set_holdable(py, 2, Holdable::Kamikaze as i32));
+            assert_eq!(result.expect("result was not OK"), true);
+        });
+
+        assert_eq!(
+            control.applied(),
+            [(2, PlayerChange::Holdable(Holdable::Kamikaze as i32))]
+        );
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn set_holdable_turns_unknown_values_into_no_holdable(_pyshinqlx_setup: ()) {
+        let control = MemoryPlayerControl::default().with_player(2);
+        let _control = replace_player_control(control.clone());
+
+        MockEngineBuilder::default().with_max_clients(16).run(|| {
+            let result = Python::attach(|py| pyshinqlx_set_holdable(py, 2, 666));
+            assert_eq!(result.expect("result was not OK"), true);
+        });
+
+        assert_eq!(control.applied(), [(2, PlayerChange::Holdable(0))]);
     }
 
     #[rstest]

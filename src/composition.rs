@@ -26,10 +26,11 @@ use crate::{
         cmd_slap, cmd_slay,
     },
     domain::{
-        configstring::ConfigstringStore, console::Console, cvar::CvarStore, players::Players,
+        configstring::ConfigstringStore, console::Console, cvar::CvarStore,
+        player_control::PlayerControl, players::Players,
     },
     engine::{
-        EngineConfigstrings, EngineConsole, EngineCvars, EnginePlayers,
+        EngineConfigstrings, EngineConsole, EngineCvars, EnginePlayerControl, EnginePlayers,
         callbacks::{
             ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
             ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
@@ -173,6 +174,31 @@ pub(crate) struct ConfigstringsReset;
 impl Drop for ConfigstringsReset {
     fn drop(&mut self) {
         CONFIGSTRINGS.store(Arc::new(Arc::new(EngineConfigstrings)));
+    }
+}
+
+static PLAYER_CONTROL: LazyLock<ArcSwap<Arc<dyn PlayerControl>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EnginePlayerControl)));
+
+/// Changes the players of the server; the adapter of the running engine unless a test replaced it.
+pub(crate) fn player_control() -> Arc<dyn PlayerControl> {
+    Arc::clone(&**PLAYER_CONTROL.load())
+}
+
+/// Puts `control` in place of the player control of the engine until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_player_control(control: impl PlayerControl + 'static) -> PlayerControlReset {
+    PLAYER_CONTROL.store(Arc::new(Arc::new(control)));
+    PlayerControlReset
+}
+
+#[cfg(test)]
+pub(crate) struct PlayerControlReset;
+
+#[cfg(test)]
+impl Drop for PlayerControlReset {
+    fn drop(&mut self) {
+        PLAYER_CONTROL.store(Arc::new(Arc::new(EnginePlayerControl)));
     }
 }
 

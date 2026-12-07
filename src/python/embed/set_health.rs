@@ -1,7 +1,5 @@
-use tap::{TapOptional, TryConv};
-
 use super::validate_client_id;
-use crate::{prelude::*, python::prelude::*};
+use crate::{composition, domain::player_control::PlayerChange, python::prelude::*};
 
 /// Sets a player's health.
 #[pyfunction]
@@ -10,13 +8,7 @@ pub(crate) fn pyshinqlx_set_health(py: Python<'_>, client_id: i32, health: i32) 
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(client_id
-            .try_conv::<GameEntity>()
-            .ok()
-            .tap_some_mut(|game_entity| {
-                game_entity.set_health(health);
-            })
-            .is_some())
+        Ok(composition::player_control().apply(client_id, PlayerChange::Health(health)))
     })
 }
 

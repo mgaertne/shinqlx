@@ -1,11 +1,5 @@
-use tap::{TapFallible, TapOptional, TryConv};
-
 use super::validate_client_id;
-#[cfg(test)]
-use crate::hooks::mock_hooks::shinqlx_client_spawn;
-#[cfg(not(test))]
-use crate::hooks::shinqlx_client_spawn;
-use crate::{prelude::*, python::prelude::*};
+use crate::{composition, domain::player_control::PlayerChange, python::prelude::*};
 
 /// Spawns a player.
 #[pyfunction]
@@ -14,17 +8,7 @@ pub(crate) fn pyshinqlx_player_spawn(py: Python<'_>, client_id: i32) -> PyResult
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(client_id
-            .try_conv::<GameEntity>()
-            .ok()
-            .filter(|game_entity| game_entity.get_game_client().is_ok())
-            .tap_some_mut(|game_entity| {
-                let _ = game_entity.get_game_client().tap_ok_mut(|game_client| {
-                    game_client.spawn();
-                });
-                shinqlx_client_spawn(game_entity)
-            })
-            .is_some())
+        Ok(composition::player_control().apply(client_id, PlayerChange::Spawn))
     })
 }
 

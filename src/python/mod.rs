@@ -221,7 +221,7 @@ pub(crate) use {
     },
 };
 
-use crate::{_INIT_TIME, composition, engine::types::team_t, prelude::*};
+use crate::{_INIT_TIME, composition, engine::types::team_t};
 
 const SHINQLX_THREADNAME: &str = "shinqlxthread";
 

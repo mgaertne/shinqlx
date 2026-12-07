@@ -4126,7 +4126,7 @@ fn set_holdable_for_various_values(
             let mut mock_game_client = MockGameClient::new();
             mock_game_client
                 .expect_set_holdable()
-                .with(predicate::eq(expected_holdable))
+                .with(predicate::eq(i32::from(expected_holdable)))
                 .times(1);
             Ok(mock_game_client)
         })
@@ -4160,7 +4160,7 @@ fn set_holdable_for_flight(_pyshinqlx_setup: ()) {
                 let mut mock_game_client = MockGameClient::new();
                 mock_game_client
                     .expect_set_holdable()
-                    .with(predicate::eq(Holdable::Flight))
+                    .with(predicate::eq(i32::from(Holdable::Flight)))
                     .times(1);
                 Ok(mock_game_client)
             });

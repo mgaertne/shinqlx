@@ -1,7 +1,5 @@
-use tap::{TapOptional, TryConv};
-
 use super::validate_client_id;
-use crate::{prelude::*, python::prelude::*};
+use crate::{composition, domain::player_control::PlayerChange, python::prelude::*};
 
 /// Sets noclip for a player.
 #[pyfunction]
@@ -10,15 +8,7 @@ pub(crate) fn pyshinqlx_noclip(py: Python<'_>, client_id: i32, activate: bool) -
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(client_id
-            .try_conv::<GameEntity>()
-            .ok()
-            .and_then(|game_entity| game_entity.get_game_client().ok())
-            .filter(|game_client| game_client.get_noclip() != activate)
-            .tap_some_mut(|game_client| {
-                game_client.set_noclip(activate);
-            })
-            .is_some())
+        Ok(composition::player_control().apply(client_id, PlayerChange::Noclip(activate)))
     })
 }
 

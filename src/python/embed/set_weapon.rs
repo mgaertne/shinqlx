@@ -1,10 +1,9 @@
 use core::hint::cold_path;
 
 use pyo3::exceptions::PyValueError;
-use tap::{TapOptional, TryConv};
 
 use super::validate_client_id;
-use crate::{prelude::*, python::prelude::*};
+use crate::{composition, domain::player_control::PlayerChange, python::prelude::*};
 
 /// Sets the weapon of a player.
 #[pyfunction]
@@ -20,14 +19,7 @@ pub(crate) fn pyshinqlx_set_weapon(py: Python<'_>, client_id: i32, weapon: i32) 
             ));
         }
 
-        Ok(client_id
-            .try_conv::<GameEntity>()
-            .ok()
-            .and_then(|game_entity| game_entity.get_game_client().ok())
-            .tap_some_mut(|game_client| {
-                game_client.set_weapon(weapon);
-            })
-            .is_some())
+        Ok(composition::player_control().apply(client_id, PlayerChange::Weapon(weapon)))
     })
 }
 

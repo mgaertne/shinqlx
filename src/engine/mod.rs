@@ -13,6 +13,7 @@ mod mock;
     reason = "the variants of the module are the C symbol names of the engine functions"
 )]
 pub mod patterns;
+mod player_control;
 mod players;
 pub(crate) mod qagame;
 pub(crate) mod qzeroded;
@@ -23,6 +24,7 @@ pub(crate) mod types;
 
 pub use error::{PythonInitializationError, QuakeLiveEngineError};
 pub(crate) use instance::QuakeLiveEngine;
+pub(crate) use player_control::EnginePlayerControl;
 pub(crate) use players::EnginePlayers;
 #[cfg(feature = "demo-recording")]
 pub(crate) use qagame::game::ClientThinkOriginal;

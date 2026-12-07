@@ -1,7 +1,5 @@
-use tap::{TapOptional, TryConv};
-
 use super::validate_client_id;
-use crate::{prelude::*, python::prelude::*};
+use crate::{composition, domain::player_control::PlayerChange, python::prelude::*};
 
 /// Sets the privileges of a player, which does not persist.
 #[pyfunction]
@@ -14,14 +12,7 @@ pub(crate) fn pyshinqlx_set_privileges(
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(client_id
-            .try_conv::<GameEntity>()
-            .ok()
-            .and_then(|game_entity| game_entity.get_game_client().ok())
-            .tap_some_mut(|game_client| {
-                game_client.set_privileges(privileges);
-            })
-            .is_some())
+        Ok(composition::player_control().apply(client_id, PlayerChange::Privileges(privileges)))
     })
 }
 

@@ -1,10 +1,5 @@
-use tap::{TapOptional, TryConv};
-
 use super::validate_client_id;
-use crate::{
-    prelude::*,
-    python::{Holdable, prelude::*},
-};
+use crate::{composition, domain::player_control::PlayerChange, python::prelude::*};
 
 /// Drops a player's holdable item.
 #[pyfunction]
@@ -13,28 +8,7 @@ pub(crate) fn pyshinqlx_drop_holdable(py: Python<'_>, client_id: i32) -> PyResul
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        client_id
-            .try_conv::<GameEntity>()
-            .ok()
-            .and_then(|game_entity| game_entity.get_game_client().ok())
-            .tap_some_mut(|game_client| {
-                game_client.remove_kamikaze_flag();
-            });
-
-        Ok(client_id
-            .try_conv::<GameEntity>()
-            .ok()
-            .filter(|game_entity| {
-                game_entity
-                    .get_game_client()
-                    .ok()
-                    .filter(|game_client| Holdable::None != game_client.get_holdable().into())
-                    .is_some()
-            })
-            .tap_some_mut(|game_entity| {
-                game_entity.drop_holdable();
-            })
-            .is_some())
+        Ok(composition::player_control().apply(client_id, PlayerChange::DropHoldable))
     })
 }
 

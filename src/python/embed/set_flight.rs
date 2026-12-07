@@ -1,8 +1,7 @@
-use tap::{TapOptional, TryConv};
-
 use super::validate_client_id;
 use crate::{
-    prelude::*,
+    composition,
+    domain::player_control::PlayerChange,
     python::{Flight, prelude::*},
 };
 
@@ -17,14 +16,7 @@ pub(crate) fn pyshinqlx_set_flight(
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(client_id
-            .try_conv::<GameEntity>()
-            .ok()
-            .and_then(|game_entity| game_entity.get_game_client().ok())
-            .tap_some_mut(|game_client| {
-                game_client.set_flight::<[i32; 4]>((*flight).into());
-            })
-            .is_some())
+        Ok(composition::player_control().apply(client_id, PlayerChange::Flight((*flight).into())))
     })
 }
 
