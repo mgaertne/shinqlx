@@ -902,7 +902,6 @@ pub(crate) fn handle_zmq_msg(py: Python<'_>, zmq_msg: &str) {
 mod handle_zmq_msg_tests {
     use core::sync::atomic::Ordering;
 
-    use mockall::predicate;
     use pyo3::{
         exceptions::{PyAssertionError, PyEnvironmentError, PyIOError},
         intern,
@@ -911,7 +910,7 @@ mod handle_zmq_msg_tests {
 
     use super::{IN_PROGRESS, handle_zmq_msg, to_py_json_data, try_handle_zmq_msg};
     use crate::{
-        engine::types::{clientState_t, privileges_t, team_t},
+        engine::types::team_t,
         python::{
             EVENT_DISPATCHERS,
             PythonReturnCodes::RET_STOP_EVENT,
@@ -926,7 +925,7 @@ mod handle_zmq_msg_tests {
             pyshinqlx_test_support,
             pyshinqlx_test_support::*,
         },
-        test_prelude::{MockClient, MockGameEntity, *},
+        test_prelude::*,
     };
 
     fn players_around(specials: &[(i32, &str, u64, team_t)], other_team: team_t) -> MemoryPlayers {
@@ -1637,39 +1636,6 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::always())
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::always())
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_RED);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
         let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
         Python::attach(|py| {
@@ -2179,71 +2145,11 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_BLUE);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_SPECTATOR);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let _players = replace_players(players_around(
+            &[(2, "player1", 1234, team_t::TEAM_BLUE)],
+            team_t::TEAM_SPECTATOR,
+        ));
         Python::attach(|py| {
             let event_dispatcher =
                 Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
@@ -2291,71 +2197,11 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_BLUE);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_SPECTATOR);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let _players = replace_players(players_around(
+            &[(2, "player1", 1234, team_t::TEAM_BLUE)],
+            team_t::TEAM_SPECTATOR,
+        ));
         Python::attach(|py| {
             let event_dispatcher =
                 Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
@@ -2403,71 +2249,11 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_BLUE);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_SPECTATOR);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let _players = replace_players(players_around(
+            &[(2, "player1", 1234, team_t::TEAM_BLUE)],
+            team_t::TEAM_SPECTATOR,
+        ));
         Python::attach(|py| {
             let event_dispatcher =
                 Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
@@ -2515,71 +2301,11 @@ mod handle_zmq_msg_tests {
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\player1".into());
-                mock_client.expect_get_steam_id().returning(|| 1234);
-                mock_client
-            });
-        client_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "player1".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_BLUE);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::ne(2))
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_SPECTATOR);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
-
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
-        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let _players = replace_players(players_around(
+            &[(2, "player1", 1234, team_t::TEAM_BLUE)],
+            team_t::TEAM_SPECTATOR,
+        ));
         Python::attach(|py| {
             let event_dispatcher =
                 Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
@@ -2626,39 +2352,6 @@ mod handle_zmq_msg_tests {
         let player_teamswitch_data = r#"{"DATA": {"KILLER": {"NAME": "player1", "OLD_TEAM": "SPECTATOR", "STEAM_ID": "1234", "TEAM": "BLUE"}}, "TYPE": "PLAYER_SWITCHTEAM"}"#;
         let cvar_string = c"1";
         let raw_cvar = cvar_string.to_str().expect("test values are UTF-8");
-
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx
-            .expect()
-            .with(predicate::always())
-            .returning(|_client_id| {
-                let mut mock_client = MockClient::new();
-                mock_client
-                    .expect_get_state()
-                    .returning(|| clientState_t::CS_ACTIVE);
-                mock_client
-                    .expect_get_user_info()
-                    .returning(|| r"\name\Mocked Player".into());
-                mock_client.expect_get_steam_id().returning(|| 1235);
-                mock_client
-            });
-        let game_entity_try_from_ctx = MockGameEntity::from_context();
-        game_entity_try_from_ctx
-            .expect()
-            .with(predicate::always())
-            .returning(|_client_id| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity
-                    .expect_get_player_name()
-                    .returning(|| "Mocked Player".to_string());
-                mock_game_entity
-                    .expect_get_team()
-                    .returning(|| team_t::TEAM_SPECTATOR);
-                mock_game_entity
-                    .expect_get_privileges()
-                    .returning(|| privileges_t::PRIV_NONE);
-                mock_game_entity
-            });
 
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", raw_cvar));
         let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
