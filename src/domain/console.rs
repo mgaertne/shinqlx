@@ -24,6 +24,15 @@ impl core::error::Error for ConsoleError {}
 pub(crate) trait Console: Send + Sync {
     /// Executes the command as if it was typed on the server console.
     fn execute(&self, command: &str) -> Result<(), ConsoleError>;
+
+    /// Registers a console command whose handling is passed on to the Python plugins.
+    fn add_python_command(&self, name: &str) -> Result<(), ConsoleError>;
+
+    /// Sends the server command to all clients.
+    fn broadcast(&self, command: &str) -> Result<(), ConsoleError>;
+
+    /// Prints the text on the server console.
+    fn print(&self, text: &str) -> Result<(), ConsoleError>;
 }
 
 #[cfg(test)]
@@ -43,6 +52,9 @@ pub(crate) mod memory {
     pub(crate) struct MemoryConsole {
         executed: Arc<Mutex<Vec<String>>>,
         expected: Arc<Mutex<Vec<String>>>,
+        python_commands: Arc<Mutex<Vec<String>>>,
+        broadcasts: Arc<Mutex<Vec<String>>>,
+        printed: Arc<Mutex<Vec<String>>>,
     }
 
     impl MemoryConsole {
@@ -64,6 +76,21 @@ pub(crate) mod memory {
             assert_eq!(executed, expected, "executed console commands");
         }
 
+        /// The names of the registered Python commands in registration order.
+        pub(crate) fn python_commands(&self) -> Vec<String> {
+            self.python_commands.lock().clone()
+        }
+
+        /// The server commands sent to all clients in the order they were sent.
+        pub(crate) fn broadcasts(&self) -> Vec<String> {
+            self.broadcasts.lock().clone()
+        }
+
+        /// The texts printed on the console in the order they were printed.
+        pub(crate) fn printed(&self) -> Vec<String> {
+            self.printed.lock().clone()
+        }
+
         /// The commands in the order they were executed.
         pub(crate) fn executed(&self) -> Vec<String> {
             self.executed.lock().clone()
@@ -73,6 +100,21 @@ pub(crate) mod memory {
     impl Console for MemoryConsole {
         fn execute(&self, command: &str) -> Result<(), ConsoleError> {
             self.executed.lock().push(command.to_owned());
+            Ok(())
+        }
+
+        fn add_python_command(&self, name: &str) -> Result<(), ConsoleError> {
+            self.python_commands.lock().push(name.to_owned());
+            Ok(())
+        }
+
+        fn broadcast(&self, command: &str) -> Result<(), ConsoleError> {
+            self.broadcasts.lock().push(command.to_owned());
+            Ok(())
+        }
+
+        fn print(&self, text: &str) -> Result<(), ConsoleError> {
+            self.printed.lock().push(text.to_owned());
             Ok(())
         }
     }

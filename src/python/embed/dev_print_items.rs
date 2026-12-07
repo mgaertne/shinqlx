@@ -1,11 +1,9 @@
 use tap::TryConv;
 
 use crate::{
-    engine::{
-        ComPrintf, SendServerCommand, qagame::game_entity::entity_id_limit, types::entityType_t,
-    },
+    composition,
+    engine::{qagame::game_entity::entity_id_limit, types::entityType_t},
     prelude::*,
-    python,
     python::prelude::*,
 };
 
@@ -37,29 +35,21 @@ pub(crate) fn pyshinqlx_dev_print_items(py: Python<'_>) -> PyResult<()> {
             .map(String::as_str)
             .collect::<Vec<_>>();
 
-        python::with_main_engine(|main_engine| {
-            if printed_items.is_empty() {
-                main_engine
-                    .send_server_command(None::<Client>, "print \"No items found in the map\n\"");
-                return Ok(());
-            }
-            main_engine.send_server_command(
-                None::<Client>,
-                &format!("print \"{}\n\"", printed_items.join("\n")),
-            );
+        let console = composition::console();
+        if printed_items.is_empty() {
+            console.broadcast("print \"No items found in the map\n\"")?;
+            return Ok(());
+        }
+        console.broadcast(&format!("print \"{}\n\"", printed_items.join("\n")))?;
 
-            if formatted_items.len() > printed_items.len() {
-                main_engine.send_server_command(
-                    None::<Client>,
-                    "print \"Check server console for other items\n\"\n",
-                );
-                for item in formatted_items.iter().skip(printed_items.len()) {
-                    main_engine.com_printf(item);
-                }
+        if formatted_items.len() > printed_items.len() {
+            console.broadcast("print \"Check server console for other items\n\"\n")?;
+            for item in formatted_items.iter().skip(printed_items.len()) {
+                console.print(item)?;
             }
+        }
 
-            Ok(())
-        })
+        Ok(())
     })
 }
 
@@ -135,17 +125,16 @@ mod dev_print_items_tests {
             mock_game_entity
         });
 
-        MockEngineBuilder::default()
-            .with_send_server_command(
-                |opt_client, cmd| {
-                    opt_client.is_none() && cmd == "print \"No items found in the map\n\""
-                },
-                1,
-            )
-            .run(|| {
-                let result = Python::attach(pyshinqlx_dev_print_items);
-                assert!(result.is_ok());
-            });
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
+        let result = Python::attach(pyshinqlx_dev_print_items);
+
+        assert!(result.is_ok());
+        assert_eq!(
+            console.broadcasts(),
+            ["print \"No items found in the map\n\""]
+        );
     }
 
     #[rstest]
@@ -175,17 +164,16 @@ mod dev_print_items_tests {
             mock_game_entity
         });
 
-        MockEngineBuilder::default()
-            .with_send_server_command(
-                |opt_client, cmd| {
-                    opt_client.is_none() && cmd == "print \"No items found in the map\n\""
-                },
-                1,
-            )
-            .run(|| {
-                let result = Python::attach(pyshinqlx_dev_print_items);
-                assert!(result.is_ok());
-            });
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
+        let result = Python::attach(pyshinqlx_dev_print_items);
+
+        assert!(result.is_ok());
+        assert_eq!(
+            console.broadcasts(),
+            ["print \"No items found in the map\n\""]
+        );
     }
 
     #[rstest]
@@ -221,17 +209,16 @@ mod dev_print_items_tests {
             mock_game_entity
         });
 
-        MockEngineBuilder::default()
-            .with_send_server_command(
-                |opt_client, cmd| {
-                    opt_client.is_none() && cmd == "print \"2 super important entity\n\""
-                },
-                1,
-            )
-            .run(|| {
-                let result = Python::attach(pyshinqlx_dev_print_items);
-                assert!(result.is_ok());
-            });
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
+        let result = Python::attach(pyshinqlx_dev_print_items);
+
+        assert!(result.is_ok());
+        assert_eq!(
+            console.broadcasts(),
+            ["print \"2 super important entity\n\""]
+        );
     }
 
     #[rstest]
@@ -257,27 +244,22 @@ mod dev_print_items_tests {
             mock_game_entity
         });
 
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::always(), 1..)
-            .with_send_server_command(
-                |opt_client, cmd| {
-                    opt_client.is_none()
-                        && cmd.starts_with(
-                            "print \"0 super important entity 0\n1 super important entity 1\n",
-                        )
-                },
-                1,
-            )
-            .with_send_server_command(
-                |opt_client, cmd| {
-                    opt_client.is_none()
-                        && cmd == "print \"Check server console for other items\n\"\n"
-                },
-                1,
-            )
-            .run(|| {
-                let result = Python::attach(pyshinqlx_dev_print_items);
-                assert!(result.is_ok());
-            });
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
+        let result = Python::attach(pyshinqlx_dev_print_items);
+
+        assert!(result.is_ok());
+        let broadcasts = console.broadcasts();
+        assert_eq!(broadcasts.len(), 2);
+        assert!(
+            broadcasts[0]
+                .starts_with("print \"0 super important entity 0\n1 super important entity 1\n")
+        );
+        assert_eq!(
+            broadcasts[1],
+            "print \"Check server console for other items\n\"\n"
+        );
+        assert!(!console.printed().is_empty());
     }
 }

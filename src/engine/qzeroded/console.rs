@@ -18,10 +18,13 @@ use {
 use crate::engine::{mock_quake_functions, test_helpers};
 use crate::{
     MAIN_ENGINE,
+    commands::cmd_py_command,
     domain::console::{Console, ConsoleError},
     engine::{
-        QuakeLiveEngine, QuakeLiveEngineError, patterns::QuakeLiveFunction, types::cbufExec_t,
+        Client, QuakeLiveEngine, QuakeLiveEngineError, SendServerCommand,
+        patterns::QuakeLiveFunction, types::cbufExec_t,
     },
+    prelude::QuakeLiveEngine as MainEngine,
 };
 
 pub(crate) trait AddCommand<T: AsRef<str>> {
@@ -364,24 +367,41 @@ impl<T: AsRef<str>> ConsoleCommand<T> for QuakeLiveEngine {
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct EngineConsole;
 
+fn with_main_engine(action: impl FnOnce(&MainEngine)) -> Result<(), ConsoleError> {
+    MAIN_ENGINE
+        .load()
+        .as_ref()
+        .map(|main_engine| action(main_engine))
+        .ok_or_else(|| {
+            cold_path();
+            ConsoleError::EngineUnavailable
+        })
+}
+
 impl Console for EngineConsole {
     fn execute(&self, command: &str) -> Result<(), ConsoleError> {
-        MAIN_ENGINE
-            .load()
-            .as_ref()
-            .map(|main_engine| main_engine.execute_console_command(command))
-            .ok_or_else(|| {
-                cold_path();
-                ConsoleError::EngineUnavailable
-            })
+        with_main_engine(|main_engine| main_engine.execute_console_command(command))
+    }
+
+    fn add_python_command(&self, name: &str) -> Result<(), ConsoleError> {
+        with_main_engine(|main_engine| main_engine.add_command(name, cmd_py_command))
+    }
+
+    fn broadcast(&self, command: &str) -> Result<(), ConsoleError> {
+        with_main_engine(|main_engine| main_engine.send_server_command(None::<Client>, command))
+    }
+
+    fn print(&self, text: &str) -> Result<(), ConsoleError> {
+        with_main_engine(|main_engine| main_engine.com_printf(text))
     }
 }
 
 #[cfg(test)]
 mod engine_console_tests {
+    use mockall::predicate;
     use pretty_assertions::assert_eq;
 
-    use super::{Console, ConsoleError, EngineConsole};
+    use super::{Console, ConsoleError, EngineConsole, cmd_py_command};
     use crate::test_prelude::*;
 
     #[test]
@@ -408,6 +428,47 @@ mod engine_console_tests {
             .run(|| {
                 assert_eq!(EngineConsole.execute("pause"), Ok(()));
             });
+    }
+
+    #[test]
+    #[serial]
+    fn the_other_operations_without_engine_report_it() {
+        let unavailable = Err(ConsoleError::EngineUnavailable);
+
+        assert_eq!(EngineConsole.add_python_command("asdf"), unavailable);
+        assert_eq!(EngineConsole.broadcast("print \"hi\n\""), unavailable);
+        assert_eq!(EngineConsole.print("hi"), unavailable);
+    }
+
+    #[test]
+    #[serial]
+    fn add_python_command_registers_the_python_handler() {
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine
+                    .expect_add_command()
+                    .withf(|cmd, &func| {
+                        cmd == "asdf" && func as usize == cmd_py_command as *const () as usize
+                    })
+                    .times(1);
+            })
+            .run(|| assert_eq!(EngineConsole.add_python_command("asdf"), Ok(())));
+    }
+
+    #[test]
+    #[serial]
+    fn broadcast_sends_the_server_command_to_all_clients() {
+        MockEngineBuilder::default()
+            .with_send_server_command(|client, cmd| client.is_none() && cmd == "print \"hi\n\"", 1)
+            .run(|| assert_eq!(EngineConsole.broadcast("print \"hi\n\""), Ok(())));
+    }
+
+    #[test]
+    #[serial]
+    fn print_writes_to_the_server_console() {
+        MockEngineBuilder::default()
+            .with_com_printf(predicate::eq("hi"), 1)
+            .run(|| assert_eq!(EngineConsole.print("hi"), Ok(())));
     }
 }
 

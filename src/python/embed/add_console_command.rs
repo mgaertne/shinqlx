@@ -1,16 +1,10 @@
-use crate::{commands::cmd_py_command, engine::AddCommand, python, python::prelude::*};
+use crate::{composition, python::prelude::*};
 
 /// Adds a console command that will be handled by Python code.
 #[pyfunction]
 #[pyo3(name = "add_console_command")]
 pub(crate) fn pyshinqlx_add_console_command(py: Python<'_>, command: &str) -> PyResult<()> {
-    py.detach(|| {
-        python::with_main_engine(|main_engine| {
-            main_engine.add_command(command, cmd_py_command);
-
-            Ok(())
-        })
-    })
+    py.detach(|| Ok(composition::console().add_python_command(command)?))
 }
 
 #[cfg(test)]
@@ -18,7 +12,6 @@ mod add_console_command_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use super::cmd_py_command;
     use crate::{
         python::{embed::pyshinqlx_add_console_command, prelude::*},
         test_prelude::*,
@@ -38,18 +31,12 @@ mod add_console_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn add_console_command_adds_py_command_to_main_engine(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_add_command()
-                    .withf(|cmd, &func| {
-                        cmd == "asdf" && func as usize == cmd_py_command as *const () as usize
-                    })
-                    .times(1);
-            })
-            .run(|| {
-                let result = Python::attach(|py| pyshinqlx_add_console_command(py, "asdf"));
-                assert!(result.is_ok());
-            });
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+
+        let result = Python::attach(|py| pyshinqlx_add_console_command(py, "asdf"));
+
+        assert!(result.is_ok());
+        assert_eq!(console.python_commands(), ["asdf"]);
     }
 }

@@ -12,7 +12,7 @@ use crate::hooks::mock_hooks::shinqlx_set_configstring;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_set_configstring;
 use crate::{
-    MAIN_ENGINE, composition,
+    composition,
     domain::{
         configstring::{ConfigstringError, ConfigstringStore},
         console::ConsoleError,
@@ -20,24 +20,8 @@ use crate::{
         players::PlayersError,
     },
     engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
-    prelude::QuakeLiveEngine,
     python::{PlayerRef, prelude::*},
 };
-
-/// Runs the action with the main engine or raises an `EnvironmentError` if it is not set.
-pub(crate) fn with_main_engine<T>(
-    action: impl FnOnce(&QuakeLiveEngine) -> PyResult<T>,
-) -> PyResult<T> {
-    MAIN_ENGINE.load().as_ref().map_or_else(
-        || {
-            cold_path();
-            Err(PyEnvironmentError::new_err(
-                "main quake live engine not set",
-            ))
-        },
-        |main_engine| action(main_engine),
-    )
-}
 
 impl From<CvarError> for PyErr {
     fn from(error: CvarError) -> Self {
