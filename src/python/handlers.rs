@@ -3454,7 +3454,7 @@ for event in frame_tasks.queue:
     }
 }
 
-static IS_FIRST_GAME: AtomicBool = AtomicBool::new(true);
+pub(crate) static IS_FIRST_GAME: AtomicBool = AtomicBool::new(true);
 
 fn try_handle_new_game(py: Python<'_>, is_restart: bool) -> PyResult<()> {
     let shinqlx_module = py.import(intern!(py, "shinqlx"))?;

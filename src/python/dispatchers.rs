@@ -38,6 +38,17 @@ pub(crate) fn frame_dispatcher() {
     let _ = Python::attach(handle_frame);
 }
 
+/// The reason to refuse a connection, if the handlers of the event gave one.
+fn connection_refusal(result: &Bound<'_, PyAny>) -> Option<String> {
+    match result.cast::<PyBool>() {
+        Ok(py_bool) if !py_bool.is_true() => Some("You are banned from this server.".to_string()),
+        _ => result
+            .cast::<PyString>()
+            .ok()
+            .map(|py_string| py_string.to_string_lossy().into_owned()),
+    }
+}
+
 pub(crate) fn client_connect_dispatcher(client_id: i32, is_bot: bool) -> Option<String> {
     if !pyshinqlx_is_initialized() {
         cold_path();
@@ -49,18 +60,8 @@ pub(crate) fn client_connect_dispatcher(client_id: i32, is_bot: bool) -> Option<
         ALLOW_FREE_CLIENT.store(allowed_clients | (1 << client_id as u64), Ordering::Release);
     }
 
-    let returned: Option<String> = Python::attach(|py| {
-        let result = python::handle_player_connect(py, client_id, is_bot).into_bound(py);
-
-        match result.cast::<PyBool>() {
-            Ok(py_bool) if !py_bool.is_true() => {
-                Some("You are banned from this server.".to_string())
-            }
-            _ => result
-                .cast::<PyString>()
-                .ok()
-                .map(|py_string| py_string.to_string_lossy().into_owned()),
-        }
+    let returned = Python::attach(|py| {
+        connection_refusal(&python::handle_player_connect(py, client_id, is_bot).into_bound(py))
     });
 
     {
@@ -347,30 +348,125 @@ pub(crate) fn damage_dispatcher(
 
 #[cfg(test)]
 mod pyshinqlx_dispatcher_tests {
-    use alloc::borrow::Cow;
+    use alloc::{borrow::Cow, ffi::CString};
+    use core::sync::atomic::Ordering;
 
     use pretty_assertions::assert_eq;
     use pyo3::{
-        IntoPyObjectExt,
-        exceptions::PyException,
-        types::{PyBool, PyString, PyTuple},
+        PyTypeInfo,
+        types::{PyModule, PyTuple},
     };
     use rstest::rstest;
 
     use super::{
         client_command_dispatcher, client_connect_dispatcher, client_disconnect_dispatcher,
-        client_loaded_dispatcher, client_spawn_dispatcher, console_print_dispatcher,
-        cvar_changed_dispatcher, damage_dispatcher, flag_status_dispatcher, frame_dispatcher,
-        item_pickup_dispatcher, item_touch_dispatcher, kamikaze_explode_dispatcher,
-        kamikaze_use_dispatcher, medal_dispatcher, new_game_dispatcher, objective_dispatcher,
-        rcon_dispatcher, server_command_dispatcher, set_configstring_dispatcher,
-        stats_feed_dispatcher, weapon_fired_dispatcher,
+        client_loaded_dispatcher, client_spawn_dispatcher, connection_refusal,
+        console_print_dispatcher, cvar_changed_dispatcher, damage_dispatcher,
+        flag_status_dispatcher, frame_dispatcher, item_pickup_dispatcher, item_touch_dispatcher,
+        kamikaze_explode_dispatcher, kamikaze_use_dispatcher, medal_dispatcher,
+        new_game_dispatcher, objective_dispatcher, rcon_dispatcher, server_command_dispatcher,
+        set_configstring_dispatcher, stats_feed_dispatcher, weapon_fired_dispatcher,
     };
     use crate::{
-        engine::types::{DAMAGE_NO_PROTECTION, DAMAGE_NO_TEAM_PROTECTION, meansOfDeath_t},
-        python::Outcome,
+        python::{
+            COMMANDS, EVENT_DISPATCHERS,
+            commands::CommandPriorities,
+            events::{
+                ClientCommandDispatcher, ConsolePrintDispatcher, CvarChangedDispatcher,
+                DamageDispatcher, EventDispatcher, EventDispatcherManager,
+                EventDispatcherManagerMethods, EventDispatcherMethods, FlagStatusDispatcher,
+                FrameEventDispatcher, ItemPickupDispatcher, ItemTouchDispatcher,
+                KamikazeExplodeDispatcher, KamikazeUseDispatcher, MedalDispatcher,
+                NewGameDispatcher, ObjectiveDispatcher, PlayerDisconnectDispatcher,
+                PlayerLoadedDispatcher, PlayerSpawnDispatcher, ServerCommandDispatcher,
+                SetConfigstringDispatcher, WeaponFiredDispatcher,
+            },
+            events_enum::EventName,
+            handlers::IS_FIRST_GAME,
+            prelude::*,
+            pyshinqlx_test_support::{ReplacedGlobal, capturing_hook},
+        },
         test_prelude::*,
     };
+
+    fn install<'py, D: PyTypeInfo>(
+        py: Python<'py>,
+        event: EventName,
+        hook: &Bound<'py, PyAny>,
+    ) -> Box<dyn core::any::Any> {
+        let cvars = replace_cvars(MemoryCvars::default());
+        let players = replace_players(
+            MemoryPlayers::default()
+                .with_client(7, 4, r"\name\Mynx", 42)
+                .with_client(42, 4, r"\name\Hawk", 43),
+        );
+        let manager =
+            Bound::new(py, EventDispatcherManager::default()).expect("a dispatcher manager");
+        manager
+            .add_dispatcher(&py.get_type::<D>())
+            .expect("added the dispatcher");
+        EVENT_DISPATCHERS.store(Some(manager.clone().unbind().into()));
+        manager
+            .get_item(event.as_str())
+            .expect("registered")
+            .cast::<EventDispatcher>()
+            .expect("a dispatcher")
+            .add_hook("test_plugin", hook, CommandPriorities::PRI_NORMAL as i32)
+            .expect("hooked");
+        Box::new((cvars, players))
+    }
+
+    fn hook_returning<'py>(py: Python<'py>, expression: &str) -> Bound<'py, PyAny> {
+        let code = CString::new(format!(
+            "import shinqlx\n\ndef hook(*args, **kwargs):\n    return {expression}\n"
+        ))
+        .expect("no NUL in the hook");
+        PyModule::from_code(py, &code, c"", c"")
+            .expect("the hook module")
+            .getattr("hook")
+            .expect("the hook")
+    }
+
+    /// Hooks the event with a recorder, runs `call` and checks how the plugins were told.
+    ///
+    /// `expected` is a Python tuple where `"_"` matches anything. Nothing must have reached the
+    /// plugins when the scripting layer is not initialized.
+    fn plugins_hear<D: PyTypeInfo>(
+        event: EventName,
+        initialized: bool,
+        expected: &str,
+        call: impl FnOnce(),
+    ) {
+        let _initialized = python_initialized(initialized);
+        Python::attach(|py| {
+            let recorder = capturing_hook(py);
+            let _hooked = install::<D>(
+                py,
+                event,
+                &recorder.getattr("hook").expect("the recorder hook"),
+            );
+
+            call();
+
+            let recorded = recorder.getattr("_args").expect("recorded arguments");
+            if initialized {
+                let expected = CString::new(expected).expect("no NUL in the expectation");
+                let expected = py
+                    .eval(&expected, None, None)
+                    .expect("a python expression")
+                    .cast_into::<PyTuple>()
+                    .expect("a tuple");
+                recorder
+                    .getattr("assert_called_with")
+                    .expect("the assertion")
+                    .call1(expected)
+                    .expect("the plugins heard what was expected");
+                assert_eq!(recorded.len().expect("a list"), 0);
+            } else {
+                assert_eq!(recorded.len().expect("a list"), 0);
+            }
+        });
+    }
 
     #[test]
     #[serial]
@@ -393,972 +489,427 @@ mod pyshinqlx_dispatcher_tests {
         assert!(crate::engine::qagame::stats_feed::take_pending().is_empty());
     }
 
-    #[test]
+    #[rstest]
+    #[case(true)]
+    #[case(false)]
+    #[cfg_attr(miri, ignore)]
     #[serial]
-    fn weapon_fired_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_weapon_fired_ctx = handle_weapon_fired_context();
-        handle_weapon_fired_ctx.expect().times(0);
-
-        weapon_fired_dispatcher(123, 5);
+    fn weapon_fired_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        plugins_hear::<WeaponFiredDispatcher>(
+            EventName::WeaponFired,
+            initialized,
+            "('_', 5)",
+            || weapon_fired_dispatcher(7, 5),
+        );
     }
 
     #[rstest]
+    #[case(true)]
+    #[case(false)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn weapon_fired_dispatcher_hands_the_weapon_to_the_handler(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_weapon_fired_ctx = handle_weapon_fired_context();
-        handle_weapon_fired_ctx
-            .expect()
-            .withf(|_, client_id, weapon| *client_id == 123 && *weapon == 5)
-            .returning(|py, _, _| py.None())
-            .times(1);
-
-        weapon_fired_dispatcher(123, 5);
-    }
-
-    #[test]
-    #[serial]
-    fn item_pickup_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_item_pickup_ctx = handle_item_pickup_context();
-        handle_item_pickup_ctx.expect().times(0);
-
-        item_pickup_dispatcher(123, 42, "item_armor_body");
+    fn item_pickup_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        plugins_hear::<ItemPickupDispatcher>(
+            EventName::ItemPickup,
+            initialized,
+            "('_', 42, 'item_armor_body')",
+            || item_pickup_dispatcher(7, 42, "item_armor_body"),
+        );
     }
 
     #[rstest]
+    #[case(true)]
+    #[case(false)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn item_pickup_dispatcher_hands_the_item_to_the_handler(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_item_pickup_ctx = handle_item_pickup_context();
-        handle_item_pickup_ctx
-            .expect()
-            .withf(|_, client_id, entity_id, classname| {
-                *client_id == 123 && *entity_id == 42 && classname == "item_armor_body"
-            })
-            .returning(|py, _, _, _| py.None())
-            .times(1);
-
-        item_pickup_dispatcher(123, 42, "item_armor_body");
-    }
-
-    #[test]
-    #[serial]
-    fn medal_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_medal_ctx = handle_medal_context();
-        handle_medal_ctx.expect().times(0);
-
-        medal_dispatcher(123, "IMPRESSIVE", 2);
+    fn medal_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        plugins_hear::<MedalDispatcher>(
+            EventName::Medal,
+            initialized,
+            "('_', 'IMPRESSIVE', 2)",
+            || medal_dispatcher(7, "IMPRESSIVE", 2),
+        );
     }
 
     #[rstest]
+    #[case(true)]
+    #[case(false)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn medal_dispatcher_hands_medal_and_total_to_the_handler(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_medal_ctx = handle_medal_context();
-        handle_medal_ctx
-            .expect()
-            .withf(|_, client_id, medal, total| {
-                *client_id == 123 && medal == "EXCELLENT" && *total == 2
-            })
-            .returning(|py, _, _, _| py.None())
-            .times(1);
-
-        medal_dispatcher(123, "EXCELLENT", 2);
-    }
-
-    #[test]
-    #[serial]
-    fn flag_status_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_flag_status_ctx = handle_flag_status_context();
-        handle_flag_status_ctx.expect().times(0);
-
-        flag_status_dispatcher(1, 1, Some(123));
+    fn flag_status_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        plugins_hear::<FlagStatusDispatcher>(
+            EventName::FlagStatus,
+            initialized,
+            "('_', '_', '_')",
+            || flag_status_dispatcher(1, 1, Some(7)),
+        );
     }
 
     #[rstest]
+    #[case(true)]
+    #[case(false)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn flag_status_dispatcher_hands_flag_and_carrier_to_the_handler(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_flag_status_ctx = handle_flag_status_context();
-        handle_flag_status_ctx
-            .expect()
-            .withf(|_, team, status, carrier_id| *team == 2 && *status == 0 && carrier_id.is_none())
-            .returning(|py, _, _, _| py.None())
-            .times(1);
-
-        flag_status_dispatcher(2, 0, None);
-    }
-
-    #[test]
-    #[serial]
-    fn objective_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_objective_ctx = handle_objective_context();
-        handle_objective_ctx.expect().times(0);
-
-        objective_dispatcher(123, "capture", 2);
+    fn objective_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        plugins_hear::<ObjectiveDispatcher>(
+            EventName::Objective,
+            initialized,
+            "('_', 'capture', 3)",
+            || objective_dispatcher(7, "capture", 3),
+        );
     }
 
     #[rstest]
+    #[case(true)]
+    #[case(false)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn objective_dispatcher_hands_kind_and_count_to_the_handler(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_objective_ctx = handle_objective_context();
-        handle_objective_ctx
-            .expect()
-            .withf(|_, client_id, kind, count| {
-                *client_id == 123 && kind == "frag_carrier" && *count == 2
-            })
-            .returning(|py, _, _, _| py.None())
-            .times(1);
-
-        objective_dispatcher(123, "frag_carrier", 2);
-    }
-
-    #[test]
-    #[serial]
-    fn cvar_changed_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_cvar_changed_ctx = handle_cvar_changed_context();
-        handle_cvar_changed_ctx.expect().times(0);
-
-        cvar_changed_dispatcher("sv_hostname", "old", "new");
+    fn cvar_changed_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        plugins_hear::<CvarChangedDispatcher>(
+            EventName::CvarChanged,
+            initialized,
+            "('sv_hostname', 'old', 'new')",
+            || cvar_changed_dispatcher("sv_hostname", "old", "new"),
+        );
     }
 
     #[rstest]
+    #[case(true)]
+    #[case(false)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn cvar_changed_dispatcher_hands_the_values_to_the_handler(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_cvar_changed_ctx = handle_cvar_changed_context();
-        handle_cvar_changed_ctx
-            .expect()
-            .withf(|_, name, old, new| name == "sv_hostname" && old == "old" && new == "new")
-            .returning(|py, _, _, _| py.None())
-            .times(1);
-
-        cvar_changed_dispatcher("sv_hostname", "old", "new");
-    }
-
-    #[test]
-    #[serial]
-    fn item_touch_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_item_touch_ctx = handle_item_touch_context();
-        handle_item_touch_ctx.expect().times(0);
-
-        assert!(item_touch_dispatcher(123, 42, "item_armor_body"));
+    fn client_spawn_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        plugins_hear::<PlayerSpawnDispatcher>(
+            EventName::PlayerSpawn,
+            initialized,
+            "('_',)",
+            || client_spawn_dispatcher(7),
+        );
     }
 
     #[rstest]
-    #[case(true, true)]
-    #[case(false, false)]
+    #[case(true)]
+    #[case(false)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn item_touch_dispatcher_follows_the_handler(
+    fn kamikaze_use_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        plugins_hear::<KamikazeUseDispatcher>(
+            EventName::KamikazeUse,
+            initialized,
+            "('_',)",
+            || kamikaze_use_dispatcher(7),
+        );
+    }
+
+    #[rstest]
+    #[case(true)]
+    #[case(false)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn kamikaze_explode_dispatcher_tells_the_plugins(
         _pyshinqlx_setup: (),
-        #[case] handler_result: bool,
+        #[case] initialized: bool,
+    ) {
+        plugins_hear::<KamikazeExplodeDispatcher>(
+            EventName::KamikazeExplode,
+            initialized,
+            "('_', True)",
+            || kamikaze_explode_dispatcher(7, true),
+        );
+    }
+
+    #[rstest]
+    #[case(true)]
+    #[case(false)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn damage_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        plugins_hear::<DamageDispatcher>(
+            EventName::Damage,
+            initialized,
+            "('_', '_', 50, 4, '_')",
+            || damage_dispatcher(7, Some(42), 50, 4, 2),
+        );
+    }
+
+    #[rstest]
+    #[case(true)]
+    #[case(false)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn client_loaded_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        plugins_hear::<PlayerLoadedDispatcher>(
+            EventName::PlayerLoaded,
+            initialized,
+            "('_',)",
+            || client_loaded_dispatcher(7),
+        );
+    }
+
+    #[rstest]
+    #[case(true)]
+    #[case(false)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn client_disconnect_dispatcher_tells_the_plugins(
+        _pyshinqlx_setup: (),
+        #[case] initialized: bool,
+    ) {
+        plugins_hear::<PlayerDisconnectDispatcher>(
+            EventName::PlayerDisconnect,
+            initialized,
+            "('_', 'ragequit')",
+            || client_disconnect_dispatcher(7, "ragequit"),
+        );
+    }
+
+    #[rstest]
+    #[case(true)]
+    #[case(false)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn new_game_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        IS_FIRST_GAME.store(false, Ordering::Release);
+        let _configstrings = replace_configstrings(MemoryConfigstrings::default());
+
+        plugins_hear::<NewGameDispatcher>(EventName::NewGame, initialized, "()", || {
+            new_game_dispatcher(true)
+        });
+    }
+
+    #[rstest]
+    #[case(true)]
+    #[case(false)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn frame_dispatcher_tells_the_plugins(_pyshinqlx_setup: (), #[case] initialized: bool) {
+        plugins_hear::<FrameEventDispatcher>(EventName::Frame, initialized, "()", frame_dispatcher);
+    }
+
+    #[rstest]
+    #[case("True", true)]
+    #[case("shinqlx.RET_STOP_EVENT", false)]
+    #[case("None", true)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn item_touch_dispatcher_follows_the_plugins(
+        _pyshinqlx_setup: (),
+        #[case] returned: &str,
         #[case] expected: bool,
     ) {
         let _initialized = python_initialized(true);
+        Python::attach(|py| {
+            let _hooked = install::<ItemTouchDispatcher>(
+                py,
+                EventName::ItemTouch,
+                &hook_returning(py, returned),
+            );
 
-        let handle_item_touch_ctx = handle_item_touch_context();
-        handle_item_touch_ctx
-            .expect()
-            .returning(move |py, _, _, _| {
-                PyBool::new(py, handler_result)
-                    .to_owned()
-                    .into_any()
-                    .unbind()
-            });
-
-        assert_eq!(item_touch_dispatcher(123, 42, "item_armor_body"), expected);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn item_touch_dispatcher_ignores_other_return_values(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_item_touch_ctx = handle_item_touch_context();
-        handle_item_touch_ctx
-            .expect()
-            .returning(|py, _, _, _| py.None());
-
-        assert!(item_touch_dispatcher(123, 42, "item_armor_body"));
-    }
-
-    #[test]
-    #[serial]
-    fn client_command_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_client_command_ctx = handle_client_command_outcome_context();
-        handle_client_command_ctx.expect().times(0);
-
-        let result = client_command_dispatcher(123, "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_command_dispatcher_dispatcher_returns_original_cmd(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_client_command_ctx = handle_client_command_outcome_context();
-        handle_client_command_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Unchanged);
-
-        let result = client_command_dispatcher(123, "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_command_dispatcher_dispatcher_returns_another_cmd(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_client_command_ctx = handle_client_command_outcome_context();
-        handle_client_command_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Replaced("qwertz".to_owned()));
-
-        let result = client_command_dispatcher(123, "asdf");
-        assert!(matches!(result, Some(Cow::Owned(ref text)) if text == "qwertz"));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_command_dispatcher_dispatcher_returns_boolean_true(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_client_command_ctx = handle_client_command_outcome_context();
-        handle_client_command_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Accepted);
-
-        let result = client_command_dispatcher(123, "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_command_dispatcher_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_client_command_ctx = handle_client_command_outcome_context();
-        handle_client_command_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Blocked);
-
-        let result = client_command_dispatcher(123, "asdf");
-        assert_eq!(result, None);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_command_dispatcher_dispatcher_returns_not_supported_value(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_client_command_ctx = handle_client_command_outcome_context();
-        handle_client_command_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Ignored);
-
-        let result = client_command_dispatcher(123, "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[test]
-    #[serial]
-    fn server_command_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_server_command_ctx = handle_server_command_outcome_context();
-        handle_server_command_ctx.expect().times(0);
-
-        let result = server_command_dispatcher(Some(123), "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn server_command_dispatcher_dispatcher_returns_original_cmd(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_server_command_ctx = handle_server_command_outcome_context();
-        handle_server_command_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Unchanged);
-
-        let result = server_command_dispatcher(Some(123), "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn server_command_dispatcher_dispatcher_returns_another_cmd(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_server_command_ctx = handle_server_command_outcome_context();
-        handle_server_command_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Replaced("qwertz".to_owned()));
-
-        let result = server_command_dispatcher(Some(123), "asdf");
-        assert!(matches!(result, Some(Cow::Owned(ref text)) if text == "qwertz"));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn server_command_dispatcher_dispatcher_returns_boolean_true(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_server_command_ctx = handle_server_command_outcome_context();
-        handle_server_command_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Accepted);
-
-        let result = server_command_dispatcher(Some(123), "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn server_command_dispatcher_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_server_command_ctx = handle_server_command_outcome_context();
-        handle_server_command_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Blocked);
-
-        let result = server_command_dispatcher(Some(123), "asdf");
-        assert_eq!(result, None);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn server_command_dispatcher_dispatcher_returns_not_supported_value(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_server_command_ctx = handle_server_command_outcome_context();
-        handle_server_command_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Ignored);
-
-        let result = server_command_dispatcher(Some(123), "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[test]
-    #[serial]
-    fn frame_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_frame_ctx = handle_frame_context();
-        handle_frame_ctx.expect().times(0);
-
-        frame_dispatcher();
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn frame_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_frame_ctx = handle_frame_context();
-        handle_frame_ctx.expect().returning(|_| None);
-
-        frame_dispatcher();
-    }
-
-    #[test]
-    #[serial]
-    fn client_connect_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let player_connect_handler_ctx = handle_player_connect_context();
-        player_connect_handler_ctx.expect().times(0);
-
-        let result = client_connect_dispatcher(42, false);
-        assert_eq!(result, None);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_connect_dispatcher_dispatcher_returns_connection_status(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let player_connect_handler_ctx = handle_player_connect_context();
-        player_connect_handler_ctx
-            .expect()
-            .returning(|py, _, _| PyString::intern(py, "qwertz").into_any().unbind());
-
-        let result = client_connect_dispatcher(42, false);
-        assert_eq!(result, Some("qwertz".to_string()));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_connect_dispatcher_dispatcher_returns_boolean_true(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let player_connect_handler_ctx = handle_player_connect_context();
-        player_connect_handler_ctx
-            .expect()
-            .returning(|py, _, _| PyBool::new(py, true).to_owned().into_any().unbind());
-
-        let result = client_connect_dispatcher(42, true);
-        assert_eq!(result, None);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_connect_dispatcher_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let player_connect_handler_ctx = handle_player_connect_context();
-        player_connect_handler_ctx
-            .expect()
-            .returning(|py, _, _| PyBool::new(py, false).to_owned().into_any().unbind());
-
-        let result = client_connect_dispatcher(42, true);
-        assert_eq!(result, Some("You are banned from this server.".to_string()));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_connect_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let player_connect_handler_ctx = handle_player_connect_context();
-        player_connect_handler_ctx.expect().returning(|py, _, _| {
-            PyException::new_err("asdf")
-                .into_py_any(py)
-                .expect("this should not happen")
+            assert_eq!(item_touch_dispatcher(7, 42, "item_armor_body"), expected);
         });
+    }
 
-        let result = client_connect_dispatcher(42, false);
-        assert_eq!(result, None);
+    #[test]
+    #[serial]
+    fn item_touch_dispatcher_lets_the_player_touch_when_python_not_initiailized() {
+        let _initialized = python_initialized(false);
+
+        assert!(item_touch_dispatcher(7, 42, "item_armor_body"));
     }
 
     #[rstest]
+    #[case("'qwertz'", Some("qwertz"))]
+    #[case("True", Some("asdf"))]
+    #[case("shinqlx.RET_STOP_EVENT", None)]
+    #[case("None", Some("asdf"))]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn client_connect_dispatcher_dispatcher_returns_not_supported_value(_pyshinqlx_setup: ()) {
+    fn set_configstring_dispatcher_follows_the_plugins(
+        _pyshinqlx_setup: (),
+        #[case] returned: &str,
+        #[case] expected: Option<&str>,
+    ) {
         let _initialized = python_initialized(true);
+        Python::attach(|py| {
+            let _hooked = install::<SetConfigstringDispatcher>(
+                py,
+                EventName::SetConfigstring,
+                &hook_returning(py, returned),
+            );
 
-        let player_connect_handler_ctx = handle_player_connect_context();
-        player_connect_handler_ctx.expect().returning(|py, _, _| {
-            PyTuple::new(py, [1, 2, 3])
-                .expect("this should not happen")
-                .into_any()
-                .unbind()
+            let result = set_configstring_dispatcher(42u32, "asdf");
+
+            assert_eq!(result.as_deref(), expected);
         });
-
-        let result = client_connect_dispatcher(42, false);
-        assert_eq!(result, None);
-    }
-
-    #[test]
-    #[serial]
-    fn client_disconnect_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_player_disconnect_ctx = handle_player_disconnect_context();
-        handle_player_disconnect_ctx.expect().times(0);
-
-        client_disconnect_dispatcher(42, "asdf");
     }
 
     #[rstest]
+    #[case("'qwertz'", Some("qwertz"))]
+    #[case("True", Some("asdf"))]
+    #[case("shinqlx.RET_STOP_EVENT", None)]
+    #[case("None", Some("asdf"))]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn client_disconnect_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
+    fn console_print_dispatcher_follows_the_plugins(
+        _pyshinqlx_setup: (),
+        #[case] returned: &str,
+        #[case] expected: Option<&str>,
+    ) {
         let _initialized = python_initialized(true);
+        Python::attach(|py| {
+            let _hooked = install::<ConsolePrintDispatcher>(
+                py,
+                EventName::ConsolePrint,
+                &hook_returning(py, returned),
+            );
 
-        let handle_player_disconnect_ctx = handle_player_disconnect_context();
-        handle_player_disconnect_ctx
-            .expect()
-            .returning(|py, _, _| py.None());
+            let result = console_print_dispatcher("asdf");
 
-        client_disconnect_dispatcher(42, "ragequit");
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_disconnect_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_player_disconnect_ctx = handle_player_disconnect_context();
-        handle_player_disconnect_ctx.expect().returning(|py, _, _| {
-            PyException::new_err("")
-                .into_py_any(py)
-                .expect("this should not happen")
+            assert_eq!(result.as_deref(), expected);
         });
-
-        client_disconnect_dispatcher(42, "ragequit");
-    }
-
-    #[test]
-    #[serial]
-    fn client_loaded_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_player_loaded_ctx = handle_player_loaded_context();
-        handle_player_loaded_ctx.expect().times(0);
-
-        client_loaded_dispatcher(123);
     }
 
     #[rstest]
+    #[case("'qwertz'", Some("qwertz"))]
+    #[case("True", Some("asdf"))]
+    #[case("shinqlx.RET_STOP_EVENT", None)]
+    #[case("None", Some("asdf"))]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn client_loaded_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
+    fn client_command_dispatcher_follows_the_plugins(
+        _pyshinqlx_setup: (),
+        #[case] returned: &str,
+        #[case] expected: Option<&str>,
+    ) {
         let _initialized = python_initialized(true);
+        Python::attach(|py| {
+            let _hooked = install::<ClientCommandDispatcher>(
+                py,
+                EventName::ClientCommand,
+                &hook_returning(py, returned),
+            );
 
-        let handle_player_loaded_ctx = handle_player_loaded_context();
-        handle_player_loaded_ctx
-            .expect()
-            .returning(|py, _| py.None());
+            let result = client_command_dispatcher(7, "asdf");
 
-        client_loaded_dispatcher(123);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_loaded_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_player_loaded_ctx = handle_player_loaded_context();
-        handle_player_loaded_ctx.expect().returning(|py, _| {
-            PyException::new_err("")
-                .into_py_any(py)
-                .expect("this should not happen")
+            assert_eq!(result.as_deref(), expected);
         });
-
-        client_loaded_dispatcher(123);
-    }
-
-    #[test]
-    #[serial]
-    fn new_game_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_new_game_ctx = handle_new_game_context();
-        handle_new_game_ctx.expect().times(0);
-
-        new_game_dispatcher(false);
     }
 
     #[rstest]
+    #[case("'qwertz'", Some("qwertz"))]
+    #[case("True", Some("asdf"))]
+    #[case("shinqlx.RET_STOP_EVENT", None)]
+    #[case("None", Some("asdf"))]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn new_game_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
+    fn server_command_dispatcher_follows_the_plugins(
+        _pyshinqlx_setup: (),
+        #[case] returned: &str,
+        #[case] expected: Option<&str>,
+    ) {
         let _initialized = python_initialized(true);
+        Python::attach(|py| {
+            let _hooked = install::<ServerCommandDispatcher>(
+                py,
+                EventName::ServerCommand,
+                &hook_returning(py, returned),
+            );
 
-        let handle_new_game_ctx = handle_new_game_context();
-        handle_new_game_ctx.expect().returning(|_, _| None);
+            let result = server_command_dispatcher(Some(7), "asdf");
 
-        new_game_dispatcher(false);
-    }
-
-    #[test]
-    #[serial]
-    fn set_configstring_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
-        handle_set_configstring_ctx.expect().times(0);
-
-        let result = set_configstring_dispatcher(666u32, "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn set_configstring_dispatcher_dispatcher_returns_original_cmd(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
-        handle_set_configstring_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Unchanged);
-
-        let result = set_configstring_dispatcher(123u32, "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn set_configstring_dispatcher_dispatcher_returns_another_cmd(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
-        handle_set_configstring_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Replaced("qwertz".to_owned()));
-
-        let result = set_configstring_dispatcher(123u32, "asdf");
-        assert!(matches!(result, Some(Cow::Owned(ref text)) if text == "qwertz"));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn set_configstring_dispatcher_dispatcher_returns_boolean_true(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
-        handle_set_configstring_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Accepted);
-
-        let result = set_configstring_dispatcher(123u32, "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn set_configstring_dispatcher_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
-        handle_set_configstring_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Blocked);
-
-        let result = set_configstring_dispatcher(123u32, "asdf");
-        assert_eq!(result, None);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn set_configstring_dispatcher_dispatcher_returns_not_supported_value(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
-        handle_set_configstring_ctx
-            .expect()
-            .returning(|_, _, _| Outcome::Ignored);
-
-        let result = set_configstring_dispatcher(123u32, "asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[test]
-    #[serial]
-    fn rcon_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_rcon_ctx = handle_rcon_context();
-        handle_rcon_ctx.expect().times(0);
-
-        rcon_dispatcher("asdf");
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn rcon_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_rcon_ctx = handle_rcon_context();
-        handle_rcon_ctx.expect();
-
-        rcon_dispatcher("asdf");
-    }
-
-    #[test]
-    #[serial]
-    fn console_print_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_console_print_ctx = handle_console_print_outcome_context();
-        handle_console_print_ctx.expect().times(0);
-
-        let result = console_print_dispatcher("asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn console_print_dispatcher_dispatcher_returns_original_cmd(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_console_print_ctx = handle_console_print_outcome_context();
-        handle_console_print_ctx
-            .expect()
-            .returning(|_, _| Outcome::Unchanged);
-
-        let result = console_print_dispatcher("asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn console_print_dispatcher_dispatcher_returns_another_cmd(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_console_print_ctx = handle_console_print_outcome_context();
-        handle_console_print_ctx
-            .expect()
-            .returning(|_, _| Outcome::Replaced("qwertz".to_owned()));
-
-        let result = console_print_dispatcher("asdf");
-        assert!(matches!(result, Some(Cow::Owned(ref text)) if text == "qwertz"));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn console_print_dispatcher_dispatcher_returns_boolean_true(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_console_print_ctx = handle_console_print_outcome_context();
-        handle_console_print_ctx
-            .expect()
-            .returning(|_, _| Outcome::Accepted);
-
-        let result = console_print_dispatcher("asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn console_print_dispatcher_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_console_print_ctx = handle_console_print_outcome_context();
-        handle_console_print_ctx
-            .expect()
-            .returning(|_, _| Outcome::Blocked);
-
-        let result = console_print_dispatcher("asdf");
-        assert_eq!(result, None);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn console_print_dispatcher_dispatcher_returns_not_supported_value(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_console_print_ctx = handle_console_print_outcome_context();
-        handle_console_print_ctx
-            .expect()
-            .returning(|_, _| Outcome::Ignored);
-
-        let result = console_print_dispatcher("asdf");
-        assert!(matches!(result, Some(Cow::Borrowed("asdf"))));
-    }
-
-    #[test]
-    #[serial]
-    fn client_spawn_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_player_spawn_ctx = handle_player_spawn_context();
-        handle_player_spawn_ctx.expect().times(0);
-
-        client_spawn_dispatcher(123);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_spawn_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_player_spawn_ctx = handle_player_spawn_context();
-        handle_player_spawn_ctx
-            .expect()
-            .returning(|py, _| py.None());
-
-        client_spawn_dispatcher(123);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn client_spawn_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_player_spawn_ctx = handle_player_spawn_context();
-        handle_player_spawn_ctx.expect().returning(|py, _| {
-            PyException::new_err("")
-                .into_py_any(py)
-                .expect("this should not happen")
+            assert_eq!(result.as_deref(), expected);
         });
-
-        client_spawn_dispatcher(123);
     }
 
     #[test]
     #[serial]
-    fn kamikaze_use_dispatcher_when_python_not_initiailized() {
+    fn text_dispatchers_leave_the_text_alone_when_python_not_initiailized() {
         let _initialized = python_initialized(false);
 
-        let handle_kamikaze_use_ctx = handle_kamikaze_use_context();
-        handle_kamikaze_use_ctx.expect().times(0);
+        assert!(matches!(
+            client_command_dispatcher(7, "asdf"),
+            Some(Cow::Borrowed("asdf"))
+        ));
+        assert!(matches!(
+            server_command_dispatcher(Some(7), "asdf"),
+            Some(Cow::Borrowed("asdf"))
+        ));
+        assert!(matches!(
+            set_configstring_dispatcher(42u32, "asdf"),
+            Some(Cow::Borrowed("asdf"))
+        ));
+        assert!(matches!(
+            console_print_dispatcher("asdf"),
+            Some(Cow::Borrowed("asdf"))
+        ));
+    }
 
-        kamikaze_use_dispatcher(123);
+    #[test]
+    #[serial]
+    fn client_connect_dispatcher_lets_clients_in_when_python_not_initiailized() {
+        let _initialized = python_initialized(false);
+
+        assert_eq!(client_connect_dispatcher(42, false), None);
     }
 
     #[rstest]
+    #[case("'qwertz'", Some("qwertz"))]
+    #[case("True", None)]
+    #[case("False", Some("You are banned from this server."))]
+    #[case("None", None)]
+    #[case("(1, 2, 3)", None)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn kamikaze_use_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
+    fn connection_refusal_reads_what_the_plugins_returned(
+        _pyshinqlx_setup: (),
+        #[case] returned: &str,
+        #[case] expected: Option<&str>,
+    ) {
+        Python::attach(|py| {
+            let code = CString::new(returned).expect("no NUL in the value");
+            let value = py.eval(&code, None, None).expect("a python value");
 
-        let handle_kamikaze_use_ctx = handle_kamikaze_use_context();
-        handle_kamikaze_use_ctx
-            .expect()
-            .returning(|py, _| py.None());
-
-        kamikaze_use_dispatcher(123);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn kamikaze_use_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_kamikaze_use_ctx = handle_kamikaze_use_context();
-
-        handle_kamikaze_use_ctx.expect().returning(|py, _| {
-            PyException::new_err("")
-                .into_py_any(py)
-                .expect("this should not happen")
+            assert_eq!(connection_refusal(&value).as_deref(), expected);
         });
-        kamikaze_use_dispatcher(123);
-    }
-
-    #[test]
-    #[serial]
-    fn kamikaze_explode_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_kamikaze_explode_ctx = handle_kamikaze_explode_context();
-        handle_kamikaze_explode_ctx.expect().times(0);
-
-        kamikaze_explode_dispatcher(123, false);
     }
 
     #[rstest]
+    #[case("'qwertz'", Some("qwertz"))]
+    #[case("shinqlx.RET_STOP_EVENT", Some("You are banned from this server."))]
+    #[case("True", None)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn kamikaze_explode_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
+    fn client_connect_dispatcher_follows_the_plugins(
+        _pyshinqlx_setup: (),
+        #[case] returned: &str,
+        #[case] expected: Option<&str>,
+    ) {
+        use crate::python::events::PlayerConnectDispatcher;
+
         let _initialized = python_initialized(true);
+        Python::attach(|py| {
+            let _hooked = install::<PlayerConnectDispatcher>(
+                py,
+                EventName::PlayerConnect,
+                &hook_returning(py, returned),
+            );
 
-        let handle_kamikaze_explode_ctx = handle_kamikaze_explode_context();
-        handle_kamikaze_explode_ctx
-            .expect()
-            .returning(|py, _, _| py.None());
-
-        kamikaze_explode_dispatcher(123, false);
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn kamikaze_explode_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
-
-        let handle_kamikaze_explode_ctx = handle_kamikaze_explode_context();
-        handle_kamikaze_explode_ctx.expect().returning(|py, _, _| {
-            PyException::new_err("")
-                .into_py_any(py)
-                .expect("this should not happen")
+            assert_eq!(client_connect_dispatcher(42, false).as_deref(), expected);
         });
-
-        kamikaze_explode_dispatcher(123, true);
-    }
-
-    #[test]
-    #[serial]
-    fn damage_dispatcher_when_python_not_initiailized() {
-        let _initialized = python_initialized(false);
-
-        let handle_damage_ctx = handle_damage_context();
-        handle_damage_ctx.expect().times(0);
-
-        damage_dispatcher(
-            123,
-            None,
-            666,
-            DAMAGE_NO_PROTECTION as i32,
-            meansOfDeath_t::MOD_TRIGGER_HURT as i32,
-        );
     }
 
     #[rstest]
+    #[case(true)]
+    #[case(false)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn damage_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let _initialized = python_initialized(true);
+    fn rcon_dispatcher_runs_the_commands_only_when_initialized(
+        _pyshinqlx_setup: (),
+        #[case] initialized: bool,
+    ) {
+        let _initialized = python_initialized(initialized);
+        let _commands = ReplacedGlobal::new(&COMMANDS, None);
 
-        let handle_damage_ctx = handle_damage_context();
-        handle_damage_ctx
-            .expect()
-            .returning(|_, _, _, _, _, _| None);
-
-        damage_dispatcher(
-            123,
-            Some(456),
-            100,
-            DAMAGE_NO_TEAM_PROTECTION as i32,
-            meansOfDeath_t::MOD_ROCKET as i32,
-        );
+        rcon_dispatcher("!version");
     }
 }

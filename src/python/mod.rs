@@ -40,8 +40,6 @@ mod powerups;
 
 mod stats_listener;
 pub(crate) mod string_enums;
-#[cfg(test)]
-pub(crate) mod test_mocks;
 mod text;
 mod vector3;
 mod weapons;
@@ -113,7 +111,6 @@ pub(crate) use game_enums::{
     ConnectionState, GameState, MemberName, Priority, Privileges, ReturnCode, RoundState, Team,
     VoteState, Weapon,
 };
-#[cfg(not(test))]
 pub(crate) use handlers::{
     handle_client_command_outcome, handle_console_print_outcome, handle_cvar_changed,
     handle_damage, handle_flag_status, handle_frame, handle_item_pickup, handle_item_touch,
@@ -165,23 +162,6 @@ pub(crate) use weapons::Weapons;
 pub(crate) use {
     channels::{ChatChannelMethods, ClientCommandChannelMethods, TellChannelMethods},
     commands::CommandMethods,
-    handlers::Outcome,
-    test_mocks::mock_handlers::{
-        handle_client_command_outcome, handle_client_command_outcome_context,
-        handle_console_print_outcome, handle_console_print_outcome_context, handle_cvar_changed,
-        handle_cvar_changed_context, handle_damage, handle_damage_context, handle_flag_status,
-        handle_flag_status_context, handle_frame, handle_frame_context, handle_item_pickup,
-        handle_item_pickup_context, handle_item_touch, handle_item_touch_context,
-        handle_kamikaze_explode, handle_kamikaze_explode_context, handle_kamikaze_use,
-        handle_kamikaze_use_context, handle_medal, handle_medal_context, handle_new_game,
-        handle_new_game_context, handle_objective, handle_objective_context, handle_player_connect,
-        handle_player_connect_context, handle_player_disconnect, handle_player_disconnect_context,
-        handle_player_loaded, handle_player_loaded_context, handle_player_spawn,
-        handle_player_spawn_context, handle_rcon, handle_rcon_context,
-        handle_server_command_outcome, handle_server_command_outcome_context,
-        handle_set_configstring_outcome, handle_set_configstring_outcome_context,
-        handle_weapon_fired, handle_weapon_fired_context, register_handlers,
-    },
 };
 
 use crate::{_INIT_TIME, composition, engine::types::team_t};
