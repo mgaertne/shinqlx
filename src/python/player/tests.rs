@@ -732,24 +732,13 @@ fn invalidate_invalidates_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_cvars_sets_client_cvars(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(move |_client_id| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .return_const(clientState_t::CS_CONNECTED);
-        mock_client
-    });
-
-    let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
-    hook_ctx
-        .expect()
-        .withf(|client, cmd, &client_ok| {
-            client.is_some() && cmd == r#"userinfo "\asdf\qwertz\name\UnnamedPlayer""# && client_ok
-        })
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, 2, "", 1234),
+    );
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -761,6 +750,13 @@ fn set_cvars_sets_client_cvars(_pyshinqlx_setup: ()) {
         );
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::Execute {
+            client_id: 2,
+            command: r#"userinfo "\asdf\qwertz\name\UnnamedPlayer""#.to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -983,26 +979,13 @@ fn get_name_for_color_unterminated_name(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_name_updated_client_cvars(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(move |_client_id| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .return_const(clientState_t::CS_CONNECTED);
-        mock_client
-    });
-
-    let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
-    hook_ctx
-        .expect()
-        .withf(|client, cmd, &client_ok| {
-            client.is_some()
-                && cmd == r#"userinfo "\asdf\qwertz\name\^1Unnamed^2Player""#
-                && client_ok
-        })
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, 2, "", 1234),
+    );
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -1021,6 +1004,13 @@ fn set_name_updated_client_cvars(_pyshinqlx_setup: ()) {
         let result = player.set_name("^1Unnamed^2Player");
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::Execute {
+            client_id: 2,
+            command: r#"userinfo "\asdf\qwertz\name\^1Unnamed^2Player""#.to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -1295,26 +1285,13 @@ fn get_colors_for_invalid_color2_set(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_colors_updates_client_cvars(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(move |_client_id| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .return_const(clientState_t::CS_CONNECTED);
-        mock_client
-    });
-
-    let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
-    hook_ctx
-        .expect()
-        .withf(|client, cmd, &client_ok| {
-            client.is_some()
-                && cmd == r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\color1\0\color2\3""#
-                && client_ok
-        })
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, 2, "", 1234),
+    );
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -1333,6 +1310,13 @@ fn set_colors_updates_client_cvars(_pyshinqlx_setup: ()) {
         let result = player.set_colors((0, 3));
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::Execute {
+            client_id: 2,
+            command: r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\color1\0\color2\3""#.to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -1387,26 +1371,13 @@ fn get_model_when_model_is_set(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_model_updates_client_cvars(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(move |_client_id| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .return_const(clientState_t::CS_CONNECTED);
-        mock_client
-    });
-
-    let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
-    hook_ctx
-        .expect()
-        .withf(|client, cmd, &client_ok| {
-            client.is_some()
-                && cmd == r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\model\Uriel""#
-                && client_ok
-        })
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, 2, "", 1234),
+    );
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -1425,6 +1396,13 @@ fn set_model_updates_client_cvars(_pyshinqlx_setup: ()) {
         let result = player.set_model("Uriel");
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::Execute {
+            client_id: 2,
+            command: r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\model\Uriel""#.to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -1479,26 +1457,13 @@ fn get_headmodel_when_headmodel_is_set(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_headmodel_updates_client_cvars(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(move |_client_id| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .return_const(clientState_t::CS_CONNECTED);
-        mock_client
-    });
-
-    let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
-    hook_ctx
-        .expect()
-        .withf(|client, cmd, &client_ok| {
-            client.is_some()
-                && cmd == r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\headmodel\Uriel""#
-                && client_ok
-        })
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, 2, "", 1234),
+    );
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -1517,6 +1482,13 @@ fn set_headmodel_updates_client_cvars(_pyshinqlx_setup: ()) {
         let result = player.set_headmodel("Uriel");
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::Execute {
+            client_id: 2,
+            command: r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\headmodel\Uriel""#.to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -1571,26 +1543,13 @@ fn get_handicap_when_handicap_is_set(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_handicap_updates_client_cvars(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(move |_client_id| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .return_const(clientState_t::CS_CONNECTED);
-        mock_client
-    });
-
-    let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
-    hook_ctx
-        .expect()
-        .withf(|client, cmd, &client_ok| {
-            client.is_some()
-                && cmd == r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\handicap\50""#
-                && client_ok
-        })
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, 2, "", 1234),
+    );
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -1609,6 +1568,13 @@ fn set_handicap_updates_client_cvars(_pyshinqlx_setup: ()) {
         let result = player.set_handicap(PyString::intern(py, "50").as_any());
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::Execute {
+            client_id: 2,
+            command: r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\handicap\50""#.to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -1735,26 +1701,13 @@ fn get_autohop_when_autohop_cannot_be_parsed(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_autohop_updates_client_cvars(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(move |_client_id| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .return_const(clientState_t::CS_CONNECTED);
-        mock_client
-    });
-
-    let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
-    hook_ctx
-        .expect()
-        .withf(|client, cmd, &client_ok| {
-            client.is_some()
-                && cmd == r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\autohop\0""#
-                && client_ok
-        })
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, 2, "", 1234),
+    );
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -1773,6 +1726,13 @@ fn set_autohop_updates_client_cvars(_pyshinqlx_setup: ()) {
         let result = player.set_autohop(PyInt::new(py, 0i32).as_any());
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::Execute {
+            client_id: 2,
+            command: r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\autohop\0""#.to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -1899,26 +1859,13 @@ fn get_autoaction_when_autoaction_cannot_be_parsed(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_autoaction_updates_client_cvars(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(move |_client_id| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .return_const(clientState_t::CS_CONNECTED);
-        mock_client
-    });
-
-    let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
-    hook_ctx
-        .expect()
-        .withf(|client, cmd, &client_ok| {
-            client.is_some()
-                && cmd == r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\autoaction\0""#
-                && client_ok
-        })
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, 2, "", 1234),
+    );
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -1937,6 +1884,13 @@ fn set_autoaction_updates_client_cvars(_pyshinqlx_setup: ()) {
         let result = player.set_autoaction(PyInt::new(py, 0i32).as_any());
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::Execute {
+            client_id: 2,
+            command: r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\autoaction\0""#.to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -2063,26 +2017,13 @@ fn get_predititems_when_predictitems_is_unparseable(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_predictitems_updates_client_cvars(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(move |_client_id| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .return_const(clientState_t::CS_CONNECTED);
-        mock_client
-    });
-
-    let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
-    hook_ctx
-        .expect()
-        .withf(|client, cmd, &client_ok| {
-            client.is_some()
-                && cmd == r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\cg_predictitems\0""#
-                && client_ok
-        })
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, 2, "", 1234),
+    );
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -2101,6 +2042,13 @@ fn set_predictitems_updates_client_cvars(_pyshinqlx_setup: ()) {
         let result = player.set_predictitems(PyInt::new(py, 0i32).as_any());
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::Execute {
+            client_id: 2,
+            command: r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\cg_predictitems\0""#.to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -2398,26 +2346,13 @@ fn get_country_when_country_is_set(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_country_updates_client_cvars(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(move |_client_id| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .return_const(clientState_t::CS_CONNECTED);
-        mock_client
-    });
-
-    let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
-    hook_ctx
-        .expect()
-        .withf(|client, cmd, &client_ok| {
-            client.is_some()
-                && cmd == r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\country\uk""#
-                && client_ok
-        })
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, 2, "", 1234),
+    );
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -2436,6 +2371,13 @@ fn set_country_updates_client_cvars(_pyshinqlx_setup: ()) {
         let result = player.set_country("uk");
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::Execute {
+            client_id: 2,
+            command: r#"userinfo "\asdf\qwertz\name\UnnamedPlayer\country\uk""#.to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -5520,22 +5462,14 @@ fn get_channel_returns_tell_channel(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn center_print_sends_center_print_server_command(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(|_| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .returning(|| clientState_t::CS_ACTIVE);
-        mock_client
-    });
-
-    let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_cmd_ctx
-        .expect()
-        .withf(|_, cmd| cmd == "cp \"asdf\"")
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+        2,
+        crate::domain::players::CLIENT_ACTIVE,
+        "",
+        1234,
+    ));
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -5543,6 +5477,13 @@ fn center_print_sends_center_print_server_command(_pyshinqlx_setup: ()) {
         let result = player.center_print("asdf");
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: Some(2),
+            command: "cp \"asdf\"".to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -5550,22 +5491,14 @@ fn center_print_sends_center_print_server_command(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn tell_with_no_keywords(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(|_| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .returning(|| clientState_t::CS_ACTIVE);
-        mock_client
-    });
-
-    let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_cmd_ctx
-        .expect()
-        .withf(|_client, msg| msg == "print \"asdf\n\"\n")
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+        2,
+        crate::domain::players::CLIENT_ACTIVE,
+        "",
+        1234,
+    ));
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -5575,6 +5508,13 @@ fn tell_with_no_keywords(_pyshinqlx_setup: ()) {
 
         let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: Some(2),
+            command: "print \"asdf\n\"\n".to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -5582,22 +5522,14 @@ fn tell_with_no_keywords(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn tell_can_be_called_from_python(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(|_| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .returning(|| clientState_t::CS_ACTIVE);
-        mock_client
-    });
-
-    let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_cmd_ctx
-        .expect()
-        .withf(|_client, msg| msg == "print \"asdf\n\"\n")
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+        2,
+        crate::domain::players::CLIENT_ACTIVE,
+        "",
+        1234,
+    ));
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
             .expect("this should not happen");
@@ -5607,6 +5539,13 @@ fn tell_can_be_called_from_python(_pyshinqlx_setup: ()) {
 
         let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: Some(2),
+            command: "print \"asdf\n\"\n".to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -5614,26 +5553,14 @@ fn tell_can_be_called_from_python(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn tell_with_limit_keyword(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(|_| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .returning(|| clientState_t::CS_ACTIVE);
-        mock_client.expect_get_user_info().return_const("");
-        mock_client
-            .expect_get_steam_id()
-            .return_const(1234567890u64);
-        mock_client
-    });
-
-    let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_cmd_ctx
-        .expect()
-        .withf(|_client, msg| msg == "print \"These \nare \nfour \nlines\n\"\n")
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+        2,
+        crate::domain::players::CLIENT_ACTIVE,
+        "",
+        1234,
+    ));
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -5660,6 +5587,13 @@ fn tell_with_limit_keyword(_pyshinqlx_setup: ()) {
 
         let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: Some(2),
+            command: "print \"These \nare \nfour \nlines\n\"\n".to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -5667,26 +5601,14 @@ fn tell_with_limit_keyword(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn tell_with_delimiter_keyword(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(|_| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .returning(|| clientState_t::CS_ACTIVE);
-        mock_client.expect_get_user_info().return_const("");
-        mock_client
-            .expect_get_steam_id()
-            .return_const(1234567890u64);
-        mock_client
-    });
-
-    let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_cmd_ctx
-        .expect()
-        .withf(|_client, msg| msg == "print \"These_\nare_\nfour_\nlines\n\"\n")
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+        2,
+        crate::domain::players::CLIENT_ACTIVE,
+        "",
+        1234,
+    ));
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -5716,6 +5638,13 @@ fn tell_with_delimiter_keyword(_pyshinqlx_setup: ()) {
 
         let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: Some(2),
+            command: "print \"These_\nare_\nfour_\nlines\n\"\n".to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -5723,26 +5652,14 @@ fn tell_with_delimiter_keyword(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn kick_kicks_player(_pyshinqlx_setup: ()) {
-    let client_from_ctx = MockClient::from_context();
-    client_from_ctx.expect().returning(|_| {
-        let mut mock_client = MockClient::new();
-        mock_client
-            .expect_get_state()
-            .returning(|| clientState_t::CS_ACTIVE);
-        mock_client.expect_get_user_info().return_const("");
-        mock_client
-            .expect_get_steam_id()
-            .return_const(1234567890u64);
-        mock_client
-    });
-
-    let drop_client_ctx = mock_hooks::shinqlx_drop_client_context();
-    drop_client_ctx
-        .expect()
-        .withf(|_client, reason| reason == "you stink, go away!")
-        .times(1);
-
-    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+        2,
+        crate::domain::players::CLIENT_ACTIVE,
+        "",
+        1234,
+    ));
     Python::attach(|py| {
         let player = Bound::new(
             py,
@@ -5760,6 +5677,13 @@ fn kick_kicks_player(_pyshinqlx_setup: ()) {
         let result = player.kick("you stink, go away!");
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::Drop {
+            client_id: 2,
+            reason: "you stink, go away!".to_owned()
+        }]
+    );
 }
 
 #[rstest]

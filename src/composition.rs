@@ -26,13 +26,14 @@ use crate::{
         cmd_slap, cmd_slay,
     },
     domain::{
-        command_line::CommandLine, configstring::ConfigstringStore, console::Console,
-        cvar::CvarStore, entities::Entities, entity_control::EntityControl, level::Level,
-        player_control::PlayerControl, players::Players,
+        client_commands::ClientCommands, command_line::CommandLine,
+        configstring::ConfigstringStore, console::Console, cvar::CvarStore, entities::Entities,
+        entity_control::EntityControl, level::Level, player_control::PlayerControl,
+        players::Players,
     },
     engine::{
-        EngineCommandLine, EngineConfigstrings, EngineConsole, EngineCvars, EngineEntities,
-        EngineEntityControl, EngineLevel, EnginePlayerControl, EnginePlayers,
+        EngineClientCommands, EngineCommandLine, EngineConfigstrings, EngineConsole, EngineCvars,
+        EngineEntities, EngineEntityControl, EngineLevel, EnginePlayerControl, EnginePlayers,
         callbacks::{
             ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
             ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
@@ -278,6 +279,34 @@ pub(crate) struct LevelReset;
 impl Drop for LevelReset {
     fn drop(&mut self) {
         LEVEL.store(Arc::new(Arc::new(EngineLevel)));
+    }
+}
+
+static CLIENT_COMMANDS: LazyLock<ArcSwap<Arc<dyn ClientCommands>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineClientCommands)));
+
+/// The commands to and from the clients; the adapter of the running engine unless a test replaced it.
+pub(crate) fn client_commands() -> Arc<dyn ClientCommands> {
+    Arc::clone(&**CLIENT_COMMANDS.load())
+}
+
+/// Puts `commands` in place of the client commands of the engine until the returned guard is
+/// dropped.
+#[cfg(test)]
+pub(crate) fn replace_client_commands(
+    commands: impl ClientCommands + 'static,
+) -> ClientCommandsReset {
+    CLIENT_COMMANDS.store(Arc::new(Arc::new(commands)));
+    ClientCommandsReset
+}
+
+#[cfg(test)]
+pub(crate) struct ClientCommandsReset;
+
+#[cfg(test)]
+impl Drop for ClientCommandsReset {
+    fn drop(&mut self) {
+        CLIENT_COMMANDS.store(Arc::new(Arc::new(EngineClientCommands)));
     }
 }
 

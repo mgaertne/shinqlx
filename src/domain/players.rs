@@ -5,6 +5,9 @@ use core::fmt;
 /// The connection state of a client slot that can be reused for a new connection.
 pub(crate) const CLIENT_FREE: i32 = 0;
 
+/// The connection state of a client that has left and is about to be freed.
+pub(crate) const CLIENT_ZOMBIE: i32 = 1;
+
 /// The connection state of a client that is fully in the game.
 pub(crate) const CLIENT_ACTIVE: i32 = 4;
 
@@ -42,6 +45,11 @@ impl ClientView {
 
     pub(crate) fn is_active(&self) -> bool {
         self.connection_state == CLIENT_ACTIVE
+    }
+
+    /// The client is connected, it is neither unused nor on its way out.
+    pub(crate) fn is_connected(&self) -> bool {
+        ![CLIENT_FREE, CLIENT_ZOMBIE].contains(&self.connection_state)
     }
 }
 

@@ -2,6 +2,7 @@
 //! them and calling them.
 
 pub(crate) mod callbacks;
+mod client_commands;
 #[cfg(test)]
 mod engine_layout_tests;
 mod entities;
@@ -25,6 +26,7 @@ mod symbols;
 mod test_helpers;
 pub(crate) mod types;
 
+pub(crate) use client_commands::EngineClientCommands;
 pub(crate) use entities::EngineEntities;
 pub(crate) use entity_control::EngineEntityControl;
 pub use error::{PythonInitializationError, QuakeLiveEngineError};

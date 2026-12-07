@@ -1,13 +1,7 @@
 use alloc::borrow::Cow;
 
-use tap::TryConv;
-
 use super::validate_client_id;
-#[cfg(test)]
-use crate::hooks::mock_hooks::shinqlx_send_server_command;
-#[cfg(not(test))]
-use crate::hooks::shinqlx_send_server_command;
-use crate::{engine::types::clientState_t, prelude::*, python::prelude::*};
+use crate::{composition, python::prelude::*};
 
 const FULL_WIDTH_PERCENT: char = '\u{ff05}';
 const DISPLAYED_COMMANDS: [&str; 4] = ["print", "chat", "tchat", "cp"];
@@ -38,21 +32,18 @@ pub(crate) fn pyshinqlx_send_server_command(
     let cmd = without_percent_signs(cmd);
     py.detach(|| match client_id {
         None => {
-            shinqlx_send_server_command(None, cmd.as_ref());
+            composition::client_commands().send_server_command(None, cmd.as_ref());
             Ok(true)
         }
         Some(actual_client_id) => {
             validate_client_id(actual_client_id)?;
 
-            let opt_client = actual_client_id
-                .try_conv::<Client>()
-                .ok()
-                .filter(|client| client.get_state() == clientState_t::CS_ACTIVE);
-            let returned = opt_client.is_some();
-            if returned {
-                shinqlx_send_server_command(opt_client, cmd.as_ref());
-            }
-            Ok(returned)
+            let is_active = composition::players()
+                .client(actual_client_id)
+                .is_some_and(|client| client.is_active());
+            Ok(is_active
+                && composition::client_commands()
+                    .send_server_command(Some(actual_client_id), cmd.as_ref()))
         }
     })
 }
@@ -87,8 +78,10 @@ mod send_server_command_tests {
     use rstest::rstest;
 
     use crate::{
-        engine::types::clientState_t,
-        hooks::mock_hooks,
+        domain::{
+            client_commands::ClientCall,
+            players::{CLIENT_ACTIVE, CLIENT_FREE, CLIENT_ZOMBIE},
+        },
         python::{embed::pyshinqlx_send_server_command, prelude::*},
         test_prelude::*,
     };
@@ -97,117 +90,122 @@ mod send_server_command_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn send_server_command_replaces_percent_signs_in_displayed_text(_pyshinqlx_setup: ()) {
-        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
-        hook_ctx
-            .expect()
-            .withf(|client, cmd| client.is_none() && cmd == "print \"100\u{ff05} sure\n\"")
-            .times(1);
+        let clients = MemoryClientCommands::default();
+        let _clients = replace_client_commands(clients.clone());
+
         let result =
             Python::attach(|py| pyshinqlx_send_server_command(py, None, "print \"100% sure\n\""));
+
         assert_eq!(result.expect("result was not OK"), true);
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::ServerCommand {
+                client_id: None,
+                command: "print \"100\u{ff05} sure\n\"".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn send_server_command_with_no_client_id(_pyshinqlx_setup: ()) {
-        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
-        hook_ctx
-            .expect()
-            .withf(|client, cmd| client.is_none() && cmd == "asdf")
-            .times(1);
+        let clients = MemoryClientCommands::default();
+        let _clients = replace_client_commands(clients.clone());
+
         let result = Python::attach(|py| pyshinqlx_send_server_command(py, None, "asdf"));
+
         assert_eq!(result.expect("result was not OK"), true);
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::ServerCommand {
+                client_id: None,
+                command: "asdf".to_owned()
+            }]
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn send_server_command_when_main_engine_not_initialized(_pyshinqlx_setup: ()) {
-        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
-        hook_ctx.expect().times(0);
+        let clients = MemoryClientCommands::default().with_client(0);
+        let _clients = replace_client_commands(clients.clone());
 
         Python::attach(|py| {
             let result = pyshinqlx_send_server_command(py, Some(0), "asdf");
             assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
         });
+
+        assert_eq!(clients.calls(), []);
     }
 
     #[rstest]
+    #[case(-1)]
+    #[case(42)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn get_userinfo_for_client_id_below_zero(_pyshinqlx_setup: ()) {
-        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
-        hook_ctx.expect().times(0);
-
+    fn send_server_command_for_unusable_client_id(#[case] client_id: i32, _pyshinqlx_setup: ()) {
         let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let clients = MemoryClientCommands::default().with_client(2);
+        let _clients = replace_client_commands(clients.clone());
+
         Python::attach(|py| {
-            let result = pyshinqlx_send_server_command(py, Some(-1), "asdf");
+            let result = pyshinqlx_send_server_command(py, Some(client_id), "asdf");
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
-    }
 
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn send_server_command_for_client_id_above_max_clients(_pyshinqlx_setup: ()) {
-        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
-        hook_ctx.expect().times(0);
-
-        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
-        Python::attach(|py| {
-            let result = pyshinqlx_send_server_command(py, Some(42), "asdf");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-        });
+        assert_eq!(clients.calls(), []);
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn send_server_command_for_active_client(_pyshinqlx_setup: ()) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx.expect().returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+            2,
+            CLIENT_ACTIVE,
+            "",
+            1234,
+        ));
+        let clients = MemoryClientCommands::default().with_client(2);
+        let _clients = replace_client_commands(clients.clone());
 
-        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
-        hook_ctx
-            .expect()
-            .withf(|client, cmd| client.is_some() && cmd == "asdf")
-            .times(1);
-
-        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
         let result = Python::attach(|py| pyshinqlx_send_server_command(py, Some(2), "asdf"));
+
         assert_eq!(result.expect("result was not OK"), true);
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::ServerCommand {
+                client_id: Some(2),
+                command: "asdf".to_owned()
+            }]
+        );
     }
 
     #[rstest]
-    #[case(clientState_t::CS_FREE)]
-    #[case(clientState_t::CS_CONNECTED)]
-    #[case(clientState_t::CS_PRIMED)]
-    #[case(clientState_t::CS_ZOMBIE)]
+    #[case(CLIENT_FREE)]
+    #[case(2)]
+    #[case(3)]
+    #[case(CLIENT_ZOMBIE)]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn send_server_command_for_non_active_free_client(
-        #[case] clientstate: clientState_t,
+    fn send_server_command_for_non_active_client(
+        #[case] connection_state: i32,
         _pyshinqlx_setup: (),
     ) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx.expect().returning(move |_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client.expect_get_state().return_const(clientstate);
-            mock_client
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+            2,
+            connection_state,
+            "",
+            1234,
+        ));
+        let clients = MemoryClientCommands::default().with_client(2);
+        let _clients = replace_client_commands(clients.clone());
 
-        let hook_ctx = mock_hooks::shinqlx_send_server_command_context();
-        hook_ctx.expect().times(0);
-
-        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
         let result = Python::attach(|py| pyshinqlx_send_server_command(py, Some(2), "asdf"));
+
         assert_eq!(result.expect("result was not OK"), false);
+        assert_eq!(clients.calls(), []);
     }
 }
