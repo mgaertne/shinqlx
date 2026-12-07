@@ -17,6 +17,7 @@ use crate::{
         configstring::{ConfigstringError, ConfigstringStore},
         console::ConsoleError,
         cvar::CvarError,
+        players::PlayersError,
     },
     engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
     prelude::QuakeLiveEngine,
@@ -75,6 +76,13 @@ pub(crate) fn set_cvar(cvar: &str, value: &str, flags: Option<i32>) -> PyResult<
 
 pub(crate) fn console_command(cmd: &str) -> PyResult<()> {
     Ok(composition::console().execute(cmd)?)
+}
+
+impl From<PlayersError> for PyErr {
+    fn from(error: PlayersError) -> Self {
+        cold_path();
+        PyEnvironmentError::new_err(error.to_string())
+    }
 }
 
 impl From<ConsoleError> for PyErr {

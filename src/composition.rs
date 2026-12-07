@@ -25,9 +25,11 @@ use crate::{
         cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command,
         cmd_slap, cmd_slay,
     },
-    domain::{configstring::ConfigstringStore, console::Console, cvar::CvarStore},
+    domain::{
+        configstring::ConfigstringStore, console::Console, cvar::CvarStore, players::Players,
+    },
     engine::{
-        EngineConfigstrings, EngineConsole, EngineCvars,
+        EngineConfigstrings, EngineConsole, EngineCvars, EnginePlayers,
         callbacks::{
             ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
             ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
@@ -171,6 +173,31 @@ pub(crate) struct ConfigstringsReset;
 impl Drop for ConfigstringsReset {
     fn drop(&mut self) {
         CONFIGSTRINGS.store(Arc::new(Arc::new(EngineConfigstrings)));
+    }
+}
+
+static PLAYERS: LazyLock<ArcSwap<Arc<dyn Players>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EnginePlayers)));
+
+/// The players of the server; the adapter of the running engine unless a test replaced it.
+pub(crate) fn players() -> Arc<dyn Players> {
+    Arc::clone(&**PLAYERS.load())
+}
+
+/// Puts `players` in place of the players of the engine until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_players(players: impl Players + 'static) -> PlayersReset {
+    PLAYERS.store(Arc::new(Arc::new(players)));
+    PlayersReset
+}
+
+#[cfg(test)]
+pub(crate) struct PlayersReset;
+
+#[cfg(test)]
+impl Drop for PlayersReset {
+    fn drop(&mut self) {
+        PLAYERS.store(Arc::new(Arc::new(EnginePlayers)));
     }
 }
 

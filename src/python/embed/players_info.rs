@@ -1,9 +1,5 @@
-use tap::TryConv;
-
 use crate::{
-    engine::types::clientState_t,
-    prelude::*,
-    python,
+    composition,
     python::{PlayerInfo, prelude::*},
 };
 
@@ -11,16 +7,15 @@ use crate::{
 #[pyfunction(name = "players_info")]
 pub(crate) fn pyshinqlx_players_info(_py: Python<'_>) -> PyResult<Vec<Option<PlayerInfo>>> {
     {
-        let maxclients = python::with_main_engine(|main_engine| Ok(main_engine.get_max_clients()))?;
+        let players = composition::players();
+        let maxclients = players.max_clients()?;
 
         Ok((0..maxclients)
             .filter_map(|client_id| {
-                client_id
-                    .try_conv::<Client>()
-                    .map_or(None, |client| match client.get_state() {
-                        clientState_t::CS_FREE => None,
-                        _ => Some(Some(PlayerInfo::from(client_id))),
-                    })
+                players
+                    .client(client_id)
+                    .filter(|client| !client.is_free())
+                    .map(|_| Some(PlayerInfo::from(client_id)))
             })
             .collect())
     }

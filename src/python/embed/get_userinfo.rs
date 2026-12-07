@@ -1,11 +1,8 @@
 use core::sync::atomic::Ordering;
 
-use tap::TryConv;
-
 use super::validate_client_id;
 use crate::{
-    engine::types::clientState_t,
-    prelude::*,
+    composition,
     python::{ALLOW_FREE_CLIENT, prelude::*},
 };
 
@@ -15,15 +12,13 @@ pub(crate) fn pyshinqlx_get_userinfo(_py: Python<'_>, client_id: i32) -> PyResul
     {
         validate_client_id(client_id)?;
 
-        Ok(client_id
-            .try_conv::<Client>()
-            .ok()
+        Ok(composition::players()
+            .client(client_id)
             .filter(|client| {
                 let allowed_free_clients = ALLOW_FREE_CLIENT.load(Ordering::Acquire);
-                client.get_state() != clientState_t::CS_FREE
-                    || allowed_free_clients & (1 << client_id as u64) != 0
+                !client.is_free() || allowed_free_clients & (1 << client_id as u64) != 0
             })
-            .map(|client| client.get_user_info().into()))
+            .map(|client| client.user_info))
     }
 }
 
@@ -79,19 +74,14 @@ mod get_userinfo_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_userinfo_for_existing_client(_pyshinqlx_setup: ()) {
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx.expect().returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+            2,
+            clientState_t::CS_ACTIVE.0,
+            "asdf",
+            0,
+        ));
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
+        MockEngineBuilder::default().run(|| {
             let userinfo = Python::attach(|py| pyshinqlx_get_userinfo(py, 2));
             assert_eq!(
                 userinfo.expect("result was not OK"),
@@ -106,19 +96,14 @@ mod get_userinfo_tests {
     fn get_userinfo_for_non_allowed_free_client(_pyshinqlx_setup: ()) {
         ALLOW_FREE_CLIENT.store(0, Ordering::Release);
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx.expect().returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_FREE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+            2,
+            clientState_t::CS_FREE.0,
+            "asdf",
+            0,
+        ));
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
+        MockEngineBuilder::default().run(|| {
             let userinfo = Python::attach(|py| pyshinqlx_get_userinfo(py, 2));
             assert_eq!(userinfo.expect("result was not OK"), None);
         });
@@ -130,19 +115,14 @@ mod get_userinfo_tests {
     fn get_userinfo_for_allowed_free_client(_pyshinqlx_setup: ()) {
         ALLOW_FREE_CLIENT.store(1 << 2, Ordering::Release);
 
-        let client_try_from_ctx = MockClient::from_context();
-        client_try_from_ctx.expect().returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_FREE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+            2,
+            clientState_t::CS_FREE.0,
+            "asdf",
+            0,
+        ));
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
+        MockEngineBuilder::default().run(|| {
             let userinfo = Python::attach(|py| pyshinqlx_get_userinfo(py, 2));
             assert_eq!(
                 userinfo.expect("result was not OK"),

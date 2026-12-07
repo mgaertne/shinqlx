@@ -2,11 +2,10 @@ use core::{hint::cold_path, sync::atomic::Ordering};
 
 use log::warn;
 use pyo3::exceptions::PyValueError;
-use tap::TryConv;
 
 use crate::{
-    engine::types::{MAX_CLIENTS, clientState_t},
-    prelude::*,
+    composition,
+    engine::types::MAX_CLIENTS,
     python::{ALLOW_FREE_CLIENT, PlayerInfo, prelude::*},
 };
 
@@ -27,12 +26,10 @@ pub(crate) fn pyshinqlx_player_info(
 
         let allowed_free_clients = ALLOW_FREE_CLIENT.load(Ordering::Acquire);
 
-        if client_id
-            .try_conv::<Client>()
-            .ok()
+        if composition::players()
+            .client(client_id)
             .filter(|client| {
-                client.get_state() == clientState_t::CS_FREE
-                    && allowed_free_clients & (1 << client_id as u64) == 0
+                client.is_free() && allowed_free_clients & (1 << client_id as u64) == 0
             })
             .is_some()
         {

@@ -7,6 +7,7 @@
 pub(crate) mod configstring;
 pub(crate) mod console;
 pub(crate) mod cvar;
+pub(crate) mod players;
 
 #[cfg(test)]
 mod architecture_tests;
