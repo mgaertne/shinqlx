@@ -10,8 +10,9 @@ use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering
 use std::sync::Mutex;
 
 use crate::{
+    composition,
     engine::{
-        FindCVar, SendServerCommand,
+        SendServerCommand,
         types::{MAX_CLIENTS, clientState_t},
     },
     prelude::*,
@@ -114,15 +115,10 @@ pub(crate) fn current_settings() -> GuardSettings {
 }
 
 /// Reads the cvars of the guard.
-pub(crate) fn refresh_settings<T>(engine: &T)
-where
-    T: FindCVar<&'static str>,
-{
-    let value_of = |name: &'static str, default: i32| {
-        engine
-            .find_cvar(name)
-            .map_or(default, |cvar| cvar.get_integer())
-    };
+pub(crate) fn refresh_settings() {
+    let cvars = composition::cvars();
+    let value_of =
+        |name: &str, default: i32| cvars.get_integer(name).ok().flatten().unwrap_or(default);
     let settings = GuardSettings::from_values(
         value_of(GUARD_CVAR, i32::from(GuardSettings::DEFAULT.enabled)),
         value_of(WATERMARK_CVAR, GuardSettings::DEFAULT.watermark),
@@ -488,8 +484,10 @@ mod reliable_guard_tests {
     use rstest::rstest;
 
     use super::{
-        GuardSettings, MAX_QUEUED_PER_CLIENT, ReliableGuard, Verdict, command_name, is_deferrable,
+        GuardSettings, MAX_QUEUED_PER_CLIENT, ReliableGuard, Verdict, command_name,
+        current_settings, is_deferrable, refresh_settings,
     };
+    use crate::test_prelude::{MemoryCvars, replace_cvars, serial};
 
     const SETTINGS: GuardSettings = GuardSettings {
         enabled: true,
@@ -822,5 +820,26 @@ mod reliable_guard_tests {
         assert_eq!(settings.enabled, enabled != 0);
         assert_eq!(settings.watermark, expected_watermark.clamp(8, 56));
         assert_eq!(settings.burst, expected_burst.min(32));
+    }
+
+    #[test]
+    #[serial]
+    fn refresh_settings_reads_the_cvars() {
+        let _cvars = replace_cvars(
+            MemoryCvars::default()
+                .with("qlx_reliableGuard", "0")
+                .with("qlx_reliableWatermark", "40")
+                .with("qlx_reliableBurst", "5"),
+        );
+
+        refresh_settings();
+
+        let settings = current_settings();
+        let _defaults = replace_cvars(MemoryCvars::default());
+        refresh_settings();
+        assert!(!settings.enabled);
+        assert_eq!(settings.watermark, 40);
+        assert_eq!(settings.burst, 5);
+        assert_eq!(current_settings(), GuardSettings::DEFAULT);
     }
 }

@@ -9,10 +9,7 @@ use core::{
     sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
 };
 
-use crate::{
-    engine::{FindCVar, types::team_t},
-    prelude::*,
-};
+use crate::{composition, engine::types::team_t, prelude::*};
 
 /// The cvar that switches the trim on or off.
 const TRIM_CVAR: &str = "qlx_scoreboardTrim";
@@ -167,15 +164,10 @@ pub(crate) fn current_settings() -> TrimSettings {
 }
 
 /// Reads the cvars of the trim.
-pub(crate) fn refresh_settings<T>(engine: &T)
-where
-    T: FindCVar<&'static str>,
-{
-    let value_of = |name: &'static str, default: i32| {
-        engine
-            .find_cvar(name)
-            .map_or(default, |cvar| cvar.get_integer())
-    };
+pub(crate) fn refresh_settings() {
+    let cvars = composition::cvars();
+    let value_of =
+        |name: &str, default: i32| cvars.get_integer(name).ok().flatten().unwrap_or(default);
     let settings = TrimSettings::from_values(
         value_of(TRIM_CVAR, 1),
         value_of(MIN_CVAR, TrimSettings::DEFAULT.min_per_team as i32),
@@ -258,8 +250,14 @@ mod scoreboard_trim_tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::{Ranking, TRIM_COUNTERS, TrimSettings, fitted, leaving_order};
-    use crate::{engine::types::team_t, test_prelude::serial};
+    use super::{
+        Ranking, TRIM_COUNTERS, TrimSettings, current_settings, fitted, leaving_order,
+        refresh_settings,
+    };
+    use crate::{
+        engine::types::team_t,
+        test_prelude::{MemoryCvars, replace_cvars, serial},
+    };
 
     struct Match<'a> {
         ranked: &'a RefCell<Vec<c_int>>,
@@ -414,5 +412,29 @@ mod scoreboard_trim_tests {
         assert_eq!(TrimSettings::from_values(1, 99).min_per_team, 16);
         assert_eq!(TrimSettings::from_values(1, -3).min_per_team, 1);
         assert!(!TrimSettings::from_values(0, 4).enabled);
+    }
+
+    #[test]
+    #[serial]
+    fn refresh_settings_reads_the_cvars() {
+        let _cvars = replace_cvars(
+            MemoryCvars::default()
+                .with("qlx_scoreboardTrim", "0")
+                .with("qlx_scoreboardMinPerTeam", "5"),
+        );
+
+        refresh_settings();
+
+        let settings = current_settings();
+        let _defaults = replace_cvars(MemoryCvars::default());
+        refresh_settings();
+        assert_eq!(
+            settings,
+            TrimSettings {
+                enabled: false,
+                min_per_team: 5
+            }
+        );
+        assert_eq!(current_settings(), TrimSettings::DEFAULT);
     }
 }

@@ -502,7 +502,7 @@ pub(crate) extern "C" fn shinqlx_g_runframe(time: c_int) {
         }
 
         report_objectives(main_engine);
-        refresh_guard_settings(main_engine);
+        refresh_guard_settings();
         reliable_guard::release_held_commands(main_engine);
         python::stats_feed_dispatcher();
 
@@ -519,7 +519,7 @@ pub(crate) extern "C" fn shinqlx_g_runframe(time: c_int) {
 const GUARD_REFRESH_FRAMES: u32 = 40;
 static GUARD_FRAMES: AtomicU32 = AtomicU32::new(1);
 
-fn refresh_guard_settings(main_engine: &QuakeLiveEngine) {
+fn refresh_guard_settings() {
     if !GUARD_FRAMES
         .fetch_add(1, Ordering::Relaxed)
         .is_multiple_of(GUARD_REFRESH_FRAMES)
@@ -527,8 +527,8 @@ fn refresh_guard_settings(main_engine: &QuakeLiveEngine) {
         return;
     }
 
-    scoreboard_trim::refresh_settings(main_engine);
-    reliable_guard::refresh_settings(main_engine);
+    scoreboard_trim::refresh_settings();
+    reliable_guard::refresh_settings();
 }
 
 const OBJECTIVE_KINDS: [&str; 6] = [
