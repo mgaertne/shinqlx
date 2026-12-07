@@ -15,8 +15,7 @@ use super::PluginMethods;
 use crate::{
     composition,
     engine::types::{
-        CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, clientState_t, cvar_flags,
-        privileges_t, team_t,
+        CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, clientState_t, cvar_flags, team_t,
     },
     hooks::mock_hooks,
     python::{
@@ -34,6 +33,19 @@ use crate::{
     },
     test_prelude::*,
 };
+
+fn assert_printed(clients: &MemoryClientCommands, targets: &[Option<i32>], text: &str) {
+    let expected = targets
+        .iter()
+        .map(
+            |&client_id| crate::domain::client_commands::ClientCall::ServerCommand {
+                client_id,
+                command: format!("print \"{text}\n\"\n"),
+            },
+        )
+        .collect::<Vec<_>>();
+    assert_eq!(clients.calls(), expected);
+}
 
 fn player_list(py: Python<'_>, players: Vec<Player>) -> Option<PlayerList<'_>> {
     let players = players
@@ -1901,55 +1913,39 @@ fn player_for_provided_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn player_for_player_id(_pyshinqlx_setup: ()) {
-    let client_try_from_ctx = MockClient::from_context();
-    client_try_from_ctx
-        .expect()
-        .with(predicate::eq(42))
-        .returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
-
-    MockGameEntityBuilder::default()
-        .with_player_name(|| "Mocked Player".to_string(), 1..)
-        .with_team(|| team_t::TEAM_RED, 1..)
-        .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-        .run(predicate::eq(42), || {
-            Python::attach(|py| {
-                let result = Plugin::player(
-                    &py.get_type::<Plugin>(),
-                    pyshinqlx_test_support::player_ref(PyInt::new(py, 42i32).as_any()),
-                    None,
-                );
-                assert!(result.expect("result was not ok").is_some_and(|player| {
-                    *player.get()
-                        == Player {
-                            id: 42,
-                            name: "Mocked Player".to_string().into(),
-                            steam_id: 1234,
-                            user_info: "asdf".into(),
-                            player_info: PlayerInfo {
-                                client_id: 42,
-                                name: "Mocked Player".into(),
-                                team: team_t::TEAM_RED.0,
-                                steam_id: 1234,
-                                userinfo: "asdf".into(),
-                                connection_state: clientState_t::CS_ACTIVE.0,
-                                ..default_test_player_info()
-                            }
-                            .into(),
-                            ..pyshinqlx_test_support::default_test_player()
-                        }
-                }));
-            });
-        });
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(64)
+            .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+            .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+    );
+    Python::attach(|py| {
+        let result = Plugin::player(
+            &py.get_type::<Plugin>(),
+            pyshinqlx_test_support::player_ref(PyInt::new(py, 42i32).as_any()),
+            None,
+        );
+        assert!(result.expect("result was not ok").is_some_and(|player| {
+            *player.get()
+                == Player {
+                    id: 42,
+                    name: "Mocked Player".to_string().into(),
+                    steam_id: 1234,
+                    user_info: "asdf".into(),
+                    player_info: PlayerInfo {
+                        client_id: 42,
+                        name: "Mocked Player".into(),
+                        team: team_t::TEAM_RED.0,
+                        steam_id: 1234,
+                        userinfo: "asdf".into(),
+                        connection_state: clientState_t::CS_ACTIVE.0,
+                        ..default_test_player_info()
+                    }
+                    .into(),
+                    ..pyshinqlx_test_support::default_test_player()
+                }
+        }));
+    });
 }
 
 #[rstest]
@@ -2053,12 +2049,8 @@ fn msg_for_invalid_channel(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn msg_for_default_channel(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_command_ctx
-        .expect()
-        .withf(|client, cmd| client.is_none() && cmd == "print \"asdf\n\"\n")
-        .times(1);
-
+    let clients = MemoryClientCommands::default();
+    let _clients = replace_client_commands(clients.clone());
     Python::attach(|py| {
         let channel = Bound::new(
             py,
@@ -2079,18 +2071,15 @@ fn msg_for_default_channel(_pyshinqlx_setup: ()) {
         pyshinqlx_test_support::run_all_frame_tasks(py)
             .expect("running frame tasks returned an error");
     });
+    assert_printed(&clients, &[None], "asdf");
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn msg_for_chat_channel_with_kwargs(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_command_ctx
-        .expect()
-        .withf(|client, cmd| client.is_none() && cmd == "print \"asdf qwertz\n\"\n")
-        .times(1);
-
+    let clients = MemoryClientCommands::default();
+    let _clients = replace_client_commands(clients.clone());
     Python::attach(|py| {
         let channel = Bound::new(
             py,
@@ -2123,57 +2112,17 @@ fn msg_for_chat_channel_with_kwargs(_pyshinqlx_setup: ()) {
         pyshinqlx_test_support::run_all_frame_tasks(py)
             .expect("running frame tasks returned an error");
     });
+    assert_printed(&clients, &[None], "asdf qwertz");
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn msg_for_red_team_chat_channel(_pyshinqlx_setup: ()) {
-    let client_try_from_ctx = MockClient::from_context();
-    client_try_from_ctx
-        .expect()
-        .withf(|client_id| (0..8).contains(client_id))
-        .returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
-
-    let game_entity_try_from_ctx = MockGameEntity::from_context();
-    game_entity_try_from_ctx
-        .expect()
-        .withf(|client_id| (0..8).contains(client_id))
-        .returning(|client_id| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity
-                .expect_get_player_name()
-                .returning(|| "Mocked Player".to_string());
-            mock_game_entity
-                .expect_get_team()
-                .returning(move || match client_id {
-                    0 | 4 => team_t::TEAM_FREE,
-                    1 | 5 => team_t::TEAM_RED,
-                    2 | 6 => team_t::TEAM_BLUE,
-                    _ => team_t::TEAM_SPECTATOR,
-                });
-            mock_game_entity
-                .expect_get_privileges()
-                .returning(|| privileges_t::PRIV_NONE);
-            mock_game_entity
-        });
-
-    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_command_ctx
-        .expect()
-        .withf(|client, cmd| client.is_some() && cmd == "print \"asdf qwertz\n\"\n")
-        .times(2);
-
+    let clients = (0..8).fold(MemoryClientCommands::default(), |clients, id| {
+        clients.with_client(id)
+    });
+    let _clients = replace_client_commands(clients.clone());
     let _players = replace_players((0..8).fold(
         MemoryPlayers::default().with_max_clients(8),
         |players, client_id| {
@@ -2218,57 +2167,17 @@ fn msg_for_red_team_chat_channel(_pyshinqlx_setup: ()) {
         pyshinqlx_test_support::run_all_frame_tasks(py)
             .expect("running frame tasks returned an error");
     });
+    assert_printed(&clients, &[Some(1), Some(5)], "asdf qwertz");
 }
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn msg_for_blue_team_chat_channel(_pyshinqlx_setup: ()) {
-    let client_try_from_ctx = MockClient::from_context();
-    client_try_from_ctx
-        .expect()
-        .withf(|client_id| (0..8).contains(client_id))
-        .returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
-
-    let game_entity_try_from_ctx = MockGameEntity::from_context();
-    game_entity_try_from_ctx
-        .expect()
-        .withf(|client_id| (0..8).contains(client_id))
-        .returning(|client_id| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity
-                .expect_get_player_name()
-                .returning(|| "Mocked Player".to_string());
-            mock_game_entity
-                .expect_get_team()
-                .returning(move || match client_id {
-                    0 | 4 => team_t::TEAM_FREE,
-                    1 | 5 => team_t::TEAM_RED,
-                    2 | 6 => team_t::TEAM_BLUE,
-                    _ => team_t::TEAM_SPECTATOR,
-                });
-            mock_game_entity
-                .expect_get_privileges()
-                .returning(|| privileges_t::PRIV_NONE);
-            mock_game_entity
-        });
-
-    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_command_ctx
-        .expect()
-        .withf(|client, cmd| client.is_some() && cmd == "print \"asdf qwertz\n\"\n")
-        .times(2);
-
+    let clients = (0..8).fold(MemoryClientCommands::default(), |clients, id| {
+        clients.with_client(id)
+    });
+    let _clients = replace_client_commands(clients.clone());
     let _players = replace_players((0..8).fold(
         MemoryPlayers::default().with_max_clients(8),
         |players, client_id| {
@@ -2313,6 +2222,7 @@ fn msg_for_blue_team_chat_channel(_pyshinqlx_setup: ()) {
         pyshinqlx_test_support::run_all_frame_tasks(py)
             .expect("running frame tasks returned an error");
     });
+    assert_printed(&clients, &[Some(2), Some(6)], "asdf qwertz");
 }
 
 #[rstest]
@@ -2963,15 +2873,18 @@ fn teams_when_every_team_has_one_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn center_print_to_all_players_sends_center_print_server_command(_pyshinqlx_setup: ()) {
-    let send_server_cmd_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_cmd_ctx
-        .expect()
-        .withf(|recipients, cmd| recipients.is_none() && cmd == "cp \"asdf\"")
-        .times(1);
-
+    let clients = MemoryClientCommands::default();
+    let _clients = replace_client_commands(clients.clone());
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
     let result = Python::attach(|py| Plugin::center_print(&py.get_type::<Plugin>(), "asdf", None));
     assert!(result.is_ok());
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: None,
+            command: "cp \"asdf\"".to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -3010,27 +2923,8 @@ fn center_print_to_paetticular_player_sends_center_print_server_command(_pyshinq
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn tell_sends_msg_to_player(_pyshinqlx_setup: ()) {
-    let client_try_from_ctx = MockClient::from_context();
-    client_try_from_ctx
-        .expect()
-        .with(predicate::eq(2))
-        .returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
-
-    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_command_ctx
-        .expect()
-        .withf(|client, cmd| client.is_some() && cmd == "print \"asdf\n\"\n");
-
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
     let _players = replace_players(
         MemoryPlayers::default()
             .with_max_clients(16)
@@ -3051,6 +2945,7 @@ fn tell_sends_msg_to_player(_pyshinqlx_setup: ()) {
         pyshinqlx_test_support::run_all_frame_tasks(py)
             .expect("running frame tasks returned an error");
     });
+    assert_printed(&clients, &[Some(2)], "asdf");
 }
 
 #[rstest]
@@ -3548,16 +3443,19 @@ fn switch_with_players_on_different_team(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn play_sound_to_all_players(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_command_ctx
-        .expect()
-        .withf(|client, cmd| client.is_none() && cmd == "playSound sound/vo/midair.ogg")
-        .times(1);
-
+    let clients = MemoryClientCommands::default();
+    let _clients = replace_client_commands(clients.clone());
     Python::attach(|py| {
         let result = Plugin::play_sound(&py.get_type::<Plugin>(), "sound/vo/midair.ogg", None);
         assert!(result.is_ok_and(|value| value),);
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: None,
+            command: "playSound sound/vo/midair.ogg".to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -3615,16 +3513,19 @@ fn play_sound_for_sound_containing_music(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn play_music_to_all_players(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_command_ctx
-        .expect()
-        .withf(|client, cmd| client.is_none() && cmd == "playMusic music/sonic1.ogg")
-        .times(1);
-
+    let clients = MemoryClientCommands::default();
+    let _clients = replace_client_commands(clients.clone());
     Python::attach(|py| {
         let result = Plugin::play_music(&py.get_type::<Plugin>(), "music/sonic1.ogg", None);
         assert!(result.is_ok_and(|value| value),);
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: None,
+            command: "playMusic music/sonic1.ogg".to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -3682,16 +3583,19 @@ fn play_music_for_music_containing_sound(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn stop_sound_for_all_players(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_command_ctx
-        .expect()
-        .withf(|client, cmd| client.is_none() && cmd == "clearSounds")
-        .times(1);
-
+    let clients = MemoryClientCommands::default();
+    let _clients = replace_client_commands(clients.clone());
     Python::attach(|py| {
         let result = Plugin::stop_sound(&py.get_type::<Plugin>(), None);
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: None,
+            command: "clearSounds".to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -3728,16 +3632,19 @@ fn stop_sound_for_a_specific_player(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn stop_music_for_all_players(_pyshinqlx_setup: ()) {
-    let send_server_command_ctx = mock_hooks::shinqlx_send_server_command_context();
-    send_server_command_ctx
-        .expect()
-        .withf(|client, cmd| client.is_none() && cmd == "stopMusic")
-        .times(1);
-
+    let clients = MemoryClientCommands::default();
+    let _clients = replace_client_commands(clients.clone());
     Python::attach(|py| {
         let result = Plugin::stop_music(&py.get_type::<Plugin>(), None);
         assert!(result.is_ok());
     });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: None,
+            command: "stopMusic".to_owned()
+        }]
+    );
 }
 
 #[rstest]
@@ -3875,19 +3782,16 @@ fn unpause_unpauses_game(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn lock_with_invalid_team(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .configure(|_mock_engine| {})
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::lock(
-                    &py.get_type::<Plugin>(),
-                    Some(pyshinqlx_test_support::member_name(
-                        PyString::new(py, "invalid_team").as_any(),
-                    )),
-                );
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
-        });
+    let _console = replace_console(MemoryConsole::default());
+    Python::attach(|py| {
+        let result = Plugin::lock(
+            &py.get_type::<Plugin>(),
+            Some(pyshinqlx_test_support::member_name(
+                PyString::new(py, "invalid_team").as_any(),
+            )),
+        );
+        assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
+    });
 }
 
 #[rstest]
@@ -3926,19 +3830,16 @@ fn lock_a_specific_team(_pyshinqlx_setup: (), #[case] locked_team: &str) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn unlock_with_invalid_team(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default()
-        .configure(|_mock_engine| {})
-        .run(|| {
-            Python::attach(|py| {
-                let result = Plugin::unlock(
-                    &py.get_type::<Plugin>(),
-                    Some(pyshinqlx_test_support::member_name(
-                        PyString::new(py, "invalid_team").as_any(),
-                    )),
-                );
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
-        });
+    let _console = replace_console(MemoryConsole::default());
+    Python::attach(|py| {
+        let result = Plugin::unlock(
+            &py.get_type::<Plugin>(),
+            Some(pyshinqlx_test_support::member_name(
+                PyString::new(py, "invalid_team").as_any(),
+            )),
+        );
+        assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
+    });
 }
 
 #[rstest]
