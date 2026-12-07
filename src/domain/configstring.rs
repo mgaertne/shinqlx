@@ -29,6 +29,10 @@ pub(crate) trait ConfigstringStore: Send + Sync {
 
     /// Replaces the value of the configstring and sends it to the clients.
     fn set(&self, index: u16, value: &str) -> Result<(), ConfigstringError>;
+
+    /// Like `set`, but lets the `set_configstring` event of the plugins veto or change the value
+    /// first, the way a configstring written by the game does.
+    fn set_dispatched(&self, index: u16, value: &str) -> Result<(), ConfigstringError>;
 }
 
 #[cfg(test)]
@@ -65,6 +69,10 @@ pub(crate) mod memory {
             self.values.lock().insert(index, value.into());
             Ok(())
         }
+
+        fn set_dispatched(&self, index: u16, value: &str) -> Result<(), ConfigstringError> {
+            self.set(index, value)
+        }
     }
 }
 
@@ -85,6 +93,17 @@ mod memory_configstrings_tests {
 
         configstrings
             .set(42, "new")
+            .expect("memory configstrings never fail");
+
+        assert_eq!(configstrings.get(42), Ok("new".into()));
+    }
+
+    #[test]
+    fn set_dispatched_writes_like_set_without_plugins() {
+        let configstrings = MemoryConfigstrings::default();
+
+        configstrings
+            .set_dispatched(42, "new")
             .expect("memory configstrings never fail");
 
         assert_eq!(configstrings.get(42), Ok("new".into()));

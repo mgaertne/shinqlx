@@ -16,6 +16,10 @@ use {crate::engine::symbols::try_find_static_function, procfs::process::MemoryMa
 use crate::engine::types::{msg_t, netadr_t};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
+#[cfg(test)]
+use crate::hooks::mock_hooks::shinqlx_set_configstring;
+#[cfg(not(test))]
+use crate::hooks::shinqlx_set_configstring;
 use crate::{
     MAIN_ENGINE,
     domain::configstring::{ConfigstringError, ConfigstringStore},
@@ -534,6 +538,10 @@ impl ConfigstringStore for EngineConfigstrings {
     fn set(&self, index: u16, value: &str) -> Result<(), ConfigstringError> {
         Self::with_engine(|engine| engine.set_configstring(i32::from(index), value))
     }
+
+    fn set_dispatched(&self, index: u16, value: &str) -> Result<(), ConfigstringError> {
+        Self::with_engine(|_| shinqlx_set_configstring(u32::from(index), value))
+    }
 }
 
 #[cfg(test)]
@@ -541,7 +549,7 @@ mod engine_configstrings_tests {
     use pretty_assertions::assert_eq;
 
     use super::{ConfigstringError, ConfigstringStore, EngineConfigstrings};
-    use crate::test_prelude::*;
+    use crate::{hooks::mock_hooks, test_prelude::*};
 
     #[test]
     #[serial]
@@ -556,6 +564,24 @@ mod engine_configstrings_tests {
             configstrings.set(42, "asdf"),
             Err(ConfigstringError::EngineUnavailable)
         );
+        assert_eq!(
+            configstrings.set_dispatched(42, "asdf"),
+            Err(ConfigstringError::EngineUnavailable)
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn dispatched_writes_go_through_the_set_configstring_hook() {
+        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
+        set_configstring_ctx
+            .expect()
+            .withf(|&index, value| index == 43 && value == "new")
+            .times(1);
+
+        MockEngineBuilder::default().run(|| {
+            assert_eq!(EngineConfigstrings.set_dispatched(43, "new"), Ok(()));
+        });
     }
 
     #[test]

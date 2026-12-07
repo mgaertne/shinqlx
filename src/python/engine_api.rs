@@ -4,13 +4,8 @@ use pyo3::{
     exceptions::{PyEnvironmentError, PyValueError},
     intern,
 };
-use tap::Conv;
 
 use super::Teams;
-#[cfg(test)]
-use crate::hooks::mock_hooks::shinqlx_set_configstring;
-#[cfg(not(test))]
-use crate::hooks::shinqlx_set_configstring;
 use crate::{
     composition,
     domain::{
@@ -131,7 +126,7 @@ pub(crate) fn set_configstring(index: u16, value: &str) -> PyResult<()> {
         )));
     }
 
-    shinqlx_set_configstring(index.conv::<u32>(), value);
+    composition::configstrings().set_dispatched(index, value)?;
 
     Ok(())
 }
@@ -407,14 +402,12 @@ pub(crate) fn set_map_subtitles(module: &Bound<'_, PyModule>) -> PyResult<()> {
 
 #[cfg(test)]
 mod set_map_subtitles_tests {
-    use mockall::predicate;
     use pyo3::intern;
     use rstest::rstest;
 
     use super::{MapTitles, map_titles, set_map_subtitles};
     use crate::{
         engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE},
-        hooks::mock_hooks,
         python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
         test_prelude::*,
     };
@@ -441,22 +434,11 @@ mod set_map_subtitles_tests {
             env!("SHINQLX_VERSION")
         );
         let map_subtitle2 = "Second author would go here - Check ^6https://github.com/mgaertne/shinqlx^7 for more details.";
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .with(predicate::eq(CS_AUTHOR), predicate::eq(map_subtitle1))
-            .times(1);
-        set_configstring_ctx
-            .expect()
-            .with(predicate::eq(CS_AUTHOR2), predicate::eq(map_subtitle2))
-            .times(1);
-
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default()
-                .with(CS_MESSAGE as u16, "thunderstruck")
-                .with(CS_AUTHOR as u16, "Till 'Firestarter' Merker")
-                .with(CS_AUTHOR2 as u16, "Second author would go here"),
-        );
+        let configstrings = MemoryConfigstrings::default()
+            .with(CS_MESSAGE as u16, "thunderstruck")
+            .with(CS_AUTHOR as u16, "Till 'Firestarter' Merker")
+            .with(CS_AUTHOR2 as u16, "Second author would go here");
+        let _configstrings = replace_configstrings(configstrings.clone());
         Python::attach(|py| {
             let _reset = PluginsVersionReset;
             let shinqlx_module = py
@@ -467,6 +449,11 @@ mod set_map_subtitles_tests {
                 .expect("this should not happen");
             let result = set_map_subtitles(&shinqlx_module);
             assert!(result.is_ok());
+            assert_eq!(configstrings.get(CS_AUTHOR as u16), Ok(map_subtitle1));
+            assert_eq!(
+                configstrings.get(CS_AUTHOR2 as u16),
+                Ok(map_subtitle2.to_string())
+            );
             assert_eq!(
                 map_titles(),
                 MapTitles {
@@ -502,22 +489,11 @@ mod set_map_subtitles_tests {
             env!("SHINQLX_VERSION")
         );
         let map_subtitle2 = "Check ^6https://github.com/mgaertne/shinqlx^7 for more details.";
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .with(predicate::eq(CS_AUTHOR), predicate::eq(map_subtitle1))
-            .times(1);
-        set_configstring_ctx
-            .expect()
-            .with(predicate::eq(CS_AUTHOR2), predicate::eq(map_subtitle2))
-            .times(1);
-
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default()
-                .with(CS_MESSAGE as u16, "thunderstruck")
-                .with(CS_AUTHOR as u16, "")
-                .with(CS_AUTHOR2 as u16, ""),
-        );
+        let configstrings = MemoryConfigstrings::default()
+            .with(CS_MESSAGE as u16, "thunderstruck")
+            .with(CS_AUTHOR as u16, "")
+            .with(CS_AUTHOR2 as u16, "");
+        let _configstrings = replace_configstrings(configstrings.clone());
         Python::attach(|py| {
             let _reset = PluginsVersionReset;
             let shinqlx_module = py
@@ -528,6 +504,11 @@ mod set_map_subtitles_tests {
                 .expect("this should not happen");
             let result = set_map_subtitles(&shinqlx_module);
             assert!(result.is_ok());
+            assert_eq!(configstrings.get(CS_AUTHOR as u16), Ok(map_subtitle1));
+            assert_eq!(
+                configstrings.get(CS_AUTHOR2 as u16),
+                Ok(map_subtitle2.to_string())
+            );
             assert!(
                 shinqlx_module
                     .getattr(intern!(py, "_map_title"))

@@ -13,12 +13,10 @@ pub(crate) fn pyshinqlx_set_configstring(
 
 #[cfg(test)]
 mod set_configstring_tests {
-    use mockall::predicate;
     use pyo3::exceptions::PyValueError;
     use rstest::rstest;
 
     use crate::{
-        hooks::mock_hooks,
         python::{embed::pyshinqlx_set_configstring, prelude::*},
         test_prelude::*,
     };
@@ -37,13 +35,12 @@ mod set_configstring_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_configstring_with_proper_index(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .with(predicate::eq(666), predicate::eq("asdf"))
-            .times(1);
+        let configstrings = MemoryConfigstrings::default();
+        let _configstrings = replace_configstrings(configstrings.clone());
 
         let result = Python::attach(|py| pyshinqlx_set_configstring(py, 666, "asdf"));
+
         assert!(result.is_ok());
+        assert_eq!(configstrings.get(666), Ok("asdf".to_string()));
     }
 }

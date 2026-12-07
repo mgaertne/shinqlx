@@ -3517,7 +3517,6 @@ mod handle_new_game_tests {
     use super::{IS_FIRST_GAME, handle_new_game, try_handle_new_game};
     use crate::{
         engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE},
-        hooks::mock_hooks,
         python::{
             EVENT_DISPATCHERS,
             commands::CommandPriorities,
@@ -3536,33 +3535,13 @@ mod handle_new_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_new_game_when_game_restarted_stores_map_titles_and_authors(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .withf(|&configstring, value| {
-                configstring == CS_AUTHOR
-                    && value.contains(" - Running shinqlx ")
-                    && value.contains(" with plugins ")
-            })
-            .times(1);
-        set_configstring_ctx
-            .expect()
-            .withf(|&configstring, value| {
-                configstring == CS_AUTHOR2
-                    && value.ends_with(
-                        " - Check ^6https://github.com/mgaertne/shinqlx^7 for more details.",
-                    )
-            })
-            .times(1);
-
         IS_FIRST_GAME.store(false, Ordering::Release);
 
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default()
-                .with(CS_MESSAGE as u16, "thunderstruck")
-                .with(CS_AUTHOR as u16, "Till 'Firestarter' Merker")
-                .with(CS_AUTHOR2 as u16, "None"),
-        );
+        let configstrings = MemoryConfigstrings::default()
+            .with(CS_MESSAGE as u16, "thunderstruck")
+            .with(CS_AUTHOR as u16, "Till 'Firestarter' Merker")
+            .with(CS_AUTHOR2 as u16, "None");
+        let _configstrings = replace_configstrings(configstrings.clone());
         Python::attach(|py| {
             let event_dispatcher =
                 Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
@@ -3574,6 +3553,17 @@ mod handle_new_game_tests {
             let result = try_handle_new_game(py, true);
             assert!(result.is_ok());
 
+            assert!(configstrings.get(CS_AUTHOR as u16).is_ok_and(|value| {
+                value.starts_with("Till 'Firestarter' Merker")
+                    && value.contains(" - Running shinqlx ")
+                    && value.contains(" with plugins ")
+            }));
+            assert!(configstrings.get(CS_AUTHOR2 as u16).is_ok_and(|value| {
+                value.starts_with("None")
+                    && value.ends_with(
+                        " - Check ^6https://github.com/mgaertne/shinqlx^7 for more details.",
+                    )
+            }));
             let pyshinqlx_module = py
                 .import(intern!(py, "shinqlx"))
                 .expect("this should not happen");
@@ -3590,11 +3580,6 @@ mod handle_new_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_new_game_when_game_restarted_invokes_new_game_dispatcher(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
-
         IS_FIRST_GAME.store(false, Ordering::Release);
 
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
@@ -3646,11 +3631,6 @@ mod handle_new_game_tests {
     fn try_handle_new_game_when_game_restarted_with_missing_new_game_dispatcher(
         _pyshinqlx_setup: (),
     ) {
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
-
         IS_FIRST_GAME.store(false, Ordering::Release);
 
         let _configstrings = replace_configstrings(
@@ -3682,11 +3662,6 @@ mod handle_new_game_tests {
                 .with("mapname", "campgrounds")
                 .with("g_factory", "ffa"),
         );
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
-
         IS_FIRST_GAME.store(false, Ordering::Release);
 
         let _configstrings = replace_configstrings(
@@ -3763,11 +3738,6 @@ mod handle_new_game_tests {
                 .with("mapname", "campgrounds")
                 .with("g_factory", "ffa"),
         );
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
-
         IS_FIRST_GAME.store(false, Ordering::Release);
 
         let _configstrings = replace_configstrings(
@@ -3808,11 +3778,6 @@ mod handle_new_game_tests {
                 .with("qlx_pluginsPath", &temp_path)
                 .with("fs_homepath", &temp_path),
         );
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
-
         IS_FIRST_GAME.store(true, Ordering::Release);
 
         let _configstrings = replace_configstrings(
@@ -3850,11 +3815,6 @@ mod handle_new_game_tests {
                 .with("qlx_pluginsPath", &temp_path)
                 .with("fs_homepath", &temp_path),
         );
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
-
         IS_FIRST_GAME.store(true, Ordering::Release);
 
         let _configstrings = replace_configstrings(
@@ -3899,11 +3859,6 @@ mod handle_new_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn handle_new_game_when_dispatcher_returns_ok(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .withf(|index, _| [CS_AUTHOR, CS_AUTHOR2].contains(index));
-
         IS_FIRST_GAME.store(false, Ordering::Release);
 
         let _configstrings = replace_configstrings(

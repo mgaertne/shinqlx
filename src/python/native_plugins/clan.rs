@@ -144,7 +144,6 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 
 #[cfg(test)]
 mod clan_tests {
-    use mockall::predicate;
     use rstest::rstest;
 
     use super::{
@@ -153,7 +152,6 @@ mod clan_tests {
     };
     use crate::{
         engine::types::CS_PLAYERS,
-        hooks::mock_hooks,
         python::{
             AbstractChannel, Player, Plugin,
             native_plugins::{test_support, test_support::ServerCommands},
@@ -371,19 +369,11 @@ class Database:
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn clan_without_a_tag_clears_the_registered_one(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .with(
-                predicate::eq(CS_PLAYERS + CLIENT_ID),
-                predicate::eq("n\\Ada\\t\\1"),
-            )
-            .times(1);
-
-        let _configstrings = replace_configstrings(MemoryConfigstrings::default().with(
+        let configstrings = MemoryConfigstrings::default().with(
             (CS_PLAYERS + CLIENT_ID) as u16,
             "n\\Ada\\cn\\Tag\\xcn\\Tag\\t\\1",
-        ));
+        );
+        let _configstrings = replace_configstrings(configstrings.clone());
         let cvars = MemoryCvars::default();
         with_clan_engine(cvars, |fixtures| {
             fixtures.store("Tag");
@@ -398,6 +388,10 @@ class Database:
             assert_eq!(result.ok(), Some(Some(STOP_EVENT)));
             assert_eq!(fixtures.stored(), None);
             assert_eq!(fixtures.printed(), ["The clan tag has been cleared."]);
+            assert_eq!(
+                configstrings.get((CS_PLAYERS + CLIENT_ID) as u16),
+                Ok("n\\Ada\\t\\1".to_string())
+            );
         });
     }
 
@@ -426,18 +420,9 @@ class Database:
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn clan_sets_the_cleaned_tag_and_tells_everybody(_pyshinqlx_setup: ()) {
-        let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
-        set_configstring_ctx
-            .expect()
-            .with(
-                predicate::eq(CS_PLAYERS + CLIENT_ID),
-                predicate::eq("\\n\\Ada\\t\\1\\xcn\\^2ab\\cn\\^2ab"),
-            )
-            .times(1);
-
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default().with((CS_PLAYERS + CLIENT_ID) as u16, "n\\Ada\\t\\1"),
-        );
+        let configstrings =
+            MemoryConfigstrings::default().with((CS_PLAYERS + CLIENT_ID) as u16, "n\\Ada\\t\\1");
+        let _configstrings = replace_configstrings(configstrings.clone());
         let cvars = MemoryCvars::default();
         with_clan_engine(cvars, |fixtures| {
             let result = Clan::cmd_clan(
@@ -450,6 +435,10 @@ class Database:
             assert_eq!(result.ok(), Some(Some(STOP_EVENT)));
             assert_eq!(fixtures.stored().as_deref(), Some("^2ab"));
             assert_eq!(fixtures.printed(), ["Ada^7 changed clan tag to ^2ab"]);
+            assert_eq!(
+                configstrings.get((CS_PLAYERS + CLIENT_ID) as u16),
+                Ok("\\n\\Ada\\t\\1\\xcn\\^2ab\\cn\\^2ab".to_string())
+            );
         });
     }
 }
