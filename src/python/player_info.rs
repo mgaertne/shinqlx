@@ -89,7 +89,6 @@ impl From<i32> for PlayerInfo {
 
 #[cfg(test)]
 mod player_info_tests {
-    use mockall::predicate;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -165,25 +164,18 @@ player_info = shinqlx.PlayerInfo(
     #[test]
     #[serial]
     fn player_info_from_existing_game_entity_and_client() {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx.expect().returning(|_| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 42);
-            mock_client
-        });
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(16)
+                .with_client(2, clientState_t::CS_ACTIVE.0, "asdf", 42)
+                .with_entity(
+                    2,
+                    "UnknownPlayer",
+                    team_t::TEAM_SPECTATOR.0,
+                    privileges_t::PRIV_NONE.0,
+                ),
+        );
 
-        MockGameEntityBuilder::default()
-            .with_player_name(|| "UnknownPlayer".to_string(), 1..)
-            .with_team(|| team_t::TEAM_SPECTATOR, 1..)
-            .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-            .run(predicate::always(), || {
-                assert_eq!(PlayerInfo::from(2), default_player_info());
-            });
+        assert_eq!(PlayerInfo::from(2), default_player_info());
     }
 }

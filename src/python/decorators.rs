@@ -1539,16 +1539,13 @@ mod decorator_signature_tests {
         F: FnOnce(Python<'_>),
     {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
-        let mut engine = MockEngineBuilder::default();
-        engine.run(|| {
-            Python::attach(|py| {
-                COMMANDS.store(Some(
-                    Py::new(py, CommandInvoker::py_new())
-                        .expect("could not create command invoker")
-                        .into(),
-                ));
-                test(py);
-            });
+        Python::attach(|py| {
+            COMMANDS.store(Some(
+                Py::new(py, CommandInvoker::py_new())
+                    .expect("could not create command invoker")
+                    .into(),
+            ));
+            test(py);
         });
     }
 

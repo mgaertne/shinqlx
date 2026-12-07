@@ -1967,8 +1967,6 @@ mod event_dispatcher_manager_tests {
 
 #[cfg(test)]
 mod event_dispatchers_python_interface_tests {
-    use core::borrow::BorrowMut;
-
     use pyo3::{
         exceptions::{PyKeyError, PyValueError},
         intern,
@@ -1978,10 +1976,6 @@ mod event_dispatchers_python_interface_tests {
 
     use super::{EventDispatcher, EventDispatcherManager};
     use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
         python::{
             commands::CommandPriorities, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup,
             pyshinqlx_test_support, pyshinqlx_test_support::RestoredAttribute,
@@ -1993,18 +1987,8 @@ mod event_dispatchers_python_interface_tests {
     where
         F: FnOnce(),
     {
-        let cvar_string = c"0";
-        let mut raw_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
-        let mut engine = MockEngineBuilder::default().with_find_cvar(
-            |cmd| cmd == "zmq_stats_enable",
-            move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-            0..,
-        );
-        engine.run(test);
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "0"));
+        test();
     }
 
     fn custom_dispatcher_type(py: Python<'_>) -> Bound<'_, PyAny> {

@@ -458,61 +458,43 @@ caller = Caller()
     )]
     #[serial]
     fn the_running_recording_is_shown_and_kept(_pyshinqlx_setup: ()) {
-        use core::borrow::BorrowMut;
-
         use ql_sqx::sidecar::Sidecar;
 
-        use crate::{
-            demo_capture::{
-                catalog,
-                catalog::{Recording, Space},
-            },
-            engine::{
-                CVar,
-                types::{CVarBuilder, cvar_t},
-            },
+        use crate::demo_capture::{
+            catalog,
+            catalog::{Recording, Space},
         };
 
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("20260101_100000_aerowalk.dm_sqx");
         std::fs::write(&path, b"x").expect("written");
-        let mut raw_cvar = CVarBuilder::default()
-            .string(c"7".as_ptr().cast_mut())
-            .integer(7)
-            .build()
-            .expect("a cvar");
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |name| name == "qlx_demoKeepRequestedDays",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                0..,
-            )
-            .run(|| {
-                catalog::catalog().configure(directory.path(), Recording::Enabled, Space::Available);
-                assert!(told(&["demostatus"])[0].starts_with(
-                    "Demo recording is waiting for something to record.\n"
-                ));
-                catalog::catalog().configure(directory.path(), Recording::Enabled, Space::Short);
-                assert!(told(&["demostatus"])[0]
-                    .starts_with("Demo recording is paused, the disk is full.\n"));
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_demoKeepRequestedDays", "7"));
+        catalog::catalog().configure(directory.path(), Recording::Enabled, Space::Available);
+        assert!(
+            told(&["demostatus"])[0]
+                .starts_with("Demo recording is waiting for something to record.\n")
+        );
+        catalog::catalog().configure(directory.path(), Recording::Enabled, Space::Short);
+        assert!(
+            told(&["demostatus"])[0].starts_with("Demo recording is paused, the disk is full.\n")
+        );
 
-                catalog::catalog()
-                    .begin(path, Sidecar::default())
-                    .expect("described");
-                let replies = told(&["demostatus", "request demo aim", "demos 1"]);
-                catalog::catalog().end(1).expect("ended");
+        catalog::catalog()
+            .begin(path, Sidecar::default())
+            .expect("described");
+        let replies = told(&["demostatus", "request demo aim", "demos 1"]);
+        catalog::catalog().end(1).expect("ended");
 
-                assert_eq!(
-                    replies,
-                    [
-                        "Recording ^620260101_100000_aerowalk^7 (0.0 MB, 0 players).\n\
+        assert_eq!(
+            replies,
+            [
+                "Recording ^620260101_100000_aerowalk^7 (0.0 MB, 0 players).\n\
                         Recordings: 1, 0.0 MB in total, 0 requested.",
-                        "The running recording ^620260101_100000_aerowalk^7 will be kept for ^67^7 days.",
-                        "Showing 1 of 1 recordings, the newest first:\n\
+                "The running recording ^620260101_100000_aerowalk^7 will be kept for ^67^7 days.",
+                "Showing 1 of 1 recordings, the newest first:\n\
                         ^620260101_100000_aerowalk^7 0.0 MB, running, no match, ^3requested^7: aim^7",
-                    ]
-                );
-            });
+            ]
+        );
     }
 
     #[cfg(feature = "demo-recording")]
@@ -523,53 +505,33 @@ caller = Caller()
     )]
     #[serial]
     fn recordings_are_requested_and_listed(_pyshinqlx_setup: ()) {
-        use core::borrow::BorrowMut;
-
-        use crate::{
-            demo_capture::{
-                catalog,
-                catalog::{Recording, Space},
-            },
-            engine::{
-                CVar,
-                types::{CVarBuilder, cvar_t},
-            },
+        use crate::demo_capture::{
+            catalog,
+            catalog::{Recording, Space},
         };
 
         let directory = tempfile::tempdir().expect("a directory");
         catalog::catalog().configure(directory.path(), Recording::Disabled, Space::Available);
-        let mut raw_cvar = CVarBuilder::default()
-            .string(c"7".as_ptr().cast_mut())
-            .integer(7)
-            .build()
-            .expect("a cvar");
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |name| name == "qlx_demoKeepRequestedDays",
-                move |_| CVar::try_from(raw_cvar.borrow_mut() as *mut cvar_t).ok(),
-                0..,
-            )
-            .run(|| {
-                assert_eq!(
-                    told(&["request demo", "demos"]),
-                    ["There is no recording to keep.", "There are no recordings."]
-                );
-                std::fs::write(
-                    directory.path().join("20260101_100000_aerowalk.dm_sqx"),
-                    b"x",
-                )
-                .expect("written");
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_demoKeepRequestedDays", "7"));
+        assert_eq!(
+            told(&["request demo", "demos"]),
+            ["There is no recording to keep.", "There are no recordings."]
+        );
+        std::fs::write(
+            directory.path().join("20260101_100000_aerowalk.dm_sqx"),
+            b"x",
+        )
+        .expect("written");
 
-                assert_eq!(
-                    told(&["demostatus"]),
-                    ["Demo recording is switched off (qlx_demoRecord 0).\n\
+        assert_eq!(
+            told(&["demostatus"]),
+            ["Demo recording is switched off (qlx_demoRecord 0).\n\
                     Recordings: 1, 0.0 MB in total, 0 requested."]
-                );
-                // Without a match in any recording nothing is meant by default.
-                assert_eq!(
-                    told(&["request demo", "request map", "demos x"]),
-                    ["There is no recording to keep."]
-                );
-            });
+        );
+        // Without a match in any recording nothing is meant by default.
+        assert_eq!(
+            told(&["request demo", "request map", "demos x"]),
+            ["There is no recording to keep."]
+        );
     }
 }
