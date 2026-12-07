@@ -751,18 +751,17 @@ fn set_cvars_sets_client_cvars(_pyshinqlx_setup: ()) {
         })
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.set_cvars(
-                &[("asdf", "qwertz"), ("name", "UnnamedPlayer")]
-                    .into_py_dict(py)
-                    .expect("this should not happen"),
-            );
-            assert!(result.is_ok());
-        });
+        let result = player.set_cvars(
+            &[("asdf", "qwertz"), ("name", "UnnamedPlayer")]
+                .into_py_dict(py)
+                .expect("this should not happen"),
+        );
+        assert!(result.is_ok());
     });
 }
 
@@ -1005,25 +1004,24 @@ fn set_name_updated_client_cvars(_pyshinqlx_setup: ()) {
         })
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    user_info: r"\asdf\qwertz\name\UnnamedPlayer".to_string(),
-                    player_info: PlayerInfo {
-                        userinfo: r"\asdf\qwertz\name\UnnamedPlayer".to_string(),
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                user_info: r"\asdf\qwertz\name\UnnamedPlayer".to_string(),
+                player_info: PlayerInfo {
+                    userinfo: r"\asdf\qwertz\name\UnnamedPlayer".to_string(),
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.set_name("^1Unnamed^2Player");
-            assert!(result.is_ok());
-        });
+        let result = player.set_name("^1Unnamed^2Player");
+        assert!(result.is_ok());
     });
 }
 
@@ -1318,26 +1316,24 @@ fn set_colors_updates_client_cvars(_pyshinqlx_setup: ()) {
         })
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    user_info: r"\asdf\qwertz\color1\7.0\color2\5\name\UnnamedPlayer".to_string(),
-                    player_info: PlayerInfo {
-                        userinfo: r"\asdf\qwertz\color1\7.0\color2\5\name\UnnamedPlayer"
-                            .to_string(),
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                user_info: r"\asdf\qwertz\color1\7.0\color2\5\name\UnnamedPlayer".to_string(),
+                player_info: PlayerInfo {
+                    userinfo: r"\asdf\qwertz\color1\7.0\color2\5\name\UnnamedPlayer".to_string(),
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.set_colors((0, 3));
-            assert!(result.is_ok());
-        });
+        let result = player.set_colors((0, 3));
+        assert!(result.is_ok());
     });
 }
 
@@ -1412,25 +1408,24 @@ fn set_model_updates_client_cvars(_pyshinqlx_setup: ()) {
         })
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    user_info: r"\asdf\qwertz\model\Anarki\name\UnnamedPlayer".to_string(),
-                    player_info: PlayerInfo {
-                        userinfo: r"\asdf\qwertz\model\Anarki\name\UnnamedPlayer".to_string(),
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                user_info: r"\asdf\qwertz\model\Anarki\name\UnnamedPlayer".to_string(),
+                player_info: PlayerInfo {
+                    userinfo: r"\asdf\qwertz\model\Anarki\name\UnnamedPlayer".to_string(),
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.set_model("Uriel");
-            assert!(result.is_ok());
-        });
+        let result = player.set_model("Uriel");
+        assert!(result.is_ok());
     });
 }
 
@@ -1505,25 +1500,24 @@ fn set_headmodel_updates_client_cvars(_pyshinqlx_setup: ()) {
         })
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    user_info: r"\asdf\qwertz\headmodel\Anarki\name\UnnamedPlayer".to_string(),
-                    player_info: PlayerInfo {
-                        userinfo: r"\asdf\qwertz\headmodel\Anarki\name\UnnamedPlayer".to_string(),
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                user_info: r"\asdf\qwertz\headmodel\Anarki\name\UnnamedPlayer".to_string(),
+                player_info: PlayerInfo {
+                    userinfo: r"\asdf\qwertz\headmodel\Anarki\name\UnnamedPlayer".to_string(),
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.set_headmodel("Uriel");
-            assert!(result.is_ok());
-        });
+        let result = player.set_headmodel("Uriel");
+        assert!(result.is_ok());
     });
 }
 
@@ -1598,25 +1592,24 @@ fn set_handicap_updates_client_cvars(_pyshinqlx_setup: ()) {
         })
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    user_info: r"\asdf\qwertz\handicap\100\name\UnnamedPlayer".to_string(),
-                    player_info: PlayerInfo {
-                        userinfo: r"\asdf\qwertz\handicap\100\name\UnnamedPlayer".to_string(),
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                user_info: r"\asdf\qwertz\handicap\100\name\UnnamedPlayer".to_string(),
+                player_info: PlayerInfo {
+                    userinfo: r"\asdf\qwertz\handicap\100\name\UnnamedPlayer".to_string(),
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.set_handicap(PyString::intern(py, "50").as_any());
-            assert!(result.is_ok());
-        });
+        let result = player.set_handicap(PyString::intern(py, "50").as_any());
+        assert!(result.is_ok());
     });
 }
 
@@ -1763,25 +1756,24 @@ fn set_autohop_updates_client_cvars(_pyshinqlx_setup: ()) {
         })
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    user_info: r"\asdf\qwertz\autohop\1\name\UnnamedPlayer".to_string(),
-                    player_info: PlayerInfo {
-                        userinfo: r"\asdf\qwertz\autohop\1\name\UnnamedPlayer".to_string(),
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                user_info: r"\asdf\qwertz\autohop\1\name\UnnamedPlayer".to_string(),
+                player_info: PlayerInfo {
+                    userinfo: r"\asdf\qwertz\autohop\1\name\UnnamedPlayer".to_string(),
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.set_autohop(PyInt::new(py, 0i32).as_any());
-            assert!(result.is_ok());
-        });
+        let result = player.set_autohop(PyInt::new(py, 0i32).as_any());
+        assert!(result.is_ok());
     });
 }
 
@@ -1928,25 +1920,24 @@ fn set_autoaction_updates_client_cvars(_pyshinqlx_setup: ()) {
         })
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    user_info: r"\asdf\qwertz\autoaction\1\name\UnnamedPlayer".to_string(),
-                    player_info: PlayerInfo {
-                        userinfo: r"\asdf\qwertz\autoaction\1\name\UnnamedPlayer".to_string(),
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                user_info: r"\asdf\qwertz\autoaction\1\name\UnnamedPlayer".to_string(),
+                player_info: PlayerInfo {
+                    userinfo: r"\asdf\qwertz\autoaction\1\name\UnnamedPlayer".to_string(),
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.set_autoaction(PyInt::new(py, 0i32).as_any());
-            assert!(result.is_ok());
-        });
+        let result = player.set_autoaction(PyInt::new(py, 0i32).as_any());
+        assert!(result.is_ok());
     });
 }
 
@@ -2093,25 +2084,24 @@ fn set_predictitems_updates_client_cvars(_pyshinqlx_setup: ()) {
         })
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    user_info: r"\asdf\qwertz\cg_predictitems\1\name\UnnamedPlayer".to_string(),
-                    player_info: PlayerInfo {
-                        userinfo: r"\asdf\qwertz\cg_predictitems\1\name\UnnamedPlayer".to_string(),
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                user_info: r"\asdf\qwertz\cg_predictitems\1\name\UnnamedPlayer".to_string(),
+                player_info: PlayerInfo {
+                    userinfo: r"\asdf\qwertz\cg_predictitems\1\name\UnnamedPlayer".to_string(),
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.set_predictitems(PyInt::new(py, 0i32).as_any());
-            assert!(result.is_ok());
-        });
+        let result = player.set_predictitems(PyInt::new(py, 0i32).as_any());
+        assert!(result.is_ok());
     });
 }
 
@@ -2216,14 +2206,13 @@ fn get_state_for_client_without_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_state();
-                    assert_eq!(result.expect("result was not OK"), None);
-                });
+                let result = player.get_state();
+                assert_eq!(result.expect("result was not OK"), None);
             });
         });
 }
@@ -2274,32 +2263,31 @@ fn get_state_transforms_from_game_client(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::eq(2), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_state();
-                    assert_eq!(
-                        result.expect("result was not OK"),
-                        Some(PlayerState {
-                            is_alive: true,
-                            position: Vector3(1, 2, 3),
-                            velocity: Vector3(4, 5, 6),
-                            health: 123,
-                            armor: 456,
-                            noclip: true,
-                            weapon: weapon_t::WP_NAILGUN.into(),
-                            weapons: Weapons(1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1),
-                            ammo: Weapons(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
-                            powerups: Powerups(12, 34, 56, 78, 90, 24),
-                            holdable: Holdable::Kamikaze,
-                            flight: Flight(12, 34, 56, 78),
-                            is_chatting: true,
-                            is_frozen: true,
-                        })
-                    );
-                });
+                let result = player.get_state();
+                assert_eq!(
+                    result.expect("result was not OK"),
+                    Some(PlayerState {
+                        is_alive: true,
+                        position: Vector3(1, 2, 3),
+                        velocity: Vector3(4, 5, 6),
+                        health: 123,
+                        armor: 456,
+                        noclip: true,
+                        weapon: weapon_t::WP_NAILGUN.into(),
+                        weapons: Weapons(1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1),
+                        ammo: Weapons(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+                        powerups: Powerups(12, 34, 56, 78, 90, 24),
+                        holdable: Holdable::Kamikaze,
+                        flight: Flight(12, 34, 56, 78),
+                        is_chatting: true,
+                        is_frozen: true,
+                    })
+                );
             });
         });
 }
@@ -2360,14 +2348,13 @@ fn set_privileges_for_valid_values(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.set_privileges(opt_priv);
-                    assert!(result.is_ok());
-                });
+                let result = player.set_privileges(opt_priv);
+                assert!(result.is_ok());
             });
         });
 }
@@ -2432,25 +2419,24 @@ fn set_country_updates_client_cvars(_pyshinqlx_setup: ()) {
         })
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    user_info: r"\asdf\qwertz\country\de\name\UnnamedPlayer".to_string(),
-                    player_info: PlayerInfo {
-                        userinfo: r"\asdf\qwertz\country\de\name\UnnamedPlayer".to_string(),
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                user_info: r"\asdf\qwertz\country\de\name\UnnamedPlayer".to_string(),
+                player_info: PlayerInfo {
+                    userinfo: r"\asdf\qwertz\country\de\name\UnnamedPlayer".to_string(),
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.set_country("uk");
-            assert!(result.is_ok());
-        });
+        let result = player.set_country("uk");
+        assert!(result.is_ok());
     });
 }
 
@@ -2526,28 +2512,27 @@ fn get_stats_for_game_client(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_stats();
+                let result = player.get_stats();
 
-                    assert_eq!(
-                        result
-                            .expect("result was not OK")
-                            .expect("result was not Some"),
-                        PlayerStats {
-                            score: 42,
-                            kills: 7,
-                            deaths: 9,
-                            damage_dealt: 5000,
-                            damage_taken: 4200,
-                            time: 123,
-                            ping: 9,
-                        }
-                    );
-                });
+                assert_eq!(
+                    result
+                        .expect("result was not OK")
+                        .expect("result was not Some"),
+                    PlayerStats {
+                        score: 42,
+                        kills: 7,
+                        deaths: 9,
+                        damage_dealt: 5000,
+                        damage_taken: 4200,
+                        time: 123,
+                        ping: 9,
+                    }
+                );
             });
         });
 }
@@ -2560,15 +2545,14 @@ fn get_stats_for_game_entiy_with_no_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_stats();
+                let result = player.get_stats();
 
-                    assert_eq!(result.expect("result was not OK"), None);
-                });
+                assert_eq!(result.expect("result was not OK"), None);
             });
         });
 }
@@ -2609,15 +2593,14 @@ fn get_ping_for_game_client(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_ping();
+                let result = player.get_ping();
 
-                    assert_eq!(result.expect("result was not OK"), 42);
-                });
+                assert_eq!(result.expect("result was not OK"), 42);
             });
         });
 }
@@ -2630,15 +2613,14 @@ fn get_ping_for_game_entiy_with_no_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_ping();
+                let result = player.get_ping();
 
-                    assert_eq!(result.expect("result was not OK"), 999);
-                });
+                assert_eq!(result.expect("result was not OK"), 999);
             });
         });
 }
@@ -2674,16 +2656,15 @@ fn position_gathers_players_position_with_no_kwargs(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.position(false, None);
-                    assert!(result.is_ok_and(|value| {
-                        value.current().expect("result was not a Vector3") == Vector3(1, 2, 3)
-                    }));
-                });
+                let result = player.position(false, None);
+                assert!(result.is_ok_and(|value| {
+                    value.current().expect("result was not a Vector3") == Vector3(1, 2, 3)
+                }));
             });
         });
 }
@@ -2746,27 +2727,26 @@ fn position_sets_players_position_when_provided(_pyshinqlx_setup: ()) {
             mock_game_entity
         });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.position(
-                false,
-                Some(
-                    &[("x", 4), ("y", 5), ("z", 6)]
-                        .into_py_dict(py)
-                        .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                true
-            );
-        });
+        let result = player.position(
+            false,
+            Some(
+                &[("x", 4), ("y", 5), ("z", 6)]
+                    .into_py_dict(py)
+                    .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
     });
 }
 
@@ -2791,23 +2771,22 @@ fn position_resets_players_position_with_single_value(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.position(
-                        true,
-                        Some(&position.into_py_dict(py).expect("this should not happen")),
-                    );
-                    assert_eq!(
-                        result
-                            .expect("result was not Ok")
-                            .written()
-                            .expect("result was not a bool value"),
-                        true
-                    );
-                });
+                let result = player.position(
+                    true,
+                    Some(&position.into_py_dict(py).expect("this should not happen")),
+                );
+                assert_eq!(
+                    result
+                        .expect("result was not Ok")
+                        .written()
+                        .expect("result was not a bool value"),
+                    true
+                );
             });
         });
 }
@@ -2825,27 +2804,26 @@ fn position_sets_players_position_with_no_game_client(_pyshinqlx_setup: ()) {
         mock_game_entity
     });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.position(
-                false,
-                Some(
-                    &[("x", 4), ("y", 5), ("z", 6)]
-                        .into_py_dict(py)
-                        .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                false
-            );
-        });
+        let result = player.position(
+            false,
+            Some(
+                &[("x", 4), ("y", 5), ("z", 6)]
+                    .into_py_dict(py)
+                    .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            false
+        );
     });
 }
 
@@ -2880,16 +2858,15 @@ fn velocity_gathers_players_velocity_with_no_kwargs(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.velocity(false, None);
-                    assert!(result.is_ok_and(|value| {
-                        value.current().expect("result was not a Vector3") == Vector3(1, 2, 3)
-                    }));
-                });
+                let result = player.velocity(false, None);
+                assert!(result.is_ok_and(|value| {
+                    value.current().expect("result was not a Vector3") == Vector3(1, 2, 3)
+                }));
             });
         });
 }
@@ -2952,27 +2929,26 @@ fn velocity_sets_players_velocity_when_provided(_pyshinqlx_setup: ()) {
             mock_game_entity
         });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.velocity(
-                false,
-                Some(
-                    &[("x", 4), ("y", 5), ("z", 6)]
-                        .into_py_dict(py)
-                        .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                true
-            );
-        });
+        let result = player.velocity(
+            false,
+            Some(
+                &[("x", 4), ("y", 5), ("z", 6)]
+                    .into_py_dict(py)
+                    .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
     });
 }
 
@@ -2997,23 +2973,22 @@ fn velocity_resets_players_veloity_with_single_value(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.velocity(
-                        true,
-                        Some(&velocity.into_py_dict(py).expect("this should not happen")),
-                    );
-                    assert_eq!(
-                        result
-                            .expect("result was not Ok")
-                            .written()
-                            .expect("result was not a bool value"),
-                        true
-                    );
-                });
+                let result = player.velocity(
+                    true,
+                    Some(&velocity.into_py_dict(py).expect("this should not happen")),
+                );
+                assert_eq!(
+                    result
+                        .expect("result was not Ok")
+                        .written()
+                        .expect("result was not a bool value"),
+                    true
+                );
             });
         });
 }
@@ -3031,27 +3006,26 @@ fn velocity_sets_players_velocity_with_no_game_client(_pyshinqlx_setup: ()) {
         mock_game_entity
     });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.velocity(
-                false,
-                Some(
-                    &[("x", 4), ("y", 5), ("z", 6)]
-                        .into_py_dict(py)
-                        .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                false
-            );
-        });
+        let result = player.velocity(
+            false,
+            Some(
+                &[("x", 4), ("y", 5), ("z", 6)]
+                    .into_py_dict(py)
+                    .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            false
+        );
     });
 }
 
@@ -3086,17 +3060,16 @@ fn weapons_gathers_players_weapons_with_no_kwargs(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.weapons(false, None);
-                    assert!(result.is_ok_and(|value| {
-                        value.current().expect("result was not Weapons")
-                            == Weapons(1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1)
-                    }));
-                });
+                let result = player.weapons(false, None);
+                assert!(result.is_ok_and(|value| {
+                    value.current().expect("result was not Weapons")
+                        == Weapons(1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1)
+                }));
             });
         });
 }
@@ -3159,43 +3132,42 @@ fn weapons_sets_players_weapons_when_provided(_pyshinqlx_setup: ()) {
             mock_game_entity
         });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.weapons(
-                false,
-                Some(
-                    &[
-                        ("g", true),
-                        ("mg", false),
-                        ("sg", true),
-                        ("gl", false),
-                        ("rl", true),
-                        ("lg", false),
-                        ("rg", true),
-                        ("pg", false),
-                        ("bfg", true),
-                        ("gh", false),
-                        ("ng", true),
-                        ("pl", false),
-                        ("cg", true),
-                        ("hmg", false),
-                        ("hands", true),
-                    ]
-                    .into_py_dict(py)
-                    .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                true
-            );
-        });
+        let result = player.weapons(
+            false,
+            Some(
+                &[
+                    ("g", true),
+                    ("mg", false),
+                    ("sg", true),
+                    ("gl", false),
+                    ("rl", true),
+                    ("lg", false),
+                    ("rg", true),
+                    ("pg", false),
+                    ("bfg", true),
+                    ("gh", false),
+                    ("ng", true),
+                    ("pl", false),
+                    ("cg", true),
+                    ("hmg", false),
+                    ("hands", true),
+                ]
+                .into_py_dict(py)
+                .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
     });
 }
 
@@ -3232,23 +3204,22 @@ fn weapons_resets_players_weapons_with_single_value(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.weapons(
-                        true,
-                        Some(&weapons.into_py_dict(py).expect("this should not happen")),
-                    );
-                    assert_eq!(
-                        result
-                            .expect("result was not Ok")
-                            .written()
-                            .expect("result was not a bool value"),
-                        true
-                    );
-                });
+                let result = player.weapons(
+                    true,
+                    Some(&weapons.into_py_dict(py).expect("this should not happen")),
+                );
+                assert_eq!(
+                    result
+                        .expect("result was not Ok")
+                        .written()
+                        .expect("result was not a bool value"),
+                    true
+                );
             });
         });
 }
@@ -3266,43 +3237,42 @@ fn weapons_sets_players_weapons_with_no_game_client(_pyshinqlx_setup: ()) {
         mock_game_entity
     });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.weapons(
-                false,
-                Some(
-                    &[
-                        ("g", true),
-                        ("mg", false),
-                        ("sg", true),
-                        ("gl", false),
-                        ("rl", true),
-                        ("lg", false),
-                        ("rg", true),
-                        ("pg", false),
-                        ("bfg", true),
-                        ("gh", false),
-                        ("ng", true),
-                        ("pl", false),
-                        ("cg", true),
-                        ("hmg", false),
-                        ("hands", true),
-                    ]
-                    .into_py_dict(py)
-                    .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                false
-            );
-        });
+        let result = player.weapons(
+            false,
+            Some(
+                &[
+                    ("g", true),
+                    ("mg", false),
+                    ("sg", true),
+                    ("gl", false),
+                    ("rl", true),
+                    ("lg", false),
+                    ("rg", true),
+                    ("pg", false),
+                    ("bfg", true),
+                    ("gh", false),
+                    ("ng", true),
+                    ("pl", false),
+                    ("cg", true),
+                    ("hmg", false),
+                    ("hands", true),
+                ]
+                .into_py_dict(py)
+                .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            false
+        );
     });
 }
 
@@ -3350,20 +3320,19 @@ fn weapon_gets_currently_held_weapon(_pyshinqlx_setup: (), #[case] weapon: weapo
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.weapon(None);
-                    assert_eq!(
-                        result
-                            .expect("result was not Ok")
-                            .current()
-                            .expect("result was not an integer"),
-                        weapon as i32
-                    )
-                });
+                let result = player.weapon(None);
+                assert_eq!(
+                    result
+                        .expect("result was not Ok")
+                        .current()
+                        .expect("result was not an integer"),
+                    weapon as i32
+                )
             });
         });
 }
@@ -3375,20 +3344,19 @@ fn weapon_gets_currently_held_weapon_with_no_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.weapon(None);
-                    assert_eq!(
-                        result
-                            .expect("result was not Ok")
-                            .current()
-                            .expect("result was not an integer"),
-                        weapon_t::WP_HANDS as i32
-                    )
-                });
+                let result = player.weapon(None);
+                assert_eq!(
+                    result
+                        .expect("result was not Ok")
+                        .current()
+                        .expect("result was not an integer"),
+                    weapon_t::WP_HANDS as i32
+                )
             });
         });
 }
@@ -3426,20 +3394,19 @@ fn weapon_sets_players_weapon_from_str(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.weapon(Some(PyString::intern(py, weapon_str).into_any()));
-                    assert_eq!(
-                        result
-                            .expect("result was not Ok")
-                            .written()
-                            .expect("result was not a bool value"),
-                        true
-                    );
-                });
+                let result = player.weapon(Some(PyString::intern(py, weapon_str).into_any()));
+                assert_eq!(
+                    result
+                        .expect("result was not Ok")
+                        .written()
+                        .expect("result was not a bool value"),
+                    true
+                );
             });
         });
 }
@@ -3490,20 +3457,19 @@ fn weapon_sets_players_weapon_from_int(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.weapon(Some(PyInt::new(py, weapon_index).into_any()));
-                    assert_eq!(
-                        result
-                            .expect("result was not Ok")
-                            .written()
-                            .expect("result was not a bool value"),
-                        true
-                    );
-                });
+                let result = player.weapon(Some(PyInt::new(py, weapon_index).into_any()));
+                assert_eq!(
+                    result
+                        .expect("result was not Ok")
+                        .written()
+                        .expect("result was not a bool value"),
+                    true
+                );
             });
         });
 }
@@ -3552,17 +3518,16 @@ fn ammo_gathers_players_ammo_with_no_kwargs(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.ammo(false, None);
-                    assert!(result.is_ok_and(|value| {
-                        value.current().expect("result was not Weapons")
-                            == Weapons(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
-                    }));
-                });
+                let result = player.ammo(false, None);
+                assert!(result.is_ok_and(|value| {
+                    value.current().expect("result was not Weapons")
+                        == Weapons(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+                }));
             });
         });
 }
@@ -3625,43 +3590,42 @@ fn ammo_sets_players_ammo_when_provided(_pyshinqlx_setup: ()) {
             mock_game_entity
         });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.ammo(
-                false,
-                Some(
-                    &[
-                        ("g", 1),
-                        ("mg", 2),
-                        ("sg", 3),
-                        ("gl", 4),
-                        ("rl", 5),
-                        ("lg", 6),
-                        ("rg", 7),
-                        ("pg", 8),
-                        ("bfg", 9),
-                        ("gh", 10),
-                        ("ng", 11),
-                        ("pl", 12),
-                        ("cg", 13),
-                        ("hmg", 14),
-                        ("hands", 15),
-                    ]
-                    .into_py_dict(py)
-                    .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                true
-            );
-        });
+        let result = player.ammo(
+            false,
+            Some(
+                &[
+                    ("g", 1),
+                    ("mg", 2),
+                    ("sg", 3),
+                    ("gl", 4),
+                    ("rl", 5),
+                    ("lg", 6),
+                    ("rg", 7),
+                    ("pg", 8),
+                    ("bfg", 9),
+                    ("gh", 10),
+                    ("ng", 11),
+                    ("pl", 12),
+                    ("cg", 13),
+                    ("hmg", 14),
+                    ("hands", 15),
+                ]
+                .into_py_dict(py)
+                .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
     });
 }
 
@@ -3698,23 +3662,22 @@ fn ammo_resets_players_ammos_with_single_value(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.ammo(
-                        true,
-                        Some(&ammos.into_py_dict(py).expect("this should not happen")),
-                    );
-                    assert_eq!(
-                        result
-                            .expect("result was not Ok")
-                            .written()
-                            .expect("result was not a bool value"),
-                        true
-                    );
-                });
+                let result = player.ammo(
+                    true,
+                    Some(&ammos.into_py_dict(py).expect("this should not happen")),
+                );
+                assert_eq!(
+                    result
+                        .expect("result was not Ok")
+                        .written()
+                        .expect("result was not a bool value"),
+                    true
+                );
             });
         });
 }
@@ -3732,43 +3695,42 @@ fn ammo_sets_players_ammo_with_no_game_client(_pyshinqlx_setup: ()) {
         mock_game_entity
     });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.ammo(
-                false,
-                Some(
-                    &[
-                        ("g", 1),
-                        ("mg", 2),
-                        ("sg", 3),
-                        ("gl", 4),
-                        ("rl", 5),
-                        ("lg", 6),
-                        ("rg", 7),
-                        ("pg", 8),
-                        ("bfg", 9),
-                        ("gh", 10),
-                        ("ng", 11),
-                        ("pl", 12),
-                        ("cg", 13),
-                        ("hmg", 14),
-                        ("hands", 15),
-                    ]
-                    .into_py_dict(py)
-                    .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                false
-            );
-        });
+        let result = player.ammo(
+            false,
+            Some(
+                &[
+                    ("g", 1),
+                    ("mg", 2),
+                    ("sg", 3),
+                    ("gl", 4),
+                    ("rl", 5),
+                    ("lg", 6),
+                    ("rg", 7),
+                    ("pg", 8),
+                    ("bfg", 9),
+                    ("gh", 10),
+                    ("ng", 11),
+                    ("pl", 12),
+                    ("cg", 13),
+                    ("hmg", 14),
+                    ("hands", 15),
+                ]
+                .into_py_dict(py)
+                .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            false
+        );
     });
 }
 
@@ -3803,17 +3765,16 @@ fn powerups_gathers_players_powerups_with_no_kwargs(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.powerups(false, None);
-                    assert!(result.is_ok_and(|value| {
-                        value.current().expect("result was not a Powerups")
-                            == Powerups(1000, 2000, 3000, 4000, 5000, 6000)
-                    }));
-                });
+                let result = player.powerups(false, None);
+                assert!(result.is_ok_and(|value| {
+                    value.current().expect("result was not a Powerups")
+                        == Powerups(1000, 2000, 3000, 4000, 5000, 6000)
+                }));
             });
         });
 }
@@ -3876,34 +3837,33 @@ fn powerups_sets_players_powerups_when_provided(_pyshinqlx_setup: ()) {
             mock_game_entity
         });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.powerups(
-                false,
-                Some(
-                    &[
-                        ("quad", 6.5),
-                        ("battlesuit", 5.0),
-                        ("haste", 4.25),
-                        ("invisibility", 3.0),
-                        ("regeneration", 2.125),
-                        ("invulnerability", 1.0),
-                    ]
-                    .into_py_dict(py)
-                    .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                true
-            );
-        });
+        let result = player.powerups(
+            false,
+            Some(
+                &[
+                    ("quad", 6.5),
+                    ("battlesuit", 5.0),
+                    ("haste", 4.25),
+                    ("invisibility", 3.0),
+                    ("regeneration", 2.125),
+                    ("invulnerability", 1.0),
+                ]
+                .into_py_dict(py)
+                .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
     });
 }
 
@@ -3931,23 +3891,22 @@ fn powerups_resets_players_powerups_with_single_value(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.powerups(
-                        true,
-                        Some(&powerups.into_py_dict(py).expect("this should not happen")),
-                    );
-                    assert_eq!(
-                        result
-                            .expect("result was not Ok")
-                            .written()
-                            .expect("result was not a bool value"),
-                        true
-                    );
-                });
+                let result = player.powerups(
+                    true,
+                    Some(&powerups.into_py_dict(py).expect("this should not happen")),
+                );
+                assert_eq!(
+                    result
+                        .expect("result was not Ok")
+                        .written()
+                        .expect("result was not a bool value"),
+                    true
+                );
             });
         });
 }
@@ -3965,34 +3924,33 @@ fn powerups_sets_players_powerups_with_no_game_client(_pyshinqlx_setup: ()) {
         mock_game_entity
     });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.powerups(
-                false,
-                Some(
-                    &[
-                        ("quad", 6),
-                        ("battlesuit", 5),
-                        ("haste", 4),
-                        ("invisibility", 3),
-                        ("regeneration", 2),
-                        ("invulnerability", 1),
-                    ]
-                    .into_py_dict(py)
-                    .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                false
-            );
-        });
+        let result = player.powerups(
+            false,
+            Some(
+                &[
+                    ("quad", 6),
+                    ("battlesuit", 5),
+                    ("haste", 4),
+                    ("invisibility", 3),
+                    ("regeneration", 2),
+                    ("invulnerability", 1),
+                ]
+                .into_py_dict(py)
+                .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            false
+        );
     });
 }
 
@@ -4053,17 +4011,16 @@ fn get_holdable_with_various_values(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_holdable();
-                    assert_eq!(
-                        result.expect("result was not Ok").as_deref(),
-                        expected_result
-                    );
-                });
+                let result = player.get_holdable();
+                assert_eq!(
+                    result.expect("result was not Ok").as_deref(),
+                    expected_result
+                );
             });
         });
 }
@@ -4121,14 +4078,13 @@ fn set_holdable_for_various_values(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.set_holdable(new_holdable);
-                    assert!(result.is_ok());
-                });
+                let result = player.set_holdable(new_holdable);
+                assert!(result.is_ok());
             });
         });
 }
@@ -4174,14 +4130,13 @@ fn set_holdable_for_flight(_pyshinqlx_setup: ()) {
             mock_game_entity
         });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.set_holdable(Some("flight"));
-            assert!(result.is_ok());
-        });
+        let result = player.set_holdable(Some("flight"));
+        assert!(result.is_ok());
     });
 }
 
@@ -4223,14 +4178,13 @@ fn drop_holdable_when_player_holds_one(_pyshinqlx_setup: ()) {
             mock_game_entity
         });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.drop_holdable();
-            assert!(result.is_ok());
-        });
+        let result = player.drop_holdable();
+        assert!(result.is_ok());
     });
 }
 
@@ -4269,16 +4223,15 @@ fn flight_gathers_players_flight_parameters_with_no_kwargs(_pyshinqlx_setup: ())
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.flight(false, None);
-                    assert!(result.is_ok_and(|value| {
-                        value.current().expect("result was not a Flight") == Flight(1, 2, 3, 4)
-                    }));
-                });
+                let result = player.flight(false, None);
+                assert!(result.is_ok_and(|value| {
+                    value.current().expect("result was not a Flight") == Flight(1, 2, 3, 4)
+                }));
             });
         });
 }
@@ -4341,27 +4294,26 @@ fn flight_sets_players_flight_when_provided(_pyshinqlx_setup: ()) {
             mock_game_entity
         });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.flight(
-                false,
-                Some(
-                    &[("fuel", 5), ("max_fuel", 6), ("thrust", 7), ("refuel", 8)]
-                        .into_py_dict(py)
-                        .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                true
-            );
-        });
+        let result = player.flight(
+            false,
+            Some(
+                &[("fuel", 5), ("max_fuel", 6), ("thrust", 7), ("refuel", 8)]
+                    .into_py_dict(py)
+                    .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
     });
 }
 
@@ -4438,27 +4390,26 @@ fn flight_resets_players_flight_with_single_value(
             mock_game_entity
         });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.flight(
-                true,
-                Some(
-                    &flight_opts
-                        .into_py_dict(py)
-                        .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                true
-            );
-        });
+        let result = player.flight(
+            true,
+            Some(
+                &flight_opts
+                    .into_py_dict(py)
+                    .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            true
+        );
     });
 }
 
@@ -4475,27 +4426,26 @@ fn flight_sets_players_flight_with_no_game_client(_pyshinqlx_setup: ()) {
         mock_game_entity
     });
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.flight(
-                false,
-                Some(
-                    &[("fuel", 5), ("max_fuel", 6), ("refuel", 8), ("thrust", 7)]
-                        .into_py_dict(py)
-                        .expect("this should not happen"),
-                ),
-            );
-            assert_eq!(
-                result
-                    .expect("result was not Ok")
-                    .written()
-                    .expect("result was not a bool value"),
-                false
-            );
-        });
+        let result = player.flight(
+            false,
+            Some(
+                &[("fuel", 5), ("max_fuel", 6), ("refuel", 8), ("thrust", 7)]
+                    .into_py_dict(py)
+                    .expect("this should not happen"),
+            ),
+        );
+        assert_eq!(
+            result
+                .expect("result was not Ok")
+                .written()
+                .expect("result was not a bool value"),
+            false
+        );
     });
 }
 
@@ -4532,14 +4482,13 @@ fn get_noclip_returns_players_noclip_state(_pyshinqlx_setup: (), #[case] noclip_
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_noclip();
-                    assert_eq!(result.expect("result was not Ok"), noclip_state.to_owned());
-                });
+                let result = player.get_noclip();
+                assert_eq!(result.expect("result was not Ok"), noclip_state.to_owned());
             });
         });
 }
@@ -4551,14 +4500,13 @@ fn get_noclip_for_player_without_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_noclip();
-                    assert_eq!(result.expect("result was not Ok"), false);
-                });
+                let result = player.get_noclip();
+                assert_eq!(result.expect("result was not Ok"), false);
             });
         });
 }
@@ -4612,16 +4560,14 @@ fn set_noclip_set_players_noclip_value_by_bool(_pyshinqlx_setup: (), #[case] noc
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result =
-                        player.set_noclip(PyBool::new(py, noclip_value).to_owned().as_any());
+                let result = player.set_noclip(PyBool::new(py, noclip_value).to_owned().as_any());
 
-                    assert!(result.is_ok());
-                });
+                assert!(result.is_ok());
             });
         });
 }
@@ -4666,15 +4612,14 @@ fn set_noclip_set_players_noclip_value_by_integer(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.set_noclip(PyInt::new(py, noclip_value).as_any());
+                let result = player.set_noclip(PyInt::new(py, noclip_value).as_any());
 
-                    assert!(result.is_ok());
-                });
+                assert!(result.is_ok());
             });
         });
 }
@@ -4719,15 +4664,14 @@ fn set_noclip_set_players_noclip_value_by_string(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.set_noclip(PyString::intern(py, noclip_value).as_any());
+                let result = player.set_noclip(PyString::intern(py, noclip_value).as_any());
 
-                    assert!(result.is_ok());
-                });
+                assert!(result.is_ok());
             });
         });
 }
@@ -4764,15 +4708,14 @@ fn set_noclip_set_players_noclip_value_by_none(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.set_noclip(py.None().bind(py));
+                let result = player.set_noclip(py.None().bind(py));
 
-                    assert!(result.is_ok());
-                });
+                assert!(result.is_ok());
             });
         });
 }
@@ -4806,14 +4749,13 @@ fn get_health_returns_players_health_state(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_health();
-                    assert_eq!(result.expect("result was not Ok"), 42);
-                });
+                let result = player.get_health();
+                assert_eq!(result.expect("result was not Ok"), 42);
             });
         });
 }
@@ -4825,14 +4767,13 @@ fn get_health_for_player_without_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_health();
-                    assert_eq!(result.expect("result was not Ok"), 0);
-                });
+                let result = player.get_health();
+                assert_eq!(result.expect("result was not Ok"), 0);
             });
         });
 }
@@ -4857,15 +4798,14 @@ fn set_health_set_players_health(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_set_health(predicate::eq(666), 1)
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.set_health(666);
+                let result = player.set_health(666);
 
-                    assert!(result.is_ok());
-                });
+                assert!(result.is_ok());
             });
         });
 }
@@ -4899,14 +4839,13 @@ fn get_armor_returns_players_armor_state(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_armor();
-                    assert_eq!(result.expect("result was not Ok"), 42);
-                });
+                let result = player.get_armor();
+                assert_eq!(result.expect("result was not Ok"), 42);
             });
         });
 }
@@ -4918,14 +4857,13 @@ fn get_armor_for_player_without_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_health();
-                    assert_eq!(result.expect("result was not Ok"), 0);
-                });
+                let result = player.get_health();
+                assert_eq!(result.expect("result was not Ok"), 0);
             });
         });
 }
@@ -4975,15 +4913,14 @@ fn set_armor_set_players_armor(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.set_armor(666);
+                let result = player.set_armor(666);
 
-                    assert!(result.is_ok());
-                });
+                assert!(result.is_ok());
             });
         });
 }
@@ -5021,14 +4958,13 @@ fn get_is_alive_returns_players_is_alive_state(_pyshinqlx_setup: (), #[case] is_
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_is_alive();
-                    assert_eq!(result.expect("result was not Ok"), is_alive);
-                });
+                let result = player.get_is_alive();
+                assert_eq!(result.expect("result was not Ok"), is_alive);
             });
         });
 }
@@ -5040,14 +4976,13 @@ fn get_is_alive_for_player_without_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_is_alive();
-                    assert_eq!(result.expect("result was not Ok"), false);
-                });
+                let result = player.get_is_alive();
+                assert_eq!(result.expect("result was not Ok"), false);
             });
         });
 }
@@ -5191,14 +5126,13 @@ fn set_is_alive_for_dead_player_with_false(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.set_is_alive(false);
-                    assert!(result.is_ok());
-                });
+                let result = player.set_is_alive(false);
+                assert!(result.is_ok());
             });
         });
 }
@@ -5232,14 +5166,13 @@ fn set_is_alive_for_alive_player_with_true(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.set_is_alive(true);
-                    assert!(result.is_ok());
-                });
+                let result = player.set_is_alive(true);
+                assert!(result.is_ok());
             });
         });
 }
@@ -5313,14 +5246,13 @@ fn set_is_alive_for_dead_player_with_true(_pyshinqlx_setup: ()) {
     let shinqlx_client_spawn_ctx = mock_hooks::shinqlx_client_spawn_context();
     shinqlx_client_spawn_ctx.expect().times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.set_is_alive(true);
-            assert!(result.is_ok());
-        });
+        let result = player.set_is_alive(true);
+        assert!(result.is_ok());
     });
 }
 
@@ -5357,14 +5289,13 @@ fn get_is_frozen_returns_players_is_frozen_state(_pyshinqlx_setup: (), #[case] i
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_is_frozen();
-                    assert_eq!(result.expect("result was not Ok"), is_frozen);
-                });
+                let result = player.get_is_frozen();
+                assert_eq!(result.expect("result was not Ok"), is_frozen);
             });
         });
 }
@@ -5376,14 +5307,13 @@ fn get_is_frozen_for_player_without_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_is_frozen();
-                    assert_eq!(result.expect("result was not Ok"), false);
-                });
+                let result = player.get_is_frozen();
+                assert_eq!(result.expect("result was not Ok"), false);
             });
         });
 }
@@ -5437,14 +5367,13 @@ fn get_is_chatting_returns_players_is_chatting_state(
         })
         .with_health(200, 0..)
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_is_chatting();
-                    assert_eq!(result.expect("result was not Ok"), is_chatting);
-                });
+                let result = player.get_is_chatting();
+                assert_eq!(result.expect("result was not Ok"), is_chatting);
             });
         });
 }
@@ -5456,14 +5385,13 @@ fn get_is_chatting_for_player_without_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_is_chatting();
-                    assert_eq!(result.expect("result was not Ok"), false);
-                });
+                let result = player.get_is_chatting();
+                assert_eq!(result.expect("result was not Ok"), false);
             });
         });
 }
@@ -5517,14 +5445,13 @@ fn get_score_for_game_client(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_score();
-                    assert_eq!(result.expect("result was not OK"), 42);
-                });
+                let result = player.get_score();
+                assert_eq!(result.expect("result was not OK"), 42);
             });
         });
 }
@@ -5537,14 +5464,13 @@ fn get_score_for_game_entiy_with_no_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.get_score();
-                    assert_eq!(result.expect("result was not OK"), 0);
-                });
+                let result = player.get_score();
+                assert_eq!(result.expect("result was not OK"), 0);
             });
         });
 }
@@ -5578,14 +5504,13 @@ fn set_score_for_game_client(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.set_score(42);
-                    assert!(result.is_ok());
-                });
+                let result = player.set_score(42);
+                assert!(result.is_ok());
             });
         });
 }
@@ -5598,14 +5523,13 @@ fn set_score_for_game_entiy_with_no_game_client(_pyshinqlx_setup: ()) {
     MockGameEntityBuilder::default()
         .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.set_score(42);
-                    assert!(result.is_ok());
-                });
+                let result = player.set_score(42);
+                assert!(result.is_ok());
             });
         });
 }
@@ -5643,14 +5567,13 @@ fn center_print_sends_center_print_server_command(_pyshinqlx_setup: ()) {
         .withf(|_, cmd| cmd == "cp \"asdf\"")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.center_print("asdf");
-            assert!(result.is_ok());
-        });
+        let result = player.center_print("asdf");
+        assert!(result.is_ok());
     });
 }
 
@@ -5674,16 +5597,15 @@ fn tell_with_no_keywords(_pyshinqlx_setup: ()) {
         .withf(|_client, msg| msg == "print \"asdf\n\"\n")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.tell("asdf", None);
-            assert!(result.is_ok());
+        let result = player.tell("asdf", None);
+        assert!(result.is_ok());
 
-            let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
-        });
+        let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
     });
 }
 
@@ -5707,16 +5629,15 @@ fn tell_can_be_called_from_python(_pyshinqlx_setup: ()) {
         .withf(|_client, msg| msg == "print \"asdf\n\"\n")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
 
-            let result = player.call_method1("tell", ("asdf",));
-            assert!(result.is_ok());
+        let result = player.call_method1("tell", ("asdf",));
+        assert!(result.is_ok());
 
-            let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
-        });
+        let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
     });
 }
 
@@ -5744,33 +5665,32 @@ fn tell_with_limit_keyword(_pyshinqlx_setup: ()) {
         .withf(|_client, msg| msg == "print \"These \nare \nfour \nlines\n\"\n")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    player_info: PlayerInfo {
-                        connection_state: clientState_t::CS_ACTIVE.0,
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                player_info: PlayerInfo {
+                    connection_state: clientState_t::CS_ACTIVE.0,
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.tell(
-                "These are four lines",
-                Some(
-                    &[("limit", 5)]
-                        .into_py_dict(py)
-                        .expect("this should not happen"),
-                ),
-            );
-            assert!(result.is_ok());
+        let result = player.tell(
+            "These are four lines",
+            Some(
+                &[("limit", 5)]
+                    .into_py_dict(py)
+                    .expect("this should not happen"),
+            ),
+        );
+        assert!(result.is_ok());
 
-            let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
-        });
+        let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
     });
 }
 
@@ -5798,36 +5718,35 @@ fn tell_with_delimiter_keyword(_pyshinqlx_setup: ()) {
         .withf(|_client, msg| msg == "print \"These_\nare_\nfour_\nlines\n\"\n")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    player_info: PlayerInfo {
-                        connection_state: clientState_t::CS_ACTIVE.0,
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                player_info: PlayerInfo {
+                    connection_state: clientState_t::CS_ACTIVE.0,
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.tell(
-                "These_are_four_lines",
-                Some(
-                    &[
-                        ("limit", PyInt::new(py, 5i32).into_any()),
-                        ("delimiter", PyString::intern(py, "_").into_any()),
-                    ]
-                    .into_py_dict(py)
-                    .expect("this should not happen"),
-                ),
-            );
-            assert!(result.is_ok());
+        let result = player.tell(
+            "These_are_four_lines",
+            Some(
+                &[
+                    ("limit", PyInt::new(py, 5i32).into_any()),
+                    ("delimiter", PyString::intern(py, "_").into_any()),
+                ]
+                .into_py_dict(py)
+                .expect("this should not happen"),
+            ),
+        );
+        assert!(result.is_ok());
 
-            let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
-        });
+        let _ = pyshinqlx_test_support::run_all_frame_tasks(py);
     });
 }
 
@@ -5855,24 +5774,23 @@ fn kick_kicks_player(_pyshinqlx_setup: ()) {
         .withf(|_client, reason| reason == "you stink, go away!")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let player = Bound::new(
-                py,
-                Player {
-                    player_info: PlayerInfo {
-                        connection_state: clientState_t::CS_ACTIVE.0,
-                        ..pyshinqlx_test_support::default_test_player_info()
-                    }
-                    .into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            )
-            .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let player = Bound::new(
+            py,
+            Player {
+                player_info: PlayerInfo {
+                    connection_state: clientState_t::CS_ACTIVE.0,
+                    ..pyshinqlx_test_support::default_test_player_info()
+                }
+                .into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        )
+        .expect("this should not happen");
 
-            let result = player.kick("you stink, go away!");
-            assert!(result.is_ok());
-        });
+        let result = player.kick("you stink, go away!");
+        assert!(result.is_ok());
     });
 }
 
@@ -6153,14 +6071,13 @@ fn slay_with_mod_slays_with_mod(_pyshinqlx_setup: ()) {
         .with_slay_with_mod(predicate::always(), 0)
         .with_game_client(|| Ok(MockGameClient::new()))
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = player.slay_with_mod(meansOfDeath_t::MOD_PROXIMITY_MINE as i32);
-                    assert!(result.is_ok());
-                });
+                let result = player.slay_with_mod(meansOfDeath_t::MOD_PROXIMITY_MINE as i32);
+                assert!(result.is_ok());
             });
         });
 }
@@ -6170,110 +6087,56 @@ fn slay_with_mod_slays_with_mod(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn all_players_for_existing_clients(_pyshinqlx_setup: ()) {
-    let client_try_from_ctx = MockClient::from_context();
-    client_try_from_ctx
-        .expect()
-        .with(predicate::eq(0))
-        .returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
-
-    client_try_from_ctx
-        .expect()
-        .with(predicate::eq(1))
-        .returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_FREE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
-
-    let client_try_from_ctx = MockClient::from_context();
-    client_try_from_ctx
-        .expect()
-        .with(predicate::eq(2))
-        .returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
-
-    let game_entity_try_from_ctx = MockGameEntity::from_context();
-    game_entity_try_from_ctx.expect().returning(|_client_id| {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity
-            .expect_get_player_name()
-            .returning(|| "Mocked Player".to_string());
-        mock_game_entity
-            .expect_get_team()
-            .returning(|| team_t::TEAM_RED);
-        mock_game_entity
-            .expect_get_privileges()
-            .returning(|| privileges_t::PRIV_NONE);
-        mock_game_entity
-    });
-
-    MockEngineBuilder::default().with_max_clients(3).run(|| {
-        let all_players = Python::attach(|py| Player::all_players(&py.get_type::<Player>()));
-        assert_eq!(
-            all_players.expect("result was not ok"),
-            vec![
-                Player {
-                    valid: true.into(),
-                    id: 0,
-                    player_info: PlayerInfo {
-                        client_id: 0,
-                        name: "Mocked Player".to_string(),
-                        connection_state: clientState_t::CS_ACTIVE.0,
-                        userinfo: "asdf".to_string(),
-                        steam_id: 1234,
-                        team: team_t::TEAM_RED.0,
-                        privileges: 0,
-                    }
-                    .into(),
-                    name: "Mocked Player".to_string().into(),
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(3)
+            .with_client(0, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+            .with_client(1, crate::domain::players::CLIENT_FREE, "asdf", 1234)
+            .with_client(2, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+            .with_entity(0, "Mocked Player", team_t::TEAM_RED.0, 0)
+            .with_entity(1, "Mocked Player", team_t::TEAM_RED.0, 0)
+            .with_entity(2, "Mocked Player", team_t::TEAM_RED.0, 0),
+    );
+    let all_players = Python::attach(|py| Player::all_players(&py.get_type::<Player>()));
+    assert_eq!(
+        all_players.expect("result was not ok"),
+        vec![
+            Player {
+                valid: true.into(),
+                id: 0,
+                player_info: PlayerInfo {
+                    client_id: 0,
+                    name: "Mocked Player".to_string(),
+                    connection_state: clientState_t::CS_ACTIVE.0,
+                    userinfo: "asdf".to_string(),
                     steam_id: 1234,
-                    user_info: "asdf".to_string(),
-                },
-                Player {
-                    valid: true.into(),
-                    id: 2,
-                    player_info: PlayerInfo {
-                        client_id: 2,
-                        name: "Mocked Player".to_string(),
-                        connection_state: clientState_t::CS_ACTIVE.0,
-                        userinfo: "asdf".to_string(),
-                        steam_id: 1234,
-                        team: team_t::TEAM_RED.0,
-                        privileges: 0,
-                    }
-                    .into(),
-                    name: "Mocked Player".to_string().into(),
+                    team: team_t::TEAM_RED.0,
+                    privileges: 0,
+                }
+                .into(),
+                name: "Mocked Player".to_string().into(),
+                steam_id: 1234,
+                user_info: "asdf".to_string(),
+            },
+            Player {
+                valid: true.into(),
+                id: 2,
+                player_info: PlayerInfo {
+                    client_id: 2,
+                    name: "Mocked Player".to_string(),
+                    connection_state: clientState_t::CS_ACTIVE.0,
+                    userinfo: "asdf".to_string(),
                     steam_id: 1234,
-                    user_info: "asdf".to_string(),
-                },
-            ]
-        );
-    });
+                    team: team_t::TEAM_RED.0,
+                    privileges: 0,
+                }
+                .into(),
+                name: "Mocked Player".to_string().into(),
+                steam_id: 1234,
+                user_info: "asdf".to_string(),
+            },
+        ]
+    );
 }
 
 fn state_mock_client() -> MockGameClient {
@@ -6320,18 +6183,17 @@ fn get_location_and_get_speed_return_the_vectors_of_the_state(
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = if location {
-                        player.get_location()
-                    } else {
-                        player.get_speed()
-                    };
-                    assert_eq!(result.expect("result was not Ok"), expected);
-                });
+                let result = if location {
+                    player.get_location()
+                } else {
+                    player.get_speed()
+                };
+                assert_eq!(result.expect("result was not Ok"), expected);
             });
         });
 }
@@ -6357,16 +6219,15 @@ fn get_flight_state_returns_the_flight_of_the_state(_pyshinqlx_setup: ()) {
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    assert_eq!(
-                        player.get_flight_state().expect("result was not Ok"),
-                        Flight(1, 2, 3, 4)
-                    );
-                });
+                assert_eq!(
+                    player.get_flight_state().expect("result was not Ok"),
+                    Flight(1, 2, 3, 4)
+                );
             });
         });
 }
@@ -6394,18 +6255,17 @@ fn set_location_and_set_speed_write_the_vectors(_pyshinqlx_setup: (), #[case] lo
             Ok(mock_game_client)
         })
         .run(predicate::always(), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen");
+            let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+            Python::attach(|py| {
+                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen");
 
-                    let result = if location {
-                        player.set_location(&Vector3(7, 8, 9))
-                    } else {
-                        player.set_speed(&Vector3(7, 8, 9))
-                    };
-                    assert!(result.is_ok_and(|ok| ok));
-                });
+                let result = if location {
+                    player.set_location(&Vector3(7, 8, 9))
+                } else {
+                    player.set_speed(&Vector3(7, 8, 9))
+                };
+                assert!(result.is_ok_and(|ok| ok));
             });
         });
 }

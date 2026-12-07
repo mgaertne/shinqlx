@@ -1825,110 +1825,56 @@ fn set_cvar_limit_once_for_already_existing_cvar(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn all_players_for_existing_clients(_pyshinqlx_setup: ()) {
-    let client_try_from_ctx = MockClient::from_context();
-    client_try_from_ctx
-        .expect()
-        .with(predicate::eq(0))
-        .returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
-
-    client_try_from_ctx
-        .expect()
-        .with(predicate::eq(1))
-        .returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_FREE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
-
-    let client_try_from_ctx = MockClient::from_context();
-    client_try_from_ctx
-        .expect()
-        .with(predicate::eq(2))
-        .returning(|_client_id| {
-            let mut mock_client = MockClient::new();
-            mock_client
-                .expect_get_state()
-                .returning(|| clientState_t::CS_ACTIVE);
-            mock_client
-                .expect_get_user_info()
-                .returning(|| "asdf".into());
-            mock_client.expect_get_steam_id().returning(|| 1234);
-            mock_client
-        });
-
-    let game_entity_try_from_ctx = MockGameEntity::from_context();
-    game_entity_try_from_ctx.expect().returning(|_client_id| {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity
-            .expect_get_player_name()
-            .returning(|| "Mocked Player".to_string());
-        mock_game_entity
-            .expect_get_team()
-            .returning(|| team_t::TEAM_RED);
-        mock_game_entity
-            .expect_get_privileges()
-            .returning(|| privileges_t::PRIV_NONE);
-        mock_game_entity
-    });
-
-    MockEngineBuilder::default().with_max_clients(3).run(|| {
-        let all_players = Python::attach(|py| Plugin::players(&py.get_type::<Plugin>()));
-        assert_eq!(
-            all_players.expect("result was not ok"),
-            vec![
-                Player {
-                    id: 0,
-                    player_info: PlayerInfo {
-                        client_id: 0,
-                        name: "Mocked Player".into(),
-                        connection_state: clientState_t::CS_ACTIVE.0,
-                        userinfo: "asdf".into(),
-                        steam_id: 1234,
-                        team: team_t::TEAM_RED.0,
-                        ..default_test_player_info()
-                    }
-                    .into(),
-                    user_info: "asdf".into(),
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(3)
+            .with_client(0, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+            .with_client(1, crate::domain::players::CLIENT_FREE, "asdf", 1234)
+            .with_client(2, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+            .with_entity(0, "Mocked Player", team_t::TEAM_RED.0, 0)
+            .with_entity(1, "Mocked Player", team_t::TEAM_RED.0, 0)
+            .with_entity(2, "Mocked Player", team_t::TEAM_RED.0, 0),
+    );
+    let all_players = Python::attach(|py| Plugin::players(&py.get_type::<Plugin>()));
+    assert_eq!(
+        all_players.expect("result was not ok"),
+        vec![
+            Player {
+                id: 0,
+                player_info: PlayerInfo {
+                    client_id: 0,
+                    name: "Mocked Player".into(),
+                    connection_state: clientState_t::CS_ACTIVE.0,
+                    userinfo: "asdf".into(),
                     steam_id: 1234,
-                    name: "Mocked Player".to_string().into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-                Player {
-                    id: 2,
-                    player_info: PlayerInfo {
-                        client_id: 2,
-                        name: "Mocked Player".into(),
-                        connection_state: clientState_t::CS_ACTIVE.0,
-                        userinfo: "asdf".into(),
-                        steam_id: 1234,
-                        team: team_t::TEAM_RED.0,
-                        ..default_test_player_info()
-                    }
-                    .into(),
-                    user_info: "asdf".into(),
+                    team: team_t::TEAM_RED.0,
+                    ..default_test_player_info()
+                }
+                .into(),
+                user_info: "asdf".into(),
+                steam_id: 1234,
+                name: "Mocked Player".to_string().into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+            Player {
+                id: 2,
+                player_info: PlayerInfo {
+                    client_id: 2,
+                    name: "Mocked Player".into(),
+                    connection_state: clientState_t::CS_ACTIVE.0,
+                    userinfo: "asdf".into(),
                     steam_id: 1234,
-                    name: "Mocked Player".to_string().into(),
-                    ..pyshinqlx_test_support::default_test_player()
-                },
-            ]
-        );
-    });
+                    team: team_t::TEAM_RED.0,
+                    ..default_test_player_info()
+                }
+                .into(),
+                user_info: "asdf".into(),
+                steam_id: 1234,
+                name: "Mocked Player".to_string().into(),
+                ..pyshinqlx_test_support::default_test_player()
+            },
+        ]
+    );
 }
 
 #[rstest]
@@ -2228,32 +2174,49 @@ fn msg_for_red_team_chat_channel(_pyshinqlx_setup: ()) {
         .withf(|client, cmd| client.is_some() && cmd == "print \"asdf qwertz\n\"\n")
         .times(2);
 
-    MockEngineBuilder::default().with_max_clients(8).run(|| {
-        Python::attach(|py| {
-            let channel = Bound::new(
+    let _players = replace_players((0..8).fold(
+        MemoryPlayers::default().with_max_clients(8),
+        |players, client_id| {
+            let team = match client_id {
+                0 | 4 => team_t::TEAM_FREE,
+                1 | 5 => team_t::TEAM_RED,
+                2 | 6 => team_t::TEAM_BLUE,
+                _ => team_t::TEAM_SPECTATOR,
+            };
+            players
+                .with_client(
+                    client_id,
+                    crate::domain::players::CLIENT_ACTIVE,
+                    "asdf",
+                    1234,
+                )
+                .with_entity(client_id, "Mocked Player", team.0, 0)
+        },
+    ));
+    Python::attach(|py| {
+        let channel = Bound::new(
+            py,
+            TeamChatChannel::py_new(
                 py,
-                TeamChatChannel::py_new(
-                    py,
-                    "red",
-                    "red_team_chat",
-                    "print \"{}\n\"\n",
-                    py.None().bind(py),
-                    None,
-                ),
-            )
-            .expect("creating new chat channel failed.");
-            let _channel = ReplacedGlobal::new(&RED_TEAM_CHAT_CHANNEL, Some(channel.unbind()));
-
-            let result = Plugin::msg(
-                &py.get_type::<Plugin>(),
-                "asdf qwertz",
-                Some(PyString::intern(py, "red_team_chat").into_any()),
+                "red",
+                "red_team_chat",
+                "print \"{}\n\"\n",
+                py.None().bind(py),
                 None,
-            );
-            assert!(result.is_ok());
-            pyshinqlx_test_support::run_all_frame_tasks(py)
-                .expect("running frame tasks returned an error");
-        });
+            ),
+        )
+        .expect("creating new chat channel failed.");
+        let _channel = ReplacedGlobal::new(&RED_TEAM_CHAT_CHANNEL, Some(channel.unbind()));
+
+        let result = Plugin::msg(
+            &py.get_type::<Plugin>(),
+            "asdf qwertz",
+            Some(PyString::intern(py, "red_team_chat").into_any()),
+            None,
+        );
+        assert!(result.is_ok());
+        pyshinqlx_test_support::run_all_frame_tasks(py)
+            .expect("running frame tasks returned an error");
     });
 }
 
@@ -2306,32 +2269,49 @@ fn msg_for_blue_team_chat_channel(_pyshinqlx_setup: ()) {
         .withf(|client, cmd| client.is_some() && cmd == "print \"asdf qwertz\n\"\n")
         .times(2);
 
-    MockEngineBuilder::default().with_max_clients(8).run(|| {
-        Python::attach(|py| {
-            let channel = Bound::new(
+    let _players = replace_players((0..8).fold(
+        MemoryPlayers::default().with_max_clients(8),
+        |players, client_id| {
+            let team = match client_id {
+                0 | 4 => team_t::TEAM_FREE,
+                1 | 5 => team_t::TEAM_RED,
+                2 | 6 => team_t::TEAM_BLUE,
+                _ => team_t::TEAM_SPECTATOR,
+            };
+            players
+                .with_client(
+                    client_id,
+                    crate::domain::players::CLIENT_ACTIVE,
+                    "asdf",
+                    1234,
+                )
+                .with_entity(client_id, "Mocked Player", team.0, 0)
+        },
+    ));
+    Python::attach(|py| {
+        let channel = Bound::new(
+            py,
+            TeamChatChannel::py_new(
                 py,
-                TeamChatChannel::py_new(
-                    py,
-                    "blue",
-                    "blue_team_chat",
-                    "print \"{}\n\"\n",
-                    py.None().bind(py),
-                    None,
-                ),
-            )
-            .expect("creating new chat channel failed.");
-            let _channel = ReplacedGlobal::new(&BLUE_TEAM_CHAT_CHANNEL, Some(channel.unbind()));
-
-            let result = Plugin::msg(
-                &py.get_type::<Plugin>(),
-                "asdf qwertz",
-                Some(PyString::intern(py, "blue_team_chat").into_any()),
+                "blue",
+                "blue_team_chat",
+                "print \"{}\n\"\n",
+                py.None().bind(py),
                 None,
-            );
-            assert!(result.is_ok());
-            pyshinqlx_test_support::run_all_frame_tasks(py)
-                .expect("running frame tasks returned an error");
-        });
+            ),
+        )
+        .expect("creating new chat channel failed.");
+        let _channel = ReplacedGlobal::new(&BLUE_TEAM_CHAT_CHANNEL, Some(channel.unbind()));
+
+        let result = Plugin::msg(
+            &py.get_type::<Plugin>(),
+            "asdf qwertz",
+            Some(PyString::intern(py, "blue_team_chat").into_any()),
+            None,
+        );
+        assert!(result.is_ok());
+        pyshinqlx_test_support::run_all_frame_tasks(py)
+            .expect("running frame tasks returned an error");
     });
 }
 
@@ -2388,29 +2368,28 @@ fn msg_for_provided_channel(_pyshinqlx_setup: ()) {
         .withf(|client, cmd| client.is_some() && cmd == "print \"asdf qwertz\n\"\n")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let channel = Bound::new(
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let channel = Bound::new(
+            py,
+            TellChannel::py_new(
                 py,
-                TellChannel::py_new(
-                    py,
-                    &pyshinqlx_test_support::default_test_player(),
-                    py.None().bind(py),
-                    None,
-                ),
-            )
-            .expect("could not create tell channel");
-
-            let result = Plugin::msg(
-                &py.get_type::<Plugin>(),
-                "asdf qwertz",
-                Some(channel.into_any()),
+                &pyshinqlx_test_support::default_test_player(),
+                py.None().bind(py),
                 None,
-            );
-            assert!(result.is_ok());
-            pyshinqlx_test_support::run_all_frame_tasks(py)
-                .expect("running frame tasks returned an error");
-        });
+            ),
+        )
+        .expect("could not create tell channel");
+
+        let result = Plugin::msg(
+            &py.get_type::<Plugin>(),
+            "asdf qwertz",
+            Some(channel.into_any()),
+            None,
+        );
+        assert!(result.is_ok());
+        pyshinqlx_test_support::run_all_frame_tasks(py)
+            .expect("running frame tasks returned an error");
     });
 }
 
@@ -2998,11 +2977,9 @@ fn center_print_to_all_players_sends_center_print_server_command(_pyshinqlx_setu
         .withf(|recipients, cmd| recipients.is_none() && cmd == "cp \"asdf\"")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        let result =
-            Python::attach(|py| Plugin::center_print(&py.get_type::<Plugin>(), "asdf", None));
-        assert!(result.is_ok());
-    });
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let result = Python::attach(|py| Plugin::center_print(&py.get_type::<Plugin>(), "asdf", None));
+    assert!(result.is_ok());
 }
 
 #[rstest]
@@ -3027,16 +3004,15 @@ fn center_print_to_paetticular_player_sends_center_print_server_command(_pyshinq
 
     let player = pyshinqlx_test_support::default_test_player();
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        let result = Python::attach(|py| {
-            Plugin::center_print(
-                &py.get_type::<Plugin>(),
-                "asdf",
-                Some(PlayerRef::Player(Bound::new(py, player)?)),
-            )
-        });
-        assert!(result.is_ok());
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let result = Python::attach(|py| {
+        Plugin::center_print(
+            &py.get_type::<Plugin>(),
+            "asdf",
+            Some(PlayerRef::Player(Bound::new(py, player)?)),
+        )
     });
+    assert!(result.is_ok());
 }
 
 #[rstest]
@@ -3064,28 +3040,26 @@ fn tell_sends_msg_to_player(_pyshinqlx_setup: ()) {
         .expect()
         .withf(|client, cmd| client.is_some() && cmd == "print \"asdf\n\"\n");
 
-    MockGameEntityBuilder::default()
-        .with_player_name(|| "Mocked Player".to_string(), 1..)
-        .with_team(|| team_t::TEAM_RED, 1..)
-        .with_privileges(|| privileges_t::PRIV_NONE, 1..)
-        .run(predicate::eq(2), || {
-            MockEngineBuilder::default().with_max_clients(16).run(|| {
-                Python::attach(|py| {
-                    let result = Plugin::tell(
-                        &py.get_type::<Plugin>(),
-                        "asdf",
-                        PlayerRef::Player(
-                            Bound::new(py, pyshinqlx_test_support::default_test_player())
-                                .expect("this should not happen"),
-                        ),
-                        None,
-                    );
-                    assert!(result.is_ok());
-                    pyshinqlx_test_support::run_all_frame_tasks(py)
-                        .expect("running frame tasks returned an error");
-                });
-            });
-        });
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+            .with_entity(2, "Mocked Player", team_t::TEAM_RED.0, 0),
+    );
+    Python::attach(|py| {
+        let result = Plugin::tell(
+            &py.get_type::<Plugin>(),
+            "asdf",
+            PlayerRef::Player(
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen"),
+            ),
+            None,
+        );
+        assert!(result.is_ok());
+        pyshinqlx_test_support::run_all_frame_tasks(py)
+            .expect("running frame tasks returned an error");
+    });
 }
 
 #[rstest]
@@ -3387,18 +3361,17 @@ fn kick_for_existing_player_without_reason(_pyshinqlx_setup: ()) {
         .withf(|_client, reason| reason == "was kicked.")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let result = Plugin::kick(
-                &py.get_type::<Plugin>(),
-                PlayerRef::Player(
-                    Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen"),
-                ),
-                "",
-            );
-            assert!(result.is_ok());
-        });
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let result = Plugin::kick(
+            &py.get_type::<Plugin>(),
+            PlayerRef::Player(
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen"),
+            ),
+            "",
+        );
+        assert!(result.is_ok());
     });
 }
 
@@ -3424,18 +3397,17 @@ fn kick_for_existing_player_with_reason(_pyshinqlx_setup: ()) {
         .withf(|_client, reason| reason == "All your base are belong to us!")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let result = Plugin::kick(
-                &py.get_type::<Plugin>(),
-                PlayerRef::Player(
-                    Bound::new(py, pyshinqlx_test_support::default_test_player())
-                        .expect("this should not happen"),
-                ),
-                "All your base are belong to us!",
-            );
-            assert!(result.is_ok());
-        });
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let result = Plugin::kick(
+            &py.get_type::<Plugin>(),
+            PlayerRef::Player(
+                Bound::new(py, pyshinqlx_test_support::default_test_player())
+                    .expect("this should not happen"),
+            ),
+            "All your base are belong to us!",
+        );
+        assert!(result.is_ok());
     });
 }
 
@@ -3629,15 +3601,14 @@ fn play_sound_to_a_specific_player(_pyshinqlx_setup: ()) {
         .withf(|client, cmd| client.is_some() && cmd == "playSound sound/vo/midair.ogg")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let result = Plugin::play_sound(
-                &py.get_type::<Plugin>(),
-                "sound/vo/midair.ogg",
-                Some(Bound::new(py, player).expect("could not create the player")),
-            );
-            assert!(result.is_ok_and(|value| value),);
-        });
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let result = Plugin::play_sound(
+            &py.get_type::<Plugin>(),
+            "sound/vo/midair.ogg",
+            Some(Bound::new(py, player).expect("could not create the player")),
+        );
+        assert!(result.is_ok_and(|value| value),);
     });
 }
 
@@ -3701,15 +3672,14 @@ fn play_music_to_a_specific_player(_pyshinqlx_setup: ()) {
         .withf(|client, cmd| client.is_some() && cmd == "playMusic music/sonic1.ogg")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let result = Plugin::play_music(
-                &py.get_type::<Plugin>(),
-                "music/sonic1.ogg",
-                Some(Bound::new(py, player).expect("could not create the player")),
-            );
-            assert!(result.is_ok_and(|value| value),);
-        });
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let result = Plugin::play_music(
+            &py.get_type::<Plugin>(),
+            "music/sonic1.ogg",
+            Some(Bound::new(py, player).expect("could not create the player")),
+        );
+        assert!(result.is_ok_and(|value| value),);
     });
 }
 
@@ -3773,14 +3743,13 @@ fn stop_sound_for_a_specific_player(_pyshinqlx_setup: ()) {
         .withf(|client, cmd| client.is_some() && cmd == "clearSounds")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let result = Plugin::stop_sound(
-                &py.get_type::<Plugin>(),
-                Some(Bound::new(py, player).expect("could not create the player")),
-            );
-            assert!(result.is_ok());
-        });
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let result = Plugin::stop_sound(
+            &py.get_type::<Plugin>(),
+            Some(Bound::new(py, player).expect("could not create the player")),
+        );
+        assert!(result.is_ok());
     });
 }
 
@@ -3824,14 +3793,13 @@ fn stop_music_for_a_specific_player(_pyshinqlx_setup: ()) {
         .withf(|client, cmd| client.is_some() && cmd == "stopMusic")
         .times(1);
 
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let result = Plugin::stop_music(
-                &py.get_type::<Plugin>(),
-                Some(Bound::new(py, player).expect("could not create the player")),
-            );
-            assert!(result.is_ok());
-        });
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let result = Plugin::stop_music(
+            &py.get_type::<Plugin>(),
+            Some(Bound::new(py, player).expect("could not create the player")),
+        );
+        assert!(result.is_ok());
     });
 }
 
@@ -4533,16 +4501,15 @@ fn remove_command_without_command_invoker_fails(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn tell_with_an_unknown_recipient_fails(_pyshinqlx_setup: ()) {
-    MockEngineBuilder::default().with_max_clients(16).run(|| {
-        Python::attach(|py| {
-            let result = Plugin::tell(
-                &py.get_type::<Plugin>(),
-                "asdf",
-                pyshinqlx_test_support::player_ref(py.None().bind(py)),
-                None,
-            );
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    Python::attach(|py| {
+        let result = Plugin::tell(
+            &py.get_type::<Plugin>(),
+            "asdf",
+            pyshinqlx_test_support::player_ref(py.None().bind(py)),
+            None,
+        );
 
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-        });
+        assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
     });
 }
