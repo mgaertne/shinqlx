@@ -12,8 +12,8 @@ use super::{
     lifecycle::{GameState, Observation},
 };
 use crate::{
+    composition,
     engine::{
-        FindCVar,
         qagame::game_entity::entity_id_limit,
         types::{
             MAX_CONFIGSTRINGS, clientConnected_t, clientState_t, gentity_t, netadrtype_t,
@@ -40,8 +40,8 @@ const STARTING_AMMUNITION: [&str; 12] = [
     "g_startingAmmo_hmg",
 ];
 
-pub(super) fn cvar(main_engine: &QuakeLiveEngine, name: &str) -> Option<String> {
-    main_engine.find_cvar(name).map(|cvar| cvar.get_string())
+pub(super) fn cvar(name: &str) -> Option<String> {
+    composition::cvars().get(name).ok().flatten()
 }
 
 pub(super) fn observe(main_engine: &QuakeLiveEngine, space: Space) -> Observation {
@@ -50,7 +50,7 @@ pub(super) fn observe(main_engine: &QuakeLiveEngine, space: Space) -> Observatio
         .collect();
     Observation {
         now: Instant::now(),
-        game_state: cvar(main_engine, "g_gameState").and_then(|state| GameState::from_cvar(&state)),
+        game_state: cvar("g_gameState").and_then(|state| GameState::from_cvar(&state)),
         player_connected: !connected.is_empty(),
         human_connected: connected
             .iter()
@@ -70,25 +70,25 @@ fn connected_address(client_id: i32) -> Option<netadrtype_t> {
 }
 
 /// The short name of the game type like `ca`.
-pub(super) fn gametype(main_engine: &QuakeLiveEngine) -> String {
-    cvar(main_engine, "g_gametype")
+pub(super) fn gametype() -> String {
+    cvar("g_gametype")
         .and_then(|number| number.parse::<i32>().ok())
         .map(|number| GameTypes::from(number).type_short().into())
         .unwrap_or_default()
 }
 
-pub(super) fn map_name(main_engine: &QuakeLiveEngine) -> String {
-    cvar(main_engine, "mapname").unwrap_or_default()
+pub(super) fn map_name() -> String {
+    cvar("mapname").unwrap_or_default()
 }
 
-pub(super) fn meta(main_engine: &QuakeLiveEngine, started: SystemTime) -> Vec<(String, String)> {
-    let cvar = |name| cvar(main_engine, name).unwrap_or_default();
+pub(super) fn meta(started: SystemTime) -> Vec<(String, String)> {
+    let cvar = |name| cvar(name).unwrap_or_default();
     let started = started
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
     [
-        ("map", map_name(main_engine)),
+        ("map", map_name()),
         ("factory", cvar("g_factory")),
         ("sv_fps", cvar("sv_fps")),
         ("shinqlx", env!("CARGO_PKG_VERSION").into()),

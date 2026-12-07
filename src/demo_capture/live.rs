@@ -44,7 +44,7 @@ struct Recorder {
 impl Recorder {
     fn frame(&mut self, main_engine: &QuakeLiveEngine, server_time: i32) {
         let started = Instant::now();
-        let settings = self.settings(main_engine, started);
+        let settings = self.settings(started);
         if disk::take_sweep_request()
             || self
                 .swept
@@ -95,13 +95,13 @@ impl Recorder {
         }
     }
 
-    fn settings(&mut self, main_engine: &QuakeLiveEngine, now: Instant) -> Settings {
+    fn settings(&mut self, now: Instant) -> Settings {
         match &self.settings {
             Some((read, settings)) if now.duration_since(*read) < SETTINGS_INTERVAL => {
                 settings.clone()
             }
             _ => {
-                let settings = Settings::from_cvars(|name| engine_state::cvar(main_engine, name));
+                let settings = Settings::from_cvars(engine_state::cvar);
                 self.settings = Some((now, settings.clone()));
                 settings
             }

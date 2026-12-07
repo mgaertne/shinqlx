@@ -50,11 +50,11 @@ impl Session {
         let begun = Instant::now();
         let now = SystemTime::now();
         let configstrings = engine_state::configstrings(main_engine);
-        let map = engine_state::map_name(main_engine);
+        let map = engine_state::map_name();
         let (file, path) = storage::create_recording(&settings.directory, now, &map)?;
         let archive = ArchiveWriter::start(
             BufWriter::new(file),
-            &engine_state::meta(main_engine, now),
+            &engine_state::meta(now),
             &configstrings,
         )?;
         let name = path.clone();
@@ -93,8 +93,8 @@ impl Session {
         );
         let sidecar = Sidecar {
             map,
-            factory: engine_state::cvar(main_engine, "g_factory").unwrap_or_default(),
-            gametype: engine_state::gametype(main_engine),
+            factory: engine_state::cvar("g_factory").unwrap_or_default(),
+            gametype: engine_state::gametype(),
             format: Some(FORMAT_VERSION),
             started: seconds_since_epoch(now),
             ..Sidecar::default()
