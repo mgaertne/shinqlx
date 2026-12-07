@@ -4157,18 +4157,15 @@ pub(crate) fn handle_new_game(py: Python<'_>, is_restart: bool) -> Option<bool> 
 
 #[cfg(test)]
 mod handle_new_game_tests {
-    use alloc::ffi::CString;
-    use core::{borrow::BorrowMut, sync::atomic::Ordering};
+
+    use core::sync::atomic::Ordering;
 
     use pyo3::{exceptions::PyEnvironmentError, intern};
     use rstest::rstest;
 
     use super::{IS_FIRST_GAME, handle_new_game, try_handle_new_game};
     use crate::{
-        engine::{
-            CVar,
-            types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CVarBuilder, cvar_t},
-        },
+        engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE},
         hooks::mock_hooks,
         python::{
             EVENT_DISPATCHERS,
@@ -4335,6 +4332,11 @@ mod handle_new_game_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_new_game_when_new_map_loaded_invokes_map_dispatcher(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(
+            MemoryCvars::default()
+                .with("mapname", "campgrounds")
+                .with("g_factory", "ffa"),
+        );
         let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
@@ -4342,110 +4344,82 @@ mod handle_new_game_tests {
 
         IS_FIRST_GAME.store(false, Ordering::Release);
 
-        let cvar_string = c"1";
-        let mut raw_zmq_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        let map_string = c"campgrounds";
-        let mut raw_mapname_cvar = CVarBuilder::default()
-            .string(map_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        let factory_string = c"ffa";
-        let mut raw_factory_cvar = CVarBuilder::default()
-            .string(factory_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
         let _configstrings = replace_configstrings(
             MemoryConfigstrings::default()
                 .with(CS_MESSAGE as u16, "")
                 .with(CS_AUTHOR as u16, "")
                 .with(CS_AUTHOR2 as u16, ""),
         );
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_zmq_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(
-                |cmd| cmd == "mapname",
-                move |_| CVar::try_from(raw_mapname_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(
-                |cmd| cmd == "g_factory",
-                move |_| CVar::try_from(raw_factory_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<NewGameDispatcher>())
-                        .expect("could not add new_game dispatcher");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<MapDispatcher>())
-                        .expect("could not add map dispatcher");
-                    let capturing_hook = capturing_hook(py);
-                    event_dispatcher
-                        .get_item(intern!(py, "new_game"))
-                        .and_then(|new_game_dispatcher| {
-                            new_game_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to new_game dispatcher");
-                    event_dispatcher
-                        .get_item(intern!(py, "map"))
-                        .and_then(|map_dispatcher| {
-                            map_dispatcher
-                                .cast::<EventDispatcher>()
-                                .expect("this should not happen")
-                                .add_hook(
-                                    "asdf",
-                                    &capturing_hook
-                                        .getattr(intern!(py, "hook"))
-                                        .expect("could not get capturing hook"),
-                                    CommandPriorities::PRI_NORMAL as i32,
-                                )
-                        })
-                        .expect("could not add hook to map dispatcher");
-                    pyshinqlx_test_support::run_all_frame_tasks(py)
-                        .expect("this should not happen");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<NewGameDispatcher>())
+                    .expect("could not add new_game dispatcher");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<MapDispatcher>())
+                    .expect("could not add map dispatcher");
+                let capturing_hook = capturing_hook(py);
+                event_dispatcher
+                    .get_item(intern!(py, "new_game"))
+                    .and_then(|new_game_dispatcher| {
+                        new_game_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to new_game dispatcher");
+                event_dispatcher
+                    .get_item(intern!(py, "map"))
+                    .and_then(|map_dispatcher| {
+                        map_dispatcher
+                            .cast::<EventDispatcher>()
+                            .expect("this should not happen")
+                            .add_hook(
+                                "asdf",
+                                &capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            )
+                    })
+                    .expect("could not add hook to map dispatcher");
+                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let result = try_handle_new_game(py, false);
-                    assert!(result.is_ok());
+                let result = try_handle_new_game(py, false);
+                assert!(result.is_ok());
 
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ("campgrounds", "ffa"))
-                            .is_ok()
-                    );
-                    assert!(
-                        capturing_hook
-                            .call_method1(intern!(py, "assert_called_with"), ())
-                            .is_ok()
-                    );
-                });
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), ("campgrounds", "ffa"))
+                        .is_ok()
+                );
+                assert!(
+                    capturing_hook
+                        .call_method1(intern!(py, "assert_called_with"), ())
+                        .is_ok()
+                );
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_new_game_when_new_map_loaded_with_missing_map_dispatcher(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(
+            MemoryCvars::default()
+                .with("mapname", "campgrounds")
+                .with("g_factory", "ffa"),
+        );
         let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
@@ -4453,48 +4427,26 @@ mod handle_new_game_tests {
 
         IS_FIRST_GAME.store(false, Ordering::Release);
 
-        let map_string = c"campgrounds";
-        let mut raw_mapname_cvar = CVarBuilder::default()
-            .string(map_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        let g_factory_string = c"ffa";
-        let mut raw_factory_cvar = CVarBuilder::default()
-            .string(g_factory_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
         let _configstrings = replace_configstrings(
             MemoryConfigstrings::default()
                 .with(CS_MESSAGE as u16, "")
                 .with(CS_AUTHOR as u16, "")
                 .with(CS_AUTHOR2 as u16, ""),
         );
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "mapname",
-                move |_| CVar::try_from(raw_mapname_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(
-                |cmd| cmd == "g_factory",
-                move |_| CVar::try_from(raw_factory_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<NewGameDispatcher>())
-                        .expect("could not add new_game dispatcher");
-                    pyshinqlx_test_support::run_all_frame_tasks(py)
-                        .expect("this should not happen");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<NewGameDispatcher>())
+                    .expect("could not add new_game dispatcher");
+                pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let result = try_handle_new_game(py, false);
-                    assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-                });
+                let result = try_handle_new_game(py, false);
+                assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
             });
+        });
     }
 
     static TEMP_DIR: std::sync::LazyLock<tempfile::TempDir> = std::sync::LazyLock::new(|| {
@@ -4508,6 +4460,13 @@ mod handle_new_game_tests {
     #[cfg_attr(any(miri, target_os = "macos"), ignore)]
     #[serial]
     fn try_handle_new_game_when_first_game_with_zmq_enabled(_pyshinqlx_setup: ()) {
+        let temp_path = TEMP_DIR.path().to_string_lossy().to_string();
+        let _cvars = replace_cvars(
+            MemoryCvars::default()
+                .with("zmq_stats_enable", "1")
+                .with("qlx_pluginsPath", &temp_path)
+                .with("fs_homepath", &temp_path),
+        );
         let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
@@ -4515,113 +4474,43 @@ mod handle_new_game_tests {
 
         IS_FIRST_GAME.store(true, Ordering::Release);
 
-        let temp_path = CString::new(TEMP_DIR.path().to_string_lossy().to_string())
-            .expect("this should not happen");
-        let cvar_string = c"1";
-        let mut raw_zmq_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        let mut raw_pluginspath_cvar = CVarBuilder::default()
-            .string(temp_path.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
         let _configstrings = replace_configstrings(
             MemoryConfigstrings::default()
                 .with(CS_MESSAGE as u16, "")
                 .with(CS_AUTHOR as u16, "")
                 .with(CS_AUTHOR2 as u16, ""),
         );
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_zmq_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(
-                |name| ["qlx_pluginsPath", "fs_homepath"].contains(&name),
-                move |_| CVar::try_from(raw_pluginspath_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(
-                |name| {
-                    [
-                        "qlx_owner",
-                        "qlx_plugins",
-                        "qlx_database",
-                        "qlx_commandPrefix",
-                        "qlx_logs",
-                        "qlx_logsSize",
-                        "qlx_noDebugEvents",
-                        "qlx_steamQueryRate",
-                        "qlx_steamQueryBurst",
-                        "qlx_steamQueryGlobalRate",
-                        "qlx_steamQueryRulesRate",
-                        "qlx_steamQueryRulesBurst",
-                        "qlx_steamQueryRulesGlobalRate",
-                        "qlx_steamQueryDropRules",
-                        "qlx_mapsScan",
-                        "qlx_redisAddress",
-                        "qlx_redisDatabase",
-                        "qlx_redisUnixSocket",
-                        "qlx_redisPassword",
-                    ]
-                    .contains(&name)
-                },
-                |_| None,
-                1..,
-            )
-            .configure(|mock_engine| {
-                mock_engine.expect_get_cvar().withf(|name, _, _| {
-                    [
-                        "qlx_owner",
-                        "qlx_plugins",
-                        "qlx_database",
-                        "qlx_commandPrefix",
-                        "qlx_logs",
-                        "qlx_logsSize",
-                        "qlx_noDebugEvents",
-                        "qlx_steamQueryRate",
-                        "qlx_steamQueryBurst",
-                        "qlx_steamQueryGlobalRate",
-                        "qlx_steamQueryRulesRate",
-                        "qlx_steamQueryRulesBurst",
-                        "qlx_steamQueryRulesGlobalRate",
-                        "qlx_steamQueryDropRules",
-                        "qlx_mapsScan",
-                        "qlx_redisAddress",
-                        "qlx_redisDatabase",
-                        "qlx_redisUnixSocket",
-                        "qlx_redisPassword",
-                    ]
-                    .contains(&name)
-                });
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<NewGameDispatcher>())
-                        .expect("could not add new_game dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<NewGameDispatcher>())
+                    .expect("could not add new_game dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let result = try_handle_new_game(py, true);
-                    let _ = py
-                        .import(intern!(py, "shinqlx"))
-                        .and_then(|module| module.setattr(intern!(py, "_stats"), py.None()));
-                    assert!(result.is_ok());
+                let result = try_handle_new_game(py, true);
+                let _ = py
+                    .import(intern!(py, "shinqlx"))
+                    .and_then(|module| module.setattr(intern!(py, "_stats"), py.None()));
+                assert!(result.is_ok());
 
-                    assert!(!IS_FIRST_GAME.load(Ordering::Acquire));
-                });
+                assert!(!IS_FIRST_GAME.load(Ordering::Acquire));
             });
+        });
     }
 
     #[rstest]
     #[cfg_attr(any(miri, target_os = "macos"), ignore)]
     #[serial]
     fn try_handle_new_game_when_first_game(_pyshinqlx_setup: ()) {
+        let temp_path = TEMP_DIR.path().to_string_lossy().to_string();
+        let _cvars = replace_cvars(
+            MemoryCvars::default()
+                .with("zmq_stats_enable", "0")
+                .with("qlx_pluginsPath", &temp_path)
+                .with("fs_homepath", &temp_path),
+        );
         let set_configstring_ctx = mock_hooks::shinqlx_set_configstring_context();
         set_configstring_ctx
             .expect()
@@ -4629,107 +4518,30 @@ mod handle_new_game_tests {
 
         IS_FIRST_GAME.store(true, Ordering::Release);
 
-        let temp_path = CString::new(TEMP_DIR.path().to_string_lossy().to_string())
-            .expect("this should not happen");
-        let cvar_string = c"0";
-        let mut raw_zmq_cvar = CVarBuilder::default()
-            .string(cvar_string.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-        let mut raw_pluginspath_cvar = CVarBuilder::default()
-            .string(temp_path.as_ptr().cast_mut())
-            .build()
-            .expect("this should not happen");
-
         let _configstrings = replace_configstrings(
             MemoryConfigstrings::default()
                 .with(CS_MESSAGE as u16, "")
                 .with(CS_AUTHOR as u16, "")
                 .with(CS_AUTHOR2 as u16, ""),
         );
-        MockEngineBuilder::default()
-            .with_find_cvar(
-                |cmd| cmd == "zmq_stats_enable",
-                move |_| CVar::try_from(raw_zmq_cvar.borrow_mut() as *mut cvar_t).ok(),
-                0..,
-            )
-            .with_find_cvar(
-                |name| ["qlx_pluginsPath", "fs_homepath"].contains(&name),
-                move |_| CVar::try_from(raw_pluginspath_cvar.borrow_mut() as *mut cvar_t).ok(),
-                1..,
-            )
-            .with_find_cvar(
-                |name| {
-                    [
-                        "qlx_owner",
-                        "qlx_plugins",
-                        "qlx_database",
-                        "qlx_commandPrefix",
-                        "qlx_logs",
-                        "qlx_logsSize",
-                        "qlx_noDebugEvents",
-                        "qlx_steamQueryRate",
-                        "qlx_steamQueryBurst",
-                        "qlx_steamQueryGlobalRate",
-                        "qlx_steamQueryRulesRate",
-                        "qlx_steamQueryRulesBurst",
-                        "qlx_steamQueryRulesGlobalRate",
-                        "qlx_steamQueryDropRules",
-                        "qlx_mapsScan",
-                        "qlx_redisAddress",
-                        "qlx_redisDatabase",
-                        "qlx_redisUnixSocket",
-                        "qlx_redisPassword",
-                    ]
-                    .contains(&name)
-                },
-                |_| None,
-                1..,
-            )
-            .configure(|mock_engine| {
-                mock_engine.expect_get_cvar().withf(|name, _, _| {
-                    [
-                        "qlx_owner",
-                        "qlx_plugins",
-                        "qlx_database",
-                        "qlx_commandPrefix",
-                        "qlx_logs",
-                        "qlx_logsSize",
-                        "qlx_noDebugEvents",
-                        "qlx_steamQueryRate",
-                        "qlx_steamQueryBurst",
-                        "qlx_steamQueryGlobalRate",
-                        "qlx_steamQueryRulesRate",
-                        "qlx_steamQueryRulesBurst",
-                        "qlx_steamQueryRulesGlobalRate",
-                        "qlx_steamQueryDropRules",
-                        "qlx_mapsScan",
-                        "qlx_redisAddress",
-                        "qlx_redisDatabase",
-                        "qlx_redisUnixSocket",
-                        "qlx_redisPassword",
-                    ]
-                    .contains(&name)
-                });
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
-                        .expect("this should not happen");
-                    event_dispatcher
-                        .add_dispatcher(&py.get_type::<NewGameDispatcher>())
-                        .expect("could not add new_game dispatcher");
-                    EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+        MockEngineBuilder::default().run(|| {
+            Python::attach(|py| {
+                let event_dispatcher = Bound::new(py, EventDispatcherManager::default())
+                    .expect("this should not happen");
+                event_dispatcher
+                    .add_dispatcher(&py.get_type::<NewGameDispatcher>())
+                    .expect("could not add new_game dispatcher");
+                EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-                    let result = try_handle_new_game(py, true);
-                    let _ = py
-                        .import(intern!(py, "shinqlx"))
-                        .and_then(|module| module.setattr(intern!(py, "_stats"), py.None()));
-                    assert!(result.is_ok());
+                let result = try_handle_new_game(py, true);
+                let _ = py
+                    .import(intern!(py, "shinqlx"))
+                    .and_then(|module| module.setattr(intern!(py, "_stats"), py.None()));
+                assert!(result.is_ok());
 
-                    assert!(!IS_FIRST_GAME.load(Ordering::Acquire));
-                });
+                assert!(!IS_FIRST_GAME.load(Ordering::Acquire));
             });
+        });
     }
 
     #[rstest]
