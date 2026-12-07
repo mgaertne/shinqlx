@@ -376,8 +376,7 @@ mod pyshinqlx_dispatcher_tests {
     #[serial]
     fn stats_feed_dispatcher_without_messages_does_not_touch_python() {
         let _ = crate::engine::qagame::stats_feed::take_pending();
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().times(0);
+        let _initialized = python_initialized(true);
 
         stats_feed_dispatcher();
     }
@@ -387,8 +386,7 @@ mod pyshinqlx_dispatcher_tests {
     fn stats_feed_dispatcher_drops_messages_when_python_not_initiailized() {
         let _ = crate::engine::qagame::stats_feed::take_pending();
         crate::engine::qagame::stats_feed::queue_message("{}".to_string());
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         stats_feed_dispatcher();
 
@@ -398,8 +396,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn weapon_fired_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_weapon_fired_ctx = handle_weapon_fired_context();
         handle_weapon_fired_ctx.expect().times(0);
@@ -411,8 +408,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn weapon_fired_dispatcher_hands_the_weapon_to_the_handler(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_weapon_fired_ctx = handle_weapon_fired_context();
         handle_weapon_fired_ctx
@@ -427,8 +423,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn item_pickup_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_item_pickup_ctx = handle_item_pickup_context();
         handle_item_pickup_ctx.expect().times(0);
@@ -440,8 +435,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn item_pickup_dispatcher_hands_the_item_to_the_handler(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_item_pickup_ctx = handle_item_pickup_context();
         handle_item_pickup_ctx
@@ -458,8 +452,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn medal_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_medal_ctx = handle_medal_context();
         handle_medal_ctx.expect().times(0);
@@ -471,8 +464,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn medal_dispatcher_hands_medal_and_total_to_the_handler(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_medal_ctx = handle_medal_context();
         handle_medal_ctx
@@ -489,8 +481,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn flag_status_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_flag_status_ctx = handle_flag_status_context();
         handle_flag_status_ctx.expect().times(0);
@@ -502,8 +493,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn flag_status_dispatcher_hands_flag_and_carrier_to_the_handler(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_flag_status_ctx = handle_flag_status_context();
         handle_flag_status_ctx
@@ -518,8 +508,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn objective_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_objective_ctx = handle_objective_context();
         handle_objective_ctx.expect().times(0);
@@ -531,8 +520,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn objective_dispatcher_hands_kind_and_count_to_the_handler(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_objective_ctx = handle_objective_context();
         handle_objective_ctx
@@ -549,8 +537,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn cvar_changed_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_cvar_changed_ctx = handle_cvar_changed_context();
         handle_cvar_changed_ctx.expect().times(0);
@@ -562,8 +549,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn cvar_changed_dispatcher_hands_the_values_to_the_handler(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_cvar_changed_ctx = handle_cvar_changed_context();
         handle_cvar_changed_ctx
@@ -578,8 +564,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn item_touch_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_item_touch_ctx = handle_item_touch_context();
         handle_item_touch_ctx.expect().times(0);
@@ -597,8 +582,7 @@ mod pyshinqlx_dispatcher_tests {
         #[case] handler_result: bool,
         #[case] expected: bool,
     ) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_item_touch_ctx = handle_item_touch_context();
         handle_item_touch_ctx
@@ -617,8 +601,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn item_touch_dispatcher_ignores_other_return_values(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_item_touch_ctx = handle_item_touch_context();
         handle_item_touch_ctx
@@ -631,8 +614,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn client_command_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_client_command_ctx = handle_client_command_outcome_context();
         handle_client_command_ctx.expect().times(0);
@@ -645,8 +627,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_command_dispatcher_dispatcher_returns_original_cmd(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_client_command_ctx = handle_client_command_outcome_context();
         handle_client_command_ctx
@@ -661,8 +642,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_command_dispatcher_dispatcher_returns_another_cmd(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_client_command_ctx = handle_client_command_outcome_context();
         handle_client_command_ctx
@@ -677,8 +657,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_command_dispatcher_dispatcher_returns_boolean_true(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_client_command_ctx = handle_client_command_outcome_context();
         handle_client_command_ctx
@@ -693,8 +672,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_command_dispatcher_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_client_command_ctx = handle_client_command_outcome_context();
         handle_client_command_ctx
@@ -709,8 +687,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_command_dispatcher_dispatcher_returns_not_supported_value(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_client_command_ctx = handle_client_command_outcome_context();
         handle_client_command_ctx
@@ -724,8 +701,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn server_command_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_server_command_ctx = handle_server_command_outcome_context();
         handle_server_command_ctx.expect().times(0);
@@ -738,8 +714,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn server_command_dispatcher_dispatcher_returns_original_cmd(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_server_command_ctx = handle_server_command_outcome_context();
         handle_server_command_ctx
@@ -754,8 +729,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn server_command_dispatcher_dispatcher_returns_another_cmd(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_server_command_ctx = handle_server_command_outcome_context();
         handle_server_command_ctx
@@ -770,8 +744,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn server_command_dispatcher_dispatcher_returns_boolean_true(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_server_command_ctx = handle_server_command_outcome_context();
         handle_server_command_ctx
@@ -786,8 +759,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn server_command_dispatcher_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_server_command_ctx = handle_server_command_outcome_context();
         handle_server_command_ctx
@@ -802,8 +774,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn server_command_dispatcher_dispatcher_returns_not_supported_value(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_server_command_ctx = handle_server_command_outcome_context();
         handle_server_command_ctx
@@ -817,8 +788,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn frame_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_frame_ctx = handle_frame_context();
         handle_frame_ctx.expect().times(0);
@@ -830,8 +800,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn frame_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_frame_ctx = handle_frame_context();
         handle_frame_ctx.expect().returning(|_| None);
@@ -842,8 +811,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn client_connect_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let player_connect_handler_ctx = handle_player_connect_context();
         player_connect_handler_ctx.expect().times(0);
@@ -856,8 +824,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_connect_dispatcher_dispatcher_returns_connection_status(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let player_connect_handler_ctx = handle_player_connect_context();
         player_connect_handler_ctx
@@ -872,8 +839,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_connect_dispatcher_dispatcher_returns_boolean_true(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let player_connect_handler_ctx = handle_player_connect_context();
         player_connect_handler_ctx
@@ -888,8 +854,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_connect_dispatcher_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let player_connect_handler_ctx = handle_player_connect_context();
         player_connect_handler_ctx
@@ -904,8 +869,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_connect_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let player_connect_handler_ctx = handle_player_connect_context();
         player_connect_handler_ctx.expect().returning(|py, _, _| {
@@ -922,8 +886,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_connect_dispatcher_dispatcher_returns_not_supported_value(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let player_connect_handler_ctx = handle_player_connect_context();
         player_connect_handler_ctx.expect().returning(|py, _, _| {
@@ -940,8 +903,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn client_disconnect_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_player_disconnect_ctx = handle_player_disconnect_context();
         handle_player_disconnect_ctx.expect().times(0);
@@ -953,8 +915,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_disconnect_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_player_disconnect_ctx = handle_player_disconnect_context();
         handle_player_disconnect_ctx
@@ -968,8 +929,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_disconnect_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_player_disconnect_ctx = handle_player_disconnect_context();
         handle_player_disconnect_ctx.expect().returning(|py, _, _| {
@@ -984,8 +944,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn client_loaded_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_player_loaded_ctx = handle_player_loaded_context();
         handle_player_loaded_ctx.expect().times(0);
@@ -997,8 +956,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_loaded_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_player_loaded_ctx = handle_player_loaded_context();
         handle_player_loaded_ctx
@@ -1012,8 +970,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_loaded_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_player_loaded_ctx = handle_player_loaded_context();
         handle_player_loaded_ctx.expect().returning(|py, _| {
@@ -1028,8 +985,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn new_game_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_new_game_ctx = handle_new_game_context();
         handle_new_game_ctx.expect().times(0);
@@ -1041,8 +997,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn new_game_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_new_game_ctx = handle_new_game_context();
         handle_new_game_ctx.expect().returning(|_, _| None);
@@ -1053,8 +1008,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn set_configstring_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
         handle_set_configstring_ctx.expect().times(0);
@@ -1067,8 +1021,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_configstring_dispatcher_dispatcher_returns_original_cmd(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
         handle_set_configstring_ctx
@@ -1083,8 +1036,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_configstring_dispatcher_dispatcher_returns_another_cmd(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
         handle_set_configstring_ctx
@@ -1099,8 +1051,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_configstring_dispatcher_dispatcher_returns_boolean_true(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
         handle_set_configstring_ctx
@@ -1115,8 +1066,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_configstring_dispatcher_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
         handle_set_configstring_ctx
@@ -1131,8 +1081,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_configstring_dispatcher_dispatcher_returns_not_supported_value(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_set_configstring_ctx = handle_set_configstring_outcome_context();
         handle_set_configstring_ctx
@@ -1146,8 +1095,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn rcon_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_rcon_ctx = handle_rcon_context();
         handle_rcon_ctx.expect().times(0);
@@ -1159,8 +1107,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn rcon_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_rcon_ctx = handle_rcon_context();
         handle_rcon_ctx.expect();
@@ -1171,8 +1118,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn console_print_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_console_print_ctx = handle_console_print_outcome_context();
         handle_console_print_ctx.expect().times(0);
@@ -1185,8 +1131,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn console_print_dispatcher_dispatcher_returns_original_cmd(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_console_print_ctx = handle_console_print_outcome_context();
         handle_console_print_ctx
@@ -1201,8 +1146,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn console_print_dispatcher_dispatcher_returns_another_cmd(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_console_print_ctx = handle_console_print_outcome_context();
         handle_console_print_ctx
@@ -1217,8 +1161,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn console_print_dispatcher_dispatcher_returns_boolean_true(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_console_print_ctx = handle_console_print_outcome_context();
         handle_console_print_ctx
@@ -1233,8 +1176,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn console_print_dispatcher_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_console_print_ctx = handle_console_print_outcome_context();
         handle_console_print_ctx
@@ -1249,8 +1191,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn console_print_dispatcher_dispatcher_returns_not_supported_value(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_console_print_ctx = handle_console_print_outcome_context();
         handle_console_print_ctx
@@ -1264,8 +1205,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn client_spawn_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_player_spawn_ctx = handle_player_spawn_context();
         handle_player_spawn_ctx.expect().times(0);
@@ -1277,8 +1217,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_spawn_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_player_spawn_ctx = handle_player_spawn_context();
         handle_player_spawn_ctx
@@ -1292,8 +1231,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn client_spawn_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_player_spawn_ctx = handle_player_spawn_context();
         handle_player_spawn_ctx.expect().returning(|py, _| {
@@ -1308,8 +1246,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn kamikaze_use_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_kamikaze_use_ctx = handle_kamikaze_use_context();
         handle_kamikaze_use_ctx.expect().times(0);
@@ -1321,8 +1258,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn kamikaze_use_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_kamikaze_use_ctx = handle_kamikaze_use_context();
         handle_kamikaze_use_ctx
@@ -1336,8 +1272,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn kamikaze_use_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_kamikaze_use_ctx = handle_kamikaze_use_context();
 
@@ -1352,8 +1287,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn kamikaze_explode_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_kamikaze_explode_ctx = handle_kamikaze_explode_context();
         handle_kamikaze_explode_ctx.expect().times(0);
@@ -1365,8 +1299,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn kamikaze_explode_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_kamikaze_explode_ctx = handle_kamikaze_explode_context();
         handle_kamikaze_explode_ctx
@@ -1380,8 +1313,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn kamikaze_explode_dispatcher_dispatcher_throws_exception(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_kamikaze_explode_ctx = handle_kamikaze_explode_context();
         handle_kamikaze_explode_ctx.expect().returning(|py, _, _| {
@@ -1396,8 +1328,7 @@ mod pyshinqlx_dispatcher_tests {
     #[test]
     #[serial]
     fn damage_dispatcher_when_python_not_initiailized() {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| false);
+        let _initialized = python_initialized(false);
 
         let handle_damage_ctx = handle_damage_context();
         handle_damage_ctx.expect().times(0);
@@ -1415,8 +1346,7 @@ mod pyshinqlx_dispatcher_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn damage_dispatcher_dispatcher_works_properly(_pyshinqlx_setup: ()) {
-        let is_initialized_context = pyshinqlx_is_initialized_context();
-        is_initialized_context.expect().returning(|| true);
+        let _initialized = python_initialized(true);
 
         let handle_damage_ctx = handle_damage_context();
         handle_damage_ctx

@@ -2,15 +2,8 @@ use core::{fmt::Debug, hint::cold_path};
 
 use log::error;
 
+pub use crate::domain::scripting::PythonInitializationError;
 use crate::engine::patterns::QuakeLiveFunction;
-
-/// Why the scripting layer could not be started or reloaded.
-#[derive(PartialEq, Eq, Debug, Clone, Copy)]
-pub enum PythonInitializationError {
-    MainScriptError,
-    AlreadyInitialized,
-    NotInitializedError,
-}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum QuakeLiveEngineError {

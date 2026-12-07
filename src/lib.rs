@@ -122,7 +122,7 @@ pub(crate) mod test_prelude {
         composition::{
             replace_client_commands, replace_command_line, replace_configstrings, replace_console,
             replace_cvars, replace_entities, replace_entity_control, replace_level,
-            replace_player_control, replace_players,
+            replace_player_control, replace_players, replace_scripting,
         },
         domain::{
             client_commands::memory::MemoryClientCommands,
@@ -138,6 +138,7 @@ pub(crate) mod test_prelude {
             level::{LevelCall, memory::MemoryLevel},
             player_control::{PlayerChange, PlayerEvent, memory::MemoryPlayerControl},
             players::memory::MemoryPlayers,
+            scripting::memory::MemoryScripting,
         },
         engine::{
             MockActivator, MockClient, MockCurrentLevel, MockEngineBuilder, MockGameClient,
@@ -160,11 +161,10 @@ pub(crate) mod test_prelude {
             handle_weapon_fired_context, item_pickup_dispatcher_context,
             item_touch_dispatcher_context, kamikaze_explode_dispatcher_context,
             kamikaze_use_dispatcher_context, medal_dispatcher_context, new_game_dispatcher_context,
-            objective_dispatcher_context, pyshinqlx_initialize_context,
-            pyshinqlx_is_initialized_context, pyshinqlx_reload_context,
-            pyshinqlx_setup_fixture::pyshinqlx_setup, rcon_dispatcher_context,
-            server_command_dispatcher_context, set_configstring_dispatcher_context,
-            stats_feed_dispatcher_context, weapon_fired_dispatcher_context,
+            objective_dispatcher_context, pyshinqlx_setup_fixture::pyshinqlx_setup,
+            python_initialized, rcon_dispatcher_context, server_command_dispatcher_context,
+            set_configstring_dispatcher_context, stats_feed_dispatcher_context,
+            weapon_fired_dispatcher_context,
         },
     };
 }

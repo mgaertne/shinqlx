@@ -812,8 +812,7 @@ else:
                 )
                 .expect("hooked");
 
-            let is_initialized_ctx = pyshinqlx_is_initialized_context();
-            is_initialized_ctx.expect().return_const(true);
+            let _initialized = python_initialized(true);
             library::demo_finished_dispatcher(&RecordingInfo {
                 name: "finished".into(),
                 path: "/nowhere/finished.dm_sqx".into(),

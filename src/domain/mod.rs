@@ -14,3 +14,4 @@ pub(crate) mod entity_control;
 pub(crate) mod level;
 pub(crate) mod player_control;
 pub(crate) mod players;
+pub(crate) mod scripting;

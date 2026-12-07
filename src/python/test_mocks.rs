@@ -6,8 +6,6 @@
 pub(crate) mod python_tests {
     use alloc::borrow::Cow;
 
-    use crate::python::PythonInitializationError;
-
     #[cfg(not(tarpaulin_include))]
     pub(crate) fn rcon_dispatcher<T>(_cmd: T)
     where
@@ -87,18 +85,6 @@ pub(crate) mod python_tests {
         _dflags: i32,
         _means_of_death: i32,
     ) {
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn pyshinqlx_is_initialized() -> bool {
-        false
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn pyshinqlx_initialize() -> Result<(), PythonInitializationError> {
-        Ok(())
-    }
-    #[cfg(not(tarpaulin_include))]
-    pub(crate) fn pyshinqlx_reload() -> Result<(), PythonInitializationError> {
-        Ok(())
     }
 }
 

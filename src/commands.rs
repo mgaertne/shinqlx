@@ -221,13 +221,14 @@ pub extern "C" fn cmd_restart_python() {
 ",
     );
 
-    match pyshinqlx_is_initialized() {
-        true if pyshinqlx_reload().is_ok() => {
+    let scripting = composition::scripting();
+    match scripting.is_initialized() {
+        true if scripting.reload().is_ok() => {
             // shinqlx initializes after the first new game starts, but since the game already
             // start, we manually trigger the event to make it initialize properly.
             python::new_game_dispatcher(false);
         }
-        false if pyshinqlx_initialize().is_ok() => {
+        false if scripting.initialize().is_ok() => {
             // shinqlx initializes after the first new game starts, but since the game already
             // start, we manually trigger the event to make it initialize properly.
             python::new_game_dispatcher(false);
@@ -394,8 +395,10 @@ mod commands_tests {
     };
     use crate::{
         composition::{CommandLineReset, ConsoleReset},
-        domain::player_control::PlayerEvent,
-        engine::PythonInitializationError,
+        domain::{
+            player_control::PlayerEvent,
+            scripting::{PythonInitializationError, memory::ScriptingCall},
+        },
         python::{
             COMMANDS, CUSTOM_COMMAND_HANDLER, prelude::*, pyshinqlx_test_support,
             pyshinqlx_test_support::ReplacedGlobal,
@@ -971,13 +974,8 @@ def handler(params):
     #[test]
     #[serial]
     fn cmd_restart_python_already_initialized() {
-        let pyshinqlx_is_initialized_ctx = pyshinqlx_is_initialized_context();
-        pyshinqlx_is_initialized_ctx
-            .expect()
-            .return_const(true)
-            .times(1);
-        let pyshinqlx_reload_ctx = pyshinqlx_reload_context();
-        pyshinqlx_reload_ctx.expect().return_const(Ok(())).times(1);
+        let scripting = MemoryScripting::default().initialized();
+        let _scripting = replace_scripting(scripting.clone());
         let new_game_dispatcher_ctx = new_game_dispatcher_context();
         new_game_dispatcher_ctx
             .expect()
@@ -988,21 +986,16 @@ def handler(params):
         cmd_restart_python();
 
         assert_eq!(console.printed(), ["Restarting Python...\n"]);
+        assert_eq!(scripting.calls(), [ScriptingCall::Reload]);
     }
 
     #[test]
     #[serial]
     fn cmd_restart_python_already_initialized_reload_fails() {
-        let pyshinqlx_is_initialized_ctx = pyshinqlx_is_initialized_context();
-        pyshinqlx_is_initialized_ctx
-            .expect()
-            .return_const(true)
-            .times(1);
-        let pyshinqlx_reload_ctx = pyshinqlx_reload_context();
-        pyshinqlx_reload_ctx
-            .expect()
-            .return_const(Err(PythonInitializationError::NotInitializedError))
-            .times(1);
+        let scripting = MemoryScripting::default()
+            .initialized()
+            .failing_reload(PythonInitializationError::NotInitializedError);
+        let _scripting = replace_scripting(scripting.clone());
         let new_game_dispatcher_ctx = new_game_dispatcher_context();
         new_game_dispatcher_ctx.expect().times(0);
         let (console, _guards) = typed("pyrestart");
@@ -1010,21 +1003,14 @@ def handler(params):
         cmd_restart_python();
 
         assert_eq!(console.printed(), ["Restarting Python...\n"]);
+        assert_eq!(scripting.calls(), [ScriptingCall::Reload]);
     }
 
     #[test]
     #[serial]
     fn cmd_restart_python_not_previously_initialized() {
-        let pyshinqlx_is_initialized_ctx = pyshinqlx_is_initialized_context();
-        pyshinqlx_is_initialized_ctx
-            .expect()
-            .return_const(false)
-            .times(1);
-        let pyshinqlx_initialize_ctx = pyshinqlx_initialize_context();
-        pyshinqlx_initialize_ctx
-            .expect()
-            .return_const(Ok(()))
-            .times(1);
+        let scripting = MemoryScripting::default();
+        let _scripting = replace_scripting(scripting.clone());
         let new_game_dispatcher_ctx = new_game_dispatcher_context();
         new_game_dispatcher_ctx
             .expect()
@@ -1035,21 +1021,15 @@ def handler(params):
         cmd_restart_python();
 
         assert_eq!(console.printed(), ["Restarting Python...\n"]);
+        assert_eq!(scripting.calls(), [ScriptingCall::Initialize]);
     }
 
     #[test]
     #[serial]
     fn cmd_restart_python_not_previously_initialized_initialize_fails() {
-        let pyshinqlx_is_initialized_ctx = pyshinqlx_is_initialized_context();
-        pyshinqlx_is_initialized_ctx
-            .expect()
-            .return_const(false)
-            .times(1);
-        let pyshinqlx_initialize_ctx = pyshinqlx_initialize_context();
-        pyshinqlx_initialize_ctx
-            .expect()
-            .return_const(Err(PythonInitializationError::MainScriptError))
-            .times(1);
+        let scripting = MemoryScripting::default()
+            .failing_initialize(PythonInitializationError::MainScriptError);
+        let _scripting = replace_scripting(scripting.clone());
         let new_game_dispatcher_ctx = new_game_dispatcher_context();
         new_game_dispatcher_ctx.expect().times(0);
         let (console, _guards) = typed("pyrestart");
@@ -1057,5 +1037,6 @@ def handler(params):
         cmd_restart_python();
 
         assert_eq!(console.printed(), ["Restarting Python...\n"]);
+        assert_eq!(scripting.calls(), [ScriptingCall::Initialize]);
     }
 }

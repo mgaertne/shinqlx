@@ -26,10 +26,17 @@ use crate::{
         cmd_slap, cmd_slay,
     },
     domain::{
-        client_commands::ClientCommands, command_line::CommandLine,
-        configstring::ConfigstringStore, console::Console, cvar::CvarStore, entities::Entities,
-        entity_control::EntityControl, level::Level, player_control::PlayerControl,
+        client_commands::ClientCommands,
+        command_line::CommandLine,
+        configstring::ConfigstringStore,
+        console::Console,
+        cvar::CvarStore,
+        entities::Entities,
+        entity_control::EntityControl,
+        level::Level,
+        player_control::PlayerControl,
         players::Players,
+        scripting::{PythonInitializationError, Scripting},
     },
     engine::{
         EngineClientCommands, EngineCommandLine, EngineConfigstrings, EngineConsole, EngineCvars,
@@ -49,7 +56,7 @@ use crate::{
         shinqlx_sv_executeclientcommand, shinqlx_sv_setconfigstring, shinqlx_sv_spawnserver,
         shinqlx_sys_setmoduleoffset, shinqlx_touch_item,
     },
-    python::prelude::pyshinqlx_initialize,
+    python::PythonScripting,
 };
 
 pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
@@ -123,7 +130,7 @@ pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
         ("plugincmds", cmd_plugin_commands),
     ],
     set_configstring: shinqlx_set_configstring,
-    initialize_scripting: pyshinqlx_initialize,
+    initialize_scripting,
 };
 
 static CONSOLE: LazyLock<ArcSwap<Arc<dyn Console>>> =
@@ -204,6 +211,36 @@ pub(crate) struct ConfigstringsReset;
 impl Drop for ConfigstringsReset {
     fn drop(&mut self) {
         CONFIGSTRINGS.store(Arc::new(Arc::new(EngineConfigstrings)));
+    }
+}
+
+static SCRIPTING: LazyLock<ArcSwap<Arc<dyn Scripting>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(PythonScripting)));
+
+/// The scripting layer of the server; the Python interpreter unless a test replaced it.
+pub(crate) fn scripting() -> Arc<dyn Scripting> {
+    Arc::clone(&**SCRIPTING.load())
+}
+
+/// Starts the scripting layer for the engine, which asks for it once its commands are registered.
+fn initialize_scripting() -> Result<(), PythonInitializationError> {
+    scripting().initialize()
+}
+
+/// Puts `scripting` in place of the Python interpreter until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_scripting(scripting: impl Scripting + 'static) -> ScriptingReset {
+    SCRIPTING.store(Arc::new(Arc::new(scripting)));
+    ScriptingReset
+}
+
+#[cfg(test)]
+pub(crate) struct ScriptingReset;
+
+#[cfg(test)]
+impl Drop for ScriptingReset {
+    fn drop(&mut self) {
+        SCRIPTING.store(Arc::new(Arc::new(PythonScripting)));
     }
 }
 

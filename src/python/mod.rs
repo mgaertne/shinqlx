@@ -63,16 +63,11 @@ pub(crate) mod prelude {
         wrap_pyfunction,
     };
 
-    #[cfg(test)]
-    pub(crate) use super::test_mocks::mock_python_tests::{
-        pyshinqlx_initialize, pyshinqlx_is_initialized, pyshinqlx_reload,
-    };
     pub(crate) use super::{
         EventName, Player, PlayerMethods,
         events::{EventDispatcher, EventDispatcherMethods},
+        pyshinqlx_is_initialized,
     };
-    #[cfg(not(test))]
-    pub(crate) use super::{pyshinqlx_initialize, pyshinqlx_is_initialized, pyshinqlx_reload};
 }
 
 use core::{
@@ -193,11 +188,10 @@ pub(crate) use {
         kamikaze_explode_dispatcher_context, kamikaze_use_dispatcher,
         kamikaze_use_dispatcher_context, medal_dispatcher, medal_dispatcher_context,
         new_game_dispatcher, new_game_dispatcher_context, objective_dispatcher,
-        objective_dispatcher_context, pyshinqlx_initialize_context,
-        pyshinqlx_is_initialized_context, pyshinqlx_reload_context, rcon_dispatcher,
-        rcon_dispatcher_context, server_command_dispatcher, server_command_dispatcher_context,
-        set_configstring_dispatcher, set_configstring_dispatcher_context, stats_feed_dispatcher,
-        stats_feed_dispatcher_context, weapon_fired_dispatcher, weapon_fired_dispatcher_context,
+        objective_dispatcher_context, rcon_dispatcher, rcon_dispatcher_context,
+        server_command_dispatcher, server_command_dispatcher_context, set_configstring_dispatcher,
+        set_configstring_dispatcher_context, stats_feed_dispatcher, stats_feed_dispatcher_context,
+        weapon_fired_dispatcher, weapon_fired_dispatcher_context,
     },
 };
 #[cfg(not(test))]
@@ -1577,7 +1571,25 @@ pub(crate) fn pyshinqlx_is_initialized() -> bool {
     PYSHINQLX_INITIALIZED.load(Ordering::Acquire)
 }
 
-pub(crate) use crate::engine::PythonInitializationError;
+/// Makes the scripting layer count as (not) initialized until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn python_initialized(initialized: bool) -> InitializedReset {
+    InitializedReset(PYSHINQLX_INITIALIZED.swap(initialized, Ordering::AcqRel))
+}
+
+/// Restores whether the scripting layer counted as initialized.
+#[cfg(test)]
+pub(crate) struct InitializedReset(bool);
+
+#[cfg(test)]
+impl Drop for InitializedReset {
+    fn drop(&mut self) {
+        PYSHINQLX_INITIALIZED.store(self.0, Ordering::Release);
+    }
+}
+
+pub(crate) use crate::domain::scripting::PythonInitializationError;
+use crate::domain::scripting::Scripting;
 
 pub(crate) fn pyshinqlx_initialize() -> Result<(), PythonInitializationError> {
     if pyshinqlx_is_initialized() {
@@ -1644,6 +1656,24 @@ pub(crate) fn pyshinqlx_reload() -> Result<(), PythonInitializationError> {
                 },
             )
     })
+}
+
+/// Adapter of the scripting port: the Python interpreter of this process.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct PythonScripting;
+
+impl Scripting for PythonScripting {
+    fn is_initialized(&self) -> bool {
+        pyshinqlx_is_initialized()
+    }
+
+    fn initialize(&self) -> Result<(), PythonInitializationError> {
+        pyshinqlx_initialize()
+    }
+
+    fn reload(&self) -> Result<(), PythonInitializationError> {
+        pyshinqlx_reload()
+    }
 }
 
 #[cfg(test)]

@@ -123,11 +123,11 @@ mod quake_live_engine_tests {
             cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command,
             cmd_slap, cmd_slay,
         },
+        domain::scripting::memory::ScriptingCall,
         engine::types::CVarBuilder,
         prelude::QuakeLiveEngineError,
         python::PythonInitializationError,
-        test_prelude,
-        test_prelude::serial,
+        test_prelude::*,
     };
 
     #[test]
@@ -435,8 +435,8 @@ mod quake_live_engine_tests {
             })
             .times(1);
 
-        let pyshinqlx_init_ctx = test_prelude::pyshinqlx_initialize_context();
-        pyshinqlx_init_ctx.expect().returning(|| Ok(())).times(1);
+        let scripting = MemoryScripting::default();
+        let _scripting = replace_scripting(scripting.clone());
 
         let quake_engine = QuakeLiveEngine {
             static_functions: test_helpers::default_static_functions().into(),
@@ -448,6 +448,7 @@ mod quake_live_engine_tests {
         assert!(result.is_ok());
 
         assert!(quake_engine.is_common_initialized());
+        assert_eq!(scripting.calls(), [ScriptingCall::Initialize]);
     }
 
     #[test]
@@ -459,11 +460,9 @@ mod quake_live_engine_tests {
             .expect()
             .with(predicate::always(), predicate::always());
 
-        let pyshinqlx_init_ctx = test_prelude::pyshinqlx_initialize_context();
-        pyshinqlx_init_ctx
-            .expect()
-            .returning(|| Err(PythonInitializationError::MainScriptError))
-            .times(1);
+        let scripting = MemoryScripting::default()
+            .failing_initialize(PythonInitializationError::MainScriptError);
+        let _scripting = replace_scripting(scripting.clone());
 
         let quake_engine = QuakeLiveEngine {
             static_functions: test_helpers::default_static_functions().into(),
@@ -478,6 +477,7 @@ mod quake_live_engine_tests {
             )));
 
         assert!(!quake_engine.is_common_initialized());
+        assert_eq!(scripting.calls(), [ScriptingCall::Initialize]);
     }
 
     #[test]
@@ -489,8 +489,8 @@ mod quake_live_engine_tests {
             .expect()
             .with(predicate::always(), predicate::always());
 
-        let pyshinqlx_init_ctx = test_prelude::pyshinqlx_initialize_context();
-        pyshinqlx_init_ctx.expect().returning(|| Ok(())).times(0);
+        let scripting = MemoryScripting::default();
+        let _scripting = replace_scripting(scripting.clone());
 
         let quake_engine = QuakeLiveEngine {
             static_functions: test_helpers::default_static_functions().into(),
@@ -505,6 +505,7 @@ mod quake_live_engine_tests {
         assert!(result.is_err_and(|err| err == QuakeLiveEngineError::MainEngineNotInitialized));
 
         assert!(quake_engine.is_common_initialized());
+        assert_eq!(scripting.calls(), []);
     }
 
     #[test]
