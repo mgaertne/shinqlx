@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use arc_swap::ArcSwap;
 
 #[cfg(test)]
-use crate::domain::console::memory::MemoryConsole;
+use crate::domain::{command_line::memory::MemoryCommandLine, console::memory::MemoryConsole};
 #[cfg(target_os = "linux")]
 use crate::fixes::engine_functions_found;
 #[cfg(test)]
@@ -26,13 +26,13 @@ use crate::{
         cmd_slap, cmd_slay,
     },
     domain::{
-        configstring::ConfigstringStore, console::Console, cvar::CvarStore, entities::Entities,
-        entity_control::EntityControl, level::Level, player_control::PlayerControl,
-        players::Players,
+        command_line::CommandLine, configstring::ConfigstringStore, console::Console,
+        cvar::CvarStore, entities::Entities, entity_control::EntityControl, level::Level,
+        player_control::PlayerControl, players::Players,
     },
     engine::{
-        EngineConfigstrings, EngineConsole, EngineCvars, EngineEntities, EngineEntityControl,
-        EngineLevel, EnginePlayerControl, EnginePlayers,
+        EngineCommandLine, EngineConfigstrings, EngineConsole, EngineCvars, EngineEntities,
+        EngineEntityControl, EngineLevel, EnginePlayerControl, EnginePlayers,
         callbacks::{
             ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
             ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
@@ -151,6 +151,33 @@ impl Drop for ConsoleReset {
         if !std::thread::panicking() {
             self.0.assert_expected();
         }
+    }
+}
+
+static COMMAND_LINE: LazyLock<ArcSwap<Arc<dyn CommandLine>>> =
+    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineCommandLine)));
+
+/// The arguments of the running console command; the adapter of the running engine unless a test
+/// replaced it.
+pub(crate) fn command_line() -> Arc<dyn CommandLine> {
+    Arc::clone(&**COMMAND_LINE.load())
+}
+
+/// Puts `command_line` in place of the command line of the engine until the returned guard is
+/// dropped.
+#[cfg(test)]
+pub(crate) fn replace_command_line(command_line: MemoryCommandLine) -> CommandLineReset {
+    COMMAND_LINE.store(Arc::new(Arc::new(command_line)));
+    CommandLineReset
+}
+
+#[cfg(test)]
+pub(crate) struct CommandLineReset;
+
+#[cfg(test)]
+impl Drop for CommandLineReset {
+    fn drop(&mut self) {
+        COMMAND_LINE.store(Arc::new(Arc::new(EngineCommandLine)));
     }
 }
 

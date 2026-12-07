@@ -245,27 +245,6 @@ impl MockEngineBuilder {
         })
     }
 
-    pub(crate) fn with_argc(self, argc: i32) -> Self {
-        self.configure(|mock_engine| {
-            mock_engine.expect_cmd_argc().return_const_st(argc);
-        })
-    }
-
-    pub(crate) fn with_argv<F, G, H>(self, argv: F, opt_return: Option<G>, times: H) -> Self
-    where
-        F: mockall::Predicate<i32> + Send + 'static,
-        G: ToString + Sync + Send + 'static,
-        H: Into<mockall::TimesRange>,
-    {
-        self.configure(|mock_engine| {
-            mock_engine
-                .expect_cmd_argv()
-                .with(argv)
-                .return_const_st(opt_return.map(move |return_str| return_str.to_string()))
-                .times(times);
-        })
-    }
-
     pub(crate) fn with_args<F>(self, opt_return: Option<&'static str>, times: F) -> Self
     where
         F: Into<mockall::TimesRange>,

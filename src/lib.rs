@@ -120,10 +120,12 @@ pub(crate) mod test_prelude {
 
     pub(crate) use crate::{
         composition::{
-            replace_configstrings, replace_console, replace_cvars, replace_entities,
-            replace_entity_control, replace_level, replace_player_control, replace_players,
+            replace_command_line, replace_configstrings, replace_console, replace_cvars,
+            replace_entities, replace_entity_control, replace_level, replace_player_control,
+            replace_players,
         },
         domain::{
+            command_line::memory::MemoryCommandLine,
             configstring::{ConfigstringStore, memory::MemoryConfigstrings},
             console::memory::MemoryConsole,
             cvar::memory::MemoryCvars,

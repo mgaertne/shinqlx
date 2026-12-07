@@ -4,6 +4,7 @@
 //! structures of the engine nor pyo3. The adapters implement the ports: `engine` talks to the Quake Live
 //! binary, `python` makes the domain usable from plugins, and `composition` connects both.
 
+pub(crate) mod command_line;
 pub(crate) mod configstring;
 pub(crate) mod console;
 pub(crate) mod cvar;

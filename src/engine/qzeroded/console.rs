@@ -19,7 +19,10 @@ use crate::engine::{mock_quake_functions, test_helpers};
 use crate::{
     MAIN_ENGINE,
     commands::cmd_py_command,
-    domain::console::{Console, ConsoleError},
+    domain::{
+        command_line::CommandLine,
+        console::{Console, ConsoleError},
+    },
     engine::{
         Client, QuakeLiveEngine, QuakeLiveEngineError, SendServerCommand,
         patterns::QuakeLiveFunction, types::cbufExec_t,
@@ -393,6 +396,60 @@ impl Console for EngineConsole {
 
     fn print(&self, text: &str) -> Result<(), ConsoleError> {
         with_main_engine(|main_engine| main_engine.com_printf(text))
+    }
+}
+
+/// Adapter of the command line port: the arguments of the command that the running engine parses,
+/// looked up through `MAIN_ENGINE` on each call.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct EngineCommandLine;
+
+impl CommandLine for EngineCommandLine {
+    fn args(&self) -> Option<String> {
+        MAIN_ENGINE
+            .load()
+            .as_ref()
+            .and_then(|main_engine| main_engine.cmd_args())
+    }
+
+    fn argc(&self) -> i32 {
+        MAIN_ENGINE
+            .load()
+            .as_ref()
+            .map_or(0, |main_engine| main_engine.cmd_argc())
+    }
+
+    fn argv(&self, position: i32) -> Option<String> {
+        MAIN_ENGINE
+            .load()
+            .as_ref()
+            .and_then(|main_engine| main_engine.cmd_argv(position))
+    }
+}
+
+#[cfg(test)]
+mod engine_command_line_tests {
+    use pretty_assertions::assert_eq;
+
+    use super::{CommandLine, EngineCommandLine};
+    use crate::test_prelude::*;
+
+    #[test]
+    #[serial]
+    fn without_engine_there_are_no_arguments() {
+        assert_eq!(EngineCommandLine.args(), None);
+        assert_eq!(EngineCommandLine.argc(), 0);
+        assert_eq!(EngineCommandLine.argv(0), None);
+    }
+
+    #[test]
+    #[serial]
+    fn the_arguments_come_from_the_engine() {
+        MockEngineBuilder::default()
+            .with_args(Some("3 25"), 1)
+            .run(|| {
+                assert_eq!(EngineCommandLine.args(), Some("3 25".to_owned()));
+            });
     }
 }
 

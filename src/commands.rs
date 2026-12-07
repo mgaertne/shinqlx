@@ -5,10 +5,7 @@ use tap::{TapOptional, TryConv};
 
 use crate::{
     MAIN_ENGINE, composition,
-    engine::{
-        CmdArgc, CmdArgs, CmdArgv, ComPrintf, GameAddEvent, SendServerCommand,
-        types::entity_event_t,
-    },
+    engine::{GameAddEvent, types::entity_event_t},
     fixes::{
         reliable_guard, reliable_guard::RELIABLE_GUARD, scoreboard_trim,
         scoreboard_trim::TRIM_COUNTERS,
@@ -18,57 +15,62 @@ use crate::{
     python::{CUSTOM_COMMAND_HANDLER, PluginCommandEntry, prelude::*},
 };
 
+fn print(text: &str) {
+    let _ = composition::console().print(text);
+}
+
+fn broadcast(command: &str) {
+    let _ = composition::console().broadcast(command);
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_send_server_command() {
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        main_engine.cmd_args().tap_some(|cmd_args| {
-            main_engine.send_server_command(None::<Client>, &format!("{cmd_args}\n"));
-        });
-    });
+    if let Some(cmd_args) = composition::command_line().args() {
+        broadcast(&format!("{cmd_args}\n"));
+    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_center_print() {
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        main_engine.cmd_args().tap_some(|cmd_args| {
-            main_engine.send_server_command(None::<Client>, &format!("cp \"{cmd_args}\"\n"));
-        });
-    });
+    if let Some(cmd_args) = composition::command_line().args() {
+        broadcast(&format!("cp \"{cmd_args}\"\n"));
+    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_regular_print() {
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        main_engine.cmd_args().tap_some(|cmd_args| {
-            main_engine.send_server_command(None::<Client>, &format!("print \"{cmd_args}\n\"\n"));
-        });
-    });
+    if let Some(cmd_args) = composition::command_line().args() {
+        broadcast(&format!("print \"{cmd_args}\n\"\n"));
+    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_slap() {
     MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        let maxclients = main_engine.get_max_clients();
+        let Ok(maxclients) = composition::players().max_clients() else {
+            cold_path();
+            return;
+        };
 
-        let argc = main_engine.cmd_argc();
+        let argc = composition::command_line().argc();
 
         if argc < 2 {
-            let Some(command_name) = main_engine.cmd_argv(0) else {
+            let Some(command_name) = composition::command_line().argv(0) else {
                 cold_path();
                 return;
             };
 
-            main_engine.com_printf(&format!("Usage: {command_name} <client_id> [damage]\n"));
+            print(&format!("Usage: {command_name} <client_id> [damage]\n"));
             return;
         }
 
-        let Some(passed_client_id_str) = main_engine.cmd_argv(1) else {
+        let Some(passed_client_id_str) = composition::command_line().argv(1) else {
             cold_path();
             return;
         };
 
         let Ok(client_id) = passed_client_id_str.parse::<i32>() else {
-            main_engine.com_printf(&format!(
+            print(&format!(
                 "client_id must be a number between 0 and {}.\n",
                 maxclients - 1
             ));
@@ -76,7 +78,7 @@ pub extern "C" fn cmd_slap() {
         };
 
         if !(0..maxclients).contains(&client_id) {
-            main_engine.com_printf(&format!(
+            print(&format!(
                 "client_id must be a number between 0 and {}.\n",
                 maxclients - 1
             ));
@@ -84,8 +86,8 @@ pub extern "C" fn cmd_slap() {
         }
 
         let dmg = if argc > 2 {
-            main_engine
-                .cmd_argv(2)
+            composition::command_line()
+                .argv(2)
                 .and_then(|value| value.parse::<i32>().ok())
                 .unwrap_or(0)
         } else {
@@ -104,11 +106,11 @@ pub extern "C" fn cmd_slap() {
             return;
         };
         if !client_entity.in_use() || client_entity.get_health() <= 0 {
-            main_engine.com_printf("The player is currently not active.\n");
+            print("The player is currently not active.\n");
             return;
         }
 
-        main_engine.com_printf("Slapping...\n");
+        print("Slapping...\n");
 
         #[cfg_attr(
             test,
@@ -131,7 +133,7 @@ pub extern "C" fn cmd_slap() {
             format!("print \"{}^7 was slapped\n\"\n", client.get_name())
         };
 
-        main_engine.send_server_command(None::<Client>, &message);
+        broadcast(&message);
 
         let mut rng = rand::rng();
         let Ok(mut game_client) = client_entity.get_game_client() else {
@@ -163,27 +165,30 @@ pub extern "C" fn cmd_slap() {
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_slay() {
     MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        let maxclients = main_engine.get_max_clients();
+        let Ok(maxclients) = composition::players().max_clients() else {
+            cold_path();
+            return;
+        };
 
-        let argc = main_engine.cmd_argc();
+        let argc = composition::command_line().argc();
 
         if argc < 2 {
-            let Some(command_name) = main_engine.cmd_argv(0) else {
+            let Some(command_name) = composition::command_line().argv(0) else {
                 cold_path();
                 return;
             };
 
-            main_engine.com_printf(&format!("Usage: {command_name} <client_id> [damage]\n"));
+            print(&format!("Usage: {command_name} <client_id> [damage]\n"));
             return;
         }
 
-        let Some(passed_client_id_str) = main_engine.cmd_argv(1) else {
+        let Some(passed_client_id_str) = composition::command_line().argv(1) else {
             cold_path();
             return;
         };
 
         let Ok(client_id) = passed_client_id_str.parse::<i32>() else {
-            main_engine.com_printf(&format!(
+            print(&format!(
                 "client_id must be a number between 0 and {}.\n",
                 maxclients - 1
             ));
@@ -191,7 +196,7 @@ pub extern "C" fn cmd_slay() {
         };
 
         if !(0..maxclients).contains(&client_id) {
-            main_engine.com_printf(&format!(
+            print(&format!(
                 "client_id must be a number between 0 and {}.\n",
                 maxclients - 1
             ));
@@ -210,11 +215,11 @@ pub extern "C" fn cmd_slay() {
             return;
         };
         if !client_entity.in_use() || client_entity.get_health() <= 0 {
-            main_engine.com_printf("The player is currently not active.\n");
+            print("The player is currently not active.\n");
             return;
         }
 
-        main_engine.com_printf("Slaying player...\n");
+        print("Slaying player...\n");
 
         #[cfg_attr(
             test,
@@ -228,10 +233,7 @@ pub extern "C" fn cmd_slay() {
             return;
         };
 
-        main_engine.send_server_command(
-            None::<Client>,
-            &format!("print \"{}^7 was slain!\n\"\n", client.get_name()),
-        );
+        broadcast(&format!("print \"{}^7 was slain!\n\"\n", client.get_name()));
 
         client_entity.set_health(-40);
         let client_number = client_entity.get_client_number();
@@ -247,14 +249,12 @@ pub extern "C" fn cmd_slay() {
 /// The output appears in the console.
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_py_rcon() {
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        let Some(commands) = main_engine.cmd_args() else {
-            cold_path();
-            return;
-        };
+    let Some(commands) = composition::command_line().args() else {
+        cold_path();
+        return;
+    };
 
-        python::rcon_dispatcher(commands);
-    });
+    python::rcon_dispatcher(commands);
 }
 
 #[unsafe(no_mangle)]
@@ -263,79 +263,78 @@ pub extern "C" fn cmd_py_command() {
         .load()
         .as_ref()
         .tap_some(|&custom_command_handler| {
-            MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-                let cmd_args = main_engine.cmd_args();
+            let cmd_args = composition::command_line().args();
 
-                Python::attach(|py| {
-                    let result = match cmd_args {
-                        None => custom_command_handler.call0(py),
-                        Some(args) => custom_command_handler.call1(py, (args,)),
-                    };
+            Python::attach(|py| {
+                let result = match cmd_args {
+                    None => custom_command_handler.call0(py),
+                    Some(args) => custom_command_handler.call1(py, (args,)),
+                };
 
-                    if result.is_err() || result.is_ok_and(|value| python::is_false(value.bind(py)))
-                    {
-                        main_engine.com_printf(
-                            "The command failed to be executed. pyshinqlx found no handler.\n",
-                        );
-                    }
-                });
+                if result.is_err() || result.is_ok_and(|value| python::is_false(value.bind(py))) {
+                    print(
+                        "The command failed to be executed. pyshinqlx found no handler.
+",
+                    );
+                }
             });
         });
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_restart_python() {
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        main_engine.com_printf("Restarting Python...\n");
+    print(
+        "Restarting Python...
+",
+    );
 
-        match pyshinqlx_is_initialized() {
-            true if pyshinqlx_reload().is_ok() => {
-                // shinqlx initializes after the first new game starts, but since the game already
-                // start, we manually trigger the event to make it initialize properly.
-                python::new_game_dispatcher(false);
-            }
-            false if pyshinqlx_initialize().is_ok() => {
-                // shinqlx initializes after the first new game starts, but since the game already
-                // start, we manually trigger the event to make it initialize properly.
-                python::new_game_dispatcher(false);
-            }
-            _ => (),
+    match pyshinqlx_is_initialized() {
+        true if pyshinqlx_reload().is_ok() => {
+            // shinqlx initializes after the first new game starts, but since the game already
+            // start, we manually trigger the event to make it initialize properly.
+            python::new_game_dispatcher(false);
         }
-    });
+        false if pyshinqlx_initialize().is_ok() => {
+            // shinqlx initializes after the first new game starts, but since the game already
+            // start, we manually trigger the event to make it initialize properly.
+            python::new_game_dispatcher(false);
+        }
+        _ => (),
+    }
 }
 
 /// Prints the counters of the reliable guard, or resets them with the argument `reset`.
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_reliable_guard() {
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        if main_engine
-            .cmd_args()
-            .is_some_and(|args| args.trim().eq_ignore_ascii_case("reset"))
-        {
-            RELIABLE_GUARD.reset_stats();
-            main_engine.com_printf("Reliable guard counters reset.\n");
-            return;
-        }
+    if asks_for_reset(composition::command_line().args()) {
+        RELIABLE_GUARD.reset_stats();
+        print(
+            "Reliable guard counters reset.
+",
+        );
+        return;
+    }
 
-        main_engine.com_printf(&reliable_guard::status_report());
-    });
+    print(&reliable_guard::status_report());
 }
 
 /// Prints how often the scoreboard trim cut a scoreboard, or resets the counters with the argument `reset`.
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_scoreboard_trim() {
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        if main_engine
-            .cmd_args()
-            .is_some_and(|args| args.trim().eq_ignore_ascii_case("reset"))
-        {
-            TRIM_COUNTERS.reset();
-            main_engine.com_printf("Scoreboard trim counters reset.\n");
-            return;
-        }
+    if asks_for_reset(composition::command_line().args()) {
+        TRIM_COUNTERS.reset();
+        print(
+            "Scoreboard trim counters reset.
+",
+        );
+        return;
+    }
 
-        main_engine.com_printf(&scoreboard_trim::status_report());
-    });
+    print(&scoreboard_trim::status_report());
+}
+
+fn asks_for_reset(args: Option<String>) -> bool {
+    args.is_some_and(|args| args.trim().eq_ignore_ascii_case("reset"))
 }
 
 /// One line per command, `name (plugin Plugin, permission 0)  usage`, sorted by plugin and name, then the count.
@@ -375,23 +374,21 @@ fn plugin_commands_listing(
 /// The commands run with `qlx <command>`; the list ends with the count, so `ql_rcon` knows where it stops.
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_plugin_commands() {
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        let argument = main_engine.cmd_args();
-        let plugin = argument
-            .as_deref()
-            .map(str::trim)
-            .filter(|name| !name.is_empty());
-        let command_prefix = composition::cvars()
-            .get("qlx_commandPrefix")
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "!".to_string());
-        let listing =
-            plugin_commands_listing(&python::plugin_command_entries(), &command_prefix, plugin);
-        for line in listing.split_inclusive('\n') {
-            main_engine.com_printf(line);
-        }
-    });
+    let argument = composition::command_line().args();
+    let plugin = argument
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let command_prefix = composition::cvars()
+        .get("qlx_commandPrefix")
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| "!".to_string());
+    let listing =
+        plugin_commands_listing(&python::plugin_command_entries(), &command_prefix, plugin);
+    for line in listing.split_inclusive('\n') {
+        print(line);
+    }
 }
 
 #[cfg(test)]
@@ -463,6 +460,7 @@ mod commands_tests {
         cmd_slap, cmd_slay,
     };
     use crate::{
+        composition::{CommandLineReset, ConsoleReset},
         engine::{PythonInitializationError, types::entity_event_t},
         python::{
             COMMANDS, CUSTOM_COMMAND_HANDLER, prelude::*, pyshinqlx_test_support,
@@ -471,170 +469,140 @@ mod commands_tests {
         test_prelude::*,
     };
 
+    /// Puts the typed command line and a console that remembers its output in place.
+    fn typed(line: &str) -> (MemoryConsole, (ConsoleReset, CommandLineReset)) {
+        let console = MemoryConsole::default();
+        let guards = (
+            replace_console(console.clone()),
+            replace_command_line(MemoryCommandLine::default().typed(line)),
+        );
+        (console, guards)
+    }
+
+    fn sixteen_players() -> impl Drop {
+        replace_players(MemoryPlayers::default().with_max_clients(16))
+    }
+
     #[test]
     #[serial]
-    fn cmd_reliable_guard_with_no_main_engine() {
+    fn cmd_reliable_guard_without_engine_does_nothing_harmful() {
         cmd_reliable_guard();
     }
 
     #[test]
     #[serial]
     fn cmd_reliable_guard_resets_the_counters() {
-        MockEngineBuilder::default()
-            .with_args(Some(" Reset "), 1)
-            .with_com_printf(predicate::eq("Reliable guard counters reset.\n"), 1)
-            .run(|| {
-                cmd_reliable_guard();
-            });
+        let (console, _guards) = typed("reliable Reset");
+
+        cmd_reliable_guard();
+
+        assert_eq!(console.printed(), ["Reliable guard counters reset.\n"]);
     }
 
     #[test]
     #[serial]
     fn cmd_reliable_guard_prints_the_counters() {
-        MockEngineBuilder::default()
-            .with_args(None, 1)
-            .with_com_printf(predicate::str::starts_with("Reliable guard: "), 1)
-            .run(|| {
-                cmd_reliable_guard();
-            });
-    }
+        let (console, _guards) = typed("reliable");
 
-    #[test]
-    #[serial]
-    fn cmd_scoreboard_trim_with_no_main_engine() {
-        cmd_scoreboard_trim();
+        cmd_reliable_guard();
+
+        let printed = console.printed();
+        assert_eq!(printed.len(), 1);
+        assert!(printed[0].starts_with("Reliable guard: "));
     }
 
     #[test]
     #[serial]
     fn cmd_scoreboard_trim_resets_the_counters() {
-        MockEngineBuilder::default()
-            .with_args(Some("reset"), 1)
-            .with_com_printf(predicate::eq("Scoreboard trim counters reset.\n"), 1)
-            .run(|| {
-                cmd_scoreboard_trim();
-            });
+        let (console, _guards) = typed("scoreboard reset");
+
+        cmd_scoreboard_trim();
+
+        assert_eq!(console.printed(), ["Scoreboard trim counters reset.\n"]);
     }
 
     #[test]
     #[serial]
     fn cmd_scoreboard_trim_prints_the_counters() {
-        MockEngineBuilder::default()
-            .with_args(None, 1)
-            .with_com_printf(predicate::str::starts_with("Scoreboard trim: "), 1)
-            .run(|| {
-                cmd_scoreboard_trim();
-            });
-    }
+        let (console, _guards) = typed("scoreboard");
 
-    #[test]
-    #[serial]
-    fn cmd_plugin_commands_with_no_main_engine() {
-        cmd_plugin_commands();
+        cmd_scoreboard_trim();
+
+        let printed = console.printed();
+        assert_eq!(printed.len(), 1);
+        assert!(printed[0].starts_with("Scoreboard trim: "));
     }
 
     #[test]
     #[serial]
     fn cmd_plugin_commands_without_plugins_prints_only_the_count() {
         let _commands = ReplacedGlobal::new(&COMMANDS, None);
+        let _cvars = replace_cvars(MemoryCvars::default());
+        let (console, _guards) = typed("plugincmds ban");
 
-        MockEngineBuilder::default()
-            .with_args(Some(" ban "), 1)
-            .with_find_cvar(|name| name == "qlx_commandPrefix", |_| None, 1)
-            .with_com_printf(predicate::eq("0 plugin commands\n"), 1)
-            .run(|| {
-                cmd_plugin_commands();
-            });
-    }
+        cmd_plugin_commands();
 
-    #[test]
-    #[serial]
-    fn cmd_send_server_command_with_no_main_engine() {
-        cmd_send_server_command()
+        assert_eq!(console.printed(), ["0 plugin commands\n"]);
     }
 
     #[test]
     #[serial]
     fn cmd_send_server_command_with_no_args() {
-        MockEngineBuilder::default()
-            .with_send_server_command(|_client, _cmd| true, 0)
-            .with_args(None, 1)
-            .run(|| {
-                cmd_send_server_command();
-            });
+        let (console, _guards) = typed("cmd");
+
+        cmd_send_server_command();
+
+        assert_eq!(console.broadcasts(), Vec::<String>::new());
     }
 
     #[test]
     #[serial]
     fn cmd_send_server_command_with_server_command() {
-        MockEngineBuilder::default()
-            .with_send_server_command(|client, command| client.is_none() && command == "asdf\n", 1)
-            .with_args(Some("asdf"), 1)
-            .run(|| {
-                cmd_send_server_command();
-            });
-    }
+        let (console, _guards) = typed("cmd asdf");
 
-    #[test]
-    #[serial]
-    fn cmd_center_print_with_no_main_engine() {
-        cmd_center_print();
+        cmd_send_server_command();
+
+        assert_eq!(console.broadcasts(), ["asdf\n"]);
     }
 
     #[test]
     #[serial]
     fn cmd_center_print_with_no_args() {
-        MockEngineBuilder::default()
-            .with_send_server_command(|_client, _cmd| true, 0)
-            .with_args(None, 1)
-            .run(|| {
-                cmd_center_print();
-            });
+        let (console, _guards) = typed("cp");
+
+        cmd_center_print();
+
+        assert_eq!(console.broadcasts(), Vec::<String>::new());
     }
 
     #[test]
     #[serial]
     fn cmd_center_print_with_server_command() {
-        MockEngineBuilder::default()
-            .with_send_server_command(
-                |client, command| client.is_none() && command == "cp \"asdf\"\n",
-                1,
-            )
-            .with_args(Some("asdf"), 1)
-            .run(|| {
-                cmd_center_print();
-            });
-    }
+        let (console, _guards) = typed("cp asdf");
 
-    #[test]
-    #[serial]
-    fn cmd_regular_print_with_no_main_engine() {
-        cmd_regular_print();
+        cmd_center_print();
+
+        assert_eq!(console.broadcasts(), ["cp \"asdf\"\n"]);
     }
 
     #[test]
     #[serial]
     fn cmd_regular_print_with_no_args() {
-        MockEngineBuilder::default()
-            .with_send_server_command(|_client, _cmd| true, 0)
-            .with_args(None, 1)
-            .run(|| {
-                cmd_regular_print();
-            });
+        let (console, _guards) = typed("print");
+
+        cmd_regular_print();
+
+        assert_eq!(console.broadcasts(), Vec::<String>::new());
     }
 
     #[test]
     #[serial]
     fn cmd_regular_print_with_server_command() {
-        MockEngineBuilder::default()
-            .with_send_server_command(
-                |client, command| client.is_none() && command == "print \"asdf\n\"\n",
-                1,
-            )
-            .with_args(Some("asdf"), 1)
-            .run(|| {
-                cmd_regular_print();
-            });
+        let (console, _guards) = typed("print asdf");
+
+        cmd_regular_print();
+
+        assert_eq!(console.broadcasts(), ["print \"asdf\n\"\n"]);
     }
 
     #[test]
@@ -646,102 +614,71 @@ mod commands_tests {
     #[test]
     #[serial]
     fn cmd_slap_with_too_few_args() {
-        MockEngineBuilder::default()
-            .with_max_clients(16)
-            .with_com_printf(predicate::eq("Usage: !slap <client_id> [damage]\n"), 1)
-            .with_argc(1)
-            .with_argv(predicate::eq(0), Some("!slap"), 1)
-            .run(|| {
-                cmd_slap();
-            });
+        let _players = sixteen_players();
+        let (console, _guards) = typed("!slap");
+
+        MockEngineBuilder::default().run(|| {
+            cmd_slap();
+        });
+
+        assert_eq!(console.printed(), ["Usage: !slap <client_id> [damage]\n"]);
     }
 
-    #[test]
+    #[rstest]
+    #[case("2147483648")]
+    #[case("-1")]
+    #[case("42")]
     #[serial]
-    fn cmd_slap_with_unparseable_client_id() {
-        MockEngineBuilder::default()
-            .with_max_clients(16)
-            .with_com_printf(
-                predicate::eq("client_id must be a number between 0 and 15.\n"),
-                1,
-            )
-            .with_argc(2)
-            .with_argv(predicate::eq(1), Some("2147483648"), 1)
-            .run(|| {
-                cmd_slap();
-            });
-    }
+    fn cmd_slap_with_unusable_client_id(#[case] client_id: &str) {
+        let _players = sixteen_players();
+        let (console, _guards) = typed(&format!("slap {client_id}"));
 
-    #[test]
-    #[serial]
-    fn cmd_slap_with_too_small_client_id() {
-        MockEngineBuilder::default()
-            .with_max_clients(16)
-            .with_com_printf(
-                predicate::eq("client_id must be a number between 0 and 15.\n"),
-                1,
-            )
-            .with_argc(2)
-            .with_argv(predicate::eq(1), Some("-1"), 1)
-            .run(|| {
-                cmd_slap();
-            });
-    }
+        MockEngineBuilder::default().run(|| {
+            cmd_slap();
+        });
 
-    #[test]
-    #[serial]
-    fn cmd_slap_with_too_large_client_id() {
-        MockEngineBuilder::default()
-            .with_max_clients(16)
-            .with_com_printf(
-                predicate::eq("client_id must be a number between 0 and 15.\n"),
-                1,
-            )
-            .with_argc(2)
-            .with_argv(predicate::eq(1), Some("42"), 1)
-            .run(|| {
-                cmd_slap();
-            });
+        assert_eq!(
+            console.printed(),
+            ["client_id must be a number between 0 and 15.\n"]
+        );
     }
 
     #[test]
     #[serial]
     fn cmd_slap_with_game_entity_not_in_use() {
+        let _players = sixteen_players();
+        let (console, _guards) = typed("slap 2");
+
         MockGameEntityBuilder::default()
             .with_in_use(false, 1)
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default()
-                    .with_max_clients(16)
-                    .with_com_printf(predicate::eq("The player is currently not active.\n"), 1)
-                    .with_argc(2)
-                    .with_argv(predicate::eq(1), Some("2"), 1)
-                    .run(|| {
-                        cmd_slap();
-                    });
+                MockEngineBuilder::default().run(|| {
+                    cmd_slap();
+                });
             });
+
+        assert_eq!(console.printed(), ["The player is currently not active.\n"]);
     }
 
     #[test]
     #[serial]
     fn cmd_slap_with_game_entity_no_health() {
+        let _players = sixteen_players();
+        let (console, _guards) = typed("slap 2");
+
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
             .with_health(0, 1)
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default()
-                    .with_max_clients(16)
-                    .with_com_printf(predicate::eq("The player is currently not active.\n"), 1)
-                    .with_argc(2)
-                    .with_argv(predicate::eq(1), Some("2"), 1)
-                    .run(|| {
-                        cmd_slap();
-                    });
+                MockEngineBuilder::default().run(|| {
+                    cmd_slap();
+                });
             });
+
+        assert_eq!(console.printed(), ["The player is currently not active.\n"]);
     }
 
-    #[test]
-    #[serial]
-    fn cmd_slap_with_no_damage_provided_slaps() {
+    fn slapped_client() -> impl Drop {
         let client_from_ctx = MockClient::from_context();
         client_from_ctx
             .expect()
@@ -755,6 +692,15 @@ mod commands_tests {
                 client_mock
             })
             .times(1);
+        client_from_ctx
+    }
+
+    #[test]
+    #[serial]
+    fn cmd_slap_with_no_damage_provided_slaps() {
+        let _client = slapped_client();
+        let _players = sixteen_players();
+        let (console, _guards) = typed("slap 2");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
@@ -768,16 +714,6 @@ mod commands_tests {
             })
             .run(predicate::eq(2), || {
                 MockEngineBuilder::default()
-                    .with_max_clients(16)
-                    .with_com_printf(predicate::eq("Slapping...\n"), 1)
-                    .with_send_server_command(
-                        |client, cmd| {
-                            client.is_none() && cmd == "print \"Slapped Player^7 was slapped\n\"\n"
-                        },
-                        1,
-                    )
-                    .with_argc(2)
-                    .with_argv(predicate::eq(1), Some("2"), 1)
                     .configure(|mock_engine| {
                         mock_engine
                             .expect_game_add_event()
@@ -790,24 +726,20 @@ mod commands_tests {
                         cmd_slap();
                     });
             });
+
+        assert_eq!(console.printed(), ["Slapping...\n"]);
+        assert_eq!(
+            console.broadcasts(),
+            ["print \"Slapped Player^7 was slapped\n\"\n"]
+        );
     }
 
     #[test]
     #[serial]
     fn cmd_slap_with_provided_damage_slaps() {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .return_once(|_| {
-                let mut client_mock = MockClient::default();
-                client_mock
-                    .expect_get_name()
-                    .return_const("Slapped Player")
-                    .times(1);
-                client_mock
-            })
-            .times(1);
+        let _client = slapped_client();
+        let _players = sixteen_players();
+        let (console, _guards) = typed("slap 2 1");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
@@ -822,18 +754,6 @@ mod commands_tests {
             })
             .run(predicate::eq(2), || {
                 MockEngineBuilder::default()
-                    .with_max_clients(16)
-                    .with_com_printf(predicate::eq("Slapping...\n"), 1)
-                    .with_send_server_command(
-                        |client, cmd| {
-                            client.is_none()
-                                && cmd == "print \"Slapped Player^7 was slapped for 1 damage!\n\"\n"
-                        },
-                        1,
-                    )
-                    .with_argc(3)
-                    .with_argv(predicate::eq(1), Some("2"), 1)
-                    .with_argv(predicate::eq(2), Some("1"), 1)
                     .configure(|mock_engine| {
                         mock_engine
                             .expect_game_add_event()
@@ -846,24 +766,20 @@ mod commands_tests {
                         cmd_slap();
                     });
             });
+
+        assert_eq!(console.printed(), ["Slapping...\n"]);
+        assert_eq!(
+            console.broadcasts(),
+            ["print \"Slapped Player^7 was slapped for 1 damage!\n\"\n"]
+        );
     }
 
     #[test]
     #[serial]
     fn cmd_slap_with_provided_damage_provided_slaps_and_kills() {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .return_once(|_| {
-                let mut client_mock = MockClient::default();
-                client_mock
-                    .expect_get_name()
-                    .return_const("Slapped Player")
-                    .times(1);
-                client_mock
-            })
-            .times(1);
+        let _client = slapped_client();
+        let _players = sixteen_players();
+        let (console, _guards) = typed("slap 2 666");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
@@ -879,19 +795,6 @@ mod commands_tests {
             })
             .run(predicate::eq(2), || {
                 MockEngineBuilder::default()
-                    .with_max_clients(16)
-                    .with_com_printf(predicate::eq("Slapping...\n"), 1)
-                    .with_send_server_command(
-                        |client, cmd| {
-                            client.is_none()
-                                && cmd
-                                    == "print \"Slapped Player^7 was slapped for 666 damage!\n\"\n"
-                        },
-                        1,
-                    )
-                    .with_argc(3)
-                    .with_argv(predicate::eq(1), Some("2"), 1)
-                    .with_argv(predicate::eq(2), Some("666"), 1)
                     .configure(|mock_engine| {
                         mock_engine
                             .expect_game_add_event()
@@ -904,24 +807,20 @@ mod commands_tests {
                         cmd_slap();
                     });
             });
+
+        assert_eq!(console.printed(), ["Slapping...\n"]);
+        assert_eq!(
+            console.broadcasts(),
+            ["print \"Slapped Player^7 was slapped for 666 damage!\n\"\n"]
+        );
     }
 
     #[test]
     #[serial]
     fn cmd_slap_with_unparseable_provided_damage_slaps() {
-        let client_from_ctx = MockClient::from_context();
-        client_from_ctx
-            .expect()
-            .with(predicate::eq(2))
-            .return_once(|_| {
-                let mut client_mock = MockClient::default();
-                client_mock
-                    .expect_get_name()
-                    .return_const("Slapped Player")
-                    .times(1);
-                client_mock
-            })
-            .times(1);
+        let _client = slapped_client();
+        let _players = sixteen_players();
+        let (console, _guards) = typed("slap 2 2147483648");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
@@ -935,17 +834,6 @@ mod commands_tests {
             })
             .run(predicate::eq(2), || {
                 MockEngineBuilder::default()
-                    .with_max_clients(16)
-                    .with_com_printf(predicate::eq("Slapping...\n"), 1)
-                    .with_send_server_command(
-                        |client, cmd| {
-                            client.is_none() && cmd == "print \"Slapped Player^7 was slapped\n\"\n"
-                        },
-                        1,
-                    )
-                    .with_argc(3)
-                    .with_argv(predicate::eq(1), Some("2"), 1)
-                    .with_argv(predicate::eq(2), Some("2147483648"), 1)
                     .configure(|mock_engine| {
                         mock_engine
                             .expect_game_add_event()
@@ -958,108 +846,85 @@ mod commands_tests {
                         cmd_slap();
                     });
             });
+
+        assert_eq!(console.printed(), ["Slapping...\n"]);
+        assert_eq!(
+            console.broadcasts(),
+            ["print \"Slapped Player^7 was slapped\n\"\n"]
+        );
     }
 
     #[test]
     #[serial]
-    fn cmd_sly_with_not_main_engine() {
+    fn cmd_slay_with_no_main_engine() {
         cmd_slay();
     }
 
     #[test]
     #[serial]
     fn cmd_slay_with_too_few_args() {
-        MockEngineBuilder::default()
-            .with_max_clients(16)
-            .with_com_printf(predicate::eq("Usage: !slap <client_id> [damage]\n"), 1)
-            .with_argc(1)
-            .with_argv(predicate::eq(0), Some("!slap"), 1)
-            .run(|| {
-                cmd_slay();
-            });
+        let _players = sixteen_players();
+        let (console, _guards) = typed("!slap");
+
+        MockEngineBuilder::default().run(|| {
+            cmd_slay();
+        });
+
+        assert_eq!(console.printed(), ["Usage: !slap <client_id> [damage]\n"]);
     }
 
-    #[test]
+    #[rstest]
+    #[case("2147483648")]
+    #[case("-1")]
+    #[case("42")]
     #[serial]
-    fn cmd_slay_with_unparseable_client_id() {
-        MockEngineBuilder::default()
-            .with_max_clients(16)
-            .with_com_printf(
-                predicate::eq("client_id must be a number between 0 and 15.\n"),
-                1,
-            )
-            .with_argc(2)
-            .with_argv(predicate::eq(1), Some("2147483648"), 1)
-            .run(|| {
-                cmd_slay();
-            });
-    }
+    fn cmd_slay_with_unusable_client_id(#[case] client_id: &str) {
+        let _players = sixteen_players();
+        let (console, _guards) = typed(&format!("slay {client_id}"));
 
-    #[test]
-    #[serial]
-    fn cmd_slay_with_too_small_client_id() {
-        MockEngineBuilder::default()
-            .with_max_clients(16)
-            .with_com_printf(
-                predicate::eq("client_id must be a number between 0 and 15.\n"),
-                1,
-            )
-            .with_argc(2)
-            .with_argv(predicate::eq(1), Some("-1"), 1)
-            .run(|| {
-                cmd_slay();
-            });
-    }
+        MockEngineBuilder::default().run(|| {
+            cmd_slay();
+        });
 
-    #[test]
-    #[serial]
-    fn cmd_slay_with_too_large_client_id() {
-        MockEngineBuilder::default()
-            .with_max_clients(16)
-            .with_com_printf(
-                predicate::eq("client_id must be a number between 0 and 15.\n"),
-                1,
-            )
-            .with_argc(2)
-            .with_argv(predicate::eq(1), Some("42"), 1)
-            .run(|| {
-                cmd_slay();
-            });
+        assert_eq!(
+            console.printed(),
+            ["client_id must be a number between 0 and 15.\n"]
+        );
     }
 
     #[test]
     #[serial]
     fn cmd_slay_with_game_entity_not_in_use() {
+        let _players = sixteen_players();
+        let (console, _guards) = typed("slay 2");
+
         MockGameEntityBuilder::default()
             .with_in_use(false, 1)
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default()
-                    .with_max_clients(16)
-                    .with_com_printf(predicate::eq("The player is currently not active.\n"), 1)
-                    .with_argc(2)
-                    .with_argv(predicate::eq(1), Some("2"), 1)
-                    .run(|| {
-                        cmd_slay();
-                    });
+                MockEngineBuilder::default().run(|| {
+                    cmd_slay();
+                });
             });
+
+        assert_eq!(console.printed(), ["The player is currently not active.\n"]);
     }
 
     #[test]
     #[serial]
     fn cmd_slay_with_game_entity_no_health() {
+        let _players = sixteen_players();
+        let (console, _guards) = typed("slay 2");
+
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
             .with_health(0, 1)
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default()
-                    .with_max_clients(16)
-                    .with_com_printf(predicate::eq("The player is currently not active.\n"), 1)
-                    .with_argc(2)
-                    .with_argv(predicate::eq(1), Some("2"), 1)
-                    .run(|| {
-                        cmd_slay();
-                    });
+                MockEngineBuilder::default().run(|| {
+                    cmd_slay();
+                });
             });
+
+        assert_eq!(console.printed(), ["The player is currently not active.\n"]);
     }
 
     #[test]
@@ -1078,6 +943,8 @@ mod commands_tests {
                 client_mock
             })
             .times(1);
+        let _players = sixteen_players();
+        let (console, _guards) = typed("slay 2");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
@@ -1086,16 +953,6 @@ mod commands_tests {
             .with_client_number(42, 1)
             .run(predicate::eq(2), || {
                 MockEngineBuilder::default()
-                    .with_max_clients(16)
-                    .with_com_printf(predicate::eq("Slaying player...\n"), 1)
-                    .with_send_server_command(
-                        |client, cmd| {
-                            client.is_none() && cmd == "print \"Slain Player^7 was slain!\n\"\n"
-                        },
-                        1,
-                    )
-                    .with_argc(2)
-                    .with_argv(predicate::eq(1), Some("2"), 1)
                     .configure(|mock_engine| {
                         mock_engine
                             .expect_game_add_event()
@@ -1108,12 +965,12 @@ mod commands_tests {
                         cmd_slay();
                     });
             });
-    }
 
-    #[test]
-    #[serial]
-    fn cmdpy_rcon_with_no_main_engine() {
-        cmd_py_rcon();
+        assert_eq!(console.printed(), ["Slaying player...\n"]);
+        assert_eq!(
+            console.broadcasts(),
+            ["print \"Slain Player^7 was slain!\n\"\n"]
+        );
     }
 
     #[test]
@@ -1121,10 +978,9 @@ mod commands_tests {
     fn cmd_py_rcon_with_no_args() {
         let rcon_dispatcher_ctx = rcon_dispatcher_context();
         rcon_dispatcher_ctx.expect::<&str>().times(0);
+        let (_console, _guards) = typed("qlx");
 
-        MockEngineBuilder::default().with_args(None, 1).run(|| {
-            cmd_py_rcon();
-        });
+        cmd_py_rcon();
     }
 
     #[test]
@@ -1135,117 +991,94 @@ mod commands_tests {
             .expect::<String>()
             .with(predicate::eq("!version".to_string()))
             .times(1);
+        let (_console, _guards) = typed("qlx !version");
 
-        MockEngineBuilder::default()
-            .with_args(Some("!version"), 1)
-            .run(|| {
-                cmd_py_rcon();
-            });
-    }
-
-    #[test]
-    #[serial]
-    fn cmd_py_command_with_no_main_engine() {
-        cmd_py_command();
+        cmd_py_rcon();
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn cmd_py_command_with_arguments(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::always(), 0)
-            .with_args(Some("custom parameter"), 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let pymodule = PyModule::from_code(
-                        py,
-                        cr#"
+        let (console, _guards) = typed("pycmd custom parameter");
+
+        Python::attach(|py| {
+            let pymodule = PyModule::from_code(
+                py,
+                cr#"
 def handler(params):
     return (params == "custom parameter")
 "#,
-                        c"",
-                        c"",
-                    )
-                    .expect("this should not happen");
-                    let custom_command_handler = pymodule
-                        .getattr(intern!(py, "handler"))
-                        .expect("this should not happen");
-                    CUSTOM_COMMAND_HANDLER.store(Some(custom_command_handler.unbind().into()));
+                c"",
+                c"",
+            )
+            .expect("this should not happen");
+            let custom_command_handler = pymodule
+                .getattr(intern!(py, "handler"))
+                .expect("this should not happen");
+            CUSTOM_COMMAND_HANDLER.store(Some(custom_command_handler.unbind().into()));
 
-                    cmd_py_command();
-                });
-            });
+            cmd_py_command();
+        });
+
+        assert_eq!(console.printed(), Vec::<String>::new());
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn cmd_py_command_with_no_args(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::always(), 0)
-            .with_args(None, 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let custom_command_handler = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &PyBool::new(py, true),
-                    );
-                    CUSTOM_COMMAND_HANDLER.store(Some(custom_command_handler.unbind().into()));
+        let (console, _guards) = typed("pycmd");
 
-                    cmd_py_command();
-                });
-            });
+        Python::attach(|py| {
+            let custom_command_handler =
+                pyshinqlx_test_support::python_function_returning(py, &PyBool::new(py, true));
+            CUSTOM_COMMAND_HANDLER.store(Some(custom_command_handler.unbind().into()));
+
+            cmd_py_command();
+        });
+
+        assert_eq!(console.printed(), Vec::<String>::new());
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn cmd_py_command_returns_error(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_com_printf(
-                predicate::eq("The command failed to be executed. pyshinqlx found no handler.\n"),
-                1,
-            )
-            .with_args(None, 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let custom_command_handler =
-                        pyshinqlx_test_support::python_function_raising_exception(py);
-                    CUSTOM_COMMAND_HANDLER.store(Some(custom_command_handler.unbind().into()));
+        let (console, _guards) = typed("pycmd");
 
-                    cmd_py_command();
-                });
-            });
+        Python::attach(|py| {
+            let custom_command_handler =
+                pyshinqlx_test_support::python_function_raising_exception(py);
+            CUSTOM_COMMAND_HANDLER.store(Some(custom_command_handler.unbind().into()));
+
+            cmd_py_command();
+        });
+
+        assert_eq!(
+            console.printed(),
+            ["The command failed to be executed. pyshinqlx found no handler.\n"]
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn cmd_py_command_returns_false(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default()
-            .with_com_printf(
-                predicate::eq("The command failed to be executed. pyshinqlx found no handler.\n"),
-                1,
-            )
-            .with_args(None, 1)
-            .run(|| {
-                Python::attach(|py| {
-                    let custom_command_handler = pyshinqlx_test_support::python_function_returning(
-                        py,
-                        &PyBool::new(py, false),
-                    );
-                    CUSTOM_COMMAND_HANDLER.store(Some(custom_command_handler.unbind().into()));
+        let (console, _guards) = typed("pycmd");
 
-                    cmd_py_command();
-                });
-            });
-    }
+        Python::attach(|py| {
+            let custom_command_handler =
+                pyshinqlx_test_support::python_function_returning(py, &PyBool::new(py, false));
+            CUSTOM_COMMAND_HANDLER.store(Some(custom_command_handler.unbind().into()));
 
-    #[test]
-    #[serial]
-    fn cmd_restart_python_with_no_main_engine() {
-        cmd_restart_python();
+            cmd_py_command();
+        });
+
+        assert_eq!(
+            console.printed(),
+            ["The command failed to be executed. pyshinqlx found no handler.\n"]
+        );
     }
 
     #[test]
@@ -1263,12 +1096,11 @@ def handler(params):
             .expect()
             .with(predicate::eq(false))
             .times(1);
+        let (console, _guards) = typed("pyrestart");
 
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::eq("Restarting Python...\n"), 1)
-            .run(|| {
-                cmd_restart_python();
-            });
+        cmd_restart_python();
+
+        assert_eq!(console.printed(), ["Restarting Python...\n"]);
     }
 
     #[test]
@@ -1286,12 +1118,11 @@ def handler(params):
             .times(1);
         let new_game_dispatcher_ctx = new_game_dispatcher_context();
         new_game_dispatcher_ctx.expect().times(0);
+        let (console, _guards) = typed("pyrestart");
 
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::eq("Restarting Python...\n"), 1)
-            .run(|| {
-                cmd_restart_python();
-            });
+        cmd_restart_python();
+
+        assert_eq!(console.printed(), ["Restarting Python...\n"]);
     }
 
     #[test]
@@ -1312,12 +1143,11 @@ def handler(params):
             .expect()
             .with(predicate::eq(false))
             .times(1);
+        let (console, _guards) = typed("pyrestart");
 
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::eq("Restarting Python...\n"), 1)
-            .run(|| {
-                cmd_restart_python();
-            });
+        cmd_restart_python();
+
+        assert_eq!(console.printed(), ["Restarting Python...\n"]);
     }
 
     #[test]
@@ -1335,11 +1165,10 @@ def handler(params):
             .times(1);
         let new_game_dispatcher_ctx = new_game_dispatcher_context();
         new_game_dispatcher_ctx.expect().times(0);
+        let (console, _guards) = typed("pyrestart");
 
-        MockEngineBuilder::default()
-            .with_com_printf(predicate::eq("Restarting Python...\n"), 1)
-            .run(|| {
-                cmd_restart_python();
-            });
+        cmd_restart_python();
+
+        assert_eq!(console.printed(), ["Restarting Python...\n"]);
     }
 }

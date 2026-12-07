@@ -49,19 +49,19 @@ pub(crate) use qzeroded::cvar::GetCvarUndetected;
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
 pub(crate) use qzeroded::server::HandleSteamPacket;
 use qzeroded::{StaticDetours, StaticFunctions};
-#[cfg(test)]
 pub(crate) use qzeroded::{
-    console::ConsoleCommand,
-    cvar::{GetCVar, SetCVarLimit},
-    server::SetConfigstring,
-};
-pub(crate) use qzeroded::{
-    console::{AddCommand, CmdArgc, CmdArgs, CmdArgv, ComPrintf, EngineConsole},
+    console::{AddCommand, ComPrintf, EngineCommandLine, EngineConsole},
     cvar::{CVar, EngineCvars, FindCVar, SetCVarForced, SetCvarUndetected},
     server::{
         ClientEnterWorld, EngineConfigstrings, ExecuteClientCommand, GetConfigstring,
         SendServerCommand, SpawnServer,
     },
+};
+#[cfg(test)]
+pub(crate) use qzeroded::{
+    console::{CmdArgc, CmdArgs, CmdArgv, ConsoleCommand},
+    cvar::{GetCVar, SetCVarLimit},
+    server::SetConfigstring,
 };
 #[cfg(test)]
 pub(crate) use {
