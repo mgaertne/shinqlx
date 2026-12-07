@@ -479,7 +479,7 @@ mod library {
     }
 }
 
-#[cfg(all(feature = "demo-recording", not(test)))]
+#[cfg(feature = "demo-recording")]
 pub(crate) use library::demo_finished_dispatcher;
 
 #[cfg(feature = "demo-recording")]

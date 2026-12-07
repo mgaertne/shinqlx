@@ -2,6 +2,9 @@
 
 use alloc::borrow::Cow;
 
+#[cfg(feature = "demo-recording")]
+use crate::demo_capture::catalog::RecordingInfo;
+
 /// Tells the plugins what happens in the game.
 ///
 /// Events that the plugins may veto or change return what the game is to do with the original:
@@ -70,6 +73,10 @@ pub(crate) trait GameEvents: Send + Sync {
     /// A kamikaze explodes.
     fn kamikaze_explode(&self, client_id: i32, is_used_on_demand: bool);
 
+    /// The file of a recording is written.
+    #[cfg(feature = "demo-recording")]
+    fn demo_finished(&self, recording: &RecordingInfo);
+
     /// A client was damaged, the attacker is unknown for damage from the world.
     fn damage(
         &self,
@@ -88,6 +95,8 @@ pub(crate) mod memory {
     use parking_lot::Mutex;
 
     use super::GameEvents;
+    #[cfg(feature = "demo-recording")]
+    use crate::demo_capture::catalog::RecordingInfo;
 
     /// An event a `MemoryGameEvents` was told about.
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,6 +169,8 @@ pub(crate) mod memory {
             client_id: i32,
             is_used_on_demand: bool,
         },
+        #[cfg(feature = "demo-recording")]
+        DemoFinished(String),
         Damage {
             target_client_id: i32,
             attacker_client_id: Option<i32>,
@@ -420,6 +431,11 @@ pub(crate) mod memory {
             });
         }
 
+        #[cfg(feature = "demo-recording")]
+        fn demo_finished(&self, recording: &RecordingInfo) {
+            self.record(GameEvent::DemoFinished(recording.name.clone()));
+        }
+
         fn damage(
             &self,
             target_client_id: i32,
@@ -491,6 +507,28 @@ mod memory_game_events_tests {
         assert_eq!(
             rewriting.client_command(2, "say hi"),
             Some(Cow::Owned("say bye".to_owned()))
+        );
+    }
+
+    #[cfg(feature = "demo-recording")]
+    #[test]
+    fn finished_recordings_are_remembered_by_name() {
+        use ql_sqx::sidecar::Sidecar;
+
+        use crate::demo_capture::catalog::RecordingInfo;
+
+        let events = MemoryGameEvents::default();
+
+        events.demo_finished(&RecordingInfo {
+            name: "finished".into(),
+            path: "/nowhere/finished.dm_sqx".into(),
+            size: 1,
+            sidecar: Sidecar::default(),
+        });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::DemoFinished("finished".into())]
         );
     }
 

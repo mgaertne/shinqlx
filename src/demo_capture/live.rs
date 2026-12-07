@@ -17,7 +17,7 @@ use super::{
     session::{Closing, Session},
     settings::Settings,
 };
-use crate::{QuakeLiveEngine, engine::types::gentity_t, prelude::GameEntity, python};
+use crate::{QuakeLiveEngine, composition, engine::types::gentity_t, prelude::GameEntity};
 
 const SETTINGS_INTERVAL: Duration = Duration::from_secs(1);
 const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
@@ -171,7 +171,7 @@ pub(crate) fn frame(main_engine: &QuakeLiveEngine, server_time: i32) {
     }
     let finished = catalog::catalog().take_finished();
     for recording in &finished {
-        python::demo_finished_dispatcher(recording);
+        composition::game_events().demo_finished(recording);
     }
 }
 

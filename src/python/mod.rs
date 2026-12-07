@@ -46,9 +46,6 @@ mod text;
 mod vector3;
 mod weapons;
 
-#[cfg(all(feature = "demo-recording", not(test)))]
-pub(crate) use demos::demo_finished_dispatcher;
-
 use crate::{engine::types::clientState_t, python::events::NO_DEBUG_EVENTS_CVAR};
 
 /// The Python types and traits that most of the crate works with; the pyo3 part follows its prelude.
@@ -1560,6 +1557,8 @@ impl Drop for InitializedReset {
     }
 }
 
+#[cfg(feature = "demo-recording")]
+use crate::demo_capture::catalog::RecordingInfo;
 pub(crate) use crate::domain::scripting::PythonInitializationError;
 use crate::domain::{game_events::GameEvents, scripting::Scripting};
 
@@ -1717,6 +1716,11 @@ impl GameEvents for PythonGameEvents {
 
     fn kamikaze_explode(&self, client_id: i32, is_used_on_demand: bool) {
         dispatchers::kamikaze_explode_dispatcher(client_id, is_used_on_demand);
+    }
+
+    #[cfg(feature = "demo-recording")]
+    fn demo_finished(&self, recording: &RecordingInfo) {
+        demos::demo_finished_dispatcher(recording);
     }
 
     fn damage(
