@@ -5,8 +5,12 @@ use crate::hooks::mock_hooks::shinqlx_client_spawn;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_client_spawn;
 use crate::{
-    domain::player_control::{PlayerChange, PlayerControl},
-    engine::{GameClient, GameEntity, types::voteState_t},
+    MAIN_ENGINE,
+    domain::player_control::{PlayerChange, PlayerControl, PlayerEvent},
+    engine::{
+        GameAddEvent, GameClient, GameEntity,
+        types::{entity_event_t, voteState_t},
+    },
 };
 
 /// Adapter of the player control port: changes the entities and game clients of the running
@@ -21,6 +25,7 @@ impl PlayerControl for EnginePlayerControl {
                 entity.set_health(health);
                 true
             }),
+            PlayerChange::Event(event) => show_event(client_id, event),
             PlayerChange::DropHoldable => drop_holdable(client_id),
             PlayerChange::Spawn => spawn(client_id),
             PlayerChange::Vote(pass) => with_game_client(client_id, |game_client| {
@@ -80,11 +85,30 @@ fn change_game_client(game_client: &mut GameClient, change: PlayerChange) {
         }
         PlayerChange::Privileges(privileges) => game_client.set_privileges(privileges),
         PlayerChange::Health(_)
+        | PlayerChange::Event(_)
         | PlayerChange::Noclip(_)
         | PlayerChange::DropHoldable
         | PlayerChange::Spawn
         | PlayerChange::Vote(_) => {}
     }
+}
+
+const PAIN_EVENT_PARAMETER: i32 = 99;
+
+fn show_event(client_id: i32, event: PlayerEvent) -> bool {
+    let Some(main_engine) = MAIN_ENGINE.load().as_ref().map(|engine| engine.clone()) else {
+        return false;
+    };
+    with_entity(client_id, |entity| {
+        let client_number = entity.get_client_number();
+        let (event, parameter) = match event {
+            PlayerEvent::Death => (entity_event_t::EV_DEATH1, client_number),
+            PlayerEvent::Pain => (entity_event_t::EV_PAIN, PAIN_EVENT_PARAMETER),
+            PlayerEvent::Gib => (entity_event_t::EV_GIB_PLAYER, client_number),
+        };
+        main_engine.game_add_event(entity, event, parameter);
+        true
+    })
 }
 
 fn drop_holdable(client_id: i32) -> bool {
@@ -128,9 +152,9 @@ mod engine_player_control_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{EnginePlayerControl, PlayerChange, PlayerControl};
+    use super::{EnginePlayerControl, PlayerChange, PlayerControl, PlayerEvent};
     use crate::{
-        engine::{MockGameClient, QuakeLiveEngineError},
+        engine::{MockGameClient, QuakeLiveEngineError, types::entity_event_t},
         hooks::mock_hooks,
         test_prelude::*,
     };
@@ -191,6 +215,43 @@ mod engine_player_control_tests {
             EnginePlayerControl.apply(2, PlayerChange::DropHoldable),
             dropped
         );
+    }
+
+    #[rstest]
+    #[case(PlayerEvent::Death, entity_event_t::EV_DEATH1, 42)]
+    #[case(PlayerEvent::Pain, entity_event_t::EV_PAIN, 99)]
+    #[case(PlayerEvent::Gib, entity_event_t::EV_GIB_PLAYER, 42)]
+    #[serial]
+    fn events_are_shown_with_the_parameter_the_game_expects(
+        #[case] event: PlayerEvent,
+        #[case] expected_event: entity_event_t,
+        #[case] expected_parameter: i32,
+    ) {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_get_client_number().return_const(42);
+            mock_game_entity
+        });
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine
+                    .expect_game_add_event()
+                    .withf(move |_entity, &entity_event, &event_param| {
+                        entity_event == expected_event && event_param == expected_parameter
+                    })
+                    .times(1);
+            })
+            .run(|| {
+                assert!(EnginePlayerControl.apply(2, PlayerChange::Event(event)));
+            });
+    }
+
+    #[test]
+    #[serial]
+    fn events_without_engine_are_refused() {
+        assert!(!EnginePlayerControl.apply(2, PlayerChange::Event(PlayerEvent::Death)));
     }
 
     #[rstest]

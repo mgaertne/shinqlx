@@ -1,5 +1,4 @@
 use core::{
-    borrow::BorrowMut,
     hint::cold_path,
     str::FromStr,
     sync::atomic::{AtomicBool, Ordering},
@@ -15,19 +14,15 @@ use pyo3::{
     intern,
     types::{IntoPyDict, PyBool, PyDict, PyNotImplemented, PyString, PyType},
 };
-use tap::{TapOptional, TryConv};
 
 use super::{
     ConnectionStates, MemberName, PlayerRef, Teams, addadmin, addmod, addscore, ban, demote, mute,
     put, quoted_text, tempban, unmute,
 };
 use crate::{
-    MAIN_ENGINE, composition,
-    engine::{
-        GameAddEvent,
-        types::{CS_PLAYERS, clientState_t, entity_event_t, privileges_t, weapon_t},
-    },
-    prelude::*,
+    composition,
+    domain::player_control::{PlayerChange, PlayerEvent},
+    engine::types::{CS_PLAYERS, clientState_t, privileges_t, weapon_t},
     python,
     python::{
         Flight, Holdable, PlayerInfo, PlayerState, PlayerStats, Powerups, TellChannel, Vector3,
@@ -1687,20 +1682,8 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
             (false, true) => embed::pyshinqlx_player_spawn(self.py(), self.get().id).map(|_| ()),
             (true, false) => {
                 self.set_health(0)?;
-                #[allow(
-                    irrefutable_let_patterns,
-                    reason = "the conversion is infallible for the mocked types"
-                )]
-                if let Ok(mut client_entity) = self.get().id.try_conv::<GameEntity>() {
-                    let client_number = client_entity.get_client_number();
-                    MAIN_ENGINE.load().as_ref().tap_some(|main_engine| {
-                        main_engine.game_add_event(
-                            client_entity.borrow_mut(),
-                            entity_event_t::EV_DEATH1,
-                            client_number,
-                        );
-                    });
-                }
+                composition::player_control()
+                    .apply(self.get().id, PlayerChange::Event(PlayerEvent::Death));
                 Ok(())
             }
             _ => Ok(()),

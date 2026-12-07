@@ -694,19 +694,6 @@ impl MockGameEntityBuilder {
         self
     }
 
-    pub(crate) fn with_client_number<F>(mut self, client_number: i32, times: F) -> Self
-    where
-        F: Into<mockall::TimesRange>,
-    {
-        self.0.as_mut().map(|mock_game_entity| {
-            mock_game_entity
-                .expect_get_client_number()
-                .return_const(client_number)
-                .times(times)
-        });
-        self
-    }
-
     fn build(&mut self) -> MockGameEntity {
         self.0.take().unwrap_or_default()
     }

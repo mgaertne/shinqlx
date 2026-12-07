@@ -1,8 +1,18 @@
 //! Port for changing the players on the server.
 
+/// What the clients get to see happen to a player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlayerEvent {
+    Death,
+    Pain,
+    Gib,
+}
+
 /// What can be done to a player.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum PlayerChange {
+    /// Lets the clients see the event happen to the player.
+    Event(PlayerEvent),
     Health(i32),
     Armor(i32),
     Weapon(i32),

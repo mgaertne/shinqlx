@@ -1,11 +1,11 @@
-use core::{borrow::BorrowMut, hint::cold_path};
+use core::hint::cold_path;
 
 use rand::RngExt;
 use tap::{TapOptional, TryConv};
 
 use crate::{
-    MAIN_ENGINE, composition,
-    engine::{GameAddEvent, types::entity_event_t},
+    composition,
+    domain::player_control::{PlayerChange, PlayerEvent},
     fixes::{
         reliable_guard, reliable_guard::RELIABLE_GUARD, scoreboard_trim,
         scoreboard_trim::TRIM_COUNTERS,
@@ -44,205 +44,138 @@ pub extern "C" fn cmd_regular_print() {
     }
 }
 
+/// The client id in the first argument. Tells the console what is wrong with the arguments if there
+/// is none.
+fn client_id_argument() -> Option<i32> {
+    let Ok(maxclients) = composition::players().max_clients() else {
+        cold_path();
+        return None;
+    };
+    let command_line = composition::command_line();
+
+    if command_line.argc() < 2 {
+        let command_name = command_line.argv(0)?;
+        print(&format!("Usage: {command_name} <client_id> [damage]\n"));
+        return None;
+    }
+
+    let client_id = command_line
+        .argv(1)?
+        .parse::<i32>()
+        .ok()
+        .filter(|client_id| (0..maxclients).contains(client_id));
+    if client_id.is_none() {
+        print(&format!(
+            "client_id must be a number between 0 and {}.\n",
+            maxclients - 1
+        ));
+    }
+    client_id
+}
+
+/// The health of the player, unless the player is not in the game or dead.
+fn health_of_active_player(client_id: i32) -> Option<i32> {
+    let entity = client_id.try_conv::<GameEntity>().ok()?;
+    let health = entity
+        .in_use()
+        .then(|| entity.get_health())
+        .filter(|&health| health > 0);
+    if health.is_none() {
+        print("The player is currently not active.\n");
+    }
+    health
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_slap() {
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        let Ok(maxclients) = composition::players().max_clients() else {
-            cold_path();
-            return;
-        };
+    let Some(client_id) = client_id_argument() else {
+        return;
+    };
+    let command_line = composition::command_line();
+    let dmg = if command_line.argc() > 2 {
+        command_line
+            .argv(2)
+            .and_then(|value| value.parse::<i32>().ok())
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let Some(old_health) = health_of_active_player(client_id) else {
+        return;
+    };
 
-        let argc = composition::command_line().argc();
+    print("Slapping...\n");
 
-        if argc < 2 {
-            let Some(command_name) = composition::command_line().argv(0) else {
-                cold_path();
-                return;
-            };
+    #[cfg_attr(
+        test,
+        allow(
+            irrefutable_let_patterns,
+            reason = "the conversion is infallible for the mocked types"
+        )
+    )]
+    let Ok(client) = client_id.try_conv::<Client>() else {
+        cold_path();
+        return;
+    };
+    let message = if dmg != 0 {
+        format!(
+            "print \"{}^7 was slapped for {} damage!\n\"\n",
+            client.get_name(),
+            dmg
+        )
+    } else {
+        format!("print \"{}^7 was slapped\n\"\n", client.get_name())
+    };
+    broadcast(&message);
 
-            print(&format!("Usage: {command_name} <client_id> [damage]\n"));
-            return;
-        }
-
-        let Some(passed_client_id_str) = composition::command_line().argv(1) else {
-            cold_path();
-            return;
-        };
-
-        let Ok(client_id) = passed_client_id_str.parse::<i32>() else {
-            print(&format!(
-                "client_id must be a number between 0 and {}.\n",
-                maxclients - 1
-            ));
-            return;
-        };
-
-        if !(0..maxclients).contains(&client_id) {
-            print(&format!(
-                "client_id must be a number between 0 and {}.\n",
-                maxclients - 1
-            ));
-            return;
-        }
-
-        let dmg = if argc > 2 {
-            composition::command_line()
-                .argv(2)
-                .and_then(|value| value.parse::<i32>().ok())
-                .unwrap_or(0)
-        } else {
-            0
-        };
-
-        #[cfg_attr(
-            test,
-            allow(
-                irrefutable_let_patterns,
-                reason = "the conversion is infallible for the mocked types"
-            )
-        )]
-        let Ok(mut client_entity) = client_id.try_conv::<GameEntity>() else {
-            cold_path();
-            return;
-        };
-        if !client_entity.in_use() || client_entity.get_health() <= 0 {
-            print("The player is currently not active.\n");
+    let player_control = composition::player_control();
+    let mut rng = rand::rng();
+    let velocity = [
+        rng.random_range(-1.0..=1.0) * 200.0,
+        rng.random_range(-1.0..=1.0) * 200.0,
+        300.0,
+    ];
+    if !player_control.apply(client_id, PlayerChange::Velocity(velocity)) {
+        cold_path();
+        return;
+    }
+    if dmg > 0 {
+        player_control.apply(client_id, PlayerChange::Health(old_health - dmg));
+        if old_health <= dmg {
+            player_control.apply(client_id, PlayerChange::Event(PlayerEvent::Death));
             return;
         }
-
-        print("Slapping...\n");
-
-        #[cfg_attr(
-            test,
-            allow(
-                irrefutable_let_patterns,
-                reason = "the conversion is infallible for the mocked types"
-            )
-        )]
-        let Ok(client) = client_id.try_conv::<Client>() else {
-            cold_path();
-            return;
-        };
-        let message = if dmg != 0 {
-            format!(
-                "print \"{}^7 was slapped for {} damage!\n\"\n",
-                client.get_name(),
-                dmg
-            )
-        } else {
-            format!("print \"{}^7 was slapped\n\"\n", client.get_name())
-        };
-
-        broadcast(&message);
-
-        let mut rng = rand::rng();
-        let Ok(mut game_client) = client_entity.get_game_client() else {
-            cold_path();
-            return;
-        };
-        game_client.set_velocity((
-            rng.random_range(-1.0..=1.0) * 200.0,
-            rng.random_range(-1.0..=1.0) * 200.0,
-            300.0,
-        ));
-        if dmg > 0 {
-            let old_health = client_entity.get_health();
-            client_entity.set_health(old_health - dmg);
-            if old_health <= dmg {
-                let client_number = client_entity.get_client_number();
-                main_engine.game_add_event(
-                    client_entity.borrow_mut(),
-                    entity_event_t::EV_DEATH1,
-                    client_number,
-                );
-                return;
-            }
-        }
-        main_engine.game_add_event(&mut client_entity, entity_event_t::EV_PAIN, 99);
-    });
+    }
+    player_control.apply(client_id, PlayerChange::Event(PlayerEvent::Pain));
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn cmd_slay() {
-    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
-        let Ok(maxclients) = composition::players().max_clients() else {
-            cold_path();
-            return;
-        };
+    let Some(client_id) = client_id_argument() else {
+        return;
+    };
+    if health_of_active_player(client_id).is_none() {
+        return;
+    }
 
-        let argc = composition::command_line().argc();
+    print("Slaying player...\n");
 
-        if argc < 2 {
-            let Some(command_name) = composition::command_line().argv(0) else {
-                cold_path();
-                return;
-            };
+    #[cfg_attr(
+        test,
+        allow(
+            irrefutable_let_patterns,
+            reason = "the conversion is infallible for the mocked types"
+        )
+    )]
+    let Ok(client) = client_id.try_conv::<Client>() else {
+        cold_path();
+        return;
+    };
+    broadcast(&format!("print \"{}^7 was slain!\n\"\n", client.get_name()));
 
-            print(&format!("Usage: {command_name} <client_id> [damage]\n"));
-            return;
-        }
-
-        let Some(passed_client_id_str) = composition::command_line().argv(1) else {
-            cold_path();
-            return;
-        };
-
-        let Ok(client_id) = passed_client_id_str.parse::<i32>() else {
-            print(&format!(
-                "client_id must be a number between 0 and {}.\n",
-                maxclients - 1
-            ));
-            return;
-        };
-
-        if !(0..maxclients).contains(&client_id) {
-            print(&format!(
-                "client_id must be a number between 0 and {}.\n",
-                maxclients - 1
-            ));
-            return;
-        }
-
-        #[cfg_attr(
-            test,
-            allow(
-                irrefutable_let_patterns,
-                reason = "the conversion is infallible for the mocked types"
-            )
-        )]
-        let Ok(mut client_entity) = client_id.try_conv::<GameEntity>() else {
-            cold_path();
-            return;
-        };
-        if !client_entity.in_use() || client_entity.get_health() <= 0 {
-            print("The player is currently not active.\n");
-            return;
-        }
-
-        print("Slaying player...\n");
-
-        #[cfg_attr(
-            test,
-            allow(
-                irrefutable_let_patterns,
-                reason = "the conversion is infallible for the mocked types"
-            )
-        )]
-        let Ok(client) = client_id.try_conv::<Client>() else {
-            cold_path();
-            return;
-        };
-
-        broadcast(&format!("print \"{}^7 was slain!\n\"\n", client.get_name()));
-
-        client_entity.set_health(-40);
-        let client_number = client_entity.get_client_number();
-        main_engine.game_add_event(
-            client_entity.borrow_mut(),
-            entity_event_t::EV_GIB_PLAYER,
-            client_number,
-        );
-    });
+    let player_control = composition::player_control();
+    player_control.apply(client_id, PlayerChange::Health(-40));
+    player_control.apply(client_id, PlayerChange::Event(PlayerEvent::Gib));
 }
 
 /// Executes a pyshinqlx command as if it were the owner executing it.
@@ -461,7 +394,8 @@ mod commands_tests {
     };
     use crate::{
         composition::{CommandLineReset, ConsoleReset},
-        engine::{PythonInitializationError, types::entity_event_t},
+        domain::player_control::PlayerEvent,
+        engine::PythonInitializationError,
         python::{
             COMMANDS, CUSTOM_COMMAND_HANDLER, prelude::*, pyshinqlx_test_support,
             pyshinqlx_test_support::ReplacedGlobal,
@@ -611,15 +545,28 @@ mod commands_tests {
         cmd_slap();
     }
 
+    fn controlled_player() -> (MemoryPlayerControl, impl Drop) {
+        let control = MemoryPlayerControl::default().with_player(2);
+        let reset = replace_player_control(control.clone());
+        (control, reset)
+    }
+
+    /// The changes after the random velocity of a slap.
+    fn applied_after_the_velocity(control: &MemoryPlayerControl) -> Vec<(i32, PlayerChange)> {
+        let applied = control.applied();
+        assert!(
+            matches!(applied.first(), Some((2, PlayerChange::Velocity(velocity))) if velocity[2] == 300.0)
+        );
+        applied[1..].to_vec()
+    }
+
     #[test]
     #[serial]
     fn cmd_slap_with_too_few_args() {
         let _players = sixteen_players();
         let (console, _guards) = typed("!slap");
 
-        MockEngineBuilder::default().run(|| {
-            cmd_slap();
-        });
+        cmd_slap();
 
         assert_eq!(console.printed(), ["Usage: !slap <client_id> [damage]\n"]);
     }
@@ -633,9 +580,7 @@ mod commands_tests {
         let _players = sixteen_players();
         let (console, _guards) = typed(&format!("slap {client_id}"));
 
-        MockEngineBuilder::default().run(|| {
-            cmd_slap();
-        });
+        cmd_slap();
 
         assert_eq!(
             console.printed(),
@@ -647,35 +592,35 @@ mod commands_tests {
     #[serial]
     fn cmd_slap_with_game_entity_not_in_use() {
         let _players = sixteen_players();
+        let (control, _control) = controlled_player();
         let (console, _guards) = typed("slap 2");
 
         MockGameEntityBuilder::default()
             .with_in_use(false, 1)
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default().run(|| {
-                    cmd_slap();
-                });
+                cmd_slap();
             });
 
         assert_eq!(console.printed(), ["The player is currently not active.\n"]);
+        assert_eq!(control.applied(), []);
     }
 
     #[test]
     #[serial]
     fn cmd_slap_with_game_entity_no_health() {
         let _players = sixteen_players();
+        let (control, _control) = controlled_player();
         let (console, _guards) = typed("slap 2");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
             .with_health(0, 1)
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default().run(|| {
-                    cmd_slap();
-                });
+                cmd_slap();
             });
 
         assert_eq!(console.printed(), ["The player is currently not active.\n"]);
+        assert_eq!(control.applied(), []);
     }
 
     fn slapped_client() -> impl Drop {
@@ -700,37 +645,24 @@ mod commands_tests {
     fn cmd_slap_with_no_damage_provided_slaps() {
         let _client = slapped_client();
         let _players = sixteen_players();
+        let (control, _control) = controlled_player();
         let (console, _guards) = typed("slap 2");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
             .with_health(200, 1)
-            .with_game_client(|| {
-                let mut game_client_mock = MockGameClient::default();
-                game_client_mock
-                    .expect_set_velocity::<(f32, f32, f32)>()
-                    .times(1);
-                Ok(game_client_mock)
-            })
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default()
-                    .configure(|mock_engine| {
-                        mock_engine
-                            .expect_game_add_event()
-                            .withf(|_entity, &entity_event, &event_param| {
-                                entity_event == entity_event_t::EV_PAIN && event_param == 99
-                            })
-                            .times(1);
-                    })
-                    .run(|| {
-                        cmd_slap();
-                    });
+                cmd_slap();
             });
 
         assert_eq!(console.printed(), ["Slapping...\n"]);
         assert_eq!(
             console.broadcasts(),
             ["print \"Slapped Player^7 was slapped\n\"\n"]
+        );
+        assert_eq!(
+            applied_after_the_velocity(&control),
+            [(2, PlayerChange::Event(PlayerEvent::Pain))]
         );
     }
 
@@ -739,38 +671,27 @@ mod commands_tests {
     fn cmd_slap_with_provided_damage_slaps() {
         let _client = slapped_client();
         let _players = sixteen_players();
+        let (control, _control) = controlled_player();
         let (console, _guards) = typed("slap 2 1");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
-            .with_health(200, 1..)
-            .with_set_health(predicate::eq(199), 1)
-            .with_game_client(|| {
-                let mut game_client_mock = MockGameClient::default();
-                game_client_mock
-                    .expect_set_velocity::<(f32, f32, f32)>()
-                    .times(1);
-                Ok(game_client_mock)
-            })
+            .with_health(200, 1)
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default()
-                    .configure(|mock_engine| {
-                        mock_engine
-                            .expect_game_add_event()
-                            .withf(|_entity, &entity_event, &event_param| {
-                                entity_event == entity_event_t::EV_PAIN && event_param == 99
-                            })
-                            .times(1);
-                    })
-                    .run(|| {
-                        cmd_slap();
-                    });
+                cmd_slap();
             });
 
         assert_eq!(console.printed(), ["Slapping...\n"]);
         assert_eq!(
             console.broadcasts(),
             ["print \"Slapped Player^7 was slapped for 1 damage!\n\"\n"]
+        );
+        assert_eq!(
+            applied_after_the_velocity(&control),
+            [
+                (2, PlayerChange::Health(199)),
+                (2, PlayerChange::Event(PlayerEvent::Pain))
+            ]
         );
     }
 
@@ -779,39 +700,27 @@ mod commands_tests {
     fn cmd_slap_with_provided_damage_provided_slaps_and_kills() {
         let _client = slapped_client();
         let _players = sixteen_players();
+        let (control, _control) = controlled_player();
         let (console, _guards) = typed("slap 2 666");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
-            .with_health(200, 1..)
-            .with_set_health(predicate::eq(-466), 1)
-            .with_client_number(42, 1)
-            .with_game_client(|| {
-                let mut game_client_mock = MockGameClient::default();
-                game_client_mock
-                    .expect_set_velocity::<(f32, f32, f32)>()
-                    .times(1);
-                Ok(game_client_mock)
-            })
+            .with_health(200, 1)
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default()
-                    .configure(|mock_engine| {
-                        mock_engine
-                            .expect_game_add_event()
-                            .withf(|_entity, &entity_event, &event_param| {
-                                entity_event == entity_event_t::EV_DEATH1 && event_param == 42
-                            })
-                            .times(1);
-                    })
-                    .run(|| {
-                        cmd_slap();
-                    });
+                cmd_slap();
             });
 
         assert_eq!(console.printed(), ["Slapping...\n"]);
         assert_eq!(
             console.broadcasts(),
             ["print \"Slapped Player^7 was slapped for 666 damage!\n\"\n"]
+        );
+        assert_eq!(
+            applied_after_the_velocity(&control),
+            [
+                (2, PlayerChange::Health(-466)),
+                (2, PlayerChange::Event(PlayerEvent::Death))
+            ]
         );
     }
 
@@ -820,37 +729,24 @@ mod commands_tests {
     fn cmd_slap_with_unparseable_provided_damage_slaps() {
         let _client = slapped_client();
         let _players = sixteen_players();
+        let (control, _control) = controlled_player();
         let (console, _guards) = typed("slap 2 2147483648");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
             .with_health(200, 1)
-            .with_game_client(|| {
-                let mut game_client_mock = MockGameClient::default();
-                game_client_mock
-                    .expect_set_velocity::<(f32, f32, f32)>()
-                    .times(1);
-                Ok(game_client_mock)
-            })
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default()
-                    .configure(|mock_engine| {
-                        mock_engine
-                            .expect_game_add_event()
-                            .withf(|_entity, &entity_event, &event_param| {
-                                entity_event == entity_event_t::EV_PAIN && event_param == 99
-                            })
-                            .times(1);
-                    })
-                    .run(|| {
-                        cmd_slap();
-                    });
+                cmd_slap();
             });
 
         assert_eq!(console.printed(), ["Slapping...\n"]);
         assert_eq!(
             console.broadcasts(),
             ["print \"Slapped Player^7 was slapped\n\"\n"]
+        );
+        assert_eq!(
+            applied_after_the_velocity(&control),
+            [(2, PlayerChange::Event(PlayerEvent::Pain))]
         );
     }
 
@@ -866,9 +762,7 @@ mod commands_tests {
         let _players = sixteen_players();
         let (console, _guards) = typed("!slap");
 
-        MockEngineBuilder::default().run(|| {
-            cmd_slay();
-        });
+        cmd_slay();
 
         assert_eq!(console.printed(), ["Usage: !slap <client_id> [damage]\n"]);
     }
@@ -882,9 +776,7 @@ mod commands_tests {
         let _players = sixteen_players();
         let (console, _guards) = typed(&format!("slay {client_id}"));
 
-        MockEngineBuilder::default().run(|| {
-            cmd_slay();
-        });
+        cmd_slay();
 
         assert_eq!(
             console.printed(),
@@ -896,35 +788,35 @@ mod commands_tests {
     #[serial]
     fn cmd_slay_with_game_entity_not_in_use() {
         let _players = sixteen_players();
+        let (control, _control) = controlled_player();
         let (console, _guards) = typed("slay 2");
 
         MockGameEntityBuilder::default()
             .with_in_use(false, 1)
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default().run(|| {
-                    cmd_slay();
-                });
+                cmd_slay();
             });
 
         assert_eq!(console.printed(), ["The player is currently not active.\n"]);
+        assert_eq!(control.applied(), []);
     }
 
     #[test]
     #[serial]
     fn cmd_slay_with_game_entity_no_health() {
         let _players = sixteen_players();
+        let (control, _control) = controlled_player();
         let (console, _guards) = typed("slay 2");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
             .with_health(0, 1)
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default().run(|| {
-                    cmd_slay();
-                });
+                cmd_slay();
             });
 
         assert_eq!(console.printed(), ["The player is currently not active.\n"]);
+        assert_eq!(control.applied(), []);
     }
 
     #[test]
@@ -944,32 +836,27 @@ mod commands_tests {
             })
             .times(1);
         let _players = sixteen_players();
+        let (control, _control) = controlled_player();
         let (console, _guards) = typed("slay 2");
 
         MockGameEntityBuilder::default()
             .with_in_use(true, 1)
             .with_health(200, 1)
-            .with_set_health(predicate::lt(0), 1)
-            .with_client_number(42, 1)
             .run(predicate::eq(2), || {
-                MockEngineBuilder::default()
-                    .configure(|mock_engine| {
-                        mock_engine
-                            .expect_game_add_event()
-                            .withf(|_entity, &entity_event, &event_param| {
-                                entity_event == entity_event_t::EV_GIB_PLAYER && event_param == 42
-                            })
-                            .times(1);
-                    })
-                    .run(|| {
-                        cmd_slay();
-                    });
+                cmd_slay();
             });
 
         assert_eq!(console.printed(), ["Slaying player...\n"]);
         assert_eq!(
             console.broadcasts(),
             ["print \"Slain Player^7 was slain!\n\"\n"]
+        );
+        assert_eq!(
+            control.applied(),
+            [
+                (2, PlayerChange::Health(-40)),
+                (2, PlayerChange::Event(PlayerEvent::Gib))
+            ]
         );
     }
 

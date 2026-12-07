@@ -135,7 +135,7 @@ pub(crate) mod test_prelude {
                 memory::{EntityCall, MemoryEntityControl},
             },
             level::{LevelCall, memory::MemoryLevel},
-            player_control::{PlayerChange, memory::MemoryPlayerControl},
+            player_control::{PlayerChange, PlayerEvent, memory::MemoryPlayerControl},
             players::memory::MemoryPlayers,
         },
         engine::{

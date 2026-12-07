@@ -12,9 +12,7 @@ use rstest::rstest;
 
 use super::{NonexistentPlayerError, PlayerMethods};
 use crate::{
-    engine::types::{
-        CS_PLAYERS, clientState_t, entity_event_t, meansOfDeath_t, privileges_t, team_t, weapon_t,
-    },
+    engine::types::{CS_PLAYERS, clientState_t, meansOfDeath_t, privileges_t, team_t, weapon_t},
     hooks::mock_hooks,
     prelude::*,
     python::{
@@ -5017,84 +5015,54 @@ fn set_is_alive_with_no_main_engine(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn set_is_alive_for_alive_player_with_false(_pyshinqlx_setup: ()) {
-    let mut seq = Sequence::new();
-
     let game_entity_from_ctx = MockGameEntity::from_context();
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity.expect_get_game_client().returning(|| {
-                let mut mock_game_client = MockGameClient::new();
-                mock_game_client.expect_get_position();
-                mock_game_client.expect_get_velocity();
-                mock_game_client.expect_is_alive().returning(|| true);
-                mock_game_client.expect_get_armor();
-                mock_game_client.expect_get_noclip();
-                mock_game_client
-                    .expect_get_weapon()
-                    .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
-                mock_game_client.expect_get_weapons();
-                mock_game_client.expect_get_ammos();
-                mock_game_client.expect_get_powerups();
-                mock_game_client.expect_get_holdable();
-                mock_game_client.expect_get_current_flight_fuel();
-                mock_game_client.expect_get_max_flight_fuel();
-                mock_game_client.expect_get_flight_thrust();
-                mock_game_client.expect_get_flight_refuel();
-                mock_game_client.expect_is_chatting();
-                mock_game_client.expect_is_frozen();
-                Ok(mock_game_client)
-            });
-            mock_game_entity.expect_get_health();
-            mock_game_entity
+    game_entity_from_ctx.expect().times(1).returning(|_| {
+        let mut mock_game_entity = MockGameEntity::new();
+        mock_game_entity.expect_get_game_client().returning(|| {
+            let mut mock_game_client = MockGameClient::new();
+            mock_game_client.expect_get_position();
+            mock_game_client.expect_get_velocity();
+            mock_game_client.expect_is_alive().returning(|| true);
+            mock_game_client.expect_get_armor();
+            mock_game_client.expect_get_noclip();
+            mock_game_client
+                .expect_get_weapon()
+                .returning(|| weapon_t::WP_ROCKET_LAUNCHER);
+            mock_game_client.expect_get_weapons();
+            mock_game_client.expect_get_ammos();
+            mock_game_client.expect_get_powerups();
+            mock_game_client.expect_get_holdable();
+            mock_game_client.expect_get_current_flight_fuel();
+            mock_game_client.expect_get_max_flight_fuel();
+            mock_game_client.expect_get_flight_thrust();
+            mock_game_client.expect_get_flight_refuel();
+            mock_game_client.expect_is_chatting();
+            mock_game_client.expect_is_frozen();
+            Ok(mock_game_client)
         });
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity
-                .expect_set_health()
-                .with(predicate::eq(0))
-                .times(1);
-            mock_game_entity
-        });
-    game_entity_from_ctx
-        .expect()
-        .times(1)
-        .in_sequence(&mut seq)
-        .returning(|_| {
-            let mut mock_game_entity = MockGameEntity::new();
-            mock_game_entity
-                .expect_get_client_number()
-                .return_const(42)
-                .times(1);
-            mock_game_entity
-        });
+        mock_game_entity.expect_get_health();
+        mock_game_entity
+    });
 
-    MockEngineBuilder::default()
-        .with_max_clients(16)
-        .configure(|mock_engine| {
-            mock_engine
-                .expect_game_add_event()
-                .withf(|_entity, &entity_event, &event_param| {
-                    entity_event == entity_event_t::EV_DEATH1 && event_param == 42
-                })
-                .times(1);
-        })
-        .run(|| {
-            Python::attach(|py| {
-                let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
-                    .expect("this should not happen");
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+    let control = MemoryPlayerControl::default().with_player(2);
+    let _control = replace_player_control(control.clone());
 
-                let result = player.set_is_alive(false);
-                assert!(result.is_ok());
-            });
-        });
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
+
+        let result = player.set_is_alive(false);
+        assert!(result.is_ok());
+    });
+
+    assert_eq!(
+        control.applied(),
+        [
+            (2, PlayerChange::Health(0)),
+            (2, PlayerChange::Event(PlayerEvent::Death))
+        ]
+    );
 }
 
 #[rstest]
