@@ -41,6 +41,7 @@ pub(crate) mod memory {
     use parking_lot::Mutex;
 
     use super::{EntityChange, EntityControl};
+    use crate::domain::entities::memory::MemoryEntities;
 
     /// A call that was made on the entity control.
     #[derive(Debug, Clone, PartialEq)]
@@ -57,6 +58,7 @@ pub(crate) mod memory {
     struct State {
         entities: BTreeSet<i32>,
         spawn_succeeds: bool,
+        spawned: Option<(MemoryEntities, i32)>,
         calls: Vec<EntityCall>,
     }
 
@@ -65,6 +67,7 @@ pub(crate) mod memory {
             Self {
                 entities: BTreeSet::new(),
                 spawn_succeeds: true,
+                spawned: None,
                 calls: Vec::new(),
             }
         }
@@ -86,6 +89,12 @@ pub(crate) mod memory {
 
         pub(crate) fn failing_spawns(self) -> Self {
             self.state.lock().spawn_succeeds = false;
+            self
+        }
+
+        /// A successful spawn puts the entity with that id in use in the given entities.
+        pub(crate) fn spawning_into(self, entities: MemoryEntities, entity_id: i32) -> Self {
+            self.state.lock().spawned = Some((entities, entity_id));
             self
         }
 
@@ -126,6 +135,9 @@ pub(crate) mod memory {
         fn spawn(&self, vars: &[(String, String)]) -> bool {
             let mut state = self.state.lock();
             state.calls.push(EntityCall::Spawn(vars.to_vec()));
+            if let (true, Some((entities, entity_id))) = (state.spawn_succeeds, &state.spawned) {
+                entities.mark_in_use(*entity_id);
+            }
             state.spawn_succeeds
         }
 

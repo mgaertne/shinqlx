@@ -83,6 +83,12 @@ pub(crate) mod memory {
             self
         }
 
+        pub(crate) fn mark_in_use(&self, id: i32) {
+            if let Some(view) = self.state.lock().entities.get_mut(&id) {
+                view.in_use = true;
+            }
+        }
+
         /// The item classnames, item 0 being the first one given.
         pub(crate) fn with_items(self, classnames: &[&str]) -> Self {
             self.state.lock().items = classnames.iter().map(|name| (*name).to_owned()).collect();

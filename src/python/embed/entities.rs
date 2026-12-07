@@ -141,12 +141,12 @@ pub(crate) fn pyshinqlx_spawn_entity(
 
 #[cfg(test)]
 mod entities_tests {
-    use mockall::predicate;
     use pretty_assertions::assert_eq;
     use pyo3::{exceptions::PyValueError, types::PyDict};
     use rstest::rstest;
 
     use crate::{
+        domain::entity_control::{EntityChange, memory::EntityCall},
         engine::types::MAX_GENTITIES,
         python::{
             EntityInfo, Vector3,
@@ -158,24 +158,6 @@ mod entities_tests {
         },
         test_prelude::*,
     };
-
-    fn mock_entity(entity_id: i32, in_use: bool, type_id: i32) -> MockGameEntity {
-        let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity.expect_in_use().returning(move || in_use);
-        mock_game_entity
-            .expect_get_entity_id()
-            .returning(move || entity_id);
-        mock_game_entity
-            .expect_get_entity_type()
-            .returning(move || type_id);
-        mock_game_entity
-            .expect_get_origin()
-            .returning(|| [1.0, 2.0, 3.0]);
-        mock_game_entity
-            .expect_get_classname()
-            .returning(move || format!("entity {entity_id}").into());
-        mock_game_entity
-    }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -241,40 +223,29 @@ mod entities_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn remove_entity_frees_an_entity_in_use(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(100))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity.expect_free_entity().times(1);
-                mock_game_entity
-            });
+        let control = MemoryEntityControl::default().with_entity(100);
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| pyshinqlx_remove_entity(py, 100));
 
         assert!(result.is_ok_and(|freed| freed));
+        assert_eq!(
+            control.calls(),
+            [EntityCall::Change(100, EntityChange::Free)]
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn remove_entity_leaves_an_unused_slot_alone(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(100))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| false);
-                mock_game_entity.expect_free_entity().never();
-                mock_game_entity
-            });
+        let control = MemoryEntityControl::default();
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| pyshinqlx_remove_entity(py, 100));
 
         assert!(result.is_ok_and(|freed| !freed));
+        assert_eq!(control.calls(), []);
     }
 
     #[rstest]
@@ -300,53 +271,30 @@ mod entities_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn move_entity_sets_the_origin_and_links_an_entity_in_use(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(100))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| true);
-                mock_game_entity
-                    .expect_set_origin()
-                    .with(predicate::eq([1.0, 2.5, -3.0]))
-                    .times(1)
-                    .return_const(());
-                mock_game_entity.expect_link().times(1).returning(|| true);
-                mock_game_entity
-            });
+        let control = MemoryEntityControl::default().with_entity(100);
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| pyshinqlx_move_entity(py, 100, 1.0, 2.5, -3.0));
 
         assert!(result.is_ok_and(|moved| moved));
+        assert_eq!(
+            control.calls(),
+            [EntityCall::Change(
+                100,
+                EntityChange::Move([1.0, 2.5, -3.0])
+            )]
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn spawn_entity_returns_the_new_entity(_pyshinqlx_setup: ()) {
-        let spawned = alloc::sync::Arc::new(core::sync::atomic::AtomicBool::new(false));
-
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        let in_use_after_spawn = spawned.clone();
-        game_entity_from_ctx.expect().returning(move |entity_id| {
-            let spawned = in_use_after_spawn.load(core::sync::atomic::Ordering::SeqCst);
-            mock_entity(entity_id, spawned && entity_id == 200, 4)
-        });
-        let spawn_ctx = MockGameEntity::spawn_from_vars_context();
-        spawn_ctx
-            .expect()
-            .withf(|vars| {
-                vars == [
-                    ("classname".to_string(), "entity 200".to_string()),
-                    ("wait".to_string(), "2".to_string()),
-                ]
-            })
-            .times(1)
-            .returning(move |_| {
-                spawned.store(true, core::sync::atomic::Ordering::SeqCst);
-                true
-            });
+        let entities =
+            MemoryEntities::default().with_entity(200, "entity 200", 4, [1.0, 2.0, 3.0], false);
+        let _entities = replace_entities(entities.clone());
+        let control = MemoryEntityControl::default().spawning_into(entities, 200);
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| {
             let keys = PyDict::new(py);
@@ -357,38 +305,41 @@ mod entities_tests {
         assert!(result.is_ok_and(|info| {
             info.is_some_and(|info| info.id == 200 && info.etype == "mover")
         }));
+        assert_eq!(
+            control.calls(),
+            [EntityCall::Spawn(vec![
+                ("classname".to_string(), "entity 200".to_string()),
+                ("wait".to_string(), "2".to_string()),
+            ])]
+        );
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn spawn_entity_without_a_new_entity_gives_none(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .returning(|entity_id| mock_entity(entity_id, false, 0));
-        let spawn_ctx = MockGameEntity::spawn_from_vars_context();
-        spawn_ctx.expect().times(1).returning(|_| true);
+        let _entities = replace_entities(MemoryEntities::default());
+        let control = MemoryEntityControl::default();
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| pyshinqlx_spawn_entity(py, "no_such_class", None, true));
 
         assert!(result.is_ok_and(|info| info.is_none()));
+        assert_eq!(control.calls().len(), 1);
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn spawn_entity_without_game_module_gives_none(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .returning(|entity_id| mock_entity(entity_id, false, 0));
-        let spawn_ctx = MockGameEntity::spawn_from_vars_context();
-        spawn_ctx.expect().times(1).returning(|_| false);
+        let _entities = replace_entities(MemoryEntities::default());
+        let control = MemoryEntityControl::default().failing_spawns();
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| pyshinqlx_spawn_entity(py, "info_null", None, true));
 
         assert!(result.is_ok_and(|info| info.is_none()));
+        assert_eq!(control.calls().len(), 1);
     }
 
     #[rstest]
@@ -417,20 +368,12 @@ mod entities_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn move_entity_leaves_an_unused_slot_alone(_pyshinqlx_setup: ()) {
-        let game_entity_from_ctx = MockGameEntity::from_context();
-        game_entity_from_ctx
-            .expect()
-            .with(predicate::eq(100))
-            .returning(|_| {
-                let mut mock_game_entity = MockGameEntity::new();
-                mock_game_entity.expect_in_use().returning(|| false);
-                mock_game_entity.expect_set_origin().never();
-                mock_game_entity.expect_link().never();
-                mock_game_entity
-            });
+        let control = MemoryEntityControl::default();
+        let _control = replace_entity_control(control.clone());
 
         let result = Python::attach(|py| pyshinqlx_move_entity(py, 100, 1.0, 2.0, 3.0));
 
         assert!(result.is_ok_and(|moved| !moved));
+        assert_eq!(control.calls(), []);
     }
 }

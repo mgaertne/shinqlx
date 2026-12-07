@@ -102,3 +102,375 @@ impl EntityControl for EngineEntityControl {
         }
     }
 }
+
+#[cfg(test)]
+mod engine_entity_control_tests {
+    use mockall::predicate;
+
+    use super::{EngineEntityControl, EntityControl};
+    use crate::{prelude::*, test_prelude::*};
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn destroy_kamikaze_timers_for_not_in_use_game_entity() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx
+            .expect()
+            .with(predicate::eq(2))
+            .returning(|_| {
+                let mut mock_game_entity = MockGameEntity::new();
+                mock_game_entity.expect_in_use().returning(|| false);
+                mock_game_entity.expect_get_health().returning(|| 0);
+                mock_game_entity
+                    .expect_is_kamikaze_timer()
+                    .returning(|| true);
+                mock_game_entity.expect_free_entity().times(0);
+                mock_game_entity
+            });
+
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| false);
+            mock_game_entity.expect_get_health().returning(|| 42);
+            mock_game_entity.expect_get_game_client().times(0);
+            mock_game_entity
+                .expect_get_game_client()
+                .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+            mock_game_entity
+                .expect_is_kamikaze_timer()
+                .returning(|| false);
+            mock_game_entity.expect_free_entity().times(0);
+            mock_game_entity
+        });
+
+        EngineEntityControl.destroy_kamikaze_timers();
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn destroy_kamikaze_timers_for_in_use_non_kamikaze_timer() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx
+            .expect()
+            .with(predicate::eq(2))
+            .returning(|_| {
+                let mut mock_game_entity = MockGameEntity::new();
+                mock_game_entity.expect_in_use().returning(|| true);
+                mock_game_entity.expect_get_health().returning(|| 42);
+                mock_game_entity.expect_get_game_client().times(0);
+                mock_game_entity
+                    .expect_is_kamikaze_timer()
+                    .returning(|| false);
+                mock_game_entity.expect_free_entity().times(0);
+                mock_game_entity
+            });
+
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| false);
+            mock_game_entity.expect_get_health().returning(|| 42);
+            mock_game_entity
+                .expect_get_game_client()
+                .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+            mock_game_entity
+                .expect_is_kamikaze_timer()
+                .returning(|| false);
+            mock_game_entity.expect_free_entity().times(0);
+            mock_game_entity
+        });
+
+        EngineEntityControl.destroy_kamikaze_timers();
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn destroy_kamikaze_timers_for_in_use_kamikaze_timer_with_health() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx
+            .expect()
+            .with(predicate::eq(2))
+            .returning(|_| {
+                let mut mock_game_entity = MockGameEntity::new();
+                mock_game_entity.expect_in_use().returning(|| true);
+                mock_game_entity.expect_get_health().returning(|| 42);
+                mock_game_entity.expect_get_game_client().times(0);
+                mock_game_entity
+                    .expect_is_kamikaze_timer()
+                    .returning(|| true);
+                mock_game_entity.expect_free_entity().times(1);
+                mock_game_entity
+            });
+
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| false);
+            mock_game_entity.expect_get_health().returning(|| 42);
+            mock_game_entity
+                .expect_get_game_client()
+                .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+            mock_game_entity
+                .expect_is_kamikaze_timer()
+                .returning(|| false);
+            mock_game_entity.expect_free_entity().times(0);
+            mock_game_entity
+        });
+
+        EngineEntityControl.destroy_kamikaze_timers();
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn destroy_kamikaze_timers_for_in_use_kamikaze_timer_with_no_health_but_no_game_client() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx
+            .expect()
+            .with(predicate::eq(2))
+            .returning(|_| {
+                let mut mock_game_entity = MockGameEntity::new();
+                mock_game_entity.expect_in_use().returning(|| true);
+                mock_game_entity.expect_get_health().returning(|| 0);
+                mock_game_entity
+                    .expect_get_game_client()
+                    .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+                mock_game_entity
+                    .expect_is_kamikaze_timer()
+                    .returning(|| true);
+                mock_game_entity.expect_free_entity().times(1);
+                mock_game_entity
+            });
+
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| false);
+            mock_game_entity.expect_get_health().returning(|| 42);
+            mock_game_entity
+                .expect_get_game_client()
+                .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+            mock_game_entity
+                .expect_is_kamikaze_timer()
+                .returning(|| false);
+            mock_game_entity.expect_free_entity().times(0);
+            mock_game_entity
+        });
+
+        EngineEntityControl.destroy_kamikaze_timers();
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn destroy_kamikaze_timers_for_in_use_kamikaze_timer_with_no_health_but_game_client() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| true);
+            mock_game_entity.expect_get_health().returning(|| 0);
+            mock_game_entity.expect_get_game_client().returning(|| {
+                let mut mock_game_client = MockGameClient::new();
+                mock_game_client.expect_remove_kamikaze_flag().times(1);
+                Ok(mock_game_client)
+            });
+            mock_game_entity
+                .expect_is_kamikaze_timer()
+                .returning(|| true);
+            mock_game_entity.expect_free_entity().times(1);
+            mock_game_entity
+        });
+
+        EngineEntityControl.destroy_kamikaze_timers();
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn remove_dropped_items_for_unused_entity() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx
+            .expect()
+            .with(predicate::eq(1))
+            .returning(|_| {
+                let mut mock_game_entity = MockGameEntity::new();
+                mock_game_entity.expect_in_use().returning(|| false);
+                mock_game_entity.expect_has_flags().returning(|| true);
+                mock_game_entity.expect_is_dropped_item().returning(|| true);
+                mock_game_entity.expect_free_entity().times(0);
+                mock_game_entity
+            });
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| false);
+            mock_game_entity.expect_has_flags().returning(|| false);
+            mock_game_entity
+                .expect_is_dropped_item()
+                .returning(|| false);
+            mock_game_entity.expect_free_entity().times(0);
+            mock_game_entity
+        });
+
+        EngineEntityControl.remove_dropped_items();
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn remove_dropped_items_for_entity_without_flags() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx
+            .expect()
+            .with(predicate::eq(1))
+            .returning(|_| {
+                let mut mock_game_entity = MockGameEntity::new();
+                mock_game_entity.expect_in_use().returning(|| true);
+                mock_game_entity.expect_has_flags().returning(|| false);
+                mock_game_entity.expect_is_dropped_item().returning(|| true);
+                mock_game_entity.expect_free_entity().times(0);
+                mock_game_entity
+            });
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| false);
+            mock_game_entity.expect_has_flags().returning(|| false);
+            mock_game_entity
+                .expect_is_dropped_item()
+                .returning(|| false);
+            mock_game_entity.expect_free_entity().times(0);
+            mock_game_entity
+        });
+
+        EngineEntityControl.remove_dropped_items();
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn remove_dropped_items_for_non_dropped_entity() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx
+            .expect()
+            .with(predicate::eq(1))
+            .returning(|_| {
+                let mut mock_game_entity = MockGameEntity::new();
+                mock_game_entity.expect_in_use().returning(|| true);
+                mock_game_entity.expect_has_flags().returning(|| true);
+                mock_game_entity
+                    .expect_is_dropped_item()
+                    .returning(|| false);
+                mock_game_entity.expect_free_entity().times(0);
+                mock_game_entity
+            });
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| false);
+            mock_game_entity.expect_has_flags().returning(|| false);
+            mock_game_entity
+                .expect_is_dropped_item()
+                .returning(|| false);
+            mock_game_entity.expect_free_entity().times(0);
+            mock_game_entity
+        });
+
+        EngineEntityControl.remove_dropped_items();
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn remove_dropped_items_for_removable_dropped_entities() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| true);
+            mock_game_entity.expect_has_flags().returning(|| true);
+            mock_game_entity.expect_is_dropped_item().returning(|| true);
+            mock_game_entity.expect_free_entity().times(1);
+            mock_game_entity
+        });
+
+        EngineEntityControl.remove_dropped_items();
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn force_weapon_respawn_time_with_non_in_use_weapon() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx
+            .expect()
+            .with(predicate::eq(2))
+            .returning(|_| {
+                let mut mock_game_entity = MockGameEntity::new();
+                mock_game_entity.expect_in_use().returning(|| false);
+                mock_game_entity
+                    .expect_is_respawning_weapon()
+                    .returning(|| true);
+                mock_game_entity.expect_set_respawn_time().times(0);
+                mock_game_entity
+            });
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| false);
+            mock_game_entity
+                .expect_is_respawning_weapon()
+                .returning(|| false);
+            mock_game_entity.expect_set_respawn_time().times(0);
+            mock_game_entity
+        });
+
+        EngineEntityControl.set_weapon_respawn_time(123);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn force_weapon_respawn_time_with_non_respawning_weapon() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx
+            .expect()
+            .with(predicate::eq(2))
+            .returning(|_| {
+                let mut mock_game_entity = MockGameEntity::new();
+                mock_game_entity.expect_in_use().returning(|| true);
+                mock_game_entity
+                    .expect_is_respawning_weapon()
+                    .returning(|| false);
+                mock_game_entity.expect_set_respawn_time().times(0);
+                mock_game_entity
+            });
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| false);
+            mock_game_entity
+                .expect_is_respawning_weapon()
+                .returning(|| false);
+            mock_game_entity.expect_set_respawn_time().times(0);
+            mock_game_entity
+        });
+
+        EngineEntityControl.set_weapon_respawn_time(123);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn force_weapon_respawn_time_sets_respawn_time_on_in_use_respawning_weapons() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| true);
+            mock_game_entity
+                .expect_is_respawning_weapon()
+                .returning(|| true);
+            mock_game_entity
+                .expect_set_respawn_time()
+                .with(predicate::eq(123))
+                .times(1);
+            mock_game_entity
+        });
+
+        EngineEntityControl.set_weapon_respawn_time(123);
+    }
+}
