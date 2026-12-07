@@ -38,11 +38,10 @@ mod set_score_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_score_for_client_id_too_small(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_set_score(py, -1, 42);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_set_score(py, -1, 42);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -50,11 +49,10 @@ mod set_score_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_score_for_client_id_too_large(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_set_score(py, 666, 42);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_set_score(py, 666, 42);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -65,10 +63,9 @@ mod set_score_tests {
         let control = MemoryPlayerControl::default().with_player(2);
         let _control = replace_player_control(control.clone());
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_set_score(py, 2, 42));
-            assert_eq!(result.expect("result was not OK"), true);
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_set_score(py, 2, 42));
+        assert_eq!(result.expect("result was not OK"), true);
 
         assert_eq!(control.applied(), [(2, PlayerChange::Score(42))]);
     }
@@ -80,10 +77,9 @@ mod set_score_tests {
         let control = MemoryPlayerControl::default();
         let _control = replace_player_control(control.clone());
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_set_score(py, 2, 42));
-            assert_eq!(result.expect("result was not OK"), false);
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_set_score(py, 2, 42));
+        assert_eq!(result.expect("result was not OK"), false);
 
         assert_eq!(control.applied(), []);
     }

@@ -50,11 +50,10 @@ mod get_userinfo_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_userinfo_for_client_id_below_zero(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_get_userinfo(py, -1);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_get_userinfo(py, -1);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -62,11 +61,10 @@ mod get_userinfo_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn get_userinfo_for_client_id_above_max_clients(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_get_userinfo(py, 42);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_get_userinfo(py, 42);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 

@@ -62,12 +62,10 @@ mod slay_with_mod_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn slay_with_mod_for_client_id_too_small(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result =
-                    pyshinqlx_slay_with_mod(py, -1, meansOfDeath_t::MOD_TRIGGER_HURT as i32);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_slay_with_mod(py, -1, meansOfDeath_t::MOD_TRIGGER_HURT as i32);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -75,12 +73,10 @@ mod slay_with_mod_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn slay_with_mod_for_client_id_too_large(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result =
-                    pyshinqlx_slay_with_mod(py, 666, meansOfDeath_t::MOD_TRIGGER_HURT as i32);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_slay_with_mod(py, 666, meansOfDeath_t::MOD_TRIGGER_HURT as i32);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -88,11 +84,10 @@ mod slay_with_mod_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn slay_with_mod_for_invalid_means_of_death(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_slay_with_mod(py, 2, 12345);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_slay_with_mod(py, 2, 12345);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -103,12 +98,11 @@ mod slay_with_mod_tests {
         let control = MemoryEntityControl::default().with_entity(2);
         let _control = replace_entity_control(control.clone());
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| {
-                pyshinqlx_slay_with_mod(py, 2, meansOfDeath_t::MOD_PROXIMITY_MINE as i32)
-            });
-            assert_eq!(result.expect("result was not OK"), true);
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| {
+            pyshinqlx_slay_with_mod(py, 2, meansOfDeath_t::MOD_PROXIMITY_MINE as i32)
         });
+        assert_eq!(result.expect("result was not OK"), true);
 
         assert_eq!(
             control.calls(),
@@ -125,11 +119,9 @@ mod slay_with_mod_tests {
     fn slay_with_mod_for_entity_with_no_game_client(_pyshinqlx_setup: ()) {
         let _control = replace_entity_control(MemoryEntityControl::default());
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| {
-                pyshinqlx_slay_with_mod(py, 2, meansOfDeath_t::MOD_CRUSH as i32)
-            });
-            assert_eq!(result.expect("result was not OK"), false);
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result =
+            Python::attach(|py| pyshinqlx_slay_with_mod(py, 2, meansOfDeath_t::MOD_CRUSH as i32));
+        assert_eq!(result.expect("result was not OK"), false);
     }
 }

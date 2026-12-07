@@ -50,11 +50,10 @@ mod set_weapon_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_weapon_for_client_id_too_small(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_set_weapon(py, -1, weapon_t::WP_GRAPPLING_HOOK.into());
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_set_weapon(py, -1, weapon_t::WP_GRAPPLING_HOOK.into());
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -62,11 +61,10 @@ mod set_weapon_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_weapon_for_client_id_too_large(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_set_weapon(py, 666, weapon_t::WP_PROX_LAUNCHER.into());
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_set_weapon(py, 666, weapon_t::WP_PROX_LAUNCHER.into());
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -74,11 +72,10 @@ mod set_weapon_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_weapon_for_weapon_id_too_small(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_set_weapon(py, 2, -1);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_set_weapon(py, 2, -1);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -86,11 +83,10 @@ mod set_weapon_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_weapon_for_weapon_id_too_large(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_set_weapon(py, 2, 42);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_set_weapon(py, 2, 42);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -101,10 +97,9 @@ mod set_weapon_tests {
         let control = MemoryPlayerControl::default().with_player(2);
         let _control = replace_player_control(control.clone());
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_set_weapon(py, 2, weapon_t::WP_BFG.into()));
-            assert_eq!(result.expect("result was not OK"), true);
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_set_weapon(py, 2, weapon_t::WP_BFG.into()));
+        assert_eq!(result.expect("result was not OK"), true);
 
         assert_eq!(
             control.applied(),
@@ -119,10 +114,9 @@ mod set_weapon_tests {
         let control = MemoryPlayerControl::default();
         let _control = replace_player_control(control.clone());
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_set_weapon(py, 2, weapon_t::WP_HMG.into()));
-            assert_eq!(result.expect("result was not OK"), false);
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_set_weapon(py, 2, weapon_t::WP_HMG.into()));
+        assert_eq!(result.expect("result was not OK"), false);
 
         assert_eq!(control.applied(), []);
     }

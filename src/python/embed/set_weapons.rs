@@ -53,11 +53,10 @@ mod set_weapons_tests {
     fn set_weapons_for_client_id_too_small(_pyshinqlx_setup: ()) {
         let weapons = Weapons(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_set_weapons(py, -1, &weapons);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_set_weapons(py, -1, &weapons);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -67,11 +66,10 @@ mod set_weapons_tests {
     fn set_weapons_for_client_id_too_large(_pyshinqlx_setup: ()) {
         let weapons = Weapons(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_set_weapons(py, 666, &weapons);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_set_weapons(py, 666, &weapons);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -84,10 +82,9 @@ mod set_weapons_tests {
         let control = MemoryPlayerControl::default().with_player(2);
         let _control = replace_player_control(control.clone());
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_set_weapons(py, 2, &weapons));
-            assert_eq!(result.expect("result was not OK"), true);
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_set_weapons(py, 2, &weapons));
+        assert_eq!(result.expect("result was not OK"), true);
 
         assert_eq!(
             control.applied(),
@@ -107,10 +104,9 @@ mod set_weapons_tests {
         let control = MemoryPlayerControl::default();
         let _control = replace_player_control(control.clone());
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_set_weapons(py, 2, &weapons));
-            assert_eq!(result.expect("result was not OK"), false);
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_set_weapons(py, 2, &weapons));
+        assert_eq!(result.expect("result was not OK"), false);
 
         assert_eq!(control.applied(), []);
     }

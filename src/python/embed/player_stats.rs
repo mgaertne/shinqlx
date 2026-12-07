@@ -51,11 +51,10 @@ mod player_stats_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn player_stats_for_client_id_too_small(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_player_stats(py, -1);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_player_stats(py, -1);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -63,11 +62,10 @@ mod player_stats_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn player_stats_for_client_id_too_large(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_player_stats(py, 666);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_player_stats(py, 666);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -92,24 +90,23 @@ mod player_stats_tests {
                 Ok(mock_game_client)
             })
             .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_player_stats(py, 2));
+                let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+                let result = Python::attach(|py| pyshinqlx_player_stats(py, 2));
 
-                    assert_eq!(
-                        result
-                            .expect("result was not OK")
-                            .expect("result was not Some"),
-                        PlayerStats {
-                            score: 42,
-                            kills: 7,
-                            deaths: 9,
-                            damage_dealt: 5000,
-                            damage_taken: 4200,
-                            time: 123,
-                            ping: 9,
-                        }
-                    );
-                });
+                assert_eq!(
+                    result
+                        .expect("result was not OK")
+                        .expect("result was not Some"),
+                    PlayerStats {
+                        score: 42,
+                        kills: 7,
+                        deaths: 9,
+                        damage_dealt: 5000,
+                        damage_taken: 4200,
+                        time: 123,
+                        ping: 9,
+                    }
+                );
             });
     }
 
@@ -120,11 +117,10 @@ mod player_stats_tests {
         MockGameEntityBuilder::default()
             .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
             .run(predicate::always(), || {
-                MockEngineBuilder::default().with_max_clients(16).run(|| {
-                    let result = Python::attach(|py| pyshinqlx_player_stats(py, 2));
+                let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+                let result = Python::attach(|py| pyshinqlx_player_stats(py, 2));
 
-                    assert_eq!(result.expect("result was not OK"), None);
-                });
+                assert_eq!(result.expect("result was not OK"), None);
             });
     }
 }

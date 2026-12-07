@@ -43,11 +43,10 @@ mod set_privileges_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_privileges_for_client_id_too_small(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_set_privileges(py, -1, privileges_t::PRIV_MOD.0);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_set_privileges(py, -1, privileges_t::PRIV_MOD.0);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -55,11 +54,10 @@ mod set_privileges_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn set_privileges_for_client_id_too_large(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_set_privileges(py, 666, privileges_t::PRIV_MOD.0);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_set_privileges(py, 666, privileges_t::PRIV_MOD.0);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -78,10 +76,9 @@ mod set_privileges_tests {
         let control = MemoryPlayerControl::default().with_player(2);
         let _control = replace_player_control(control.clone());
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_set_privileges(py, 2, privileges.0));
-            assert_eq!(result.expect("result was not OK"), true);
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_set_privileges(py, 2, privileges.0));
+        assert_eq!(result.expect("result was not OK"), true);
 
         assert_eq!(
             control.applied(),
@@ -96,11 +93,10 @@ mod set_privileges_tests {
         let control = MemoryPlayerControl::default();
         let _control = replace_player_control(control.clone());
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result =
-                Python::attach(|py| pyshinqlx_set_privileges(py, 2, privileges_t::PRIV_NONE.0));
-            assert_eq!(result.expect("result was not OK"), false);
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result =
+            Python::attach(|py| pyshinqlx_set_privileges(py, 2, privileges_t::PRIV_NONE.0));
+        assert_eq!(result.expect("result was not OK"), false);
 
         assert_eq!(control.applied(), []);
     }

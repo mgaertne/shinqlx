@@ -67,11 +67,10 @@ mod kick_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn kick_with_client_id_below_zero(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_kick(py, -1, None);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_kick(py, -1, None);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -79,11 +78,10 @@ mod kick_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn kick_with_client_id_too_large(_pyshinqlx_setup: ()) {
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_kick(py, 42, None);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_kick(py, 42, None);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -108,11 +106,10 @@ mod kick_tests {
                 mock_client
             });
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_kick(py, 2, None);
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_kick(py, 2, None);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -138,10 +135,9 @@ mod kick_tests {
             .withf(|_client, reason| reason == "was kicked.")
             .times(1);
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_kick(py, 2, None));
-            assert!(result.is_ok());
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_kick(py, 2, None));
+        assert!(result.is_ok());
     }
 
     #[rstest]
@@ -166,10 +162,9 @@ mod kick_tests {
             .withf(|_client, reason| reason == "please go away!")
             .times(1);
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_kick(py, 2, Some("please go away!")));
-            assert!(result.is_ok());
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_kick(py, 2, Some("please go away!")));
+        assert!(result.is_ok());
     }
 
     #[rstest]
@@ -194,9 +189,8 @@ mod kick_tests {
             .withf(|_client, reason| reason == "was kicked.")
             .times(1);
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_kick(py, 2, Some("")));
-            assert!(result.is_ok());
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_kick(py, 2, Some("")));
+        assert!(result.is_ok());
     }
 }

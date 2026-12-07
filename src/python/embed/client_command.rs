@@ -59,11 +59,10 @@ mod client_command_tests {
         let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
         hook_ctx.expect().times(0);
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_client_command(py, -1, "asdf");
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_client_command(py, -1, "asdf");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -74,11 +73,10 @@ mod client_command_tests {
         let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
         hook_ctx.expect().times(0);
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            Python::attach(|py| {
-                let result = pyshinqlx_client_command(py, 42, "asdf");
-                assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-            });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        Python::attach(|py| {
+            let result = pyshinqlx_client_command(py, 42, "asdf");
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
         });
     }
 
@@ -105,10 +103,9 @@ mod client_command_tests {
             .withf(|client, cmd, &client_ok| client.is_some() && cmd == "asdf" && client_ok)
             .times(1);
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_client_command(py, 2, "asdf"));
-            assert_eq!(result.expect("result was not OK"), true);
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_client_command(py, 2, "asdf"));
+        assert_eq!(result.expect("result was not OK"), true);
     }
 
     #[rstest]
@@ -130,9 +127,8 @@ mod client_command_tests {
         let hook_ctx = mock_hooks::shinqlx_execute_client_command_context();
         hook_ctx.expect().times(0);
 
-        MockEngineBuilder::default().with_max_clients(16).run(|| {
-            let result = Python::attach(|py| pyshinqlx_client_command(py, 2, "asdf"));
-            assert_eq!(result.expect("result was not OK"), false);
-        });
+        let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
+        let result = Python::attach(|py| pyshinqlx_client_command(py, 2, "asdf"));
+        assert_eq!(result.expect("result was not OK"), false);
     }
 }
