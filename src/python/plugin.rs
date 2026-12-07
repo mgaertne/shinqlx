@@ -33,10 +33,6 @@ use super::{
     quoted_text, set_teamsize, shuffle, tempban, unban, unlock, unmute, unpause,
 };
 use crate::engine::types::{CS_VOTE_NO, CS_VOTE_YES};
-#[cfg(test)]
-use crate::hooks::mock_hooks::shinqlx_com_printf;
-#[cfg(not(test))]
-use crate::hooks::shinqlx_com_printf;
 
 /// Sends the message to everybody in the chat.
 pub(crate) fn chat(py: Python<'_>, msg: &str, limit: i32, delimiter: &str) -> PyResult<()> {
@@ -611,7 +607,7 @@ impl Plugin {
         let extracted_text = text.str()?.to_string();
         let printed_text = format!("{extracted_text}\n");
         cls.py().detach(|| {
-            shinqlx_com_printf(&printed_text);
+            let _ = composition::console().print_dispatched(&printed_text);
             Ok(())
         })
     }

@@ -1,8 +1,4 @@
-#[cfg(test)]
-use crate::hooks::mock_hooks::shinqlx_com_printf;
-#[cfg(not(test))]
-use crate::hooks::shinqlx_com_printf;
-use crate::python::prelude::*;
+use crate::{composition, python::prelude::*};
 
 /// Prints text on the console.
 #[pyfunction]
@@ -10,17 +6,16 @@ use crate::python::prelude::*;
 pub(crate) fn pyshinqlx_console_print(py: Python<'_>, text: &str) {
     py.detach(|| {
         let formatted_string = format!("{text}\n");
-        shinqlx_com_printf(formatted_string.as_str());
+        let _ = composition::console().print_dispatched(&formatted_string);
     })
 }
 
 #[cfg(test)]
 mod console_print_tests {
-    use mockall::predicate;
+    use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use crate::{
-        hooks::mock_hooks,
         python::{embed::pyshinqlx_console_print, prelude::*},
         test_prelude::*,
     };
@@ -29,11 +24,17 @@ mod console_print_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn console_print_forwards_to_ql_engine(_pyshinqlx_setup: ()) {
-        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
-        com_printf_ctx.expect().with(predicate::eq("asdf\n"));
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
 
         Python::attach(|py| {
             pyshinqlx_console_print(py, "asdf");
         });
+
+        assert_eq!(
+            console.printed(),
+            ["asdf
+"]
+        );
     }
 }

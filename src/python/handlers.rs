@@ -7069,7 +7069,6 @@ pub(crate) fn handle_console_print(py: Python<'_>, text: &str) -> Py<PyAny> {
 #[cfg(test)]
 mod handle_console_print_tests {
 
-    use mockall::predicate;
     use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
     use rstest::rstest;
     use tap::TapOptional;
@@ -7079,7 +7078,6 @@ mod handle_console_print_tests {
         try_handle_console_print,
     };
     use crate::{
-        hooks::mock_hooks,
         python::{
             ConsoleChannel, EVENT_DISPATCHERS,
             PythonReturnCodes::RET_STOP_EVENT,
@@ -7223,11 +7221,8 @@ mod handle_console_print_tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn try_handle_console_print_when_print_is_redirected(_pyshinqlx_setup: ()) {
-        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
-        com_printf_ctx
-            .expect()
-            .with(predicate::eq("asdf\n"))
-            .times(1);
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
 
         Python::attach(|py| {
             let console_channel = Py::new(py, ConsoleChannel::py_new(py, py.None().bind(py), None))
@@ -7266,6 +7261,7 @@ mod handle_console_print_tests {
                         .expect("this should not happen")
                 });
         });
+        assert_eq!(console.printed(), ["asdf\n"]);
     }
 
     #[rstest]

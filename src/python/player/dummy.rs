@@ -426,13 +426,12 @@ impl<'py> RconDummyPlayerMethods<'py> for Bound<'py, RconDummyPlayer> {
 #[cfg(test)]
 mod pyshinqlx_rcon_dummy_player_tests {
 
-    use mockall::predicate;
+    use pretty_assertions::assert_eq;
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
     use super::{RconDummyPlayer, RconDummyPlayerMethods};
     use crate::{
-        hooks::mock_hooks,
         python::{CONSOLE_CHANNEL, ConsoleChannel, PlayerMethods, prelude::*},
         test_prelude::*,
     };
@@ -560,11 +559,8 @@ assert(rcon_player.name == "RconDummyPlayer^7")
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn tell_with_console_channel_properly_initialized(_pyshinqlx_setup: ()) {
-        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
-        com_printf_ctx
-            .expect()
-            .with(predicate::eq("asdf\n"))
-            .times(1);
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
 
         Python::attach(|py| {
             let console_channel =
@@ -579,17 +575,15 @@ assert(rcon_player.name == "RconDummyPlayer^7")
             let result = rcon_dummy_player.tell("asdf", None);
             assert!(result.is_ok());
         });
+        assert_eq!(console.printed(), ["asdf\n"]);
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn tell_on_the_console_player_seen_as_a_player_reaches_the_console(_pyshinqlx_setup: ()) {
-        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
-        com_printf_ctx
-            .expect()
-            .with(predicate::eq("asdf\n"))
-            .times(1);
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
 
         Python::attach(|py| {
             let console_channel =
@@ -605,6 +599,7 @@ assert(rcon_player.name == "RconDummyPlayer^7")
             let result = PlayerMethods::tell(&player, "asdf", None);
             assert!(result.is_ok(), "{result:?}");
         });
+        assert_eq!(console.printed(), ["asdf\n"]);
     }
 
     #[rstest]
@@ -614,11 +609,8 @@ assert(rcon_player.name == "RconDummyPlayer^7")
         let owner = c"1234567890";
         let raw_cvar = owner.to_str().expect("test values are UTF-8");
 
-        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
-        com_printf_ctx
-            .expect()
-            .with(predicate::eq("asdf\n"))
-            .times(1);
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
 
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", raw_cvar));
         Python::attach(|py| {
@@ -642,5 +634,6 @@ assert player.tell("asdf") is None
             );
             assert!(result.is_ok(), "{result:?}");
         });
+        assert_eq!(console.printed(), ["asdf\n"]);
     }
 }

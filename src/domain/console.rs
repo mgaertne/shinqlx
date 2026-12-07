@@ -33,6 +33,10 @@ pub(crate) trait Console: Send + Sync {
 
     /// Prints the text on the server console.
     fn print(&self, text: &str) -> Result<(), ConsoleError>;
+
+    /// Prints the text like the game does: the `console_print` event of the plugins may veto or
+    /// change it first.
+    fn print_dispatched(&self, text: &str) -> Result<(), ConsoleError>;
 }
 
 #[cfg(test)]
@@ -116,6 +120,10 @@ pub(crate) mod memory {
         fn print(&self, text: &str) -> Result<(), ConsoleError> {
             self.printed.lock().push(text.to_owned());
             Ok(())
+        }
+
+        fn print_dispatched(&self, text: &str) -> Result<(), ConsoleError> {
+            self.print(text)
         }
     }
 }

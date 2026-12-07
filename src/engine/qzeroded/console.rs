@@ -16,6 +16,10 @@ use {
 
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
+#[cfg(test)]
+use crate::hooks::mock_hooks::shinqlx_com_printf;
+#[cfg(not(test))]
+use crate::hooks::shinqlx_com_printf;
 use crate::{
     MAIN_ENGINE,
     commands::cmd_py_command,
@@ -397,6 +401,11 @@ impl Console for EngineConsole {
     fn print(&self, text: &str) -> Result<(), ConsoleError> {
         with_main_engine(|main_engine| main_engine.com_printf(text))
     }
+
+    fn print_dispatched(&self, text: &str) -> Result<(), ConsoleError> {
+        shinqlx_com_printf(text);
+        Ok(())
+    }
 }
 
 /// Adapter of the command line port: the arguments of the command that the running engine parses,
@@ -459,7 +468,7 @@ mod engine_console_tests {
     use pretty_assertions::assert_eq;
 
     use super::{Console, ConsoleError, EngineConsole, cmd_py_command};
-    use crate::test_prelude::*;
+    use crate::{hooks::mock_hooks, test_prelude::*};
 
     #[test]
     #[serial]
@@ -530,6 +539,15 @@ mod engine_console_tests {
         MockEngineBuilder::default()
             .with_com_printf(predicate::eq("hi"), 1)
             .run(|| assert_eq!(EngineConsole.print("hi"), Ok(())));
+    }
+
+    #[test]
+    #[serial]
+    fn print_dispatched_hands_the_text_to_the_com_printf_hook() {
+        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
+        com_printf_ctx.expect().withf(|msg| msg == "hi").times(1);
+
+        assert_eq!(EngineConsole.print_dispatched("hi"), Ok(()));
     }
 }
 

@@ -1,4 +1,3 @@
-use mockall::predicate;
 use pretty_assertions::assert_eq;
 use pyo3::{
     IntoPyObjectExt,
@@ -17,7 +16,6 @@ use crate::{
     engine::types::{
         CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, clientState_t, cvar_flags, team_t,
     },
-    hooks::mock_hooks,
     python::{
         BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvoker,
         ConsoleChannel, EVENT_DISPATCHERS, PlayerInfo, PlayerList, PlayerRef, Plugin,
@@ -2229,11 +2227,8 @@ fn msg_for_blue_team_chat_channel(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn msg_for_console_channel(_pyshinqlx_setup: ()) {
-    let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
-    com_printf_ctx
-        .expect()
-        .withf(|msg| msg == "asdf\n")
-        .times(1);
+    let console = MemoryConsole::default();
+    let _console = replace_console(console.clone());
 
     Python::attach(|py| {
         let console_channel = Bound::new(py, ConsoleChannel::py_new(py, py.None().bind(py), None))
@@ -2250,6 +2245,7 @@ fn msg_for_console_channel(_pyshinqlx_setup: ()) {
         pyshinqlx_test_support::run_all_frame_tasks(py)
             .expect("running frame tasks returned an error");
     });
+    assert_eq!(console.printed(), ["asdf\n"]);
 }
 
 #[rstest]
@@ -2299,11 +2295,8 @@ fn msg_for_provided_channel(_pyshinqlx_setup: ()) {
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn console_prints_to_console(_pyshinqlx_setup: ()) {
-    let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
-    com_printf_ctx
-        .expect()
-        .with(predicate::eq("asdf\n"))
-        .times(1);
+    let console = MemoryConsole::default();
+    let _console = replace_console(console.clone());
 
     Python::attach(|py| {
         let result = Plugin::console(
@@ -2312,6 +2305,7 @@ fn console_prints_to_console(_pyshinqlx_setup: ()) {
         );
         assert!(result.is_ok());
     });
+    assert_eq!(console.printed(), ["asdf\n"]);
 }
 
 #[rstest]

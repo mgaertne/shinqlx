@@ -486,11 +486,10 @@ impl AbstractChannelMethods for Bound<'_, ConsoleChannel> {
 
 #[cfg(test)]
 mod console_channel_tests {
-    use mockall::predicate;
+    use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use crate::{
-        hooks::mock_hooks,
         python::{AbstractChannelMethods, ConsoleChannel, prelude::*},
         test_prelude::*,
     };
@@ -517,11 +516,8 @@ console_channel = shinqlx.ConsoleChannel()
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn reply_prints_text_to_console(_pyshinqlx_setup: ()) {
-        let com_printf_ctx = mock_hooks::shinqlx_com_printf_context();
-        com_printf_ctx
-            .expect()
-            .with(predicate::eq("asdf\n"))
-            .times(1);
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
 
         let result = Python::attach(|py| {
             let console_channel =
@@ -530,6 +526,11 @@ console_channel = shinqlx.ConsoleChannel()
             console_channel.reply("asdf", 100, " ")
         });
         assert!(result.is_ok());
+        assert_eq!(
+            console.printed(),
+            ["asdf
+"]
+        );
     }
 }
 
