@@ -1384,11 +1384,11 @@ fn initialize_cvars(py: Python<'_>) -> PyResult<()> {
 
 #[cfg(test)]
 mod initialize_cvars_tests {
-    use mockall::predicate;
+    use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use super::initialize_cvars;
-    use crate::{python::prelude::*, test_prelude::*};
+    use crate::{domain::cvar::CvarStore, python::prelude::*, test_prelude::*};
 
     #[rstest]
     #[case("qlx_owner", "-1")]
@@ -1420,29 +1420,15 @@ mod initialize_cvars_tests {
         #[case] cvar_value: &'static str,
         _pyshinqlx_setup: (),
     ) {
-        MockEngineBuilder::default()
-            .with_find_cvar(|_| true, |_| None, 1..)
-            .configure(|mock_engine| {
-                mock_engine
-                    .expect_get_cvar()
-                    .with(
-                        predicate::eq(cvar_name),
-                        predicate::eq(cvar_value),
-                        predicate::eq(Some(0)),
-                    )
-                    .times(1);
-                mock_engine.expect_get_cvar().with(
-                    predicate::ne(cvar_name),
-                    predicate::always(),
-                    predicate::always(),
-                );
-            })
-            .run(|| {
-                Python::attach(|py| {
-                    let result = initialize_cvars(py);
-                    assert!(result.is_ok());
-                });
-            });
+        let cvars = MemoryCvars::default();
+        let _cvars = replace_cvars(cvars.clone());
+
+        Python::attach(|py| {
+            assert!(initialize_cvars(py).is_ok());
+        });
+
+        assert_eq!(cvars.get(cvar_name), Ok(Some(cvar_value.to_owned())));
+        assert_eq!(cvars.flags_of(cvar_name), Some(0));
     }
 }
 
