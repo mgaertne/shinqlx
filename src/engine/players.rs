@@ -98,8 +98,8 @@ mod engine_players_tests {
 
     use super::{EnginePlayers, Players, PlayersError};
     use crate::{
-        domain::players::{CLIENT_ACTIVE, CLIENT_FREE},
-        engine::types::{clientState_t, weapon_t},
+        domain::players::{CLIENT_ACTIVE, CLIENT_FREE, ClientView, EntityView},
+        engine::types::{clientState_t, privileges_t, team_t, weapon_t},
         prelude::*,
         python::{Holdable, pyshinqlx_test_support},
         test_prelude::*,
@@ -221,6 +221,62 @@ mod engine_players_tests {
 
         assert_eq!(EnginePlayers.state(2), None);
         assert_eq!(EnginePlayers.stats(2), None);
+    }
+
+    #[test]
+    #[serial]
+    fn the_client_comes_from_the_slot_of_the_engine() {
+        let mut mock_client = MockClient::new();
+        mock_client
+            .expect_get_state()
+            .return_const(clientState_t::CS_ACTIVE);
+        mock_client
+            .expect_get_user_info()
+            .returning(|| r"\name\Mynx".into());
+        mock_client.expect_get_steam_id().return_const(1234u64);
+        let from_ctx = MockClient::from_context();
+        from_ctx
+            .expect()
+            .with(predicate::eq(2))
+            .return_once_st(|_| mock_client);
+
+        assert_eq!(
+            EnginePlayers.client(2),
+            Some(ClientView {
+                connection_state: CLIENT_ACTIVE,
+                user_info: r"\name\Mynx".to_owned(),
+                steam_id: 1234,
+            })
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn the_entity_comes_from_the_game_entity_of_the_slot() {
+        let mut mock_game_entity = MockGameEntity::new();
+        mock_game_entity
+            .expect_get_player_name()
+            .returning(|| "Mynx".to_owned());
+        mock_game_entity
+            .expect_get_team()
+            .return_const(team_t::TEAM_RED);
+        mock_game_entity
+            .expect_get_privileges()
+            .return_const(privileges_t::PRIV_ADMIN);
+        let from_ctx = MockGameEntity::from_context();
+        from_ctx
+            .expect()
+            .with(predicate::eq(2))
+            .return_once_st(|_| mock_game_entity);
+
+        assert_eq!(
+            EnginePlayers.entity(2),
+            Some(EntityView {
+                name: "Mynx".to_owned(),
+                team: team_t::TEAM_RED.0,
+                privileges: privileges_t::PRIV_ADMIN.0,
+            })
+        );
     }
 
     #[test]

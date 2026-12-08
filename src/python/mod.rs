@@ -1726,6 +1726,98 @@ impl Scripting for PythonScripting {
 }
 
 #[cfg(test)]
+mod python_adapter_tests {
+    use alloc::borrow::Cow;
+
+    use pretty_assertions::assert_eq;
+
+    use super::{PythonGameEvents, PythonInitializationError, PythonScripting};
+    use crate::{
+        domain::{game_events::GameEvents, scripting::Scripting},
+        test_prelude::*,
+    };
+
+    #[test]
+    #[serial]
+    fn the_scripting_reports_and_refuses_by_its_state() {
+        {
+            let _initialized = python_initialized(false);
+
+            assert!(!PythonScripting.is_initialized());
+            assert_eq!(
+                PythonScripting.reload(),
+                Err(PythonInitializationError::NotInitializedError)
+            );
+        }
+        let _initialized = python_initialized(true);
+
+        assert!(PythonScripting.is_initialized());
+        assert_eq!(
+            PythonScripting.initialize(),
+            Err(PythonInitializationError::AlreadyInitialized)
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn the_game_events_pass_everything_on_while_python_is_not_initialized() {
+        let _initialized = python_initialized(false);
+        let events = PythonGameEvents;
+
+        events.rcon("!version");
+        events.client_loaded(7);
+        events.client_disconnect(7, "ragequit");
+        events.new_game(false);
+        events.frame();
+        events.client_spawn(7);
+        events.kamikaze_use(7);
+        events.weapon_fired(7, 5);
+        events.objective(7, "capture", 1);
+        events.medal(7, "IMPRESSIVE", 2);
+        events.stats_feed();
+        events.flag_status(1, 1, Some(7));
+        events.cvar_changed("sv_hostname", "old", "new");
+        events.item_pickup(7, 42, "item_armor_body");
+        events.kamikaze_explode(7, true);
+        events.damage(7, Some(42), 50, 4, 2);
+
+        assert_eq!(
+            events.client_command(7, "say hi"),
+            Some(Cow::Borrowed("say hi"))
+        );
+        assert_eq!(
+            events.server_command(Some(7), "cp hi"),
+            Some(Cow::Borrowed("cp hi"))
+        );
+        assert_eq!(
+            events.set_configstring(3, "value"),
+            Some(Cow::Borrowed("value"))
+        );
+        assert_eq!(events.console_print("text"), Some(Cow::Borrowed("text")));
+        assert_eq!(events.client_connect(7, false), None);
+        assert!(events.item_touch(7, 42, "item_armor_body"));
+    }
+
+    #[cfg(feature = "demo-recording")]
+    #[test]
+    #[serial]
+    fn finished_recordings_are_not_told_while_python_is_not_initialized() {
+        use ql_sqx::sidecar::Sidecar;
+
+        use crate::demo_capture::catalog::RecordingInfo;
+
+        let _initialized = python_initialized(false);
+
+        PythonGameEvents.demo_finished(&RecordingInfo {
+            name: "finished".into(),
+            path: "/nowhere/finished.dm_sqx".into(),
+            size: 1,
+            sidecar: Sidecar::default(),
+        });
+    }
+}
+
+#[cfg(test)]
 mod pyshinqlx_tests {
     use core::sync::atomic::Ordering;
 
