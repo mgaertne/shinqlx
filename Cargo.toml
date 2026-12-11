@@ -145,7 +145,7 @@ criterion-macro = { version = ">=0.4", default-features = false }
 is_terminal_polyfill = { version = ">=1.70", default-features = false }
 
 [features]
-default = ["alloc", "steam-query-limit", "zmq-rcon-fix"]
+default = ["alloc", "steam-query-limit", "zmq-rcon-fix", "target-push-fix"]
 # use jemalloc (mimalloc on Windows) as global allocator instead of the system allocator
 alloc = ["dep:tikv-jemallocator", "dep:mimalloc"]
 # rate limit for server queries (A2S_INFO, A2S_PLAYER, A2S_RULES) against reflection and flood attacks
@@ -162,8 +162,10 @@ zmq-stats = ["dep:arzmq", "dep:async-io", "dep:futures"]
 race-hooks = []
 # keep the bots from routing into the cache slot of areas without a cluster, which crashes the server in the botlib of the engine
 botlib-route-fix = []
-# clientkick-fix, zmq-rcon-fix, steam-query-limit and botlib-route-fix
-patches = ["clientkick-fix", "zmq-rcon-fix", "steam-query-limit", "botlib-route-fix"]
+# drop sounds without a sound index, which target_push entities of converted Quake 3 maps send and clients can crash on
+target-push-fix = []
+# clientkick-fix, zmq-rcon-fix, steam-query-limit, botlib-route-fix and target-push-fix
+patches = ["clientkick-fix", "zmq-rcon-fix", "steam-query-limit", "botlib-route-fix", "target-push-fix"]
 # server side recording of demos, experimental
 demo-recording = ["dep:ql_sqx"]
 # expose internals to the benchmarks, not meant for production builds

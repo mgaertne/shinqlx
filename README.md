@@ -126,7 +126,8 @@ exec $basepath/run_server_shinqlx.sh \
 |---------------------|---------|-----------------------------------------------------------------------------------|
 | `alloc`             | yes     | jemalloc (mimalloc on Windows) as global allocator                                |
 | `steam-query-limit` | yes     | rate limit for server queries against reflection and floods                       |
-| `patches`           | no      | enables `clientkick-fix`, `zmq-rcon-fix`, `steam-query-limit` and `botlib-route-fix` |
+| `target-push-fix`   | yes     | drops sounds without a sound index, which `target_push` entities of converted Quake 3 maps send and clients can crash on |
+| `patches`           | no      | enables `clientkick-fix`, `zmq-rcon-fix`, `steam-query-limit`, `botlib-route-fix` and `target-push-fix` |
 | `botlib-route-fix`  | no      | keeps the bots from routing into a cache slot of the botlib that crashes the server (routes to areas without a cluster) |
 | `race-hooks`        | no      | race maps: touching a start point again keeps the run time, `target_init` triggers honour their KEEP* spawnflags, experimental |
 | `clientkick-fix`    | no      | patch for the callvote clientkick lookup in `qagame`, experimental                |

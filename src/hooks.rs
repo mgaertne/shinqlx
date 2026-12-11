@@ -12,6 +12,8 @@ use tap::{Conv, TapFallible, TapOptional, TryConv};
 
 #[cfg(feature = "demo-recording")]
 use crate::engine::ClientThinkOriginal;
+#[cfg(feature = "target-push-fix")]
+use crate::engine::SoundOriginal;
 #[cfg(feature = "zmq-rcon-fix")]
 use crate::fixes::zmq_rcon;
 use crate::{
@@ -890,6 +892,20 @@ pub(crate) extern "C" fn shinqlx_stats_flag_status(
     });
 }
 
+/// Drops sounds without a sound index, on which clients try to load a sound with an empty name.
+///
+/// The game module sends one for every `target_push` without the `BOUNCEPAD` spawnflag.
+#[cfg(feature = "target-push-fix")]
+pub(crate) extern "C" fn shinqlx_g_sound(ent: *mut gentity_t, channel: c_int, sound_index: c_int) {
+    if sound_index == 0 {
+        cold_path();
+        return;
+    }
+    MAIN_ENGINE.load().as_ref().tap_some(|main_engine| {
+        main_engine.g_sound(ent, channel, sound_index);
+    });
+}
+
 thread_local! {
     static REPORTING_CVAR_CHANGE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
@@ -1144,6 +1160,8 @@ mod stats_hook_tests {
 
     use rstest::rstest;
 
+    #[cfg(feature = "target-push-fix")]
+    use super::shinqlx_g_sound;
     use super::{shinqlx_stats_flag_status, shinqlx_stats_medal};
     use crate::{
         engine::types::{GEntityBuilder, gentity_t},
@@ -1165,6 +1183,38 @@ mod stats_hook_tests {
     #[serial]
     fn stats_medal_with_no_main_engine() {
         shinqlx_stats_medal(ptr::null_mut(), c"IMPRESSIVE".as_ptr(), 1);
+    }
+
+    #[cfg(feature = "target-push-fix")]
+    #[test]
+    #[serial]
+    fn g_sound_with_no_main_engine() {
+        shinqlx_g_sound(ptr::null_mut(), 0, 4);
+    }
+
+    #[cfg(feature = "target-push-fix")]
+    #[rstest]
+    #[serial]
+    fn g_sound_with_a_sound_index_is_forwarded() {
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine
+                    .expect_g_sound()
+                    .withf(|_, &channel, &sound_index| channel == 3 && sound_index == 4)
+                    .times(1);
+            })
+            .run(|| shinqlx_g_sound(ptr::null_mut(), 3, 4));
+    }
+
+    #[cfg(feature = "target-push-fix")]
+    #[rstest]
+    #[serial]
+    fn g_sound_without_a_sound_index_is_dropped() {
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine.expect_g_sound().times(0);
+            })
+            .run(|| shinqlx_g_sound(ptr::null_mut(), 0, 0));
     }
 
     #[test]

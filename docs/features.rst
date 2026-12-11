@@ -19,6 +19,8 @@ feature                         default what it does
 ``alloc``                       yes     jemalloc (mimalloc on Windows) as global allocator
 ``steam-query-limit``           yes     rate limit for server queries against reflection and floods
 ``zmq-rcon-fix``                yes     protects the server against dead ZMQ RCON clients
+``target-push-fix``             yes     keeps ``target_push`` entities of converted Quake 3 maps
+                                        from crashing clients
 :ref:`feature-demo-recording`   no      records matches, to be converted to demos
 :ref:`feature-race-hooks`       no      changes what start points and ``target_init`` triggers of
                                         race maps do
@@ -28,7 +30,8 @@ feature                         default what it does
 ``botlib-route-fix``            no      keeps the bots from crashing the server with a route to
                                         an area without a cluster
 ``patches``                     no      ``clientkick-fix``, ``zmq-rcon-fix``,
-                                        ``steam-query-limit`` and ``botlib-route-fix``
+                                        ``steam-query-limit``, ``botlib-route-fix`` and
+                                        ``target-push-fix``
 =============================== ======= ===========================================================
 
 .. _features-install:

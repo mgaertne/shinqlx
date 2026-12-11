@@ -106,6 +106,8 @@ pub(crate) struct EntityCallbacks {
     pub(crate) fire_weapon: extern "C" fn(*mut gentity_t),
     pub(crate) stats_medal: extern "C" fn(*mut gentity_t, *const c_char, c_int),
     pub(crate) stats_flag_status: extern "C" fn(c_int, c_int, *mut gentity_t),
+    #[cfg(feature = "target-push-fix")]
+    pub(crate) g_sound: extern "C" fn(*mut gentity_t, c_int, c_int),
 }
 
 pub(crate) struct ItemCallbacks {

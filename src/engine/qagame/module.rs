@@ -290,6 +290,8 @@ mod vm_functions_tests {
     use pretty_assertions::assert_eq;
 
     use super::{QuakeLiveEngineError, VmFunctions};
+    #[cfg(feature = "target-push-fix")]
+    use crate::engine::mock_quake_functions::G_Sound;
     #[cfg(feature = "demo-recording")]
     use crate::hooks::shinqlx_g_clientthink;
     use crate::{
@@ -338,6 +340,8 @@ mod vm_functions_tests {
                 stats_flag_status_orig: address_of(G_StatsFlagStatus as *const ()),
                 g_start_kamikaze_orig: address_of(G_StartKamikaze as *const ()),
                 g_free_entity_orig: address_of(G_FreeEntity as *const ()),
+                #[cfg(feature = "target-push-fix")]
+                g_sound_orig: address_of(G_Sound as *const ()),
                 ..Default::default()
             },
             item: ItemFunctions {
@@ -362,6 +366,8 @@ mod vm_functions_tests {
             &vm_functions.item.drop_item_orig,
             &vm_functions.entity.g_start_kamikaze_orig,
             &vm_functions.entity.g_free_entity_orig,
+            #[cfg(feature = "target-push-fix")]
+            &vm_functions.entity.g_sound_orig,
             &vm_functions.game.g_init_game_orig,
             &vm_functions.game.g_run_frame_orig,
         ];
@@ -373,6 +379,8 @@ mod vm_functions_tests {
         assert!(vm_functions.entity.g_start_kamikaze_detour.load().is_none());
         assert!(vm_functions.game.client_spawn_detour.load().is_none());
         assert!(vm_functions.entity.g_damage_detour.load().is_none());
+        #[cfg(feature = "target-push-fix")]
+        assert!(vm_functions.entity.g_sound_detour.load().is_none());
     }
 
     #[test]
@@ -470,6 +478,15 @@ mod vm_functions_tests {
             vm_functions
                 .item
                 .touch_item_detour
+                .load()
+                .as_ref()
+                .is_some_and(|detour| detour.is_enabled())
+        );
+        #[cfg(feature = "target-push-fix")]
+        assert!(
+            vm_functions
+                .entity
+                .g_sound_detour
                 .load()
                 .as_ref()
                 .is_some_and(|detour| detour.is_enabled())

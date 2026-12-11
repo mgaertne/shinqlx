@@ -27,8 +27,11 @@
 //!   `qlx_steamQueryRate`, `qlx_steamQueryBurst` and `qlx_steamQueryGlobalRate`; the rules query has its own limits
 //!   in `qlx_steamQueryRulesRate`, `qlx_steamQueryRulesBurst` and `qlx_steamQueryRulesGlobalRate`, and
 //!   `qlx_steamQueryDropRules` drops it.
-//! * `patches`: enables `clientkick-fix`, `zmq-rcon-fix`, `steam-query-limit` and `botlib-route-fix`. Disabled by
-//!   default as a group, `zmq-rcon-fix` and `steam-query-limit` are part of the default features on their own.
+//! * `patches`: enables `clientkick-fix`, `zmq-rcon-fix`, `steam-query-limit`, `botlib-route-fix` and
+//!   `target-push-fix`. Disabled by default as a group, `zmq-rcon-fix`, `steam-query-limit` and `target-push-fix` are
+//!   part of the default features on their own.
+//! * `target-push-fix` (default): drops sounds without a sound index. The game sends one for every `target_push`
+//!   without the `BOUNCEPAD` spawnflag, as converted Quake 3 maps have them, and clients can crash on it.
 //! * `botlib-route-fix`: keeps the bots from crashing the server in the botlib of the engine. A route to an area
 //!   without a cluster leaves a cache without data in the slot of the first area of cluster 1, and `AAS_PredictRoute`
 //!   (`bot_predictobstacles`) reads reachabilities behind its end. The replacement of `AAS_AreaRouteToGoalArea` reports

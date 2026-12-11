@@ -120,6 +120,10 @@ mockall::mock! {
     impl StatsFlagStatusOriginal for QuakeEngine {
         fn stats_flag_status(&self, team: c_int, status: c_int, carrier: *mut gentity_t);
     }
+    #[cfg(feature = "target-push-fix")]
+    impl SoundOriginal for QuakeEngine {
+        fn g_sound(&self, ent: *mut gentity_t, channel: c_int, sound_index: c_int);
+    }
     impl TouchItem for QuakeEngine {
         fn touch_item(&self, item: *mut gentity_t, toucher: *mut gentity_t, trace: *mut trace_t);
     }
@@ -920,6 +924,14 @@ pub(crate) mod quake_functions {
         _carrier: *mut gentity_t,
     ) {
     }
+
+    #[allow(
+        unused_attributes,
+        non_snake_case,
+        reason = "mock stand-in for the engine function of the same C name"
+    )]
+    #[cfg(all(feature = "target-push-fix", not(tarpaulin_include)))]
+    pub(crate) extern "C" fn G_Sound(_ent: *mut gentity_t, _channel: c_int, _sound_index: c_int) {}
 
     #[allow(
         unused_attributes,

@@ -34,6 +34,8 @@ pub(crate) use instance::QuakeLiveEngine;
 pub(crate) use level::EngineLevel;
 pub(crate) use player_control::EnginePlayerControl;
 pub(crate) use players::EnginePlayers;
+#[cfg(feature = "target-push-fix")]
+pub(crate) use qagame::entity::SoundOriginal;
 #[cfg(feature = "demo-recording")]
 pub(crate) use qagame::game::ClientThinkOriginal;
 use qagame::module::VmFunctions;

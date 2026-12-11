@@ -144,6 +144,26 @@ impl StatsFlagStatusOriginal for QuakeLiveEngine {
     }
 }
 
+#[cfg(feature = "target-push-fix")]
+pub(crate) trait SoundOriginal {
+    /// Lets the game module send the sound of the entity to the clients with the original function.
+    fn g_sound(&self, ent: *mut gentity_t, channel: c_int, sound_index: c_int);
+}
+
+#[cfg(feature = "target-push-fix")]
+impl SoundOriginal for QuakeLiveEngine {
+    fn g_sound(&self, ent: *mut gentity_t, channel: c_int, sound_index: c_int) {
+        self.vm_functions
+            .entity
+            .g_sound_detour
+            .load()
+            .as_ref()
+            .tap_some(|detour| {
+                detour.call(ent, channel, sound_index);
+            });
+    }
+}
+
 pub(crate) trait TouchItem {
     /// Lets the game module process the touch of the item with the original function.
     fn touch_item(&self, item: *mut gentity_t, toucher: *mut gentity_t, trace: *mut trace_t);
@@ -614,6 +634,8 @@ pub(in crate::engine) struct EntityFunctions {
     pub(in crate::engine) g_start_kamikaze_orig: AtomicUsize,
     pub(in crate::engine) g_free_entity_orig: AtomicUsize,
     pub(in crate::engine) spawn_from_vars_orig: AtomicUsize,
+    #[cfg(feature = "target-push-fix")]
+    pub(in crate::engine) g_sound_orig: AtomicUsize,
     #[cfg(feature = "race-hooks")]
     pub(in crate::engine) race_point_touch_orig: AtomicUsize,
 
@@ -622,6 +644,8 @@ pub(in crate::engine) struct EntityFunctions {
     pub(in crate::engine) fire_weapon_detour: ArcSwapOption<FireWeaponDetourType>,
     pub(in crate::engine) stats_medal_detour: ArcSwapOption<StatsMedalDetourType>,
     pub(in crate::engine) stats_flag_status_detour: ArcSwapOption<StatsFlagStatusDetourType>,
+    #[cfg(feature = "target-push-fix")]
+    pub(in crate::engine) g_sound_detour: ArcSwapOption<GSoundDetourType>,
 }
 
 impl EntityFunctions {
@@ -645,6 +669,8 @@ impl EntityFunctions {
                 QuakeLiveFunction::G_SpawnGEntityFromSpawnVars,
                 &self.spawn_from_vars_orig,
             ),
+            #[cfg(feature = "target-push-fix")]
+            (QuakeLiveFunction::G_Sound, &self.g_sound_orig),
             #[cfg(feature = "race-hooks")]
             (
                 QuakeLiveFunction::RacePointTouch,
@@ -722,6 +748,17 @@ impl EntityFunctions {
             "stats flag status",
         );
 
+        #[cfg(feature = "target-push-fix")]
+        {
+            let g_sound_orig = self.g_sound_orig.load(Ordering::Acquire);
+            // SAFETY: the address was found in the engine and has the signature of the function type.
+            let g_sound_func =
+                unsafe { function_at::<extern "C" fn(*mut gentity_t, c_int, c_int)>(g_sound_orig) };
+            let g_sound_detour = QuakeLiveFunction::G_Sound
+                .create_and_enable_generic_detour(g_sound_func, callbacks.g_sound)?;
+            replace_detour(&self.g_sound_detour, g_sound_detour, "sound");
+        }
+
         Ok(())
     }
 
@@ -735,6 +772,8 @@ impl EntityFunctions {
             &self.g_start_kamikaze_orig,
             &self.g_free_entity_orig,
             &self.spawn_from_vars_orig,
+            #[cfg(feature = "target-push-fix")]
+            &self.g_sound_orig,
             #[cfg(feature = "race-hooks")]
             &self.race_point_touch_orig,
         ];
@@ -789,6 +828,17 @@ impl EntityFunctions {
                 // SAFETY: the detour was created from a function address of the engine and is only disabled while it is enabled.
                 let _ = unsafe { detour.disable() }.tap_err(|e| {
                     error!(target: "shinqlx", func = "unhook"; "error when disabling stats flag status detour: {e}");
+                });
+            });
+
+        #[cfg(feature = "target-push-fix")]
+        self.g_sound_detour
+            .swap(None)
+            .filter(|detour| detour.is_enabled())
+            .tap_some(|detour| {
+                // SAFETY: the detour was created from a function address of the engine and is only disabled while it is enabled.
+                let _ = unsafe { detour.disable() }.tap_err(|e| {
+                    error!(target: "shinqlx", func = "unhook"; "error when disabling sound detour: {e}");
                 });
             });
     }
@@ -993,6 +1043,9 @@ fn replace_detour<T: Function>(
 }
 
 pub(in crate::engine) type GStartKamikazeDetourType = TypedDetour<extern "C" fn(*mut gentity_t)>;
+#[cfg(feature = "target-push-fix")]
+pub(in crate::engine) type GSoundDetourType =
+    TypedDetour<extern "C" fn(*mut gentity_t, c_int, c_int)>;
 pub(in crate::engine) type GDamageDetourType = TypedDetour<
     extern "C" fn(
         *mut gentity_t,

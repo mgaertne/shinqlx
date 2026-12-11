@@ -15,6 +15,8 @@ use crate::hooks::mock_hooks::shinqlx_set_configstring;
 use crate::hooks::shinqlx_cvar_get;
 #[cfg(feature = "demo-recording")]
 use crate::hooks::shinqlx_g_clientthink;
+#[cfg(feature = "target-push-fix")]
+use crate::hooks::shinqlx_g_sound;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_set_configstring;
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
@@ -108,6 +110,8 @@ pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
         fire_weapon: shinqlx_fire_weapon,
         stats_medal: shinqlx_stats_medal,
         stats_flag_status: shinqlx_stats_flag_status,
+        #[cfg(feature = "target-push-fix")]
+        g_sound: shinqlx_g_sound,
     },
     item: ItemCallbacks {
         touch_item: shinqlx_touch_item,

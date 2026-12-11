@@ -6,6 +6,11 @@ Changes since 0.9.1.
 
 ### shinqlx
 
+* **New feature `target-push-fix` (default, part of `patches`):** a fix for converted Quake 3 maps. A `target_push`
+  without the `BOUNCEPAD` spawnflag made the server send a sound without a sound index to the clients, which then tried
+  to load a sound with an empty name and could crash. Quake 3 plays `windfly.wav` there; the game module of Quake Live
+  lost that branch. The feature drops every sound without an index (hook on `G_Sound`), so such a push works and stays
+  silent.
 * **New feature `botlib-route-fix` (not in the default features, part of `patches`):** the server could crash while
   bots played, on every map with bots, most often with bots only. The botlib of the engine keeps its routing caches
   in `clusterareacache[cluster][area]`; cluster 0 holds the areas outside of every cluster and has no areas, so its
