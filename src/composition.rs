@@ -138,118 +138,132 @@ pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
     initialize_scripting,
 };
 
-static CONSOLE: LazyLock<ArcSwap<Arc<dyn Console>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineConsole)));
+/// The adapter behind a port: the one of the running engine unless a test replaced it.
+struct Port<T: ?Sized> {
+    #[cfg(test)]
+    engine: Arc<T>,
+    // arc_swap cannot hold an unsized value itself, so the adapter sits in a second Arc.
+    current: ArcSwap<Arc<T>>,
+}
+
+impl<T: ?Sized> Port<T> {
+    fn new(engine: Arc<T>) -> Self {
+        Self {
+            #[cfg(test)]
+            engine: Arc::clone(&engine),
+            current: ArcSwap::from_pointee(engine),
+        }
+    }
+
+    fn get(&self) -> Arc<T> {
+        Arc::clone(&**self.current.load())
+    }
+
+    #[cfg(test)]
+    fn replace(&'static self, adapter: Arc<T>) -> Reset<T> {
+        self.current.store(Arc::new(adapter));
+        Reset(self)
+    }
+}
+
+/// Puts the adapter of the engine back in its port when it is dropped.
+#[cfg(test)]
+pub(crate) struct Reset<T: ?Sized + 'static>(&'static Port<T>);
+
+#[cfg(test)]
+impl<T: ?Sized> Drop for Reset<T> {
+    fn drop(&mut self) {
+        self.0.current.store(Arc::new(Arc::clone(&self.0.engine)));
+    }
+}
+
+static CONSOLE: LazyLock<Port<dyn Console>> = LazyLock::new(|| Port::new(Arc::new(EngineConsole)));
 
 /// The console of the server; the adapter of the running engine unless a test replaced it.
 pub(crate) fn console() -> Arc<dyn Console> {
-    Arc::clone(&**CONSOLE.load())
+    CONSOLE.get()
 }
 
 /// Puts `console` in place of the console of the engine until the returned guard is dropped.
 #[cfg(test)]
 pub(crate) fn replace_console(console: MemoryConsole) -> ConsoleReset {
-    CONSOLE.store(Arc::new(Arc::new(console.clone())));
-    ConsoleReset(console)
+    ConsoleReset {
+        _reset: CONSOLE.replace(Arc::new(console.clone())),
+        console,
+    }
 }
 
 /// Resets the console on drop and checks the commands the memory console was told to expect.
 #[cfg(test)]
-pub(crate) struct ConsoleReset(MemoryConsole);
+pub(crate) struct ConsoleReset {
+    console: MemoryConsole,
+    _reset: Reset<dyn Console>,
+}
 
 #[cfg(test)]
 impl Drop for ConsoleReset {
     fn drop(&mut self) {
-        CONSOLE.store(Arc::new(Arc::new(EngineConsole)));
         if !std::thread::panicking() {
-            self.0.assert_expected();
+            self.console.assert_expected();
         }
     }
 }
 
-static COMMAND_LINE: LazyLock<ArcSwap<Arc<dyn CommandLine>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineCommandLine)));
+static COMMAND_LINE: LazyLock<Port<dyn CommandLine>> =
+    LazyLock::new(|| Port::new(Arc::new(EngineCommandLine)));
 
 /// The arguments of the running console command; the adapter of the running engine unless a test
 /// replaced it.
 pub(crate) fn command_line() -> Arc<dyn CommandLine> {
-    Arc::clone(&**COMMAND_LINE.load())
+    COMMAND_LINE.get()
 }
 
 /// Puts `command_line` in place of the command line of the engine until the returned guard is
 /// dropped.
 #[cfg(test)]
 pub(crate) fn replace_command_line(command_line: MemoryCommandLine) -> CommandLineReset {
-    COMMAND_LINE.store(Arc::new(Arc::new(command_line)));
-    CommandLineReset
+    COMMAND_LINE.replace(Arc::new(command_line))
 }
 
 #[cfg(test)]
-pub(crate) struct CommandLineReset;
+pub(crate) type CommandLineReset = Reset<dyn CommandLine>;
 
-#[cfg(test)]
-impl Drop for CommandLineReset {
-    fn drop(&mut self) {
-        COMMAND_LINE.store(Arc::new(Arc::new(EngineCommandLine)));
-    }
-}
-
-static CONFIGSTRINGS: LazyLock<ArcSwap<Arc<dyn ConfigstringStore>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineConfigstrings)));
+static CONFIGSTRINGS: LazyLock<Port<dyn ConfigstringStore>> =
+    LazyLock::new(|| Port::new(Arc::new(EngineConfigstrings)));
 
 /// The configstrings of the server; the adapter of the running engine unless a test replaced it.
 pub(crate) fn configstrings() -> Arc<dyn ConfigstringStore> {
-    Arc::clone(&**CONFIGSTRINGS.load())
+    CONFIGSTRINGS.get()
 }
 
 /// Puts `store` in place of the configstrings of the engine until the returned guard is dropped.
 #[cfg(test)]
-pub(crate) fn replace_configstrings(store: impl ConfigstringStore + 'static) -> ConfigstringsReset {
-    CONFIGSTRINGS.store(Arc::new(Arc::new(store)));
-    ConfigstringsReset
+pub(crate) fn replace_configstrings(
+    store: impl ConfigstringStore + 'static,
+) -> Reset<dyn ConfigstringStore> {
+    CONFIGSTRINGS.replace(Arc::new(store))
 }
 
-#[cfg(test)]
-pub(crate) struct ConfigstringsReset;
-
-#[cfg(test)]
-impl Drop for ConfigstringsReset {
-    fn drop(&mut self) {
-        CONFIGSTRINGS.store(Arc::new(Arc::new(EngineConfigstrings)));
-    }
-}
-
-static GAME_EVENTS: LazyLock<ArcSwap<Arc<dyn GameEvents>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(PythonGameEvents)));
+static GAME_EVENTS: LazyLock<Port<dyn GameEvents>> =
+    LazyLock::new(|| Port::new(Arc::new(PythonGameEvents)));
 
 /// The events of the game; the Python plugins unless a test replaced them.
 pub(crate) fn game_events() -> Arc<dyn GameEvents> {
-    Arc::clone(&**GAME_EVENTS.load())
+    GAME_EVENTS.get()
 }
 
 /// Puts `events` in place of the Python plugins until the returned guard is dropped.
 #[cfg(test)]
-pub(crate) fn replace_game_events(events: impl GameEvents + 'static) -> GameEventsReset {
-    GAME_EVENTS.store(Arc::new(Arc::new(events)));
-    GameEventsReset
+pub(crate) fn replace_game_events(events: impl GameEvents + 'static) -> Reset<dyn GameEvents> {
+    GAME_EVENTS.replace(Arc::new(events))
 }
 
-#[cfg(test)]
-pub(crate) struct GameEventsReset;
-
-#[cfg(test)]
-impl Drop for GameEventsReset {
-    fn drop(&mut self) {
-        GAME_EVENTS.store(Arc::new(Arc::new(PythonGameEvents)));
-    }
-}
-
-static SCRIPTING: LazyLock<ArcSwap<Arc<dyn Scripting>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(PythonScripting)));
+static SCRIPTING: LazyLock<Port<dyn Scripting>> =
+    LazyLock::new(|| Port::new(Arc::new(PythonScripting)));
 
 /// The scripting layer of the server; the Python interpreter unless a test replaced it.
 pub(crate) fn scripting() -> Arc<dyn Scripting> {
-    Arc::clone(&**SCRIPTING.load())
+    SCRIPTING.get()
 }
 
 /// Starts the scripting layer for the engine, which asks for it once its commands are registered.
@@ -259,102 +273,59 @@ fn initialize_scripting() -> Result<(), PythonInitializationError> {
 
 /// Puts `scripting` in place of the Python interpreter until the returned guard is dropped.
 #[cfg(test)]
-pub(crate) fn replace_scripting(scripting: impl Scripting + 'static) -> ScriptingReset {
-    SCRIPTING.store(Arc::new(Arc::new(scripting)));
-    ScriptingReset
+pub(crate) fn replace_scripting(scripting: impl Scripting + 'static) -> Reset<dyn Scripting> {
+    SCRIPTING.replace(Arc::new(scripting))
 }
 
-#[cfg(test)]
-pub(crate) struct ScriptingReset;
-
-#[cfg(test)]
-impl Drop for ScriptingReset {
-    fn drop(&mut self) {
-        SCRIPTING.store(Arc::new(Arc::new(PythonScripting)));
-    }
-}
-
-static ENTITIES: LazyLock<ArcSwap<Arc<dyn Entities>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineEntities)));
+static ENTITIES: LazyLock<Port<dyn Entities>> =
+    LazyLock::new(|| Port::new(Arc::new(EngineEntities)));
 
 /// The entities of the game; the adapter of the running engine unless a test replaced it.
 pub(crate) fn entities() -> Arc<dyn Entities> {
-    Arc::clone(&**ENTITIES.load())
+    ENTITIES.get()
 }
 
 /// Puts `entities` in place of the entities of the engine until the returned guard is dropped.
 #[cfg(test)]
-pub(crate) fn replace_entities(entities: impl Entities + 'static) -> EntitiesReset {
-    ENTITIES.store(Arc::new(Arc::new(entities)));
-    EntitiesReset
+pub(crate) fn replace_entities(entities: impl Entities + 'static) -> Reset<dyn Entities> {
+    ENTITIES.replace(Arc::new(entities))
 }
 
-#[cfg(test)]
-pub(crate) struct EntitiesReset;
-
-#[cfg(test)]
-impl Drop for EntitiesReset {
-    fn drop(&mut self) {
-        ENTITIES.store(Arc::new(Arc::new(EngineEntities)));
-    }
-}
-
-static ENTITY_CONTROL: LazyLock<ArcSwap<Arc<dyn EntityControl>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineEntityControl)));
+static ENTITY_CONTROL: LazyLock<Port<dyn EntityControl>> =
+    LazyLock::new(|| Port::new(Arc::new(EngineEntityControl)));
 
 /// Changes the entities of the game; the adapter of the running engine unless a test replaced it.
 pub(crate) fn entity_control() -> Arc<dyn EntityControl> {
-    Arc::clone(&**ENTITY_CONTROL.load())
+    ENTITY_CONTROL.get()
 }
 
 /// Puts `control` in place of the entity control of the engine until the returned guard is dropped.
 #[cfg(test)]
-pub(crate) fn replace_entity_control(control: impl EntityControl + 'static) -> EntityControlReset {
-    ENTITY_CONTROL.store(Arc::new(Arc::new(control)));
-    EntityControlReset
+pub(crate) fn replace_entity_control(
+    control: impl EntityControl + 'static,
+) -> Reset<dyn EntityControl> {
+    ENTITY_CONTROL.replace(Arc::new(control))
 }
 
-#[cfg(test)]
-pub(crate) struct EntityControlReset;
-
-#[cfg(test)]
-impl Drop for EntityControlReset {
-    fn drop(&mut self) {
-        ENTITY_CONTROL.store(Arc::new(Arc::new(EngineEntityControl)));
-    }
-}
-
-static LEVEL: LazyLock<ArcSwap<Arc<dyn Level>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineLevel)));
+static LEVEL: LazyLock<Port<dyn Level>> = LazyLock::new(|| Port::new(Arc::new(EngineLevel)));
 
 /// The running level; the adapter of the running engine unless a test replaced it.
 pub(crate) fn level() -> Arc<dyn Level> {
-    Arc::clone(&**LEVEL.load())
+    LEVEL.get()
 }
 
 /// Puts `level` in place of the level of the engine until the returned guard is dropped.
 #[cfg(test)]
-pub(crate) fn replace_level(level: impl Level + 'static) -> LevelReset {
-    LEVEL.store(Arc::new(Arc::new(level)));
-    LevelReset
+pub(crate) fn replace_level(level: impl Level + 'static) -> Reset<dyn Level> {
+    LEVEL.replace(Arc::new(level))
 }
 
-#[cfg(test)]
-pub(crate) struct LevelReset;
-
-#[cfg(test)]
-impl Drop for LevelReset {
-    fn drop(&mut self) {
-        LEVEL.store(Arc::new(Arc::new(EngineLevel)));
-    }
-}
-
-static CLIENT_COMMANDS: LazyLock<ArcSwap<Arc<dyn ClientCommands>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineClientCommands)));
+static CLIENT_COMMANDS: LazyLock<Port<dyn ClientCommands>> =
+    LazyLock::new(|| Port::new(Arc::new(EngineClientCommands)));
 
 /// The commands to and from the clients; the adapter of the running engine unless a test replaced it.
 pub(crate) fn client_commands() -> Arc<dyn ClientCommands> {
-    Arc::clone(&**CLIENT_COMMANDS.load())
+    CLIENT_COMMANDS.get()
 }
 
 /// Puts `commands` in place of the client commands of the engine until the returned guard is
@@ -363,91 +334,50 @@ pub(crate) fn client_commands() -> Arc<dyn ClientCommands> {
 pub(crate) fn replace_client_commands(
     commands: impl ClientCommands + 'static,
 ) -> ClientCommandsReset {
-    CLIENT_COMMANDS.store(Arc::new(Arc::new(commands)));
-    ClientCommandsReset
+    CLIENT_COMMANDS.replace(Arc::new(commands))
 }
 
 #[cfg(test)]
-pub(crate) struct ClientCommandsReset;
+pub(crate) type ClientCommandsReset = Reset<dyn ClientCommands>;
 
-#[cfg(test)]
-impl Drop for ClientCommandsReset {
-    fn drop(&mut self) {
-        CLIENT_COMMANDS.store(Arc::new(Arc::new(EngineClientCommands)));
-    }
-}
-
-static PLAYER_CONTROL: LazyLock<ArcSwap<Arc<dyn PlayerControl>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EnginePlayerControl)));
+static PLAYER_CONTROL: LazyLock<Port<dyn PlayerControl>> =
+    LazyLock::new(|| Port::new(Arc::new(EnginePlayerControl)));
 
 /// Changes the players of the server; the adapter of the running engine unless a test replaced it.
 pub(crate) fn player_control() -> Arc<dyn PlayerControl> {
-    Arc::clone(&**PLAYER_CONTROL.load())
+    PLAYER_CONTROL.get()
 }
 
 /// Puts `control` in place of the player control of the engine until the returned guard is dropped.
 #[cfg(test)]
-pub(crate) fn replace_player_control(control: impl PlayerControl + 'static) -> PlayerControlReset {
-    PLAYER_CONTROL.store(Arc::new(Arc::new(control)));
-    PlayerControlReset
+pub(crate) fn replace_player_control(
+    control: impl PlayerControl + 'static,
+) -> Reset<dyn PlayerControl> {
+    PLAYER_CONTROL.replace(Arc::new(control))
 }
 
-#[cfg(test)]
-pub(crate) struct PlayerControlReset;
-
-#[cfg(test)]
-impl Drop for PlayerControlReset {
-    fn drop(&mut self) {
-        PLAYER_CONTROL.store(Arc::new(Arc::new(EnginePlayerControl)));
-    }
-}
-
-static PLAYERS: LazyLock<ArcSwap<Arc<dyn Players>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EnginePlayers)));
+static PLAYERS: LazyLock<Port<dyn Players>> = LazyLock::new(|| Port::new(Arc::new(EnginePlayers)));
 
 /// The players of the server; the adapter of the running engine unless a test replaced it.
 pub(crate) fn players() -> Arc<dyn Players> {
-    Arc::clone(&**PLAYERS.load())
+    PLAYERS.get()
 }
 
 /// Puts `players` in place of the players of the engine until the returned guard is dropped.
 #[cfg(test)]
-pub(crate) fn replace_players(players: impl Players + 'static) -> PlayersReset {
-    PLAYERS.store(Arc::new(Arc::new(players)));
-    PlayersReset
+pub(crate) fn replace_players(players: impl Players + 'static) -> Reset<dyn Players> {
+    PLAYERS.replace(Arc::new(players))
 }
 
-#[cfg(test)]
-pub(crate) struct PlayersReset;
-
-#[cfg(test)]
-impl Drop for PlayersReset {
-    fn drop(&mut self) {
-        PLAYERS.store(Arc::new(Arc::new(EnginePlayers)));
-    }
-}
-
-static CVARS: LazyLock<ArcSwap<Arc<dyn CvarStore>>> =
-    LazyLock::new(|| ArcSwap::from_pointee(Arc::new(EngineCvars)));
+static CVARS: LazyLock<Port<dyn CvarStore>> = LazyLock::new(|| Port::new(Arc::new(EngineCvars)));
 
 /// The cvars of the server; the adapter of the running engine unless a test replaced it.
 pub(crate) fn cvars() -> Arc<dyn CvarStore> {
-    Arc::clone(&**CVARS.load())
+    CVARS.get()
 }
 
 /// Puts `store` in place of the cvars of the engine until the returned guard is dropped.
 #[cfg(test)]
-pub(crate) fn replace_cvars(store: impl CvarStore + 'static) -> CvarsReset {
-    CVARS.store(Arc::new(Arc::new(store)));
-    CvarsReset
-}
-
-#[cfg(test)]
-pub(crate) struct CvarsReset;
-
-#[cfg(test)]
-impl Drop for CvarsReset {
-    fn drop(&mut self) {
-        CVARS.store(Arc::new(Arc::new(EngineCvars)));
-    }
+pub(crate) fn replace_cvars(store: impl CvarStore + 'static) -> Reset<dyn CvarStore> {
+    CVARS.replace(Arc::new(store))
 }
