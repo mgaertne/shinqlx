@@ -674,6 +674,7 @@ mod original_function_tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn the_original_functions_do_nothing_without_detours() {
         let quake_engine = engine();
         let entity = ptr::dangling_mut::<gentity_t>();
