@@ -525,16 +525,6 @@ jobs:
         with:
           name: sdist
           path: dist
-      - name: Upload run_server_shinqlx.sh
-        uses: actions/upload-artifact@v7
-        with:
-          name: run_server_shinqlx.sh
-          path: run_server_shinqlx.sh
-      - name: Upload shinqlx_log.yml
-        uses: actions/upload-artifact@v7
-        with:
-          name: shinqlx_log.yml
-          path: shinqlx_log.yml
 
   publish-github:
     name: Publish GitHub release
@@ -560,6 +550,9 @@ jobs:
             done
             zip -j "assets/${tool}-${GITHUB_REF_NAME}-windows-latest.zip" "artifacts/${tool}_windows-latest/${tool}.exe"
           done
+          cp artifacts/ql_deck_ubuntu-latest/ql_deck-linux.tar.gz "assets/ql_deck-${GITHUB_REF_NAME}-ubuntu-latest.tar.gz"
+          cp "artifacts/ql_deck_macos-latest/QL Deck.zip" "assets/ql_deck-${GITHUB_REF_NAME}-macos-latest.zip"
+          zip -j "assets/ql_deck-${GITHUB_REF_NAME}-windows-latest.zip" artifacts/ql_deck_windows-latest/ql_deck.exe
           (cd artifacts/html-docs && zip -qr "../../assets/shinqlx-docs-${GITHUB_REF_NAME}.zip" .)
           (cd assets && sha256sum -- * > SHA256SUMS)
       - name: Extract the release notes of this version

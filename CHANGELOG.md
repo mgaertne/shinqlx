@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Changes since 0.9.2.
+
+### ql_deck
+
+* The release assets of GitHub carry QL Deck for Linux (with its desktop entry), macOS (`QL Deck.app` for Apple
+  Silicon and Intel) and Windows, next to the other tools. The CI built them for 0.9.2, but did not put them into the
+  release.
+
+### Internal
+
+* The CI no longer uploads `run_server_shinqlx.sh` and `shinqlx_log.yml` as artifacts; they moved to
+  `packaging/data/share/shinqlx` and are part of the package.
+
 ## 0.9.2 (2026-12-12)
 
 Changes since 0.9.1.
