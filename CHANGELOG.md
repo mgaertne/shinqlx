@@ -12,6 +12,9 @@ Changes since 0.9.2.
 
 ### Internal
 
+* The Linux binaries of the release (`ql_rcon`, `ql_stats`, `plugin_migration`, `ql_demo`, `ql_sigscan` and QL Deck)
+  are built on Ubuntu 24.04 and need glibc 2.39 at most. `ubuntu-latest` is Ubuntu 26.04 now, and `ql_demo` of 0.9.2
+  needs glibc 2.43, which Debian 13 does not have. The assets keep the `ubuntu-latest` in their names.
 * The CI no longer uploads `run_server_shinqlx.sh` and `shinqlx_log.yml` as artifacts; they moved to
   `packaging/data/share/shinqlx` and are part of the package.
 
