@@ -201,7 +201,7 @@ fn setting_note(cvar: &str, user: &Knowledge) -> Option<String> {
 }
 
 /// The default and the range of a cvar, as the server reported them.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct LearnedCvar {
     pub(super) default: String,
     pub(super) minimum: String,

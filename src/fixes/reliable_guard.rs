@@ -233,7 +233,11 @@ pub(crate) fn is_deferrable(command: &str) -> bool {
 }
 
 /// A command that waits, with the frame in which it was held back.
-type HeldCommand = (String, u64);
+#[derive(Debug)]
+struct HeldCommand {
+    text: String,
+    since: u64,
+}
 
 /// The queues for all clients.
 #[derive(Debug)]
@@ -314,7 +318,7 @@ impl ReliableGuard {
         }
 
         if settings.merge_prints
-            && let Some((last, _)) = queue.back_mut()
+            && let Some(HeldCommand { text: last, .. }) = queue.back_mut()
             && let Some(merged) = merge_prints(last, command)
         {
             *last = merged;
@@ -325,7 +329,10 @@ impl ReliableGuard {
             self.counters.passed_through.fetch_add(1, Ordering::Relaxed);
             return Verdict::SendNow;
         }
-        queue.push_back((command.to_owned(), self.frame.load(Ordering::Relaxed)));
+        queue.push_back(HeldCommand {
+            text: command.to_owned(),
+            since: self.frame.load(Ordering::Relaxed),
+        });
         self.counters.held.fetch_add(1, Ordering::Relaxed);
         self.counters
             .peak_queue
@@ -357,7 +364,7 @@ impl ReliableGuard {
         let queue = &mut queues[index];
         let aged = queue
             .iter()
-            .take_while(|(_, since)| frame.saturating_sub(*since) >= MAX_HOLD_FRAMES)
+            .take_while(|held| frame.saturating_sub(held.since) >= MAX_HOLD_FRAMES)
             .count();
         let regular = room.min(settings.burst).min(global_room);
         let take = if settings.enabled {
@@ -367,7 +374,7 @@ impl ReliableGuard {
         };
         let released: Vec<String> = queue
             .drain(..take.min(queue.len()))
-            .map(|(command, _)| command)
+            .map(|held| held.text)
             .collect();
         self.frame_sent.fetch_add(released.len(), Ordering::Relaxed);
         self.counters.forced.fetch_add(

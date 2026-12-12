@@ -52,13 +52,17 @@ pub(crate) fn scan_parallel<R: MapFileSystem>(
     })
 }
 
-/// The worldspawn of a BSP, or the reason it could not be read.
-type WorldspawnResult = (Option<WorldSpawn>, Option<String>);
+/// What reading the worldspawn of a BSP came to.
+enum WorldspawnRead {
+    Parsed(WorldSpawn),
+    Missing,
+    Failed(String),
+}
 
 fn scan_with(
     fs: &dyn MapFileSystem,
     homepath: &str,
-    read_worldspawns: impl FnOnce(&[String]) -> Vec<WorldspawnResult>,
+    read_worldspawns: impl FnOnce(&[String]) -> Vec<WorldspawnRead>,
 ) -> Snapshot {
     let mut snapshot = Snapshot::default();
     let source_of = |path: &str| {
@@ -84,11 +88,18 @@ fn scan_with(
     }
     let worldspawns = read_worldspawns(&paths);
 
-    for (path, (worldspawn, problem)) in paths.into_iter().zip(worldspawns) {
+    for (path, read) in paths.into_iter().zip(worldspawns) {
         let Some(name) = name::map_name_from_bsp_path(&path) else {
             continue;
         };
-        snapshot.problems.extend(problem);
+        let worldspawn = match read {
+            WorldspawnRead::Parsed(worldspawn) => Some(worldspawn),
+            WorldspawnRead::Missing => None,
+            WorldspawnRead::Failed(problem) => {
+                snapshot.problems.push(problem);
+                None
+            }
+        };
         let key = name::map_key(name);
         let mut map_arenas = arenas.remove(&key).unwrap_or_default();
         map_arenas.sort_by_key(|arena| rank(arena.source.as_ref()));
@@ -154,16 +165,16 @@ fn read_script(fs: &dyn MapFileSystem, path: &str, problems: &mut Vec<String>) -
     }
 }
 
-fn read_worldspawn(fs: &dyn MapFileSystem, path: &str) -> WorldspawnResult {
+fn read_worldspawn(fs: &dyn MapFileSystem, path: &str) -> WorldspawnRead {
     let reason = match fs.read_file(path, BSP_LIMIT) {
         Ok(bytes) => match bsp::parse_worldspawn(&bytes) {
-            Ok(worldspawn) => return (Some(worldspawn), None),
+            Ok(worldspawn) => return WorldspawnRead::Parsed(worldspawn),
             Err(error) => error.to_string(),
         },
-        Err(FsError::NotFound) => return (None, None),
+        Err(FsError::NotFound) => return WorldspawnRead::Missing,
         Err(error) => error.to_string(),
     };
-    (None, Some(format!("{}: {reason}", strip_control(path))))
+    WorldspawnRead::Failed(format!("{}: {reason}", strip_control(path)))
 }
 
 fn collect_arenas(

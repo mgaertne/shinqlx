@@ -269,20 +269,7 @@ fn load_profile(file: &ServerFile, user: &mut Knowledge) {
     user.read_only.extend(file.read_only());
     user.usages.extend(file.usages());
     user.cvar_flags.extend(file.cvar_flags());
-    user.cvars.extend(
-        file.cvars()
-            .into_iter()
-            .map(|(name, (default, minimum, maximum))| {
-                (
-                    name,
-                    LearnedCvar {
-                        default,
-                        minimum,
-                        maximum,
-                    },
-                )
-            }),
-    );
+    user.cvars.extend(file.cvars());
 }
 
 /// Lines `cvar<TAB>value<TAB>meaning` of `values.txt` and `values-<host>.txt`.

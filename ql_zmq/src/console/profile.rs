@@ -9,7 +9,7 @@ use toml_edit::{Array, DocumentMut, Item, Table, TableLike, value};
 
 use crate::{
     ColorChoice,
-    console::{fetch::Fetched, learn::Learned, sorted_unique},
+    console::{completion::LearnedCvar, fetch::Fetched, learn::Learned, sorted_unique},
     servers::{
         Endpoint, Interface, choice, endpoint, exposure_warning, flag, read_document,
         save_settings, text, write_private,
@@ -32,9 +32,6 @@ pub struct Connection {
     /// The setting `timestamp`.
     pub timestamp: Option<bool>,
 }
-
-/// What the server reported for a cvar: default, minimum and maximum.
-pub(crate) type CvarRange = (String, String, String);
 
 /// A server file `servers/<name>.toml`: how to connect to a server and what it has reported.
 pub struct ServerFile {
@@ -204,7 +201,7 @@ impl ServerFile {
             .unwrap_or_default()
     }
 
-    pub(crate) fn cvars(&self) -> Vec<(String, CvarRange)> {
+    pub(super) fn cvars(&self) -> Vec<(String, LearnedCvar)> {
         let Ok(document) = self.document() else {
             return Vec::new();
         };
@@ -225,7 +222,11 @@ impl ServerFile {
                         };
                         Some((
                             name.to_string(),
-                            (text("default"), text("minimum"), text("maximum")),
+                            LearnedCvar {
+                                default: text("default"),
+                                minimum: text("minimum"),
+                                maximum: text("maximum"),
+                            },
                         ))
                     })
                     .collect()
@@ -320,7 +321,7 @@ mod profile_tests {
     use core::sync::atomic::{AtomicUsize, Ordering};
     use std::{fs, path::PathBuf};
 
-    use super::{Connection, ServerFile};
+    use super::{Connection, LearnedCvar, ServerFile};
     use crate::{
         ColorChoice,
         console::{fetch::Fetched, learn::Learned},
@@ -474,7 +475,11 @@ mod profile_tests {
             file.cvars(),
             [(
                 "sv_maxclients".to_string(),
-                ("8".to_string(), "0".to_string(), "64".to_string())
+                LearnedCvar {
+                    default: "8".to_string(),
+                    minimum: "0".to_string(),
+                    maximum: "64".to_string()
+                }
             )]
         );
         assert_eq!(file.factories(), ["ca", "ctf"]);
