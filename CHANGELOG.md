@@ -199,6 +199,9 @@ Changes since 0.9.1.
 * The tests of 24 event dispatchers run the eight hook scenarios (no handler, exception, `None`, `RET_NONE`,
   `RET_STOP`, `RET_STOP_EVENT`, `RET_STOP_ALL`, a string) through one shared helper instead of eight copies each, which
   removes about 5,700 lines of test code.
+* The native `essentials` plugin keeps only thin command wrappers in `essentials.rs`; the vote checks, the information
+  commands (`id`, `players`, `disconnects`, `commands`, `db`, `seen`, `time`, `help`) and the sound playback moved into
+  the submodules `votes`, `reports` and `sounds`.
 * `ql_sigscan` needs `object` 0.40 or newer, which changed the ELF flags and constants to newtypes; the build with
   minimal versions failed with 0.37.
 
