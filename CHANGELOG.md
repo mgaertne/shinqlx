@@ -65,9 +65,10 @@ Changes since 0.9.1.
 * **The package installs the files for setting up a server** into `share/shinqlx` of the Python environment (`pip
   install` and `uv pip install` put them there): `run_server_shinqlx.sh`, the new example `run_server.sh` for several
   servers on one host, the new supervisor example `supervisor/quakelive.conf` and `shinqlx_log.yml`. They were only in
-  the source distribution, or in the repository. `run_server.sh` takes the RCON and stats passwords from the
-  environment variables `ZMQ_RCON_PASSWORD` and `ZMQ_STATS_PASSWORD` and refuses to start without them. In the
-  repository the files moved to `packaging/data/share/shinqlx`.
+  the source distribution, or in the repository. `run_server.sh` reads the RCON and stats passwords of every
+  server from its own files `zmq_rcon_password` and `zmq_stats_password` in `fs_homepath`, and refuses to start if a
+  file is missing, empty or accessible to other users. In the repository the files moved to
+  `packaging/data/share/shinqlx`.
 * Processes that the server or a plugin starts (`subprocess`, `os.system`) no longer inherit the preload of the library.
   The library removes itself from `LD_PRELOAD` as soon as it is loaded in the server and leaves other entries in the
   variable alone. Before, every child loaded the library and libpython again, and it printed loader errors when the

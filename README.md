@@ -113,9 +113,13 @@ to use another file.
 
 Note: In your server startup script, you will have to also activate the the python virtual environment where the
 different python libraries are installed. `run_server.sh` does that, and passes the ports and the RCON and stats
-passwords (from the environment variables `ZMQ_RCON_PASSWORD` and `ZMQ_STATS_PASSWORD`) on to `run_server_shinqlx.sh`.
-`run_server.sh 0` will start a server on port 27960, `run_server.sh 1` on port 27961, and so on. It is the script that
-supervisord starts later on.
+passwords on to `run_server_shinqlx.sh`. `run_server.sh 0` will start a server on port 27960, `run_server.sh 1` on port
+27961, and so on. It is the script that supervisord starts later on.
+
+Every server has its own passwords, in the files `zmq_rcon_password` and `zmq_stats_password` in its `fs_homepath`
+(`~/.quakelive/<port>/`). The script refuses to start the server if a file is missing, empty or accessible to other
+users, so create them with `chmod 600`. Use different passwords for the servers, and for the two files: the stats
+password goes to the sites that gather your stats, the RCON password gives control over the server.
 
 In a clone of the repository, the files are in `packaging/data/share/shinqlx`.
 
