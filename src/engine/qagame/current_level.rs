@@ -186,7 +186,7 @@ mod current_level_tests {
     use super::CurrentLevel;
     use crate::{
         engine::{
-            patterns::QuakeLiveFunction::G_InitGame,
+            patterns::VmEntry::G_InitGame,
             types::{
                 CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_TIME, CS_VOTE_YES, ClientSessionBuilder,
                 GClientBuilder, LevelLocalsBuilder, RoundStateBuilder, gentity_t, level_locals_t,
@@ -217,7 +217,7 @@ mod current_level_tests {
             .configure(|mock_engine| {
                 mock_engine
                     .expect_g_init_game_orig()
-                    .return_once(|| Err(QuakeLiveEngineError::VmFunctionNotFound(G_InitGame)));
+                    .return_once(|| Err(InitError::VmFunctionNotFound(G_InitGame.into())));
             })
             .run(|| {
                 let result = CurrentLevel::try_get();
@@ -225,7 +225,9 @@ mod current_level_tests {
                 assert!(result.is_err());
                 assert_eq!(
                     result.expect_err("this should not happen"),
-                    QuakeLiveEngineError::VmFunctionNotFound(G_InitGame)
+                    QuakeLiveEngineError::Unavailable(InitError::VmFunctionNotFound(
+                        G_InitGame.into()
+                    ))
                 );
             });
     }

@@ -1,10 +1,13 @@
-use core::{hint::cold_path, mem, ptr};
+use core::{fmt::Display, hint::cold_path, mem, ptr};
 
 use log::{debug, error};
 #[cfg(target_os = "linux")]
-use {crate::engine::patterns, procfs::process::MemoryMap};
+use {crate::engine::modules::CodeSegment, crate::engine::patterns};
 
-use crate::engine::{QuakeLiveEngineError, patterns::QuakeLiveFunction};
+use crate::engine::{
+    InitError,
+    patterns::{FunctionPattern, QuakeLiveSymbol},
+};
 
 #[cfg(target_os = "linux")]
 /// # Safety
@@ -17,14 +20,14 @@ pub(super) unsafe fn function_at<FuncType: Copy>(address: usize) -> FuncType {
 }
 
 pub(super) fn try_find_static_function<FuncType: Copy>(
-    maps: &[&MemoryMap],
-    func: QuakeLiveFunction,
-) -> Result<FuncType, QuakeLiveEngineError> {
+    maps: &[CodeSegment],
+    func: impl FunctionPattern + QuakeLiveSymbol + Display,
+) -> Result<FuncType, InitError> {
     patterns::pattern_search_module(maps, func).map_or_else(
-        || {
+        |err| {
             cold_path();
-            error!(target: "shinqlx", func = "try_find_static_function"; "Function {} not found", func);
-            Err(QuakeLiveEngineError::StaticFunctionNotFound(func))
+            error!(target: "shinqlx", func = "try_find_static_function"; "Function {} not found: {}", func, err);
+            Err(err.for_function(func))
         },
         |result| {
             debug!(target: "shinqlx", func = "try_find_static_function"; "{}: {:#X}", func, result);

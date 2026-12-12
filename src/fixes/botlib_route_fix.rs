@@ -31,9 +31,9 @@ use log::{debug, error, info};
 #[cfg(target_os = "linux")]
 use {
     super::relative_target,
-    crate::engine::{QuakeLiveEngineError, patterns, patterns::QuakeLiveFunction},
+    crate::engine::modules::CodeSegment,
+    crate::engine::{InitError, patterns, patterns::EngineFunction},
     core::fmt,
-    procfs::process::MemoryMap,
 };
 
 const NO_CLUSTER: c_int = 0;
@@ -151,7 +151,7 @@ extern "C" fn shinqlx_aas_area_route_to_goal_area(
 #[derive(Debug)]
 enum InstallError {
     /// The function or the code around it is not the one the fix was written for.
-    Engine(QuakeLiveEngineError),
+    Engine(InitError),
     /// The code at the pattern match does not load the area table where it is expected.
     UnexpectedCode,
 }
@@ -207,13 +207,11 @@ unsafe fn world_of(function: *const u8) -> Option<AasWorld> {
 }
 
 #[cfg(target_os = "linux")]
-fn enable_route_fix(maps: &[&MemoryMap]) -> Result<(), InstallError> {
-    let address = patterns::pattern_search_module(maps, QuakeLiveFunction::AAS_AreaRouteToGoalArea)
-        .ok_or(InstallError::Engine(
-            QuakeLiveEngineError::StaticFunctionNotFound(
-                QuakeLiveFunction::AAS_AreaRouteToGoalArea,
-            ),
-        ))?;
+fn enable_route_fix(maps: &[CodeSegment]) -> Result<(), InstallError> {
+    let address = patterns::pattern_search_module(maps, EngineFunction::AAS_AreaRouteToGoalArea)
+        .map_err(|err| {
+            InstallError::Engine(err.for_function(EngineFunction::AAS_AreaRouteToGoalArea))
+        })?;
     let function = ptr::with_exposed_provenance::<u8>(address);
     // SAFETY: the address starts a pattern match in the readable code of the engine.
     let world = unsafe { world_of(function) }.ok_or(InstallError::UnexpectedCode)?;
@@ -221,15 +219,15 @@ fn enable_route_fix(maps: &[&MemoryMap]) -> Result<(), InstallError> {
     let original = unsafe { core::mem::transmute::<*const u8, AreaRouteToGoalArea>(function) };
     // SAFETY: original and replacement are functions of the same signature.
     let detour = unsafe { TypedDetour::new(original, shinqlx_aas_area_route_to_goal_area) }
-        .map_err(QuakeLiveEngineError::detour_not_created(
-            QuakeLiveFunction::AAS_AreaRouteToGoalArea,
+        .map_err(InitError::detour_not_created(
+            EngineFunction::AAS_AreaRouteToGoalArea,
         ))
         .map_err(InstallError::Engine)?;
     let fix = ROUTE_FIX.get_or_init(|| RouteFix { world, detour });
     // SAFETY: the detour was created from the address of the engine function.
     unsafe { fix.detour.enable() }
-        .map_err(QuakeLiveEngineError::detour_not_enabled(
-            QuakeLiveFunction::AAS_AreaRouteToGoalArea,
+        .map_err(InitError::detour_not_enabled(
+            EngineFunction::AAS_AreaRouteToGoalArea,
         ))
         .map_err(InstallError::Engine)
 }
@@ -238,7 +236,7 @@ fn enable_route_fix(maps: &[&MemoryMap]) -> Result<(), InstallError> {
 ///
 /// The fix is not essential for the game, so a changed engine only leaves the bots as they were.
 #[cfg(target_os = "linux")]
-pub(crate) fn install(maps: &[&MemoryMap]) {
+pub(crate) fn install(maps: &[CodeSegment]) {
     match enable_route_fix(maps) {
         Ok(()) => {
             debug!(target: "shinqlx", func = "search_static_functions"; "Bot route fix installed");

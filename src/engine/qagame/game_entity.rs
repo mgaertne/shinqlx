@@ -726,7 +726,7 @@ mod game_entity_tests {
             .configure(|mock_engine| {
                 mock_engine
                     .expect_touch_item_orig()
-                    .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+                    .returning(|| Err(InitError::MainEngineNotInitialized));
             })
             .run(|| {
                 ShiNQlx_Touch_Item(
@@ -849,7 +849,7 @@ mod game_entity_tests {
             .configure(|mock_engine| {
                 mock_engine
                     .expect_touch_item_orig()
-                    .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+                    .returning(|| Err(InitError::MainEngineNotInitialized));
                 mock_engine
                     .expect_g_free_entity_orig()
                     .returning(|| Ok(MOCK_FREE_ENTITY_FN));
@@ -877,7 +877,7 @@ mod game_entity_tests {
                     .returning(|| Ok(MOCK_TOUCH_ITEM_FN));
                 mock_engine
                     .expect_g_free_entity_orig()
-                    .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+                    .returning(|| Err(InitError::MainEngineNotInitialized));
             })
             .run(|| {
                 ShiNQlx_Switch_Touch_Item(entity.borrow_mut());
@@ -1080,7 +1080,7 @@ mod game_entity_tests {
             .configure(|mock_engine| {
                 mock_engine
                     .expect_g_run_frame_orig()
-                    .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+                    .returning(|| Err(InitError::MainEngineNotInitialized));
             })
             .run(|| {
                 assert!(GameEntity::get_entities_list_real().is_null());

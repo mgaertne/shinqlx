@@ -133,7 +133,7 @@ mod server_static_tests {
     use super::ServerStatic;
     use crate::{
         engine::{
-            patterns::QuakeLiveFunction::SV_Shutdown,
+            patterns::EngineFunction::SV_Shutdown,
             types::{ClientBuilder, client_t, serverStatic_t},
         },
         prelude::*,
@@ -183,7 +183,7 @@ mod server_static_tests {
             .configure(|mock_engine| {
                 mock_engine
                     .expect_sv_shutdown_orig()
-                    .return_once(|| Err(QuakeLiveEngineError::StaticFunctionNotFound(SV_Shutdown)));
+                    .return_once(|| Err(InitError::StaticFunctionNotFound(SV_Shutdown.into())));
             })
             .run(|| {
                 let result = ServerStatic::try_get();
@@ -191,7 +191,9 @@ mod server_static_tests {
                 assert!(result.is_err());
                 assert_eq!(
                     result.expect_err("this should not happen"),
-                    QuakeLiveEngineError::StaticFunctionNotFound(SV_Shutdown)
+                    QuakeLiveEngineError::Unavailable(InitError::StaticFunctionNotFound(
+                        SV_Shutdown.into()
+                    ))
                 );
             });
     }

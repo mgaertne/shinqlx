@@ -24,7 +24,9 @@ minqlx" that lists all deviations. The tool `plugin_migration` (see
 (see [ql_demo/README.md](ql_demo/README.md)) converts the match recordings of shinqlx to Quake Live demos, and
 `ql_deck` (see [ql_deck/README.md](ql_deck/README.md)) does so in a window, which also holds rcon consoles and stats feeds. The console
 tool `ql_rcon` (see [ql_rcon/README.md](ql_rcon/README.md)) and the stats viewer `ql_stats` (see
-[ql_stats/README.md](ql_stats/README.md)) talk to the ZMQ interfaces of a server.
+[ql_stats/README.md](ql_stats/README.md)) talk to the ZMQ interfaces of a server. `ql_sigscan` (see
+[ql_sigscan/README.md](ql_sigscan/README.md)) finds and verifies the byte patterns of the engine and game module
+functions that shinqlx hooks, for example after an engine update.
 
 # Compilation and installation
 

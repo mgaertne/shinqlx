@@ -12,9 +12,9 @@ use tap::{TapFallible, TapOptional};
 use crate::engine::{mock_quake_functions, test_helpers};
 use crate::{
     engine::{
-        QuakeLiveEngine, QuakeLiveEngineError,
+        InitError, QuakeLiveEngine, QuakeLiveEngineError,
         callbacks::ItemCallbacks,
-        patterns::QuakeLiveFunction,
+        patterns::GameFunction,
         symbols::function_at,
         types::{gentity_t, gitem_t, trace_t, vec3_t},
     },
@@ -39,6 +39,7 @@ impl<T: AsMut<gitem_t>> TryLaunchItem<T> for QuakeLiveEngine {
     ) -> Result<GameEntity, QuakeLiveEngineError> {
         self.launch_item_orig()
             .map(|original_func| original_func(gitem.as_mut(), origin, velocity))
+            .map_err(QuakeLiveEngineError::from)
             .and_then(GameEntity::try_from)
     }
 }
@@ -54,10 +55,10 @@ mod try_launch_item_quake_live_engine_tests {
     };
     use crate::{
         engine::{
-            patterns::QuakeLiveFunction,
+            patterns::GameFunction,
             types::{GEntityBuilder, GItemBuilder, vec3_t},
         },
-        prelude::QuakeLiveEngineError,
+        prelude::{InitError, QuakeLiveEngineError},
         test_prelude::{MockGameEntity, MockGameItem, serial},
     };
 
@@ -71,10 +72,10 @@ mod try_launch_item_quake_live_engine_tests {
 
         let result =
             quake_engine.try_launch_item(mock_item, origin.borrow_mut(), velocity.borrow_mut());
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::VmFunctionNotFound(QuakeLiveFunction::LaunchItem,))
-        )
+        assert!(result.is_err_and(|err| err
+            == QuakeLiveEngineError::Unavailable(InitError::VmFunctionNotFound(
+                GameFunction::LaunchItem.into()
+            ))))
     }
 
     #[test]
@@ -184,18 +185,15 @@ pub(in crate::engine) struct ItemFunctions {
 
 impl ItemFunctions {
     #[cfg(target_os = "linux")]
-    pub(in crate::engine) fn symbols(&self) -> Vec<(QuakeLiveFunction, &AtomicUsize)> {
+    pub(in crate::engine) fn symbols(&self) -> Vec<(GameFunction, &AtomicUsize)> {
         vec![
-            (QuakeLiveFunction::Touch_Item, &self.touch_item_orig),
-            (QuakeLiveFunction::LaunchItem, &self.launch_item_orig),
-            (QuakeLiveFunction::Drop_Item, &self.drop_item_orig),
+            (GameFunction::Touch_Item, &self.touch_item_orig),
+            (GameFunction::LaunchItem, &self.launch_item_orig),
+            (GameFunction::Drop_Item, &self.drop_item_orig),
         ]
     }
 
-    pub(in crate::engine) fn hook(
-        &self,
-        callbacks: &ItemCallbacks,
-    ) -> Result<(), QuakeLiveEngineError> {
+    pub(in crate::engine) fn hook(&self, callbacks: &ItemCallbacks) -> Result<(), InitError> {
         let touch_item_orig = self.touch_item_orig.load(Ordering::Acquire);
         // SAFETY: the address was found in the engine and has the signature of the function type.
         let touch_item_func = unsafe {
@@ -205,13 +203,11 @@ impl ItemFunctions {
         };
         // SAFETY: the original and the replacement are functions with the same signature.
         let touch_item_detour =
-            unsafe { TouchItemDetourType::new(touch_item_func, callbacks.touch_item) }.map_err(
-                QuakeLiveEngineError::detour_not_created(QuakeLiveFunction::Touch_Item),
-            )?;
+            unsafe { TouchItemDetourType::new(touch_item_func, callbacks.touch_item) }
+                .map_err(InitError::detour_not_created(GameFunction::Touch_Item))?;
         // SAFETY: the detour was created from valid function addresses of the engine.
-        unsafe { touch_item_detour.enable() }.map_err(QuakeLiveEngineError::detour_not_enabled(
-            QuakeLiveFunction::Touch_Item,
-        ))?;
+        unsafe { touch_item_detour.enable() }
+            .map_err(InitError::detour_not_enabled(GameFunction::Touch_Item))?;
 
         self.touch_item_detour
             .swap(Some(touch_item_detour.into()))
@@ -252,10 +248,8 @@ impl ItemFunctions {
 impl QuakeLiveEngine {
     pub(crate) fn launch_item_orig(
         &self,
-    ) -> Result<
-        extern "C" fn(*mut gitem_t, *mut vec3_t, *mut vec3_t) -> *mut gentity_t,
-        QuakeLiveEngineError,
-    > {
+    ) -> Result<extern "C" fn(*mut gitem_t, *mut vec3_t, *mut vec3_t) -> *mut gentity_t, InitError>
+    {
         match self
             .vm_functions
             .item
@@ -264,8 +258,8 @@ impl QuakeLiveEngine {
         {
             0 => {
                 cold_path();
-                Err(QuakeLiveEngineError::VmFunctionNotFound(
-                    QuakeLiveFunction::LaunchItem,
+                Err(InitError::VmFunctionNotFound(
+                    GameFunction::LaunchItem.into(),
                 ))
             }
             launch_item_orig => {
@@ -289,8 +283,7 @@ impl QuakeLiveEngine {
     )]
     pub(crate) fn touch_item_orig(
         &self,
-    ) -> Result<extern "C" fn(*mut gentity_t, *mut gentity_t, *mut trace_t), QuakeLiveEngineError>
-    {
+    ) -> Result<extern "C" fn(*mut gentity_t, *mut gentity_t, *mut trace_t), InitError> {
         match self
             .vm_functions
             .item
@@ -299,8 +292,8 @@ impl QuakeLiveEngine {
         {
             0 => {
                 cold_path();
-                Err(QuakeLiveEngineError::VmFunctionNotFound(
-                    QuakeLiveFunction::Touch_Item,
+                Err(InitError::VmFunctionNotFound(
+                    GameFunction::Touch_Item.into(),
                 ))
             }
             touch_item_orig => {
@@ -323,10 +316,10 @@ mod vm_accessor_tests {
     use crate::{
         engine::{
             mock_quake_functions::{LaunchItem, Touch_Item},
-            patterns::QuakeLiveFunction,
+            patterns::GameFunction,
             test_helpers,
         },
-        prelude::QuakeLiveEngineError,
+        prelude::InitError,
     };
 
     #[test]
@@ -334,10 +327,9 @@ mod vm_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.launch_item_orig();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::VmFunctionNotFound(QuakeLiveFunction::LaunchItem,))
-        );
+        assert!(result.is_err_and(
+            |err| err == InitError::VmFunctionNotFound(GameFunction::LaunchItem.into())
+        ));
     }
 
     #[test]
@@ -363,10 +355,9 @@ mod vm_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.touch_item_orig();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::VmFunctionNotFound(QuakeLiveFunction::Touch_Item,))
-        );
+        assert!(result.is_err_and(
+            |err| err == InitError::VmFunctionNotFound(GameFunction::Touch_Item.into())
+        ));
     }
 
     #[test]

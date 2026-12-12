@@ -3,16 +3,13 @@
 use core::hint::cold_path;
 
 use log::{debug, error};
-#[cfg(target_os = "linux")]
-use {
-    crate::QZERODED,
-    procfs::process::{MMapPath, Process},
-};
 
 use crate::engine::{
-    QuakeLiveEngine, QuakeLiveEngineError,
+    InitError, QuakeLiveEngine,
     qagame::module::{ModuleLoaderDetours, ModuleLoaderFunctions},
 };
+#[cfg(target_os = "linux")]
+use crate::{QZERODED, engine::modules};
 
 pub(crate) mod client;
 pub(crate) mod console;
@@ -55,39 +52,23 @@ impl QuakeLiveEngine {
             reason = "only called from the running game process, not from tests"
         )
     )]
-    pub(crate) fn search_static_functions(&self) -> Result<(), QuakeLiveEngineError> {
+    pub(crate) fn search_static_functions(&self) -> Result<(), InitError> {
         #[cfg(not(target_os = "linux"))]
-        return Err(QuakeLiveEngineError::ProcessNotFound(
+        return Err(InitError::ProcessNotFound(
             "could not find my own process".to_string(),
         ));
         #[cfg(target_os = "linux")]
         {
-            let myself_process = Process::myself().map_err(|err| {
-                cold_path();
-                QuakeLiveEngineError::ProcessNotFound(err.to_string())
-            })?;
-            let myself_maps = myself_process.maps().map_err(|err| {
-                cold_path();
-                QuakeLiveEngineError::NoMemoryMappingInformationFound(err.to_string())
-            })?;
-            let qzeroded_maps = myself_maps
-                .iter()
-                .filter(|mmap| {
-                    let MMapPath::Path(path) = &mmap.pathname else {
-                        return false;
-                    };
-                    path.file_name()
-                        .is_some_and(|file_name| file_name.to_string_lossy() == QZERODED)
-                })
-                .collect::<Vec<_>>();
-
-            if qzeroded_maps.is_empty() {
-                cold_path();
-                error!(target: "shinqlx", func = "search_static_functions"; "no memory mapping information for {QZERODED} found");
-                return Err(QuakeLiveEngineError::NoMemoryMappingInformationFound(
-                    "no memory mapping information found".to_string(),
-                ));
-            }
+            let qzeroded_maps = modules::find_module(QZERODED)
+                .filter(|module| !module.segments.is_empty())
+                .map(|module| module.segments)
+                .ok_or_else(|| {
+                    cold_path();
+                    error!(target: "shinqlx", func = "search_static_functions"; "no memory mapping information for {QZERODED} found");
+                    InitError::NoMemoryMappingInformationFound(
+                        "no memory mapping information found".to_string(),
+                    )
+                })?;
 
             debug!(target: "shinqlx", func = "search_static_functions"; "Searching for necessary functions...");
             let server = ServerFunctions::locate(&qzeroded_maps)?;
@@ -117,7 +98,7 @@ impl QuakeLiveEngine {
             reason = "only called from the running game process, not from tests"
         )
     )]
-    pub(crate) fn hook_static(&self) -> Result<(), QuakeLiveEngineError> {
+    pub(crate) fn hook_static(&self) -> Result<(), InitError> {
         debug!(target: "shinqlx", func = "hook_static"; "Hooking...");
         let console = ConsoleDetours::hook(self)?;
         let module_loader = ModuleLoaderDetours::hook(self)?;
@@ -140,7 +121,7 @@ impl QuakeLiveEngine {
 #[cfg(test)]
 mod static_table_tests {
     use crate::{
-        engine::{QuakeLiveEngineError, patterns::QuakeLiveFunction, test_helpers},
+        engine::{InitError, patterns::EngineFunction, test_helpers},
         test_prelude::serial,
     };
 
@@ -155,7 +136,7 @@ mod static_table_tests {
 
         assert!(matches!(
             result,
-            Err(QuakeLiveEngineError::NoMemoryMappingInformationFound(_))
+            Err(InitError::NoMemoryMappingInformationFound(_))
         ));
     }
 
@@ -165,7 +146,9 @@ mod static_table_tests {
 
         let result = quake_engine.hook_static();
 
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Cmd_AddCommand)));
+        assert!(
+            result.is_err_and(|err| err
+                == InitError::StaticFunctionNotFound(EngineFunction::Cmd_AddCommand.into()))
+        );
     }
 }

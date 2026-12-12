@@ -10,22 +10,23 @@ use detour::TypedDetour;
 use log::debug;
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use tap::TapFallible;
-#[cfg(target_os = "linux")]
-use {
-    crate::engine::{patterns, symbols::try_find_static_function},
-    procfs::process::{MMapPath, MemoryMap, Process},
-};
 
 #[cfg(all(target_os = "linux", not(test)))]
 use crate::engine::qagame::stats_feed;
 use crate::engine::{
-    QAGAME, QuakeLiveEngine, QuakeLiveEngineError,
+    InitError, QAGAME, QuakeLiveEngine,
     callbacks::EngineCallbacks,
-    patterns::QuakeLiveFunction,
+    patterns::{EngineFunction, QuakeLiveSymbol},
     qagame::{entity::EntityFunctions, game::GameFunctions, item::ItemFunctions},
 };
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
+#[cfg(target_os = "linux")]
+use crate::engine::{
+    modules::{self, CodeSegment},
+    patterns,
+    symbols::try_find_static_function,
+};
 
 /// The functions of the game module, which are searched and hooked anew for every map.
 #[derive(Default)]
@@ -74,32 +75,16 @@ impl VmFunctions {
     pub(crate) fn try_initialize_from(
         &self,
         #[allow(unused_variables, reason = "only used on Linux")] module_offset: usize,
-    ) -> Result<(), QuakeLiveEngineError> {
+    ) -> Result<(), InitError> {
         #[cfg(not(target_os = "linux"))]
-        return Err(QuakeLiveEngineError::ProcessNotFound(
+        return Err(InitError::ProcessNotFound(
             "could not find my own process".to_string(),
         ));
         #[cfg(target_os = "linux")]
         {
-            let myself_process = Process::myself().map_err(|err| {
-                cold_path();
-                QuakeLiveEngineError::ProcessNotFound(err.to_string())
-            })?;
-            let myself_maps = myself_process.maps().map_err(|err| {
-                cold_path();
-                QuakeLiveEngineError::NoMemoryMappingInformationFound(err.to_string())
-            })?;
-
-            let qagame_maps = myself_maps
-                .iter()
-                .filter(|mmap| {
-                    let MMapPath::Path(path) = &mmap.pathname else {
-                        return false;
-                    };
-                    path.file_name()
-                        .is_some_and(|file_name| file_name.to_string_lossy() == QAGAME)
-                })
-                .collect::<Vec<_>>();
+            let qagame_maps = modules::find_module(QAGAME)
+                .map(|module| module.segments)
+                .unwrap_or_default();
 
             debug!(target: "shinqlx", func = "try_initialize_from"; "Searching for necessary VM functions...");
             let failed_functions = self
@@ -112,8 +97,8 @@ impl VmFunctions {
             .par_iter()
             .filter_map(
                 |(ql_func, field)| match patterns::pattern_search_module(&qagame_maps, ql_func) {
-                    None => Some(*ql_func),
-                    Some(orig_func) => {
+                    Err(_) => Some(*ql_func),
+                    Ok(orig_func) => {
                         debug!(target: "shinqlx", func = "try_initialize_from"; "{ql_func}: {orig_func:#X}");
                         field.store(orig_func, Ordering::Release);
                         None
@@ -124,9 +109,7 @@ impl VmFunctions {
 
             if !failed_functions.is_empty() {
                 cold_path();
-                return Err(QuakeLiveEngineError::VmFunctionNotFound(
-                    failed_functions[0],
-                ));
+                return Err(InitError::VmFunctionNotFound(failed_functions[0].into()));
             }
 
             self.read_vm_call_table(module_offset);
@@ -194,7 +177,7 @@ impl VmFunctions {
      *
      * PROTIP: If you can, ALWAYS use VM_Call table hooks instead of using Hook().
      */
-    pub(crate) fn hook(&self, callbacks: &EngineCallbacks) -> Result<(), QuakeLiveEngineError> {
+    pub(crate) fn hook(&self, callbacks: &EngineCallbacks) -> Result<(), InitError> {
         let vm_call_table = self.vm_call_table.load(Ordering::Acquire);
 
         debug!(target: "shinqlx", func = "hook"; "Hooking VM functions...");
@@ -252,7 +235,7 @@ impl QuakeLiveEngine {
             reason = "only called from the running game process, not from tests"
         )
     )]
-    pub(crate) fn initialize_vm(&self, module_offset: usize) -> Result<(), QuakeLiveEngineError> {
+    pub(crate) fn initialize_vm(&self, module_offset: usize) -> Result<(), InitError> {
         self.vm_functions.try_initialize_from(module_offset)?;
         self.current_vm.store(module_offset, Ordering::Release);
 
@@ -289,7 +272,7 @@ mod vm_functions_tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::{QuakeLiveEngineError, VmFunctions};
+    use super::{InitError, VmFunctions};
     #[cfg(feature = "target-push-fix")]
     use crate::engine::mock_quake_functions::G_Sound;
     #[cfg(feature = "demo-recording")]
@@ -392,10 +375,7 @@ mod vm_functions_tests {
 
         let result = vm_functions.try_initialize_from(0);
 
-        assert!(matches!(
-            result,
-            Err(QuakeLiveEngineError::VmFunctionNotFound(_))
-        ));
+        assert!(matches!(result, Err(InitError::VmFunctionNotFound(_))));
     }
 
     #[test]
@@ -612,9 +592,7 @@ mod quake_live_engine_tests {
     use core::sync::atomic::Ordering;
 
     use super::{mock_quake_functions::G_InitGame, test_helpers};
-    use crate::{
-        engine::patterns::QuakeLiveFunction, prelude::QuakeLiveEngineError, test_prelude::serial,
-    };
+    use crate::{engine::patterns::VmEntry, prelude::InitError, test_prelude::serial};
 
     #[test]
     fn unhook_vm_when_restarted() {
@@ -627,8 +605,9 @@ mod quake_live_engine_tests {
 
         quake_engine.unhook_vm(true);
         assert!(
-            quake_engine.g_init_game_orig().is_err_and(|err| err
-                == QuakeLiveEngineError::VmFunctionNotFound(QuakeLiveFunction::G_InitGame))
+            quake_engine
+                .g_init_game_orig()
+                .is_err_and(|err| err == InitError::VmFunctionNotFound(VmEntry::G_InitGame.into()))
         );
     }
 
@@ -643,8 +622,9 @@ mod quake_live_engine_tests {
 
         quake_engine.unhook_vm(false);
         assert!(
-            quake_engine.g_init_game_orig().is_err_and(|err| err
-                == QuakeLiveEngineError::VmFunctionNotFound(QuakeLiveFunction::G_InitGame))
+            quake_engine
+                .g_init_game_orig()
+                .is_err_and(|err| err == InitError::VmFunctionNotFound(VmEntry::G_InitGame.into()))
         );
     }
 
@@ -657,10 +637,7 @@ mod quake_live_engine_tests {
 
         let result = quake_engine.initialize_vm(0);
 
-        assert!(matches!(
-            result,
-            Err(QuakeLiveEngineError::VmFunctionNotFound(_))
-        ));
+        assert!(matches!(result, Err(InitError::VmFunctionNotFound(_))));
     }
 }
 
@@ -727,13 +704,11 @@ pub(in crate::engine) struct ModuleLoaderFunctions {
 
 impl ModuleLoaderFunctions {
     #[cfg(target_os = "linux")]
-    pub(in crate::engine) fn locate(
-        qzeroded_maps: &[&MemoryMap],
-    ) -> Result<Self, QuakeLiveEngineError> {
+    pub(in crate::engine) fn locate(qzeroded_maps: &[CodeSegment]) -> Result<Self, InitError> {
         let sys_setmoduleoffset_orig = try_find_static_function::<
             extern "C" fn(*mut c_char, unsafe extern "C" fn()),
         >(
-            qzeroded_maps, QuakeLiveFunction::Sys_SetModuleOffset
+            qzeroded_maps, EngineFunction::Sys_SetModuleOffset
         )?;
 
         Ok(Self {
@@ -756,8 +731,8 @@ impl ModuleLoaderDetours {
             reason = "only called from the running game process, not from tests"
         )
     )]
-    pub(in crate::engine) fn hook(engine: &QuakeLiveEngine) -> Result<Self, QuakeLiveEngineError> {
-        let sys_setmoduleoffset_detour = QuakeLiveFunction::Sys_SetModuleOffset
+    pub(in crate::engine) fn hook(engine: &QuakeLiveEngine) -> Result<Self, InitError> {
+        let sys_setmoduleoffset_detour = EngineFunction::Sys_SetModuleOffset
             .create_and_enable_generic_detour(
                 engine.sys_setmoduleoffset_orig()?,
                 engine.callbacks().module_loader.sys_setmoduleoffset,
@@ -772,12 +747,12 @@ impl ModuleLoaderDetours {
 impl QuakeLiveEngine {
     pub(in crate::engine) fn sys_setmoduleoffset_orig(
         &self,
-    ) -> Result<extern "C" fn(*mut c_char, unsafe extern "C" fn()), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(*mut c_char, unsafe extern "C" fn()), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Sys_SetModuleOffset,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Sys_SetModuleOffset.into(),
                 ))
             },
             |static_functions| Ok(static_functions.module_loader.sys_setmoduleoffset_orig),
@@ -786,15 +761,12 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn sys_setmoduleoffset_detour(
         &self,
-    ) -> Result<
-        &TypedDetour<extern "C" fn(*mut c_char, unsafe extern "C" fn())>,
-        QuakeLiveEngineError,
-    > {
+    ) -> Result<&TypedDetour<extern "C" fn(*mut c_char, unsafe extern "C" fn())>, InitError> {
         self.static_detours.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticDetourNotFound(
-                    QuakeLiveFunction::Sys_SetModuleOffset,
+                Err(InitError::StaticDetourNotFound(
+                    EngineFunction::Sys_SetModuleOffset.into(),
                 ))
             },
             |static_detours| Ok(&static_detours.module_loader.sys_setmoduleoffset_detour),
@@ -808,10 +780,10 @@ mod table_accessor_tests {
 
     use crate::{
         engine::{
-            QuakeLiveEngine, mock_quake_functions::Sys_SetModuleOffset,
-            patterns::QuakeLiveFunction, test_helpers,
+            QuakeLiveEngine, mock_quake_functions::Sys_SetModuleOffset, patterns::EngineFunction,
+            test_helpers,
         },
-        prelude::QuakeLiveEngineError,
+        prelude::InitError,
     };
 
     #[test]
@@ -820,9 +792,7 @@ mod table_accessor_tests {
 
         let result = quake_engine.sys_setmoduleoffset_orig();
         assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(
-                QuakeLiveFunction::Sys_SetModuleOffset,
-            )));
+            == InitError::StaticFunctionNotFound(EngineFunction::Sys_SetModuleOffset.into())));
     }
 
     #[test]
@@ -846,12 +816,8 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sys_setmoduleoffset_detour();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::StaticDetourNotFound(
-                    QuakeLiveFunction::Sys_SetModuleOffset,
-                ))
-        );
+        assert!(result.is_err_and(|err| err
+            == InitError::StaticDetourNotFound(EngineFunction::Sys_SetModuleOffset.into())));
     }
 
     #[test]

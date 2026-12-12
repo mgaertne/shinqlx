@@ -2054,7 +2054,7 @@ mod hooks_tests {
         let mut main_engine = QuakeLiveEngine::default();
         main_engine
             .expect_initialize_static()
-            .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
+            .returning(|| Err(InitError::MainEngineNotInitialized))
             .times(1);
 
         initialize_static_or_exit(&main_engine);
@@ -2097,7 +2097,7 @@ mod hooks_tests {
         main_engine
             .expect_initialize_vm()
             .with(predicate::eq(42))
-            .returning(|_offset| Err(QuakeLiveEngineError::MainEngineNotInitialized))
+            .returning(|_offset| Err(InitError::MainEngineNotInitialized))
             .times(1);
 
         initialize_vm_or_exit(&main_engine, 42);

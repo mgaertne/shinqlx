@@ -23,8 +23,8 @@ use std::sync::OnceLock;
 use log::{debug, error, info, warn};
 #[cfg(target_os = "linux")]
 use {
-    crate::engine::{QuakeLiveEngineError, patterns, patterns::QuakeLiveFunction},
-    procfs::process::MemoryMap,
+    crate::engine::modules::CodeSegment,
+    crate::engine::{InitError, patterns, patterns::EngineFunction},
 };
 
 #[cfg(any(target_os = "linux", test))]
@@ -103,16 +103,12 @@ unsafe impl Sync for RconSocket {}
 impl RconSocket {
     /// Finds the socket pointer and the option setter of the ZMQ library in the engine.
     #[cfg(target_os = "linux")]
-    pub(crate) fn locate(maps: &[&MemoryMap]) -> Result<Self, QuakeLiveEngineError> {
-        let socket_init = patterns::pattern_search_module(maps, QuakeLiveFunction::Rcon_SocketInit)
-            .ok_or(QuakeLiveEngineError::StaticFunctionNotFound(
-                QuakeLiveFunction::Rcon_SocketInit,
-            ))?;
+    pub(crate) fn locate(maps: &[CodeSegment]) -> Result<Self, InitError> {
+        let socket_init = patterns::pattern_search_module(maps, EngineFunction::Rcon_SocketInit)
+            .map_err(|err| err.for_function(EngineFunction::Rcon_SocketInit))?;
         let set_mandatory =
-            patterns::pattern_search_module(maps, QuakeLiveFunction::Zsock_SetRouterMandatory)
-                .ok_or(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Zsock_SetRouterMandatory,
-                ))?;
+            patterns::pattern_search_module(maps, EngineFunction::Zsock_SetRouterMandatory)
+                .map_err(|err| err.for_function(EngineFunction::Zsock_SetRouterMandatory))?;
 
         // SAFETY: both addresses start a pattern match in the readable code of the engine, and the
         // displacements lie inside the matched bytes.
@@ -169,7 +165,7 @@ static RCON_SOCKET: OnceLock<RconSocket> = OnceLock::new();
 ///
 /// The socket is not essential for the game, so a changed engine only costs its send timeout.
 #[cfg(target_os = "linux")]
-pub(crate) fn register_socket_of(maps: &[&MemoryMap]) {
+pub(crate) fn register_socket_of(maps: &[CodeSegment]) {
     match RconSocket::locate(maps) {
         Ok(socket) => {
             debug!(target: "shinqlx", func = "search_static_functions"; "RCON socket found in the engine");
@@ -239,6 +235,8 @@ mod zmq_rcon_tests {
         DEFAULT_SEND_TIMEOUT_MS, RconSocket, SendTimeoutError, effective_send_timeout,
         is_disconnect_notice, relative_target,
     };
+    #[cfg(target_os = "linux")]
+    use crate::engine::modules::CodeSegment;
 
     #[rstest]
     #[case("zmq RCON client disconnected: 4a3fc7789df54d46b162bef0b2182d0e", true)]
@@ -373,18 +371,10 @@ mod zmq_rcon_tests {
     struct Region([u8; 256]);
 
     #[cfg(target_os = "linux")]
-    fn memory_map_of(region: &Region) -> procfs::process::MemoryMap {
-        use procfs::process::{MMPermissions, MMapExtension, MMapPath, MemoryMap};
-
-        let start = region.0.as_ptr() as u64;
-        MemoryMap {
-            address: (start, start + region.0.len() as u64),
-            perms: MMPermissions::READ | MMPermissions::EXECUTE,
-            offset: 0,
-            dev: (0, 0),
-            inode: 0,
-            pathname: MMapPath::Anonymous,
-            extension: MMapExtension::default(),
+    fn segment_of(region: &Region) -> CodeSegment {
+        CodeSegment {
+            start: region.0.as_ptr() as usize,
+            len: region.0.len(),
         }
     }
 
@@ -392,20 +382,20 @@ mod zmq_rcon_tests {
     #[test]
     #[cfg_attr(miri, ignore)]
     fn socket_and_option_setter_are_found_through_the_displacements_of_the_engine_code() {
-        use crate::engine::patterns::QuakeLiveFunction;
+        use crate::engine::patterns::{EngineFunction, FunctionPattern};
 
         let mut region = Region([0x90; 256]);
-        let socket_init = QuakeLiveFunction::Rcon_SocketInit.pattern();
+        let socket_init = EngineFunction::Rcon_SocketInit.pattern();
         region.0[..socket_init.len()].copy_from_slice(socket_init);
         // The slot lies 64 bytes into the region; the displacement counts from the end of the instruction.
         region.0[27..31].copy_from_slice(&(64i32 - 31).to_le_bytes());
-        let set_mandatory = QuakeLiveFunction::Zsock_SetRouterMandatory.pattern();
+        let set_mandatory = EngineFunction::Zsock_SetRouterMandatory.pattern();
         region.0[96..96 + set_mandatory.len()].copy_from_slice(set_mandatory);
         region.0[96 + 58..96 + 62].copy_from_slice(&(200i32 - (96 + 62)).to_le_bytes());
         let base = region.0.as_ptr() as usize;
-        let map = memory_map_of(&region);
+        let segment = segment_of(&region);
 
-        let socket = RconSocket::locate(&[&map]).expect("both patterns are in the region");
+        let socket = RconSocket::locate(&[segment]).expect("both patterns are in the region");
 
         assert_eq!(socket.handle_slot as usize, base + 64);
         assert_eq!(socket.set_option as usize, base + 200);
@@ -414,15 +404,18 @@ mod zmq_rcon_tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn missing_pattern_is_reported_as_not_found_function() {
-        use crate::engine::{QuakeLiveEngineError, patterns::QuakeLiveFunction};
+        use crate::engine::{
+            InitError,
+            patterns::{EngineFunction, QuakeLiveFunction},
+        };
 
         let region = Region([0x90; 256]);
-        let map = memory_map_of(&region);
+        let segment = segment_of(&region);
 
         assert!(matches!(
-            RconSocket::locate(&[&map]),
-            Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                QuakeLiveFunction::Rcon_SocketInit
+            RconSocket::locate(&[segment]),
+            Err(InitError::StaticFunctionNotFound(
+                QuakeLiveFunction::Engine(EngineFunction::Rcon_SocketInit)
             ))
         ));
     }

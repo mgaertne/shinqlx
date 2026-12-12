@@ -183,7 +183,7 @@ mod client_tests {
     use super::Client;
     use crate::{
         engine::{
-            patterns::QuakeLiveFunction,
+            patterns::EngineFunction,
             types::{
                 ClientBuilder, MAX_INFO_STRING, MAX_NAME_LENGTH, SharedEntityBuilder, client_t,
                 clientState_t, sharedEntity_t,
@@ -377,8 +377,8 @@ mod client_tests {
         MockEngineBuilder::default()
             .configure(|mock_engine| {
                 mock_engine.expect_sv_dropclient_detour().return_once(|| {
-                    Err(QuakeLiveEngineError::StaticDetourNotFound(
-                        QuakeLiveFunction::SV_DropClient,
+                    Err(InitError::StaticDetourNotFound(
+                        EngineFunction::SV_DropClient.into(),
                     ))
                 });
             })
@@ -440,7 +440,7 @@ mod client_tests {
             .configure(|mock_engine| {
                 mock_engine.expect_sv_dropclient_detour().returning(|| {
                     let Some(detour) = SV_DROPCLIENT_DETOUR.get() else {
-                        return Err(QuakeLiveEngineError::MainEngineNotInitialized);
+                        return Err(InitError::MainEngineNotInitialized);
                     };
 
                     Ok(detour)

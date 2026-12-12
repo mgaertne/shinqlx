@@ -23,38 +23,38 @@ mockall::mock! {
     pub(crate) QuakeEngine{
         pub(crate) fn with_callbacks(callbacks: &'static EngineCallbacks) -> Self;
         pub(crate) fn callbacks(&self) -> &'static EngineCallbacks;
-        pub(crate) fn search_static_functions(&self) -> Result<(), QuakeLiveEngineError>;
-        pub(crate) fn hook_static(&self) -> Result<(), QuakeLiveEngineError>;
+        pub(crate) fn search_static_functions(&self) -> Result<(), InitError>;
+        pub(crate) fn hook_static(&self) -> Result<(), InitError>;
         pub(crate) fn is_common_initialized(&self) -> bool;
         pub(crate) fn get_max_clients(&self) -> i32;
-        pub(crate) fn initialize_static(&self) -> Result<(), QuakeLiveEngineError>;
-        pub(crate) fn initialize_vm(&self, module_offset: usize) -> Result<(), QuakeLiveEngineError>;
+        pub(crate) fn initialize_static(&self) -> Result<(), InitError>;
+        pub(crate) fn initialize_vm(&self, module_offset: usize) -> Result<(), InitError>;
         pub(crate) fn set_tag(&self);
         pub(crate) fn initialize_cvars(&self);
         pub(crate) fn unhook_vm(&self, restart: bool);
         pub(crate) fn g_init_game_orig(
             &self,
-        ) -> Result<extern "C" fn(c_int, c_int, c_int), QuakeLiveEngineError>;
+        ) -> Result<extern "C" fn(c_int, c_int, c_int), InitError>;
         pub(crate) fn touch_item_orig(
             &self,
-        ) -> Result<extern "C" fn(*mut gentity_t, *mut gentity_t, *mut trace_t), QuakeLiveEngineError>;
+        ) -> Result<extern "C" fn(*mut gentity_t, *mut gentity_t, *mut trace_t), InitError>;
         #[cfg(feature = "race-hooks")]
         pub(crate) fn race_point_touch_orig(
             &self,
-        ) -> Result<extern "C" fn(*mut gentity_t, *mut gentity_t, *mut trace_t), QuakeLiveEngineError>;
+        ) -> Result<extern "C" fn(*mut gentity_t, *mut gentity_t, *mut trace_t), InitError>;
         pub(crate) fn g_free_entity_orig(
             &self,
-        ) -> Result<extern "C" fn(*mut gentity_t), QuakeLiveEngineError>;
-        pub(crate) fn g_run_frame_orig(&self) -> Result<extern "C" fn(c_int), QuakeLiveEngineError>;
+        ) -> Result<extern "C" fn(*mut gentity_t), InitError>;
+        pub(crate) fn g_run_frame_orig(&self) -> Result<extern "C" fn(c_int), InitError>;
         pub(crate) fn launch_item_orig(
             &self,
         ) -> Result<
             extern "C" fn(*mut gitem_t, &mut vec3_t, &mut vec3_t) -> *mut gentity_t,
-            QuakeLiveEngineError,
+            InitError,
         >;
         #[allow(clippy::type_complexity, reason = "spells out the detour type of the engine function")]
-        pub(crate) fn sv_dropclient_detour(&self) -> Result<&'static TypedDetour<fn(*mut client_t, *const c_char)>, QuakeLiveEngineError>;
-        pub(crate) fn sv_shutdown_orig(&self) -> Result<fn(*const c_char), QuakeLiveEngineError>;
+        pub(crate) fn sv_dropclient_detour(&self) -> Result<&'static TypedDetour<fn(*mut client_t, *const c_char)>, InitError>;
+        pub(crate) fn sv_shutdown_orig(&self) -> Result<fn(*const c_char), InitError>;
     }
     impl AddCommand<&str> for QuakeEngine {
         fn add_command(&self, cmd: &str, func: unsafe extern "C" fn());

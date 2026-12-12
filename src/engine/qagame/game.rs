@@ -14,9 +14,9 @@ use tap::{Conv, TapFallible, TapOptional};
 use crate::engine::{mock_quake_functions, test_helpers};
 use crate::{
     engine::{
-        QuakeLiveEngine, QuakeLiveEngineError,
+        InitError, QuakeLiveEngine,
         callbacks::{GameCallbacks, ScoreboardFn},
-        patterns::QuakeLiveFunction,
+        patterns::{GameFunction, VmEntry},
         symbols::function_at,
         types::{gentity_s, gentity_t, qboolean},
     },
@@ -460,37 +460,31 @@ pub(in crate::engine) struct GameFunctions {
         [ArcSwapOption<ScoreboardDetourType>; Scoreboard::COUNT],
 }
 
-const SCOREBOARD_FUNCTIONS: [QuakeLiveFunction; Scoreboard::COUNT] = [
-    QuakeLiveFunction::CaScoreboard,
-    QuakeLiveFunction::CtfScoreboard,
-    QuakeLiveFunction::FfaScoreboard,
-    QuakeLiveFunction::FtScoreboard,
-    QuakeLiveFunction::RrScoreboard,
-    QuakeLiveFunction::TdmScoreboard,
+const SCOREBOARD_FUNCTIONS: [GameFunction; Scoreboard::COUNT] = [
+    GameFunction::CaScoreboard,
+    GameFunction::CtfScoreboard,
+    GameFunction::FfaScoreboard,
+    GameFunction::FtScoreboard,
+    GameFunction::RrScoreboard,
+    GameFunction::TdmScoreboard,
 ];
 
 impl GameFunctions {
     #[cfg(target_os = "linux")]
-    pub(in crate::engine) fn symbols(&self) -> Vec<(QuakeLiveFunction, &AtomicUsize)> {
+    pub(in crate::engine) fn symbols(&self) -> Vec<(GameFunction, &AtomicUsize)> {
         vec![
-            (
-                QuakeLiveFunction::CheckPrivileges,
-                &self.check_privileges_orig,
-            ),
-            (QuakeLiveFunction::ClientConnect, &self.client_connect_orig),
-            (QuakeLiveFunction::ClientSpawn, &self.client_spawn_orig),
+            (GameFunction::CheckPrivileges, &self.check_privileges_orig),
+            (GameFunction::ClientConnect, &self.client_connect_orig),
+            (GameFunction::ClientSpawn, &self.client_spawn_orig),
             #[cfg(feature = "clientkick-fix")]
-            (QuakeLiveFunction::Cmd_Callvote_f, &self.cmd_callvote_f_orig),
+            (GameFunction::Cmd_Callvote_f, &self.cmd_callvote_f_orig),
         ]
         .into_iter()
         .chain(SCOREBOARD_FUNCTIONS.into_iter().zip(&self.scoreboard_orig))
         .collect()
     }
 
-    pub(in crate::engine) fn hook(
-        &self,
-        callbacks: &GameCallbacks,
-    ) -> Result<(), QuakeLiveEngineError> {
+    pub(in crate::engine) fn hook(&self, callbacks: &GameCallbacks) -> Result<(), InitError> {
         let client_connect_orig = self.client_connect_orig.load(Ordering::Acquire);
         // SAFETY: the address was found in the engine and has the signature of the function type.
         let client_connect_func = unsafe {
@@ -501,11 +495,10 @@ impl GameFunctions {
         let client_connect_detour =
             // SAFETY: the original and the replacement are functions with the same signature.
             unsafe { ClientConnectDetourType::new(client_connect_func, callbacks.client_connect) }
-                .map_err(QuakeLiveEngineError::detour_not_created(QuakeLiveFunction::ClientConnect))?;
+                .map_err(InitError::detour_not_created(GameFunction::ClientConnect))?;
         // SAFETY: the detour was created from valid function addresses of the engine.
-        unsafe { client_connect_detour.enable() }.map_err(
-            QuakeLiveEngineError::detour_not_enabled(QuakeLiveFunction::ClientConnect),
-        )?;
+        unsafe { client_connect_detour.enable() }
+            .map_err(InitError::detour_not_enabled(GameFunction::ClientConnect))?;
 
         self.client_connect_detour
             .swap(Some(client_connect_detour.into()))
@@ -524,11 +517,10 @@ impl GameFunctions {
             unsafe { function_at::<extern "C" fn(*mut gentity_s)>(client_spawn_orig) };
         let client_spawn_detour =
             // SAFETY: the original and the replacement are functions with the same signature.
-            unsafe { ClientSpawnDetourType::new(client_spawn_func, callbacks.client_spawn) }.map_err(QuakeLiveEngineError::detour_not_created(QuakeLiveFunction::ClientSpawn))?;
+            unsafe { ClientSpawnDetourType::new(client_spawn_func, callbacks.client_spawn) }.map_err(InitError::detour_not_created(GameFunction::ClientSpawn))?;
         // SAFETY: the detour was created from valid function addresses of the engine.
-        unsafe { client_spawn_detour.enable() }.map_err(
-            QuakeLiveEngineError::detour_not_enabled(QuakeLiveFunction::ClientSpawn),
-        )?;
+        unsafe { client_spawn_detour.enable() }
+            .map_err(InitError::detour_not_enabled(GameFunction::ClientSpawn))?;
 
         self.client_spawn_detour
             .swap(Some(client_spawn_detour.into()))
@@ -547,7 +539,7 @@ impl GameFunctions {
     fn hook_scoreboards(
         &self,
         replacements: &[ScoreboardFn; Scoreboard::COUNT],
-    ) -> Result<(), QuakeLiveEngineError> {
+    ) -> Result<(), InitError> {
         for (index, &replacement) in replacements.iter().enumerate() {
             let address = self.scoreboard_orig[index].load(Ordering::Acquire);
             if address == 0 {
@@ -558,10 +550,9 @@ impl GameFunctions {
             let original = unsafe { function_at::<ScoreboardFn>(address) };
             // SAFETY: the original and the replacement are functions with the same signature.
             let detour = unsafe { ScoreboardDetourType::new(original, replacement) }
-                .map_err(QuakeLiveEngineError::detour_not_created(function))?;
+                .map_err(InitError::detour_not_created(function))?;
             // SAFETY: the detour was created from valid function addresses of the engine.
-            unsafe { detour.enable() }
-                .map_err(QuakeLiveEngineError::detour_not_enabled(function))?;
+            unsafe { detour.enable() }.map_err(InitError::detour_not_enabled(function))?;
             self.scoreboard_detours[index]
                 .swap(Some(detour.into()))
                 .tap_some(|previous| disable_scoreboard_detour(previous));
@@ -657,9 +648,7 @@ impl BuildScoreboard for QuakeLiveEngine {
 }
 
 impl QuakeLiveEngine {
-    pub(crate) fn g_init_game_orig(
-        &self,
-    ) -> Result<extern "C" fn(c_int, c_int, c_int), QuakeLiveEngineError> {
+    pub(crate) fn g_init_game_orig(&self) -> Result<extern "C" fn(c_int, c_int, c_int), InitError> {
         match self
             .vm_functions
             .game
@@ -668,9 +657,7 @@ impl QuakeLiveEngine {
         {
             0 => {
                 cold_path();
-                Err(QuakeLiveEngineError::VmFunctionNotFound(
-                    QuakeLiveFunction::G_InitGame,
-                ))
+                Err(InitError::VmFunctionNotFound(VmEntry::G_InitGame.into()))
             }
             g_init_game_orig => {
                 let g_init_game_func =
@@ -683,7 +670,7 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn g_shutdown_game_orig(
         &self,
-    ) -> Result<extern "C" fn(c_int), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(c_int), InitError> {
         match self
             .vm_functions
             .game
@@ -692,8 +679,8 @@ impl QuakeLiveEngine {
         {
             0 => {
                 cold_path();
-                Err(QuakeLiveEngineError::VmFunctionNotFound(
-                    QuakeLiveFunction::G_ShutdownGame,
+                Err(InitError::VmFunctionNotFound(
+                    VmEntry::G_ShutdownGame.into(),
                 ))
             }
             g_shutdown_game_orig => {
@@ -705,7 +692,7 @@ impl QuakeLiveEngine {
         }
     }
 
-    pub(crate) fn g_run_frame_orig(&self) -> Result<extern "C" fn(c_int), QuakeLiveEngineError> {
+    pub(crate) fn g_run_frame_orig(&self) -> Result<extern "C" fn(c_int), InitError> {
         match self
             .vm_functions
             .game
@@ -714,9 +701,7 @@ impl QuakeLiveEngine {
         {
             0 => {
                 cold_path();
-                Err(QuakeLiveEngineError::VmFunctionNotFound(
-                    QuakeLiveFunction::G_RunFrame,
-                ))
+                Err(InitError::VmFunctionNotFound(VmEntry::G_RunFrame.into()))
             }
             g_run_frame_orig => {
                 let g_run_frame_func =
@@ -735,10 +720,10 @@ mod vm_accessor_tests {
     use crate::{
         engine::{
             mock_quake_functions::{G_InitGame, G_RunFrame, G_ShutdownGame},
-            patterns::QuakeLiveFunction,
+            patterns::VmEntry,
             test_helpers,
         },
-        prelude::QuakeLiveEngineError,
+        prelude::InitError,
     };
 
     #[test]
@@ -747,8 +732,8 @@ mod vm_accessor_tests {
 
         let result = quake_engine.g_init_game_orig();
         assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::VmFunctionNotFound(QuakeLiveFunction::G_InitGame,))
+            result
+                .is_err_and(|err| err == InitError::VmFunctionNotFound(VmEntry::G_InitGame.into()))
         );
     }
 
@@ -775,8 +760,11 @@ mod vm_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.g_shutdown_game_orig();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::VmFunctionNotFound(QuakeLiveFunction::G_ShutdownGame,)));
+        assert!(
+            result.is_err_and(
+                |err| err == InitError::VmFunctionNotFound(VmEntry::G_ShutdownGame.into())
+            )
+        );
     }
 
     #[test]
@@ -803,8 +791,8 @@ mod vm_accessor_tests {
 
         let result = quake_engine.g_run_frame_orig();
         assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::VmFunctionNotFound(QuakeLiveFunction::G_RunFrame,))
+            result
+                .is_err_and(|err| err == InitError::VmFunctionNotFound(VmEntry::G_RunFrame.into()))
         );
     }
 

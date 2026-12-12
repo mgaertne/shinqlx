@@ -218,37 +218,22 @@ impl EngineFileSystem {
     /// engine version that the byte patterns and structure layout were made for.
     #[cfg(target_os = "linux")]
     pub(crate) unsafe fn locate() -> Result<Self, EngineFsError> {
-        use procfs::process::{MMapPath, Process};
-
         use crate::{
             QZERODED,
-            engine::{patterns, patterns::QuakeLiveFunction},
+            engine::{modules, patterns, patterns::EngineFunction},
         };
 
-        let maps = Process::myself()
-            .and_then(|process| process.maps())
-            .map_err(|err| {
-                log::error!(target: "shinqlx", func = "engine_fs"; "reading the memory maps failed: {err}");
-                EngineFsError::FunctionNotFound("memory maps")
-            })?;
-        let engine_maps = maps
-            .iter()
-            .filter(|map| {
-                matches!(&map.pathname, MMapPath::Path(path)
-                    if path.file_name().is_some_and(|name| name.to_string_lossy() == QZERODED))
-            })
-            .collect::<Vec<_>>();
-        let find = |function: QuakeLiveFunction, name: &'static str| {
-            patterns::pattern_search_module(&engine_maps, function)
-                .ok_or(EngineFsError::FunctionNotFound(name))
+        let engine_segments = modules::find_module(QZERODED)
+            .map(|module| module.segments)
+            .unwrap_or_default();
+        let find = |function: EngineFunction, name: &'static str| {
+            patterns::pattern_search_module(&engine_segments, function)
+                .map_err(|_| EngineFsError::FunctionNotFound(name))
         };
-        let read_file = find(QuakeLiveFunction::FS_ReadFile, "FS_ReadFile")?;
-        let free_file = find(QuakeLiveFunction::FS_FreeFile, "FS_FreeFile")?;
-        let list_files = find(
-            QuakeLiveFunction::FS_ListFilteredFiles,
-            "FS_ListFilteredFiles",
-        )?;
-        let free_file_list = find(QuakeLiveFunction::FS_FreeFileList, "FS_FreeFileList")?;
+        let read_file = find(EngineFunction::FS_ReadFile, "FS_ReadFile")?;
+        let free_file = find(EngineFunction::FS_FreeFile, "FS_FreeFile")?;
+        let list_files = find(EngineFunction::FS_ListFilteredFiles, "FS_ListFilteredFiles")?;
+        let free_file_list = find(EngineFunction::FS_FreeFileList, "FS_FreeFileList")?;
         // SAFETY: `read_file` is the address of FS_ReadFile in the mapped engine.
         let head = unsafe { searchpaths_address(ptr::with_exposed_provenance(read_file)) }
             .ok_or(EngineFsError::SearchPathsNotFound)?;

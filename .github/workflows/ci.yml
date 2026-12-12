@@ -378,6 +378,7 @@ jobs:
       - run: cargo build -p ql_stats --release --verbose
       - run: cargo build -p plugin_migration --release --verbose
       - run: cargo build -p ql_demo --release --verbose
+      - run: cargo build -p ql_sigscan --release --verbose
       - name: Build QL Deck
         if: matrix.os != 'macos-latest'
         run: cargo build -p ql_deck --release
@@ -463,6 +464,18 @@ jobs:
         with:
           name: ql_demo_${{ matrix.os }}
           path: target/release/ql_demo.exe
+      - name: Provide build artifacts
+        if: matrix.os != 'windows-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ql_sigscan_${{ matrix.os }}
+          path: target/release/ql_sigscan
+      - name: Provide build artifacts
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ql_sigscan_${{ matrix.os }}
+          path: target/release/ql_sigscan.exe
 
   publish-pypi:
     name: Publish to PyPI
@@ -539,7 +552,7 @@ jobs:
       - name: Package the release assets
         run: |
           mkdir assets
-          for tool in ql_rcon ql_stats plugin_migration ql_demo; do
+          for tool in ql_rcon ql_stats plugin_migration ql_demo ql_sigscan; do
             for os in ubuntu-latest macos-latest; do
               chmod +x "artifacts/${tool}_${os}/${tool}"
               tar -czf "assets/${tool}-${GITHUB_REF_NAME}-${os}.tar.gz" -C "artifacts/${tool}_${os}" "${tool}"

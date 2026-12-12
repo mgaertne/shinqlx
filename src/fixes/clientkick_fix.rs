@@ -1,9 +1,13 @@
-use core::ptr;
+use core::{
+    ffi::{c_int, c_void},
+    ptr,
+};
+use std::io;
 
 use log::{debug, error};
-use region::Protection;
 
 use super::{PatchError, PatchOutcome};
+use crate::engine::modules;
 
 #[cfg_attr(
     test,
@@ -46,25 +50,77 @@ fn masked_bytes_equal(actual: &[u8], expected: &[u8], mask: &[u8]) -> bool {
         .all(|((actual, expected), mask)| *mask != b'X' || actual == expected)
 }
 
+/// Makes the pages of a range writable and gives them their old protection back when dropped.
+struct ProtectGuard {
+    start: *mut c_void,
+    len: usize,
+    restore: c_int,
+}
+
+impl ProtectGuard {
+    /// # Safety
+    ///
+    /// The range must lie in pages that belong to the process and that currently have the protection `restore`.
+    unsafe fn open(address: usize, len: usize, restore: c_int) -> Result<Self, PatchError> {
+        // SAFETY: querying the page size has no preconditions.
+        let page_size = usize::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) })
+            .map_err(|_| PatchError::Protect(io::Error::last_os_error()))?;
+        let start = address & !(page_size - 1);
+        let len = (address + len).next_multiple_of(page_size) - start;
+        let start = ptr::with_exposed_provenance_mut::<c_void>(start);
+        // SAFETY: the caller guarantees that the pages belong to the process.
+        let result = unsafe {
+            libc::mprotect(
+                start,
+                len,
+                libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC,
+            )
+        };
+        if result != 0 {
+            return Err(PatchError::Protect(io::Error::last_os_error()));
+        }
+        Ok(Self {
+            start,
+            len,
+            restore,
+        })
+    }
+}
+
+impl Drop for ProtectGuard {
+    fn drop(&mut self) {
+        // SAFETY: the pages were made writable by `open`, which is undone here.
+        if unsafe { libc::mprotect(self.start, self.len, self.restore) } != 0 {
+            error!(target: "shinqlx", func = "patch"; "could not restore the memory protection: {}", io::Error::last_os_error());
+        }
+    }
+}
+
 /// Overwrites the bytes marked `X` in `mask` with `pattern`, but only if the code there still
 /// consists of the `original` bytes. Code that already carries the patch is left untouched.
-pub(crate) fn patch_by_mask(
-    orig_addr: usize,
-    offset: usize,
+///
+/// `protection_of` tells the protection of the pages at an address and length, which is restored
+/// afterwards; the game uses that of the segment of the loaded module.
+fn patch_by_mask_with(
+    protection_of: impl Fn(usize, usize) -> Option<c_int>,
+    address: usize,
     original: &[u8],
     pattern: &[u8],
     mask: &[u8],
 ) -> Result<PatchOutcome, PatchError> {
+    if mask.is_empty() {
+        return Err(PatchError::EmptyMask);
+    }
     if original.len() != mask.len() || pattern.len() != mask.len() {
         return Err(PatchError::LengthMismatch);
     }
+    let restore = protection_of(address, mask.len()).ok_or(PatchError::NotInModule)?;
 
-    let target = ptr::with_exposed_provenance_mut::<u8>(orig_addr + offset);
+    let target = ptr::with_exposed_provenance_mut::<u8>(address);
 
     let _protect_guard =
-        // SAFETY: the target range belongs to the loaded qagame module.
-        unsafe { region::protect_with_handle(target, mask.len(), Protection::READ_WRITE_EXECUTE) }
-            .map_err(PatchError::Protect)?;
+        // SAFETY: the loader reports the pages of the target as part of a segment of a loaded module.
+        unsafe { ProtectGuard::open(address, mask.len(), restore) }?;
     // SAFETY: the range is readable and was made writable before.
     let current = unsafe { core::slice::from_raw_parts(target.cast_const(), mask.len()) };
 
@@ -90,9 +146,16 @@ pub(crate) fn patch_by_mask(
     )
 )]
 pub(crate) fn patch_callvote_f(orig_addr: usize) -> Result<PatchOutcome, PatchError> {
-    patch_by_mask(
-        orig_addr,
-        OFFSET_VOTE_CLIENTKICK_FIX,
+    patch_callvote_f_with(modules::segment_protection, orig_addr)
+}
+
+fn patch_callvote_f_with(
+    protection_of: impl Fn(usize, usize) -> Option<c_int>,
+    orig_addr: usize,
+) -> Result<PatchOutcome, PatchError> {
+    patch_by_mask_with(
+        protection_of,
+        orig_addr + OFFSET_VOTE_CLIENTKICK_FIX,
         PTRN_VOTE_CLIENTKICK_ORIG,
         PTRN_VOTE_CLIENTKICK_FIX,
         MASK_VOTE_CLIENTKICK_FIX,
@@ -113,12 +176,16 @@ pub(crate) fn patch_callvote_command(address: usize) {
 
 #[cfg(test)]
 mod patches_tests {
+    use core::ffi::c_int;
+
     use pretty_assertions::assert_eq;
 
     use super::{
         MASK_VOTE_CLIENTKICK_FIX, OFFSET_VOTE_CLIENTKICK_FIX, PTRN_VOTE_CLIENTKICK_FIX,
-        PTRN_VOTE_CLIENTKICK_ORIG, PatchError, PatchOutcome, patch_by_mask, patch_callvote_f,
+        PTRN_VOTE_CLIENTKICK_ORIG, PatchError, PatchOutcome, patch_by_mask_with, patch_callvote_f,
+        patch_callvote_f_with,
     };
+    use crate::engine::modules;
 
     const PAGE_SIZE: usize = 4096;
 
@@ -127,6 +194,28 @@ mod patches_tests {
 
     fn filled_pages() -> &'static mut Page {
         Box::leak(Box::new(Page([0xAA; 2 * PAGE_SIZE])))
+    }
+
+    fn heap(_address: usize, _len: usize) -> Option<c_int> {
+        Some(libc::PROT_READ | libc::PROT_WRITE)
+    }
+
+    fn permissions_of(address: usize) -> String {
+        std::fs::read_to_string("/proc/self/maps")
+            .expect("the process can read its own maps")
+            .lines()
+            .find_map(|line| {
+                let mut fields = line.split_whitespace();
+                let (start, end) = fields.next()?.split_once('-')?;
+                let (start, end) = (
+                    usize::from_str_radix(start, 16).ok()?,
+                    usize::from_str_radix(end, 16).ok()?,
+                );
+                (start..end)
+                    .contains(&address)
+                    .then(|| fields.next().unwrap_or_default().to_owned())
+            })
+            .expect("the address is mapped")
     }
 
     #[test]
@@ -147,7 +236,7 @@ mod patches_tests {
         let page = filled_pages();
         let base = page.0.as_ptr().addr();
 
-        let result = patch_by_mask(base, 4, &[0xAA; 4], &[1, 2, 3, 4], b"X-X-");
+        let result = patch_by_mask_with(heap, base + 4, &[0xAA; 4], &[1, 2, 3, 4], b"X-X-");
 
         assert!(matches!(result, Ok(PatchOutcome::Applied)));
         assert_eq!(page.0[2..10], [0xAA, 0xAA, 1, 0xAA, 3, 0xAA, 0xAA, 0xAA]);
@@ -159,7 +248,13 @@ mod patches_tests {
         let page = filled_pages();
         let base = page.0.as_ptr().addr();
 
-        let result = patch_by_mask(base, 4, &[0xAA, 0x55, 0xAA, 0x55], &[1, 2, 3, 4], b"X-X-");
+        let result = patch_by_mask_with(
+            heap,
+            base + 4,
+            &[0xAA, 0x55, 0xAA, 0x55],
+            &[1, 2, 3, 4],
+            b"X-X-",
+        );
 
         assert!(matches!(result, Ok(PatchOutcome::Applied)));
     }
@@ -170,7 +265,13 @@ mod patches_tests {
         let page = filled_pages();
         let base = page.0.as_ptr().addr();
 
-        let result = patch_by_mask(base, 4, &[0xAA, 0xAA, 0x77, 0xAA], &[1, 2, 3, 4], b"XXXX");
+        let result = patch_by_mask_with(
+            heap,
+            base + 4,
+            &[0xAA, 0xAA, 0x77, 0xAA],
+            &[1, 2, 3, 4],
+            b"XXXX",
+        );
 
         assert!(matches!(result, Err(PatchError::UnexpectedCode)));
         assert_eq!(page.0[2..10], [0xAA; 8]);
@@ -181,9 +282,9 @@ mod patches_tests {
     fn patch_by_mask_leaves_already_patched_code_alone() {
         let page = filled_pages();
         let base = page.0.as_ptr().addr();
-        patch_by_mask(base, 4, &[0xAA; 4], &[1, 2, 3, 4], b"XXXX").unwrap();
+        patch_by_mask_with(heap, base + 4, &[0xAA; 4], &[1, 2, 3, 4], b"XXXX").unwrap();
 
-        let result = patch_by_mask(base, 4, &[0xAA; 4], &[1, 2, 3, 4], b"XXXX");
+        let result = patch_by_mask_with(heap, base + 4, &[0xAA; 4], &[1, 2, 3, 4], b"XXXX");
 
         assert!(matches!(result, Ok(PatchOutcome::AlreadyApplied)));
         assert_eq!(page.0[2..10], [0xAA, 0xAA, 1, 2, 3, 4, 0xAA, 0xAA]);
@@ -196,11 +297,11 @@ mod patches_tests {
         let base = page.0.as_ptr().addr();
 
         assert!(matches!(
-            patch_by_mask(base, 0, &[0xAA; 2], &[1, 2, 3], b"XXX"),
+            patch_by_mask_with(heap, base, &[0xAA; 2], &[1, 2, 3], b"XXX"),
             Err(PatchError::LengthMismatch)
         ));
         assert!(matches!(
-            patch_by_mask(base, 0, &[0xAA; 3], &[1, 2], b"XXX"),
+            patch_by_mask_with(heap, base, &[0xAA; 3], &[1, 2], b"XXX"),
             Err(PatchError::LengthMismatch)
         ));
         assert_eq!(page.0[0..4], [0xAA; 4]);
@@ -211,14 +312,31 @@ mod patches_tests {
     fn patch_by_mask_restores_the_original_protection() {
         let page = filled_pages();
         let base = page.0.as_ptr().addr();
-        let protection_before = region::query(page.0.as_ptr()).unwrap().protection();
+        let permissions_before = permissions_of(base);
 
-        patch_by_mask(base, 0, &[0xAA], &[1], b"X").unwrap();
+        patch_by_mask_with(heap, base, &[0xAA], &[1], b"X").unwrap();
 
-        assert_eq!(
-            region::query(page.0.as_ptr()).unwrap().protection(),
-            protection_before
-        );
+        assert_eq!(permissions_of(base), permissions_before);
+        assert!(permissions_before.starts_with("rw-"));
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn patch_by_mask_restores_the_protection_the_loader_reported() {
+        let page = filled_pages();
+        let base = page.0.as_ptr().addr();
+
+        patch_by_mask_with(|_, _| Some(libc::PROT_READ), base, &[0xAA], &[1], b"X").unwrap();
+
+        assert_eq!(permissions_of(base), "r--p");
+        // SAFETY: the page belongs to the test and is made writable again for its owner.
+        unsafe {
+            libc::mprotect(
+                page.0.as_mut_ptr().cast(),
+                PAGE_SIZE,
+                libc::PROT_READ | libc::PROT_WRITE,
+            )
+        };
     }
 
     #[test]
@@ -227,7 +345,13 @@ mod patches_tests {
         let page = filled_pages();
         let base = page.0.as_ptr().addr();
 
-        let result = patch_by_mask(base, PAGE_SIZE - 2, &[0xAA; 4], &[1, 2, 3, 4], b"XXXX");
+        let result = patch_by_mask_with(
+            heap,
+            base + PAGE_SIZE - 2,
+            &[0xAA; 4],
+            &[1, 2, 3, 4],
+            b"XXXX",
+        );
 
         assert!(result.is_ok());
         assert_eq!(
@@ -238,9 +362,18 @@ mod patches_tests {
 
     #[test]
     #[cfg_attr(miri, ignore)]
-    fn patch_by_mask_reports_an_unmapped_address() {
+    fn patch_by_mask_refuses_an_address_outside_of_every_module() {
         assert!(matches!(
-            patch_by_mask(0, 0, &[0xAA], &[1], b"X"),
+            patch_by_mask_with(modules::segment_protection, 0, &[0xAA], &[1], b"X"),
+            Err(PatchError::NotInModule)
+        ));
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn patch_by_mask_reports_an_address_that_cannot_be_protected() {
+        assert!(matches!(
+            patch_by_mask_with(heap, 0, &[0xAA], &[1], b"X"),
             Err(PatchError::Protect(_))
         ));
     }
@@ -250,7 +383,10 @@ mod patches_tests {
     fn patch_by_mask_reports_an_empty_mask() {
         let page = filled_pages();
 
-        assert!(patch_by_mask(page.0.as_ptr().addr(), 0, &[], &[], b"").is_err());
+        assert!(matches!(
+            patch_by_mask_with(heap, page.0.as_ptr().addr(), &[], &[], b""),
+            Err(PatchError::EmptyMask)
+        ));
     }
 
     #[test]
@@ -268,9 +404,12 @@ mod patches_tests {
         page.0[target..target + PTRN_VOTE_CLIENTKICK_ORIG.len()]
             .copy_from_slice(PTRN_VOTE_CLIENTKICK_ORIG);
 
-        assert!(matches!(patch_callvote_f(base), Ok(PatchOutcome::Applied)));
         assert!(matches!(
-            patch_callvote_f(base),
+            patch_callvote_f_with(heap, base),
+            Ok(PatchOutcome::Applied)
+        ));
+        assert!(matches!(
+            patch_callvote_f_with(heap, base),
             Ok(PatchOutcome::AlreadyApplied)
         ));
         assert_eq!(page.0[target..target + 4], PTRN_VOTE_CLIENTKICK_FIX[..4]);
@@ -287,7 +426,7 @@ mod patches_tests {
         let base = page.0.as_ptr().addr();
 
         assert!(matches!(
-            patch_callvote_f(base),
+            patch_callvote_f_with(heap, base),
             Err(PatchError::UnexpectedCode)
         ));
         assert_eq!(page.0[..64], [0xAA; 64]);

@@ -3,10 +3,9 @@
 
 use core::ffi::{c_char, c_int};
 
-#[cfg(target_os = "linux")]
-use procfs::process::MemoryMap;
-
 use super::PythonInitializationError;
+#[cfg(target_os = "linux")]
+use crate::engine::modules::CodeSegment;
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
 use crate::engine::types::{msg_t, netadr_t};
 use crate::{
@@ -36,7 +35,7 @@ pub(crate) struct EngineCallbacks {
 pub(crate) struct LookupCallbacks {
     /// Called with the memory mappings of the engine once its functions are found.
     #[cfg(target_os = "linux")]
-    pub(crate) engine_functions_found: fn(&[&MemoryMap]),
+    pub(crate) engine_functions_found: fn(&[CodeSegment]),
     /// Called once the hooks of the game module are in place, with the address of its callvote
     /// command if that was looked up.
     pub(crate) game_module_hooked: fn(Option<usize>),

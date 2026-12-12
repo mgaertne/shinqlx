@@ -8,8 +8,8 @@ use log::{debug, error};
 use tap::TapOptional;
 
 use crate::engine::{
-    AddCommand, FindCVar, QuakeLiveEngineError, SetCVarForced, StaticDetours, StaticFunctions,
-    VmFunctions, callbacks::EngineCallbacks,
+    AddCommand, FindCVar, InitError, SetCVarForced, StaticDetours, StaticFunctions, VmFunctions,
+    callbacks::EngineCallbacks,
 };
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
@@ -78,10 +78,10 @@ impl QuakeLiveEngine {
     // Currently called by My_Cmd_AddCommand(), since it's called at a point where we
     // can safely do whatever we do below. It'll segfault if we do it at the entry
     // point, since functions like Cmd_AddCommand need initialization first.
-    pub(crate) fn initialize_static(&self) -> Result<(), QuakeLiveEngineError> {
+    pub(crate) fn initialize_static(&self) -> Result<(), InitError> {
         if self.common_initialized.load(Ordering::Acquire) {
             cold_path();
-            return Err(QuakeLiveEngineError::MainEngineNotInitialized);
+            return Err(InitError::MainEngineNotInitialized);
         }
         debug!(target: "shinqlx", func = "initialize_static"; "Initializing...");
         self.callbacks
@@ -92,7 +92,7 @@ impl QuakeLiveEngine {
         (self.callbacks.initialize_scripting)().map_err(|err| {
             cold_path();
             error!(target: "shinqlx", func = "initialize_static"; "Python initialization failed.");
-            QuakeLiveEngineError::PythonInitializationFailed(err)
+            InitError::PythonInitializationFailed(err)
         })?;
 
         self.common_initialized.store(true, Ordering::Release);
@@ -125,7 +125,7 @@ mod quake_live_engine_tests {
         },
         domain::scripting::memory::ScriptingCall,
         engine::types::CVarBuilder,
-        prelude::QuakeLiveEngineError,
+        prelude::InitError,
         python::PythonInitializationError,
         test_prelude::*,
     };
@@ -472,9 +472,7 @@ mod quake_live_engine_tests {
 
         let result = quake_engine.initialize_static();
         assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::PythonInitializationFailed(
-                PythonInitializationError::MainScriptError
-            )));
+            == InitError::PythonInitializationFailed(PythonInitializationError::MainScriptError)));
 
         assert!(!quake_engine.is_common_initialized());
         assert_eq!(scripting.calls(), [ScriptingCall::Initialize]);
@@ -502,7 +500,7 @@ mod quake_live_engine_tests {
             .store(true, Ordering::Release);
 
         let result = quake_engine.initialize_static();
-        assert!(result.is_err_and(|err| err == QuakeLiveEngineError::MainEngineNotInitialized));
+        assert!(result.is_err_and(|err| err == InitError::MainEngineNotInitialized));
 
         assert!(quake_engine.is_common_initialized());
         assert_eq!(scripting.calls(), []);

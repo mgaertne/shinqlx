@@ -133,8 +133,37 @@ Changes since 0.9.1.
 * The preview lists the findings of the review as moments and marks them on the time line, suspicious ones in magenta
   and the others in cyan; the check mark "Findings" hides them. `F` and `Shift+F` jump to the next and previous finding.
 
+### ql_sigscan
+
+* **New tool `ql_sigscan`** (see [ql_sigscan/README.md](ql_sigscan/README.md)) for finding the functions shinqlx
+  hooks, in the engine and in the game module. `generate` builds a unique byte pattern with mask for a function
+  address, `verify` checks stored patterns against a binary after an engine update, `xref-string` lists the functions
+  that use a text, `call-table` lists the call table the game module hands to the engine and `import-slots` the slots
+  of the engine import table that the game module calls. `verify --strict` also lists the displacements and
+  immediates that a pattern keeps exact, although `generate` would make them wildcards, so that the patterns that an
+  engine update is likely to break can be found beforehand. The tool is built for Linux, macOS and Windows and comes
+  with the release assets like the other tools.
+
 ### Internal
 
+* The engine and the game module are found through the program headers that the dynamic loader lists
+  (`dl_iterate_phdr`) instead of `/proc/self/maps`, which also gives the path of the game module. The dependency on
+  `procfs` is gone. The `clientkick-fix` patch changes the memory protection of the game module itself and restores the
+  protection the loader gave the segment, so the dependency on `region` is gone as well; the feature is now Linux only,
+  as the engine functions are.
+* The patterns of the engine and game functions that kept displacements or immediates exact (stack frame sizes, string
+  addresses, struct offsets) were generated again with `ql_sigscan generate`, so that they no longer depend on them;
+  `ql_sigscan verify --strict` lists such bytes. `G_StatsMedal` and `G_StatsFlagStatus` have their own masks now.
+  `Zsock_SetRouterMandatory` keeps its pattern, as it is not unique without them.
+* The functions that are looked up are split by where they live: `EngineFunction` (found by pattern in the engine),
+  `GameFunction` (found by pattern in the game module) and `VmEntry` (`G_InitGame`, `G_ShutdownGame` and `G_RunFrame`,
+  read from the call table of the game module). `QuakeLiveFunction` wraps the three. The patterns that never worked
+  (`G_InitGame` was a copy of `Com_Printf`) are gone. Public API change of `quake_live_functions` (minor bump for
+  `0.y.z`).
+* The errors are split too: `InitError` for everything that ends the setup (module or function not found, detour could
+  not be created or enabled, scripting failed), `QuakeLiveEngineError` for the lookups at runtime (entity, client, id,
+  null pointer), which wraps an `InitError` as `Unavailable` where a runtime call needs a function that was not found.
+  The pattern search returns `SearchError` (`NoModule`, `NoMatch`) instead of `None`.
 * Dependencies that several crates of the workspace use are declared once in `[workspace.dependencies]` of the root
   `Cargo.toml`; the crates only add the features they need on top.
 * The structures of the engine are compared with the 64-bit and the 32-bit dedicated server. The static server state

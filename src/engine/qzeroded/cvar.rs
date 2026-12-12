@@ -8,7 +8,7 @@ use core::{
 
 use detour::TypedDetour;
 #[cfg(target_os = "linux")]
-use {crate::engine::symbols::try_find_static_function, procfs::process::MemoryMap};
+use {crate::engine::modules::CodeSegment, crate::engine::symbols::try_find_static_function};
 
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
@@ -16,8 +16,8 @@ use crate::{
     MAIN_ENGINE,
     domain::cvar::{CvarError, CvarStore},
     engine::{
-        QuakeLiveEngine, QuakeLiveEngineError,
-        patterns::QuakeLiveFunction,
+        InitError, QuakeLiveEngine, QuakeLiveEngineError,
+        patterns::{EngineFunction, QuakeLiveSymbol},
         types::{cvar_t, qboolean},
     },
     prelude::QuakeLiveEngine as MainEngine,
@@ -767,16 +767,14 @@ pub(in crate::engine) struct CvarFunctions {
 
 impl CvarFunctions {
     #[cfg(target_os = "linux")]
-    pub(in crate::engine) fn locate(
-        qzeroded_maps: &[&MemoryMap],
-    ) -> Result<Self, QuakeLiveEngineError> {
+    pub(in crate::engine) fn locate(qzeroded_maps: &[CodeSegment]) -> Result<Self, InitError> {
         let cvar_findvar_orig = try_find_static_function::<
             extern "C" fn(*const c_char) -> *mut cvar_t,
-        >(qzeroded_maps, QuakeLiveFunction::Cvar_FindVar)?;
+        >(qzeroded_maps, EngineFunction::Cvar_FindVar)?;
 
         let cvar_get_orig = try_find_static_function::<
             extern "C" fn(*const c_char, *const c_char, c_int) -> *mut cvar_t,
-        >(qzeroded_maps, QuakeLiveFunction::Cvar_Get)?;
+        >(qzeroded_maps, EngineFunction::Cvar_Get)?;
 
         let cvar_getlimit_orig = try_find_static_function::<
             extern "C" fn(
@@ -786,11 +784,11 @@ impl CvarFunctions {
                 *const c_char,
                 c_int,
             ) -> *mut cvar_t,
-        >(qzeroded_maps, QuakeLiveFunction::Cvar_GetLimit)?;
+        >(qzeroded_maps, EngineFunction::Cvar_GetLimit)?;
 
         let cvar_set2_orig = try_find_static_function::<
             extern "C" fn(*const c_char, *const c_char, qboolean) -> *mut cvar_t,
-        >(qzeroded_maps, QuakeLiveFunction::Cvar_Set2)?;
+        >(qzeroded_maps, EngineFunction::Cvar_Set2)?;
 
         Ok(Self {
             cvar_findvar_orig,
@@ -816,14 +814,14 @@ impl CvarDetours {
             reason = "only called from the running game process, not from tests"
         )
     )]
-    pub(in crate::engine) fn hook(engine: &QuakeLiveEngine) -> Result<Self, QuakeLiveEngineError> {
-        let cvar_set2_detour = QuakeLiveFunction::Cvar_Set2.create_and_enable_generic_detour(
+    pub(in crate::engine) fn hook(engine: &QuakeLiveEngine) -> Result<Self, InitError> {
+        let cvar_set2_detour = EngineFunction::Cvar_Set2.create_and_enable_generic_detour(
             engine.cvar_set2_orig()?,
             engine.callbacks().cvar.cvar_set2,
         )?;
 
         #[cfg(any(all(target_os = "linux", feature = "fps-patch"), test))]
-        let cvar_get_detour = QuakeLiveFunction::Cvar_Get.create_and_enable_generic_detour(
+        let cvar_get_detour = EngineFunction::Cvar_Get.create_and_enable_generic_detour(
             engine.cvar_get_orig()?,
             engine.callbacks().cvar.cvar_get,
         )?;
@@ -839,12 +837,12 @@ impl CvarDetours {
 impl QuakeLiveEngine {
     pub(in crate::engine) fn cvar_findvar_orig(
         &self,
-    ) -> Result<extern "C" fn(*const c_char) -> *mut cvar_t, QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(*const c_char) -> *mut cvar_t, InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cvar_FindVar,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Cvar_FindVar.into(),
                 ))
             },
             |static_functions| Ok(static_functions.cvar.cvar_findvar_orig),
@@ -853,15 +851,12 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn cvar_get_orig(
         &self,
-    ) -> Result<
-        extern "C" fn(*const c_char, *const c_char, c_int) -> *mut cvar_t,
-        QuakeLiveEngineError,
-    > {
+    ) -> Result<extern "C" fn(*const c_char, *const c_char, c_int) -> *mut cvar_t, InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cvar_Get,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Cvar_Get.into(),
                 ))
             },
             |static_functions| Ok(static_functions.cvar.cvar_get_orig),
@@ -878,13 +873,13 @@ impl QuakeLiveEngine {
             *const c_char,
             c_int,
         ) -> *mut cvar_t,
-        QuakeLiveEngineError,
+        InitError,
     > {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cvar_GetLimit,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Cvar_GetLimit.into(),
                 ))
             },
             |static_functions| Ok(static_functions.cvar.cvar_getlimit_orig),
@@ -893,15 +888,13 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn cvar_set2_orig(
         &self,
-    ) -> Result<
-        extern "C" fn(*const c_char, *const c_char, qboolean) -> *mut cvar_t,
-        QuakeLiveEngineError,
-    > {
+    ) -> Result<extern "C" fn(*const c_char, *const c_char, qboolean) -> *mut cvar_t, InitError>
+    {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cvar_Set2,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Cvar_Set2.into(),
                 ))
             },
             |static_functions| Ok(static_functions.cvar.cvar_set2_orig),
@@ -920,11 +913,11 @@ mod table_accessor_tests {
         engine::{
             QuakeLiveEngine,
             mock_quake_functions::{Cvar_FindVar, Cvar_Get, Cvar_GetLimit, Cvar_Set2},
-            patterns::QuakeLiveFunction,
+            patterns::EngineFunction,
             test_helpers,
             types::{cvar_t, qboolean},
         },
-        prelude::QuakeLiveEngineError,
+        prelude::InitError,
     };
 
     #[test]
@@ -932,8 +925,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cvar_findvar_orig();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Cvar_FindVar,)));
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticFunctionNotFound(EngineFunction::Cvar_FindVar.into())
+        ));
     }
 
     #[test]
@@ -957,10 +951,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cvar_get_orig();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Cvar_Get,))
-        );
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticFunctionNotFound(EngineFunction::Cvar_Get.into())
+        ));
     }
 
     #[test]
@@ -984,8 +977,10 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cvar_getlimit_orig();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Cvar_GetLimit,)));
+        assert!(
+            result.is_err_and(|err| err
+                == InitError::StaticFunctionNotFound(EngineFunction::Cvar_GetLimit.into()))
+        );
     }
 
     #[test]
@@ -1016,8 +1011,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cvar_set2_orig();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Cvar_Set2,)));
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticFunctionNotFound(EngineFunction::Cvar_Set2.into())
+        ));
     }
 
     #[test]

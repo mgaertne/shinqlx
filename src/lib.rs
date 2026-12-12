@@ -111,8 +111,8 @@ pub(crate) mod prelude {
     #[cfg(not(test))]
     pub(crate) use crate::engine::QuakeLiveEngine;
     pub(crate) use crate::engine::{
-        Activator, Client, CurrentLevel, GameClient, GameEntity, GameItem, QuakeLiveEngineError,
-        ServerStatic,
+        Activator, Client, CurrentLevel, GameClient, GameEntity, GameItem, InitError,
+        QuakeLiveEngineError, ServerStatic,
     };
 }
 

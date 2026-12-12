@@ -10,7 +10,7 @@ use detour::{RawDetour, TypedDetour};
 use log::error;
 use tap::TapFallible;
 #[cfg(target_os = "linux")]
-use {crate::engine::symbols::try_find_static_function, procfs::process::MemoryMap};
+use {crate::engine::modules::CodeSegment, crate::engine::symbols::try_find_static_function};
 
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
 use crate::engine::types::{msg_t, netadr_t};
@@ -24,8 +24,8 @@ use crate::{
     MAIN_ENGINE,
     domain::configstring::{ConfigstringError, ConfigstringStore},
     engine::{
-        QuakeLiveEngine, QuakeLiveEngineError,
-        patterns::QuakeLiveFunction,
+        InitError, QuakeLiveEngine,
+        patterns::{EngineFunction, QuakeLiveSymbol},
         types::{MAX_STRING_CHARS, client_t, qboolean, usercmd_t},
     },
     prelude::QuakeLiveEngine as MainEngine,
@@ -671,62 +671,54 @@ pub(in crate::engine) struct ServerFunctions {
 
 impl ServerFunctions {
     #[cfg(target_os = "linux")]
-    pub(in crate::engine) fn locate(
-        qzeroded_maps: &[&MemoryMap],
-    ) -> Result<Self, QuakeLiveEngineError> {
+    pub(in crate::engine) fn locate(qzeroded_maps: &[CodeSegment]) -> Result<Self, InitError> {
         let sv_sendservercommand_orig = try_find_static_function::<
             extern "C" fn(*mut client_t, *const c_char, ...),
         >(
-            qzeroded_maps, QuakeLiveFunction::SV_SendServerCommand
+            qzeroded_maps, EngineFunction::SV_SendServerCommand
         )?;
 
         let sv_executeclientcommand_orig =
             try_find_static_function::<extern "C" fn(*mut client_t, *const c_char, qboolean)>(
                 qzeroded_maps,
-                QuakeLiveFunction::SV_ExecuteClientCommand,
+                EngineFunction::SV_ExecuteClientCommand,
             )?;
 
         let sv_shutdown_orig = try_find_static_function::<extern "C" fn(*const c_char)>(
             qzeroded_maps,
-            QuakeLiveFunction::SV_Shutdown,
+            EngineFunction::SV_Shutdown,
         )?;
 
-        let sv_map_f_orig = try_find_static_function::<extern "C" fn()>(
-            qzeroded_maps,
-            QuakeLiveFunction::SV_Map_f,
-        )?;
+        let sv_map_f_orig =
+            try_find_static_function::<extern "C" fn()>(qzeroded_maps, EngineFunction::SV_Map_f)?;
 
         let sv_cliententerworld_orig = try_find_static_function::<
             extern "C" fn(*mut client_t, *mut usercmd_t),
         >(
-            qzeroded_maps, QuakeLiveFunction::SV_ClientEnterWorld
+            qzeroded_maps, EngineFunction::SV_ClientEnterWorld
         )?;
 
         let sv_setconfigstring_orig = try_find_static_function::<
             extern "C" fn(c_int, *const c_char),
-        >(
-            qzeroded_maps, QuakeLiveFunction::SV_SetConfigstring
-        )?;
+        >(qzeroded_maps, EngineFunction::SV_SetConfigstring)?;
 
         let sv_getconfigstring_orig = try_find_static_function::<
             extern "C" fn(c_int, *mut c_char, c_int),
-        >(
-            qzeroded_maps, QuakeLiveFunction::SV_GetConfigstring
-        )?;
+        >(qzeroded_maps, EngineFunction::SV_GetConfigstring)?;
 
         let sv_dropclient_orig = try_find_static_function::<
             extern "C" fn(*mut client_t, *const c_char),
-        >(qzeroded_maps, QuakeLiveFunction::SV_DropClient)?;
+        >(qzeroded_maps, EngineFunction::SV_DropClient)?;
         let sv_spawnserver_orig = try_find_static_function::<extern "C" fn(*mut c_char, qboolean)>(
             qzeroded_maps,
-            QuakeLiveFunction::SV_SpawnServer,
+            EngineFunction::SV_SpawnServer,
         )?;
 
         // Not essential for the game, so a changed engine only costs the query protection.
         #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
             let sv_handlesteampacket_orig = try_find_static_function::<SteamPacketHandlerType>(
                 qzeroded_maps,
-                QuakeLiveFunction::SV_HandleSteamPacket,
+                EngineFunction::SV_HandleSteamPacket,
             )
             .tap_err(|err| {
                 cold_path();
@@ -778,14 +770,14 @@ impl ServerDetours {
             reason = "only called from the running game process, not from tests"
         )
     )]
-    pub(in crate::engine) fn hook(engine: &QuakeLiveEngine) -> Result<Self, QuakeLiveEngineError> {
-        let sv_executeclientcommand_detour = QuakeLiveFunction::SV_ExecuteClientCommand
+    pub(in crate::engine) fn hook(engine: &QuakeLiveEngine) -> Result<Self, InitError> {
+        let sv_executeclientcommand_detour = EngineFunction::SV_ExecuteClientCommand
             .create_and_enable_generic_detour(
                 engine.sv_executeclientcommand_orig()?,
                 engine.callbacks().server.sv_executeclientcommand,
             )?;
 
-        let sv_cliententerworld_detour = QuakeLiveFunction::SV_ClientEnterWorld
+        let sv_cliententerworld_detour = EngineFunction::SV_ClientEnterWorld
             .create_and_enable_generic_detour(
                 engine.sv_cliententerworld_orig()?,
                 engine.callbacks().server.sv_cliententerworld,
@@ -797,30 +789,31 @@ impl ServerDetours {
                 engine.sv_sendservercommand_orig()? as *const (),
                 engine.callbacks().server.sv_sendservercommand as *const (),
             )
-            .map_err(QuakeLiveEngineError::detour_not_created(
-                QuakeLiveFunction::SV_SendServerCommand,
+            .map_err(InitError::detour_not_created(
+                EngineFunction::SV_SendServerCommand,
             ))?
         };
         // SAFETY: the detour was created from valid function addresses of the engine.
         unsafe {
-            sv_sendservercommand_detour.enable().map_err(
-                QuakeLiveEngineError::detour_not_enabled(QuakeLiveFunction::SV_SendServerCommand),
-            )?
+            sv_sendservercommand_detour
+                .enable()
+                .map_err(InitError::detour_not_enabled(
+                    EngineFunction::SV_SendServerCommand,
+                ))?
         };
 
-        let sv_setconfgistring_detour = QuakeLiveFunction::SV_SetConfigstring
+        let sv_setconfgistring_detour = EngineFunction::SV_SetConfigstring
             .create_and_enable_generic_detour(
                 engine.sv_setconfigstring_orig()?,
                 engine.callbacks().server.sv_setconfigstring,
             )?;
 
-        let sv_dropclient_detour = QuakeLiveFunction::SV_DropClient
-            .create_and_enable_generic_detour(
-                engine.sv_dropclient_orig()?,
-                engine.callbacks().server.sv_dropclient,
-            )?;
+        let sv_dropclient_detour = EngineFunction::SV_DropClient.create_and_enable_generic_detour(
+            engine.sv_dropclient_orig()?,
+            engine.callbacks().server.sv_dropclient,
+        )?;
 
-        let sv_spawnserver_detour = QuakeLiveFunction::SV_SpawnServer
+        let sv_spawnserver_detour = EngineFunction::SV_SpawnServer
             .create_and_enable_generic_detour(
                 engine.sv_spawnserver_orig()?,
                 engine.callbacks().server.sv_spawnserver,
@@ -831,7 +824,7 @@ impl ServerDetours {
             .sv_handlesteampacket_orig()
             .ok()
             .map(|orig| {
-                QuakeLiveFunction::SV_HandleSteamPacket.create_and_enable_generic_detour(
+                EngineFunction::SV_HandleSteamPacket.create_and_enable_generic_detour(
                     orig,
                     engine.callbacks().server.sv_handlesteampacket,
                 )
@@ -854,12 +847,12 @@ impl ServerDetours {
 impl QuakeLiveEngine {
     pub(in crate::engine) fn sv_sendservercommand_orig(
         &self,
-    ) -> Result<unsafe extern "C" fn(*mut client_t, *const c_char, ...), QuakeLiveEngineError> {
+    ) -> Result<unsafe extern "C" fn(*mut client_t, *const c_char, ...), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::SV_SendServerCommand,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::SV_SendServerCommand.into(),
                 ))
             },
             |static_functions| Ok(static_functions.server.sv_sendservercommand_orig),
@@ -868,26 +861,24 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn sv_executeclientcommand_orig(
         &self,
-    ) -> Result<extern "C" fn(*mut client_t, *const c_char, qboolean), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(*mut client_t, *const c_char, qboolean), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::SV_ExecuteClientCommand,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::SV_ExecuteClientCommand.into(),
                 ))
             },
             |static_functions| Ok(static_functions.server.sv_executeclientcommand_orig),
         )
     }
 
-    pub(crate) fn sv_shutdown_orig(
-        &self,
-    ) -> Result<extern "C" fn(*const c_char), QuakeLiveEngineError> {
+    pub(crate) fn sv_shutdown_orig(&self) -> Result<extern "C" fn(*const c_char), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::SV_Shutdown,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::SV_Shutdown.into(),
                 ))
             },
             |static_functions| Ok(static_functions.server.sv_shutdown_orig),
@@ -901,12 +892,12 @@ impl QuakeLiveEngine {
             reason = "stand-ins for engine symbols that not every test calls"
         )
     )]
-    pub(in crate::engine) fn sv_map_f_orig(&self) -> Result<extern "C" fn(), QuakeLiveEngineError> {
+    pub(in crate::engine) fn sv_map_f_orig(&self) -> Result<extern "C" fn(), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::SV_Map_f,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::SV_Map_f.into(),
                 ))
             },
             |static_functions| Ok(static_functions.server.sv_map_f_orig),
@@ -915,12 +906,12 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn sv_cliententerworld_orig(
         &self,
-    ) -> Result<extern "C" fn(*mut client_t, *mut usercmd_t), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(*mut client_t, *mut usercmd_t), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::SV_ClientEnterWorld,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::SV_ClientEnterWorld.into(),
                 ))
             },
             |static_functions| Ok(static_functions.server.sv_cliententerworld_orig),
@@ -929,12 +920,12 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn sv_setconfigstring_orig(
         &self,
-    ) -> Result<extern "C" fn(c_int, *const c_char), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(c_int, *const c_char), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::SV_SetConfigstring,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::SV_SetConfigstring.into(),
                 ))
             },
             |static_functions| Ok(static_functions.server.sv_setconfigstring_orig),
@@ -943,12 +934,12 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn sv_getconfigstring_orig(
         &self,
-    ) -> Result<extern "C" fn(c_int, *mut c_char, c_int), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(c_int, *mut c_char, c_int), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::SV_GetConfigstring,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::SV_GetConfigstring.into(),
                 ))
             },
             |static_functions| Ok(static_functions.server.sv_getconfigstring_orig),
@@ -957,12 +948,12 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn sv_dropclient_orig(
         &self,
-    ) -> Result<extern "C" fn(*mut client_t, *const c_char), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(*mut client_t, *const c_char), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::SV_DropClient,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::SV_DropClient.into(),
                 ))
             },
             |static_functions| Ok(static_functions.server.sv_dropclient_orig),
@@ -972,26 +963,24 @@ impl QuakeLiveEngine {
     #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
     pub(in crate::engine) fn sv_handlesteampacket_orig(
         &self,
-    ) -> Result<SteamPacketHandlerType, QuakeLiveEngineError> {
+    ) -> Result<SteamPacketHandlerType, InitError> {
         self.static_functions
             .get()
             .and_then(|static_functions| static_functions.server.sv_handlesteampacket_orig)
             .ok_or_else(|| {
                 cold_path();
-                QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::SV_HandleSteamPacket,
-                )
+                InitError::StaticFunctionNotFound(EngineFunction::SV_HandleSteamPacket.into())
             })
     }
 
     pub(in crate::engine) fn sv_spawnserver_orig(
         &self,
-    ) -> Result<extern "C" fn(*mut c_char, qboolean), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(*mut c_char, qboolean), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::SV_SpawnServer,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::SV_SpawnServer.into(),
                 ))
             },
             |static_functions| Ok(static_functions.server.sv_spawnserver_orig),
@@ -1000,15 +989,13 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn sv_executeclientcommand_detour(
         &self,
-    ) -> Result<
-        &TypedDetour<extern "C" fn(*mut client_t, *const c_char, qboolean)>,
-        QuakeLiveEngineError,
-    > {
+    ) -> Result<&TypedDetour<extern "C" fn(*mut client_t, *const c_char, qboolean)>, InitError>
+    {
         self.static_detours.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticDetourNotFound(
-                    QuakeLiveFunction::SV_ExecuteClientCommand,
+                Err(InitError::StaticDetourNotFound(
+                    EngineFunction::SV_ExecuteClientCommand.into(),
                 ))
             },
             |static_detours| Ok(&static_detours.server.sv_executeclientcommand_detour),
@@ -1017,13 +1004,12 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn sv_cliententerworld_detour(
         &self,
-    ) -> Result<&TypedDetour<extern "C" fn(*mut client_t, *mut usercmd_t)>, QuakeLiveEngineError>
-    {
+    ) -> Result<&TypedDetour<extern "C" fn(*mut client_t, *mut usercmd_t)>, InitError> {
         self.static_detours.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticDetourNotFound(
-                    QuakeLiveFunction::SV_ClientEnterWorld,
+                Err(InitError::StaticDetourNotFound(
+                    EngineFunction::SV_ClientEnterWorld.into(),
                 ))
             },
             |static_detours| Ok(&static_detours.server.sv_cliententerworld_detour),
@@ -1032,12 +1018,12 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn sv_setconfgistring_detour(
         &self,
-    ) -> Result<&TypedDetour<extern "C" fn(c_int, *const c_char)>, QuakeLiveEngineError> {
+    ) -> Result<&TypedDetour<extern "C" fn(c_int, *const c_char)>, InitError> {
         self.static_detours.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticDetourNotFound(
-                    QuakeLiveFunction::SV_SetConfigstring,
+                Err(InitError::StaticDetourNotFound(
+                    EngineFunction::SV_SetConfigstring.into(),
                 ))
             },
             |static_detours| Ok(&static_detours.server.sv_setconfgistring_detour),
@@ -1046,13 +1032,12 @@ impl QuakeLiveEngine {
 
     pub(crate) fn sv_dropclient_detour(
         &self,
-    ) -> Result<&TypedDetour<extern "C" fn(*mut client_t, *const c_char)>, QuakeLiveEngineError>
-    {
+    ) -> Result<&TypedDetour<extern "C" fn(*mut client_t, *const c_char)>, InitError> {
         self.static_detours.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticDetourNotFound(
-                    QuakeLiveFunction::SV_DropClient,
+                Err(InitError::StaticDetourNotFound(
+                    EngineFunction::SV_DropClient.into(),
                 ))
             },
             |static_detours| Ok(&static_detours.server.sv_dropclient_detour),
@@ -1062,38 +1047,36 @@ impl QuakeLiveEngine {
     #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
     pub(in crate::engine) fn sv_handlesteampacket_detour(
         &self,
-    ) -> Result<&TypedDetour<SteamPacketHandlerType>, QuakeLiveEngineError> {
+    ) -> Result<&TypedDetour<SteamPacketHandlerType>, InitError> {
         self.static_detours
             .get()
             .and_then(|static_detours| static_detours.server.sv_handlesteampacket_detour.as_ref())
             .ok_or_else(|| {
                 cold_path();
-                QuakeLiveEngineError::StaticDetourNotFound(QuakeLiveFunction::SV_HandleSteamPacket)
+                InitError::StaticDetourNotFound(EngineFunction::SV_HandleSteamPacket.into())
             })
     }
 
     pub(in crate::engine) fn sv_spawnserver_detour(
         &self,
-    ) -> Result<&TypedDetour<extern "C" fn(*mut c_char, qboolean)>, QuakeLiveEngineError> {
+    ) -> Result<&TypedDetour<extern "C" fn(*mut c_char, qboolean)>, InitError> {
         self.static_detours.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticDetourNotFound(
-                    QuakeLiveFunction::SV_SpawnServer,
+                Err(InitError::StaticDetourNotFound(
+                    EngineFunction::SV_SpawnServer.into(),
                 ))
             },
             |static_detours| Ok(&static_detours.server.sv_spawnserver_detour),
         )
     }
 
-    pub(in crate::engine) fn sv_sendservercommand_detour(
-        &self,
-    ) -> Result<&RawDetour, QuakeLiveEngineError> {
+    pub(in crate::engine) fn sv_sendservercommand_detour(&self) -> Result<&RawDetour, InitError> {
         self.static_detours.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticDetourNotFound(
-                    QuakeLiveFunction::SV_SendServerCommand,
+                Err(InitError::StaticDetourNotFound(
+                    EngineFunction::SV_SendServerCommand.into(),
                 ))
             },
             |static_detours| Ok(&static_detours.server.sv_sendservercommand_detour),
@@ -1115,11 +1098,11 @@ mod table_accessor_tests {
                 SV_ClientEnterWorld, SV_DropClient, SV_ExecuteClientCommand, SV_GetConfigstring,
                 SV_Map_f, SV_SendServerCommand, SV_SetConfigstring, SV_Shutdown, SV_SpawnServer,
             },
-            patterns::QuakeLiveFunction,
+            patterns::EngineFunction,
             test_helpers,
             types::{client_t, qboolean, usercmd_t},
         },
-        prelude::QuakeLiveEngineError,
+        prelude::InitError,
     };
 
     #[test]
@@ -1128,9 +1111,7 @@ mod table_accessor_tests {
 
         let result = quake_engine.sv_sendservercommand_orig();
         assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(
-                QuakeLiveFunction::SV_SendServerCommand,
-            )));
+            == InitError::StaticFunctionNotFound(EngineFunction::SV_SendServerCommand.into())));
     }
 
     #[test]
@@ -1155,9 +1136,7 @@ mod table_accessor_tests {
 
         let result = quake_engine.sv_executeclientcommand_orig();
         assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(
-                QuakeLiveFunction::SV_ExecuteClientCommand,
-            )));
+            == InitError::StaticFunctionNotFound(EngineFunction::SV_ExecuteClientCommand.into())));
     }
 
     #[test]
@@ -1181,8 +1160,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_shutdown_orig();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::SV_Shutdown,)));
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticFunctionNotFound(EngineFunction::SV_Shutdown.into())
+        ));
     }
 
     #[test]
@@ -1208,10 +1188,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_map_f_orig();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::SV_Map_f,))
-        );
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticFunctionNotFound(EngineFunction::SV_Map_f.into())
+        ));
     }
 
     #[test]
@@ -1233,9 +1212,7 @@ mod table_accessor_tests {
 
         let result = quake_engine.sv_cliententerworld_orig();
         assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(
-                QuakeLiveFunction::SV_ClientEnterWorld,
-            )));
+            == InitError::StaticFunctionNotFound(EngineFunction::SV_ClientEnterWorld.into())));
     }
 
     #[test]
@@ -1260,9 +1237,7 @@ mod table_accessor_tests {
 
         let result = quake_engine.sv_setconfigstring_orig();
         assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(
-                QuakeLiveFunction::SV_SetConfigstring,
-            )));
+            == InitError::StaticFunctionNotFound(EngineFunction::SV_SetConfigstring.into())));
     }
 
     #[test]
@@ -1287,9 +1262,7 @@ mod table_accessor_tests {
 
         let result = quake_engine.sv_getconfigstring_orig();
         assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(
-                QuakeLiveFunction::SV_GetConfigstring,
-            )));
+            == InitError::StaticFunctionNotFound(EngineFunction::SV_GetConfigstring.into())));
     }
 
     #[test]
@@ -1313,8 +1286,10 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_dropclient_orig();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::SV_DropClient,)));
+        assert!(
+            result.is_err_and(|err| err
+                == InitError::StaticFunctionNotFound(EngineFunction::SV_DropClient.into()))
+        );
     }
 
     #[test]
@@ -1338,8 +1313,10 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_spawnserver_orig();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::SV_SpawnServer,)));
+        assert!(
+            result.is_err_and(|err| err
+                == InitError::StaticFunctionNotFound(EngineFunction::SV_SpawnServer.into()))
+        );
     }
 
     #[test]
@@ -1364,9 +1341,7 @@ mod table_accessor_tests {
 
         let result = quake_engine.sv_executeclientcommand_detour();
         assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticDetourNotFound(
-                QuakeLiveFunction::SV_ExecuteClientCommand,
-            )));
+            == InitError::StaticDetourNotFound(EngineFunction::SV_ExecuteClientCommand.into())));
     }
 
     #[test]
@@ -1387,12 +1362,8 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_cliententerworld_detour();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::StaticDetourNotFound(
-                    QuakeLiveFunction::SV_ClientEnterWorld,
-                ))
-        );
+        assert!(result.is_err_and(|err| err
+            == InitError::StaticDetourNotFound(EngineFunction::SV_ClientEnterWorld.into())));
     }
 
     #[test]
@@ -1413,8 +1384,10 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_setconfgistring_detour();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticDetourNotFound(QuakeLiveFunction::SV_SetConfigstring,)));
+        assert!(
+            result.is_err_and(|err| err
+                == InitError::StaticDetourNotFound(EngineFunction::SV_SetConfigstring.into()))
+        );
     }
 
     #[test]
@@ -1435,8 +1408,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_dropclient_detour();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticDetourNotFound(QuakeLiveFunction::SV_DropClient,)));
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticDetourNotFound(EngineFunction::SV_DropClient.into())
+        ));
     }
 
     #[test]
@@ -1457,8 +1431,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.sv_spawnserver_detour();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticDetourNotFound(QuakeLiveFunction::SV_SpawnServer,)));
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticDetourNotFound(EngineFunction::SV_SpawnServer.into())
+        ));
     }
 
     #[test]
@@ -1480,9 +1455,7 @@ mod table_accessor_tests {
 
         let result = quake_engine.sv_sendservercommand_detour();
         assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticDetourNotFound(
-                QuakeLiveFunction::SV_SendServerCommand,
-            )));
+            == InitError::StaticDetourNotFound(EngineFunction::SV_SendServerCommand.into())));
     }
 
     #[test]

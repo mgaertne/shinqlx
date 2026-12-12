@@ -274,7 +274,7 @@ mod game_item_tests {
             .configure(|mock_engine| {
                 mock_engine
                     .expect_launch_item_orig()
-                    .return_once(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+                    .return_once(|| Err(InitError::MainEngineNotInitialized));
             })
             .run(|| {
                 let result = GameItem::get_item_list_real();

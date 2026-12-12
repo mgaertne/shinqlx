@@ -10,8 +10,8 @@ use log::debug;
 use tap::TapFallible;
 #[cfg(target_os = "linux")]
 use {
+    crate::engine::modules::CodeSegment,
     crate::engine::symbols::{function_at, try_find_static_function},
-    procfs::process::MemoryMap,
 };
 
 #[cfg(test)]
@@ -28,8 +28,9 @@ use crate::{
         console::{Console, ConsoleError},
     },
     engine::{
-        Client, QuakeLiveEngine, QuakeLiveEngineError, SendServerCommand,
-        patterns::QuakeLiveFunction, types::cbufExec_t,
+        Client, InitError, QuakeLiveEngine, SendServerCommand,
+        patterns::{EngineFunction, QuakeLiveSymbol},
+        types::cbufExec_t,
     },
     prelude::QuakeLiveEngine as MainEngine,
 };
@@ -607,40 +608,38 @@ const OFFSET_CMD_ARGC: i32 = 0x81;
 impl ConsoleFunctions {
     #[cfg(target_os = "linux")]
     pub(in crate::engine) fn locate(
-        qzeroded_maps: &[&MemoryMap],
+        qzeroded_maps: &[CodeSegment],
         sv_map_f_orig: extern "C" fn(),
-    ) -> Result<Self, QuakeLiveEngineError> {
+    ) -> Result<Self, InitError> {
         let com_printf_orig = try_find_static_function::<extern "C" fn(*const c_char, ...)>(
             qzeroded_maps,
-            QuakeLiveFunction::Com_Printf,
+            EngineFunction::Com_Printf,
         )?;
 
         let cmd_addcommand_orig = try_find_static_function::<
             extern "C" fn(*const c_char, unsafe extern "C" fn()),
-        >(qzeroded_maps, QuakeLiveFunction::Cmd_AddCommand)?;
+        >(qzeroded_maps, EngineFunction::Cmd_AddCommand)?;
 
         let cmd_args_orig = try_find_static_function::<extern "C" fn() -> *const c_char>(
             qzeroded_maps,
-            QuakeLiveFunction::Cmd_Args,
+            EngineFunction::Cmd_Args,
         )?;
 
         let cmd_argv_orig = try_find_static_function::<extern "C" fn(c_int) -> *const c_char>(
             qzeroded_maps,
-            QuakeLiveFunction::Cmd_Argv,
+            EngineFunction::Cmd_Argv,
         )?;
 
         let cmd_tokenizestring_orig = try_find_static_function::<
             extern "C" fn(*const c_char) -> *const c_char,
-        >(
-            qzeroded_maps, QuakeLiveFunction::Cmd_Tokenizestring
-        )?;
+        >(qzeroded_maps, EngineFunction::Cmd_Tokenizestring)?;
 
         let cbuf_executetext_orig = try_find_static_function::<
             extern "C" fn(cbufExec_t, *const c_char),
-        >(qzeroded_maps, QuakeLiveFunction::Cbuf_ExecuteText)?;
+        >(qzeroded_maps, EngineFunction::Cbuf_ExecuteText)?;
         let cmd_executestring_orig = try_find_static_function::<extern "C" fn(*const c_char)>(
             qzeroded_maps,
-            QuakeLiveFunction::Cmd_ExecuteString,
+            EngineFunction::Cmd_ExecuteString,
         )?;
 
         // Cmd_Argc is really small, making it hard to search for, so we use a reference to it instead.
@@ -653,7 +652,7 @@ impl ConsoleFunctions {
             reason = "the symbol search computes with 32-bit engine offsets"
         )]
         let cmd_argc_ptr = base_address + sv_map_f_orig as i32 + OFFSET_CMD_ARGC + 4;
-        debug!(target: "shinqlx", func = "search_static_functions"; "{}: {:#X}", QuakeLiveFunction::Cmd_Argc, cmd_argc_ptr);
+        debug!(target: "shinqlx", func = "search_static_functions"; "{}: {:#X}", EngineFunction::Cmd_Argc, cmd_argc_ptr);
         let cmd_argc_orig =
                 // SAFETY: the address was found in the engine and has the signature of the function type.
                 unsafe { function_at::<extern "C" fn() -> c_int>(cmd_argc_ptr as usize) };
@@ -686,8 +685,8 @@ impl ConsoleDetours {
             reason = "only called from the running game process, not from tests"
         )
     )]
-    pub(in crate::engine) fn hook(engine: &QuakeLiveEngine) -> Result<Self, QuakeLiveEngineError> {
-        let cmd_addcommand_detour = QuakeLiveFunction::Cmd_AddCommand
+    pub(in crate::engine) fn hook(engine: &QuakeLiveEngine) -> Result<Self, InitError> {
+        let cmd_addcommand_detour = EngineFunction::Cmd_AddCommand
             .create_and_enable_generic_detour(
                 engine.cmd_addcommand_orig()?,
                 engine.callbacks().console.cmd_addcommand,
@@ -699,17 +698,13 @@ impl ConsoleDetours {
                 engine.com_printf_orig()? as *const (),
                 engine.callbacks().console.com_printf as *const (),
             )
-            .map_err(QuakeLiveEngineError::detour_not_created(
-                QuakeLiveFunction::Com_Printf,
-            ))?
+            .map_err(InitError::detour_not_created(EngineFunction::Com_Printf))?
         };
         // SAFETY: the detour was created from valid function addresses of the engine.
         unsafe {
             com_printf_detour
                 .enable()
-                .map_err(QuakeLiveEngineError::detour_not_enabled(
-                    QuakeLiveFunction::Com_Printf,
-                ))?
+                .map_err(InitError::detour_not_enabled(EngineFunction::Com_Printf))?
         };
 
         Ok(Self {
@@ -722,12 +717,12 @@ impl ConsoleDetours {
 impl QuakeLiveEngine {
     pub(in crate::engine) fn com_printf_orig(
         &self,
-    ) -> Result<unsafe extern "C" fn(*const c_char, ...), QuakeLiveEngineError> {
+    ) -> Result<unsafe extern "C" fn(*const c_char, ...), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Com_Printf,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Com_Printf.into(),
                 ))
             },
             |static_functions| Ok(static_functions.console.com_printf_orig),
@@ -736,12 +731,12 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn cmd_addcommand_orig(
         &self,
-    ) -> Result<extern "C" fn(*const c_char, unsafe extern "C" fn()), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(*const c_char, unsafe extern "C" fn()), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cmd_AddCommand,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Cmd_AddCommand.into(),
                 ))
             },
             |static_functions| Ok(static_functions.console.cmd_addcommand_orig),
@@ -750,12 +745,12 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn cmd_args_orig(
         &self,
-    ) -> Result<extern "C" fn() -> *const c_char, QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn() -> *const c_char, InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cmd_Args,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Cmd_Args.into(),
                 ))
             },
             |static_functions| Ok(static_functions.console.cmd_args_orig),
@@ -764,12 +759,12 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn cmd_argv_orig(
         &self,
-    ) -> Result<extern "C" fn(c_int) -> *const c_char, QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(c_int) -> *const c_char, InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cmd_Argv,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Cmd_Argv.into(),
                 ))
             },
             |static_functions| Ok(static_functions.console.cmd_argv_orig),
@@ -785,12 +780,12 @@ impl QuakeLiveEngine {
     )]
     pub(in crate::engine) fn cmd_tokenizestring_orig(
         &self,
-    ) -> Result<extern "C" fn(*const c_char) -> *const c_char, QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(*const c_char) -> *const c_char, InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cmd_Tokenizestring,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Cmd_Tokenizestring.into(),
                 ))
             },
             |static_functions| Ok(static_functions.console.cmd_tokenizestring_orig),
@@ -806,12 +801,12 @@ impl QuakeLiveEngine {
     )]
     pub(in crate::engine) fn cbuf_executetext_orig(
         &self,
-    ) -> Result<extern "C" fn(cbufExec_t, *const c_char), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(cbufExec_t, *const c_char), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cbuf_ExecuteText,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Cbuf_ExecuteText.into(),
                 ))
             },
             |static_functions| Ok(static_functions.console.cbuf_executetext_orig),
@@ -820,26 +815,24 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn cmd_executestring_orig(
         &self,
-    ) -> Result<extern "C" fn(*const c_char), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(*const c_char), InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cmd_ExecuteString,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Cmd_ExecuteString.into(),
                 ))
             },
             |static_functions| Ok(static_functions.console.cmd_executestring_orig),
         )
     }
 
-    pub(in crate::engine) fn cmd_argc_orig(
-        &self,
-    ) -> Result<extern "C" fn() -> c_int, QuakeLiveEngineError> {
+    pub(in crate::engine) fn cmd_argc_orig(&self) -> Result<extern "C" fn() -> c_int, InitError> {
         self.static_functions.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cmd_Argc,
+                Err(InitError::StaticFunctionNotFound(
+                    EngineFunction::Cmd_Argc.into(),
                 ))
             },
             |static_functions| Ok(static_functions.console.cmd_argc_orig),
@@ -848,27 +841,24 @@ impl QuakeLiveEngine {
 
     pub(in crate::engine) fn cmd_addcommand_detour(
         &self,
-    ) -> Result<
-        &TypedDetour<extern "C" fn(*const c_char, unsafe extern "C" fn())>,
-        QuakeLiveEngineError,
-    > {
+    ) -> Result<&TypedDetour<extern "C" fn(*const c_char, unsafe extern "C" fn())>, InitError> {
         self.static_detours.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticDetourNotFound(
-                    QuakeLiveFunction::Cmd_AddCommand,
+                Err(InitError::StaticDetourNotFound(
+                    EngineFunction::Cmd_AddCommand.into(),
                 ))
             },
             |static_detours| Ok(&static_detours.console.cmd_addcommand_detour),
         )
     }
 
-    pub(in crate::engine) fn com_printf_detour(&self) -> Result<&RawDetour, QuakeLiveEngineError> {
+    pub(in crate::engine) fn com_printf_detour(&self) -> Result<&RawDetour, InitError> {
         self.static_detours.get().map_or_else(
             || {
                 cold_path();
-                Err(QuakeLiveEngineError::StaticDetourNotFound(
-                    QuakeLiveFunction::Com_Printf,
+                Err(InitError::StaticDetourNotFound(
+                    EngineFunction::Com_Printf.into(),
                 ))
             },
             |static_detours| Ok(&static_detours.console.com_printf_detour),
@@ -890,11 +880,11 @@ mod table_accessor_tests {
                 Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_Argv, Cmd_ExecuteString,
                 Cmd_Tokenizestring, Com_Printf,
             },
-            patterns::QuakeLiveFunction,
+            patterns::EngineFunction,
             test_helpers,
             types::cbufExec_t,
         },
-        prelude::QuakeLiveEngineError,
+        prelude::InitError,
     };
 
     #[test]
@@ -902,8 +892,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.com_printf_orig();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Com_Printf,)));
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticFunctionNotFound(EngineFunction::Com_Printf.into())
+        ));
     }
 
     #[test]
@@ -926,8 +917,10 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_addcommand_orig();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Cmd_AddCommand,)));
+        assert!(
+            result.is_err_and(|err| err
+                == InitError::StaticFunctionNotFound(EngineFunction::Cmd_AddCommand.into()))
+        );
     }
 
     #[test]
@@ -951,10 +944,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_args_orig();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Cmd_Args,))
-        );
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticFunctionNotFound(EngineFunction::Cmd_Args.into())
+        ));
     }
 
     #[test]
@@ -980,10 +972,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_argv_orig();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Cmd_Argv,))
-        );
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticFunctionNotFound(EngineFunction::Cmd_Argv.into())
+        ));
     }
 
     #[test]
@@ -1008,9 +999,7 @@ mod table_accessor_tests {
 
         let result = quake_engine.cmd_tokenizestring_orig();
         assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(
-                QuakeLiveFunction::Cmd_Tokenizestring,
-            )));
+            == InitError::StaticFunctionNotFound(EngineFunction::Cmd_Tokenizestring.into())));
     }
 
     #[test]
@@ -1034,8 +1023,10 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cbuf_executetext_orig();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Cbuf_ExecuteText,)));
+        assert!(
+            result.is_err_and(|err| err
+                == InitError::StaticFunctionNotFound(EngineFunction::Cbuf_ExecuteText.into()))
+        );
     }
 
     #[test]
@@ -1059,12 +1050,8 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_executestring_orig();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::StaticFunctionNotFound(
-                    QuakeLiveFunction::Cmd_ExecuteString,
-                ))
-        );
+        assert!(result.is_err_and(|err| err
+            == InitError::StaticFunctionNotFound(EngineFunction::Cmd_ExecuteString.into())));
     }
 
     #[test]
@@ -1088,10 +1075,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_argc_orig();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::StaticFunctionNotFound(QuakeLiveFunction::Cmd_Argc,))
-        );
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticFunctionNotFound(EngineFunction::Cmd_Argc.into())
+        ));
     }
 
     #[test]
@@ -1114,8 +1100,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.cmd_addcommand_detour();
-        assert!(result.is_err_and(|err| err
-            == QuakeLiveEngineError::StaticDetourNotFound(QuakeLiveFunction::Cmd_AddCommand,)));
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticDetourNotFound(EngineFunction::Cmd_AddCommand.into())
+        ));
     }
 
     #[test]
@@ -1136,10 +1123,9 @@ mod table_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.com_printf_detour();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::StaticDetourNotFound(QuakeLiveFunction::Com_Printf,))
-        );
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticDetourNotFound(EngineFunction::Com_Printf.into())
+        ));
     }
 
     #[test]

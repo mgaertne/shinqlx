@@ -123,13 +123,13 @@ mod linux {
     use arc_swap::ArcSwapOption;
     use detour::{Function, HookableWith, TypedDetour};
     use log::{debug, error};
-    use procfs::process::{MMapPath, Process};
 
     use super::{
         EVENT_SLOT, MATCH_REPORT, REPORT_SLOT, locate_import, queue_message, socket_message,
     };
     #[cfg(feature = "zmq-stats")]
     use crate::composition;
+    use crate::engine::modules;
 
     type ImportFn = extern "C" fn(*mut c_void, c_int, *const c_char, *const c_void);
     type ImportDetour = TypedDetour<ImportFn>;
@@ -168,21 +168,7 @@ mod linux {
     }
 
     fn load_writer() -> Option<JsonWriter> {
-        let path = Process::myself()
-            .ok()?
-            .maps()
-            .ok()?
-            .iter()
-            .find_map(|mmap| match &mmap.pathname {
-                MMapPath::Path(path)
-                    if path
-                        .file_name()
-                        .is_some_and(|name| name.to_string_lossy() == crate::engine::QAGAME) =>
-                {
-                    Some(path.clone())
-                }
-                _ => None,
-            })?;
+        let path = modules::find_module(crate::engine::QAGAME)?.path;
         let path = CString::new(path.to_string_lossy().as_bytes()).ok()?;
         // SAFETY: the module is loaded already, RTLD_NOLOAD only returns its handle.
         let handle = unsafe { libc::dlopen(path.as_ptr(), libc::RTLD_NOLOAD | libc::RTLD_LAZY) };

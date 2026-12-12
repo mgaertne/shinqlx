@@ -10,9 +10,9 @@ use log::error;
 use tap::{Conv, TapFallible, TapOptional};
 
 use crate::engine::{
-    QuakeLiveEngine, QuakeLiveEngineError,
+    InitError, QuakeLiveEngine,
     callbacks::EntityCallbacks,
-    patterns::QuakeLiveFunction,
+    patterns::{GameFunction, QuakeLiveSymbol},
     qagame::{spawn_vars, stats_feed},
     symbols::function_at,
     types::{entity_event_t, gentity_s, gentity_t, trace_t, vec3_t},
@@ -650,44 +650,35 @@ pub(in crate::engine) struct EntityFunctions {
 
 impl EntityFunctions {
     #[cfg(target_os = "linux")]
-    pub(in crate::engine) fn symbols(&self) -> Vec<(QuakeLiveFunction, &AtomicUsize)> {
+    pub(in crate::engine) fn symbols(&self) -> Vec<(GameFunction, &AtomicUsize)> {
         vec![
-            (QuakeLiveFunction::G_AddEvent, &self.g_addevent_orig),
-            (QuakeLiveFunction::G_Damage, &self.g_damage_orig),
-            (QuakeLiveFunction::FireWeapon, &self.fire_weapon_orig),
-            (QuakeLiveFunction::G_StatsMedal, &self.stats_medal_orig),
+            (GameFunction::G_AddEvent, &self.g_addevent_orig),
+            (GameFunction::G_Damage, &self.g_damage_orig),
+            (GameFunction::FireWeapon, &self.fire_weapon_orig),
+            (GameFunction::G_StatsMedal, &self.stats_medal_orig),
             (
-                QuakeLiveFunction::G_StatsFlagStatus,
+                GameFunction::G_StatsFlagStatus,
                 &self.stats_flag_status_orig,
             ),
+            (GameFunction::G_StartKamikaze, &self.g_start_kamikaze_orig),
+            (GameFunction::G_FreeEntity, &self.g_free_entity_orig),
             (
-                QuakeLiveFunction::G_StartKamikaze,
-                &self.g_start_kamikaze_orig,
-            ),
-            (QuakeLiveFunction::G_FreeEntity, &self.g_free_entity_orig),
-            (
-                QuakeLiveFunction::G_SpawnGEntityFromSpawnVars,
+                GameFunction::G_SpawnGEntityFromSpawnVars,
                 &self.spawn_from_vars_orig,
             ),
             #[cfg(feature = "target-push-fix")]
-            (QuakeLiveFunction::G_Sound, &self.g_sound_orig),
+            (GameFunction::G_Sound, &self.g_sound_orig),
             #[cfg(feature = "race-hooks")]
-            (
-                QuakeLiveFunction::RacePointTouch,
-                &self.race_point_touch_orig,
-            ),
+            (GameFunction::RacePointTouch, &self.race_point_touch_orig),
         ]
     }
 
-    pub(in crate::engine) fn hook(
-        &self,
-        callbacks: &EntityCallbacks,
-    ) -> Result<(), QuakeLiveEngineError> {
+    pub(in crate::engine) fn hook(&self, callbacks: &EntityCallbacks) -> Result<(), InitError> {
         let g_start_kamikaze_orig = self.g_start_kamikaze_orig.load(Ordering::Acquire);
         let g_start_kamikaze_func =
             // SAFETY: the address was found in the engine and has the signature of the function type.
             unsafe { function_at::<extern "C" fn(*mut gentity_s)>(g_start_kamikaze_orig) };
-        let g_start_kamikaze_detour = QuakeLiveFunction::G_StartKamikaze
+        let g_start_kamikaze_detour = GameFunction::G_StartKamikaze
             .create_and_enable_generic_detour(g_start_kamikaze_func, callbacks.g_startkamikaze)?;
         replace_detour(
             &self.g_start_kamikaze_detour,
@@ -711,7 +702,7 @@ impl EntityFunctions {
                 ),
             >(g_damage_orig)
         };
-        let g_damage_detour = QuakeLiveFunction::G_Damage
+        let g_damage_detour = GameFunction::G_Damage
             .create_and_enable_generic_detour(g_damage_func, callbacks.g_damage)?;
         replace_detour(&self.g_damage_detour, g_damage_detour, "damage");
 
@@ -719,7 +710,7 @@ impl EntityFunctions {
         // SAFETY: the address was found in the engine and has the signature of the function type.
         let fire_weapon_func =
             unsafe { function_at::<extern "C" fn(*mut gentity_t)>(fire_weapon_orig) };
-        let fire_weapon_detour = QuakeLiveFunction::FireWeapon
+        let fire_weapon_detour = GameFunction::FireWeapon
             .create_and_enable_generic_detour(fire_weapon_func, callbacks.fire_weapon)?;
         replace_detour(&self.fire_weapon_detour, fire_weapon_detour, "fire weapon");
 
@@ -728,7 +719,7 @@ impl EntityFunctions {
         let stats_medal_func = unsafe {
             function_at::<extern "C" fn(*mut gentity_t, *const c_char, c_int)>(stats_medal_orig)
         };
-        let stats_medal_detour = QuakeLiveFunction::G_StatsMedal
+        let stats_medal_detour = GameFunction::G_StatsMedal
             .create_and_enable_generic_detour(stats_medal_func, callbacks.stats_medal)?;
         replace_detour(&self.stats_medal_detour, stats_medal_detour, "stats medal");
 
@@ -737,7 +728,7 @@ impl EntityFunctions {
         let stats_flag_status_func = unsafe {
             function_at::<extern "C" fn(c_int, c_int, *mut gentity_t)>(stats_flag_status_orig)
         };
-        let stats_flag_status_detour = QuakeLiveFunction::G_StatsFlagStatus
+        let stats_flag_status_detour = GameFunction::G_StatsFlagStatus
             .create_and_enable_generic_detour(
                 stats_flag_status_func,
                 callbacks.stats_flag_status,
@@ -754,7 +745,7 @@ impl EntityFunctions {
             // SAFETY: the address was found in the engine and has the signature of the function type.
             let g_sound_func =
                 unsafe { function_at::<extern "C" fn(*mut gentity_t, c_int, c_int)>(g_sound_orig) };
-            let g_sound_detour = QuakeLiveFunction::G_Sound
+            let g_sound_detour = GameFunction::G_Sound
                 .create_and_enable_generic_detour(g_sound_func, callbacks.g_sound)?;
             replace_detour(&self.g_sound_detour, g_sound_detour, "sound");
         }
@@ -847,7 +838,7 @@ impl EntityFunctions {
 impl QuakeLiveEngine {
     pub(in crate::engine) fn g_addevent_orig(
         &self,
-    ) -> Result<extern "C" fn(*mut gentity_t, entity_event_t, c_int), QuakeLiveEngineError> {
+    ) -> Result<extern "C" fn(*mut gentity_t, entity_event_t, c_int), InitError> {
         match self
             .vm_functions
             .entity
@@ -856,8 +847,8 @@ impl QuakeLiveEngine {
         {
             0 => {
                 cold_path();
-                Err(QuakeLiveEngineError::VmFunctionNotFound(
-                    QuakeLiveFunction::G_AddEvent,
+                Err(InitError::VmFunctionNotFound(
+                    GameFunction::G_AddEvent.into(),
                 ))
             }
             g_addevent_orig => {
@@ -872,9 +863,7 @@ impl QuakeLiveEngine {
         }
     }
 
-    pub(crate) fn g_free_entity_orig(
-        &self,
-    ) -> Result<extern "C" fn(*mut gentity_t), QuakeLiveEngineError> {
+    pub(crate) fn g_free_entity_orig(&self) -> Result<extern "C" fn(*mut gentity_t), InitError> {
         match self
             .vm_functions
             .entity
@@ -883,8 +872,8 @@ impl QuakeLiveEngine {
         {
             0 => {
                 cold_path();
-                Err(QuakeLiveEngineError::VmFunctionNotFound(
-                    QuakeLiveFunction::G_FreeEntity,
+                Err(InitError::VmFunctionNotFound(
+                    GameFunction::G_FreeEntity.into(),
                 ))
             }
             g_free_entity_orig => {
@@ -896,7 +885,7 @@ impl QuakeLiveEngine {
         }
     }
 
-    pub(crate) fn spawn_from_vars_orig(&self) -> Result<extern "C" fn(), QuakeLiveEngineError> {
+    pub(crate) fn spawn_from_vars_orig(&self) -> Result<extern "C" fn(), InitError> {
         match self
             .vm_functions
             .entity
@@ -905,8 +894,8 @@ impl QuakeLiveEngine {
         {
             0 => {
                 cold_path();
-                Err(QuakeLiveEngineError::VmFunctionNotFound(
-                    QuakeLiveFunction::G_SpawnGEntityFromSpawnVars,
+                Err(InitError::VmFunctionNotFound(
+                    GameFunction::G_SpawnGEntityFromSpawnVars.into(),
                 ))
             }
             spawn_from_vars_orig => {
@@ -926,8 +915,7 @@ impl QuakeLiveEngine {
     )]
     pub(crate) fn race_point_touch_orig(
         &self,
-    ) -> Result<extern "C" fn(*mut gentity_t, *mut gentity_t, *mut trace_t), QuakeLiveEngineError>
-    {
+    ) -> Result<extern "C" fn(*mut gentity_t, *mut gentity_t, *mut trace_t), InitError> {
         match self
             .vm_functions
             .entity
@@ -936,8 +924,8 @@ impl QuakeLiveEngine {
         {
             0 => {
                 cold_path();
-                Err(QuakeLiveEngineError::VmFunctionNotFound(
-                    QuakeLiveFunction::RacePointTouch,
+                Err(InitError::VmFunctionNotFound(
+                    GameFunction::RacePointTouch.into(),
                 ))
             }
             race_point_touch_orig => {
@@ -960,10 +948,10 @@ mod vm_accessor_tests {
     use crate::{
         engine::{
             mock_quake_functions::{G_AddEvent, G_FreeEntity},
-            patterns::QuakeLiveFunction,
+            patterns::GameFunction,
             test_helpers,
         },
-        prelude::QuakeLiveEngineError,
+        prelude::InitError,
     };
 
     #[test]
@@ -971,10 +959,9 @@ mod vm_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.g_addevent_orig();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::VmFunctionNotFound(QuakeLiveFunction::G_AddEvent,))
-        );
+        assert!(result.is_err_and(
+            |err| err == InitError::VmFunctionNotFound(GameFunction::G_AddEvent.into())
+        ));
     }
 
     #[test]
@@ -1000,10 +987,9 @@ mod vm_accessor_tests {
         let quake_engine = test_helpers::default_quake_engine();
 
         let result = quake_engine.g_free_entity_orig();
-        assert!(
-            result.is_err_and(|err| err
-                == QuakeLiveEngineError::VmFunctionNotFound(QuakeLiveFunction::G_FreeEntity,))
-        );
+        assert!(result.is_err_and(
+            |err| err == InitError::VmFunctionNotFound(GameFunction::G_FreeEntity.into())
+        ));
     }
 
     #[test]

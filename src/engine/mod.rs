@@ -12,6 +12,7 @@ mod instance;
 mod level;
 #[cfg(test)]
 mod mock;
+pub(crate) mod modules;
 #[allow(
     missing_docs,
     reason = "the variants of the module are the C symbol names of the engine functions"
@@ -29,7 +30,7 @@ pub(crate) mod types;
 pub(crate) use client_commands::EngineClientCommands;
 pub(crate) use entities::EngineEntities;
 pub(crate) use entity_control::EngineEntityControl;
-pub use error::{PythonInitializationError, QuakeLiveEngineError};
+pub use error::{InitError, PythonInitializationError, QuakeLiveEngineError};
 pub(crate) use instance::QuakeLiveEngine;
 pub(crate) use level::EngineLevel;
 pub(crate) use player_control::EnginePlayerControl;

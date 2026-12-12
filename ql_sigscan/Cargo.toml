@@ -1,0 +1,24 @@
+cargo-features = ["profile-rustflags"]
+
+[package]
+name = "ql_sigscan"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Generates and verifies byte pattern signatures for Quake Live engine functions"
+publish = false
+
+[dependencies]
+anyhow = { workspace = true, features = ["std"] }
+clap = { workspace = true, features = ["help", "usage", "error-context", "suggestions"] }
+derive_more = { workspace = true, features = ["display", "error"] }
+gimli = { version = ">=0.34", default-features = false, features = ["read", "std"] }
+iced-x86 ={ version = ">=1.21", default-features = false, features = ["std", "decoder", "instr_info"] }
+object = { version = ">=0.37", default-features = false, features = ["read_core", "elf", "std"] }
+
+[dev-dependencies]
+rstest = { workspace = true }
+
+[lints]
+workspace = true
