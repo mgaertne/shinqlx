@@ -186,6 +186,17 @@ Changes since 0.9.1.
   feed and the recording of demos use the ports; the core code, `maps` and `workshop` know no engine type, which a test
   checks. The tests run on in-memory fakes instead of engine mocks. Hooks that call the original functions of the
   engine and the capture of raw engine memory stay with the engine on purpose. No change for plugins or operators.
+* Review of the code against the Rust rules: the workspace lints warn on `&Option<T>` (`clippy::ref_option`); functions
+  take `&str` instead of `&String`; `Cli::resolve` of `ql_rcon` and the display names of the native plugins no longer
+  return a `Result` that cannot fail; tuple aliases became named types (`LearnedCvar` instead of `CvarRange`, a
+  `HeldCommand` struct in the reliable guard, a `WorldspawnRead` enum in the map scan, which cannot be both read and
+  failed); `ql_zmq` names the layout of the stats output and `ql_sigscan` the kind of string match instead of passing
+  a bool. The key handling of the preview in `ql_deck` and the registration of the Python module are split into
+  smaller functions, and the five team chat channels share one function.
+* `composition.rs` holds the replaceable adapters of the ports in one generic `Port` with one reset guard for the
+  tests, instead of twelve copies of the same static, getter and guard.
+* `ql_sigscan` needs `object` 0.40 or newer, which changed the ELF flags and constants to newtypes; the build with
+  minimal versions failed with 0.37.
 
 ## 0.9.1 (2026-11-29)
 
