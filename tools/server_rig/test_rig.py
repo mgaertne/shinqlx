@@ -103,6 +103,17 @@ def test_a_profile_with_its_own_factories_keeps_its_start_up_command(
     assert cfg.count("serverstartup") == 1
 
 
+def test_the_probe_plugin_is_added_to_the_plugin_list(tmp_path: pathlib.Path) -> None:
+    cfg = rig.render_server_cfg(make_rig(tmp_path), 'set qlx_plugins "r!essentials, balance"\n')
+
+    assert 'set qlx_plugins "r!essentials, balance, rig_probe"' in cfg
+    assert cfg.index('set qlx_plugins "r!essentials, balance"') < cfg.index("rig_probe")
+
+
+def test_a_cfg_without_a_plugin_list_gets_no_probe(tmp_path: pathlib.Path) -> None:
+    assert "rig_probe" not in rig.render_server_cfg(make_rig(tmp_path), 'set sv_hostname "x"\n')
+
+
 def test_the_rig_points_redis_at_the_loopback_with_its_own_port(tmp_path: pathlib.Path) -> None:
     cfg = rig.render_server_cfg(make_rig(tmp_path), "")
 

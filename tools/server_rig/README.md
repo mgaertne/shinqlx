@@ -53,6 +53,9 @@ Everything is written to `<profile>/run/`; the profile itself is never modified.
 - Without `scripts/` the profile cannot start a map that uses a factory from a workshop item. The rig then writes a
   map pool of stock Clan Arena maps and sets `serverstartup` to `map thunderstruck ca`. With `scripts/` the
   rotation and the start-up command of the real server stay as they are.
+- The plugin `rig_probe` is added to `qlx_plugins`. It runs Python code in the server, to look at it from outside:
+  `rig.py <profile> rcon "pycmd __import__('os').getpid()"`. The engine ends a console command at a semicolon, so the
+  code must not contain one.
 - The Python environment is built from `pip-freeze.txt` with `uv`, without `discord`, `openai`, `tiktoken`,
   `shinqlx` and the supervisor packages.
 

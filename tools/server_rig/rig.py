@@ -36,6 +36,7 @@ REPO = TOOL_DIR.parents[1]
 RCON_PASSWORD = "rigpass"
 START_UP_DONE = "We're good to go!"
 ROTATION_MAPS = 3
+PROBE_PLUGIN = "rig_probe"
 NOT_INSTALLED = frozenset(
     {"discord", "discord.py", "openai", "tiktoken", "shinqlx", "maturin", "supervisor_checks", "zmq", "audioop-lts"}
 )
@@ -88,6 +89,14 @@ def expected_plugins(config: str) -> list[str]:
     return [name.strip().removeprefix("r!") for name in match.group(1).split(",") if name.strip()]
 
 
+def with_probe(config: str) -> str | None:
+    """The `qlx_plugins` value of a `server.cfg` with the probe plugin added, or `None` without that cvar."""
+    match = re.search(r'^set qlx_plugins "([^"]*)"', config, re.MULTILINE)
+    if match is None:
+        return None
+    return f"{match.group(1).strip()}, {PROBE_PLUGIN}"
+
+
 def pinned_requirements(freeze: str) -> list[str]:
     """The `name==version` lines of a `pip freeze` that the rig environment can and should install."""
     lines = [line.strip() for line in freeze.splitlines() if "==" in line]
@@ -112,6 +121,9 @@ def render_server_cfg(rig: Rig, profile_cfg: str) -> str:
     }
     if not brings_factories(rig):
         overrides["serverstartup"] = "map thunderstruck ca"
+    plugins = with_probe(profile_cfg)
+    if plugins is not None:
+        overrides["qlx_plugins"] = plugins
     lines = [f'set {name} "{value}"' for name, value in overrides.items()]
     return profile_cfg.rstrip("\n") + "\n\n// rig overrides\n" + "\n".join(lines) + "\n"
 
@@ -133,6 +145,7 @@ def prepare_files(rig: Rig) -> None:
     plugins = rig.run_dir / "plugins"
     shutil.rmtree(plugins, ignore_errors=True)
     shutil.copytree(profile_dir / "plugins", plugins, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy2(TOOL_DIR / "probe" / f"{PROBE_PLUGIN}.py", plugins)
     shutil.copytree(TOOL_DIR / "netblock", rig.run_dir / "netblock", dirs_exist_ok=True)
     link_minqlx(rig)
 
@@ -371,7 +384,7 @@ def parse_arguments() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_arguments()
-    rig = Rig(args.profile, args.port, args.python, args.library)
+    rig = Rig(args.profile, args.port, args.python, args.library.resolve())
     if args.action == "start":
         return 0 if start(rig, args.timeout) else 1
     if args.action == "stop":

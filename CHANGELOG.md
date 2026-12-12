@@ -62,6 +62,10 @@ Changes since 0.9.1.
   through `importlib`, so it works in environments made with `uv venv`, which have no `pip`, and picks the file that
   fits the running Python when several are installed. `SHINQLX_LIBRARY` names another library. The script also
   works from any directory, keeps `LD_PRELOAD` and `LD_LIBRARY_PATH` values that are already set, and is executable.
+* Processes that the server or a plugin starts (`subprocess`, `os.system`) no longer inherit the preload of the library.
+  The library removes itself from `LD_PRELOAD` as soon as it is loaded in the server and leaves other entries in the
+  variable alone. Before, every child loaded the library and libpython again, and it printed loader errors when the
+  child could not find libpython.
 
 ### ql_rcon
 

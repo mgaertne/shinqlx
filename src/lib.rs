@@ -94,6 +94,7 @@ mod logging;
     reason = "the scan that uses the module follows in the next steps"
 )]
 mod maps;
+mod preload;
 mod python;
 pub use engine::patterns as quake_live_functions;
 use log::{debug, error};
@@ -191,6 +192,7 @@ fn initialize() {
         return;
     }
 
+    preload::drop_from_environment();
     logging::initialize_logging();
     let main_engine = QuakeLiveEngine::with_callbacks(&composition::ENGINE_CALLBACKS);
     if let Err(err) = main_engine.search_static_functions() {
