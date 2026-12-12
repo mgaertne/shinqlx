@@ -211,7 +211,7 @@ fn run_xref_string(
     sign: Option<Options>,
 ) -> Result<ExitCode> {
     let binary = Binary::load(elf)?;
-    let strings = xref::find_strings(&binary, text.as_bytes(), substring);
+    let strings = xref::find_strings(&binary, text.as_bytes(), substring.into());
     if strings.is_empty() {
         eprintln!("{text:?} not found in the data segments");
         return Ok(ExitCode::FAILURE);

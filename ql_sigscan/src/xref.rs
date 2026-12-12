@@ -4,8 +4,27 @@ use iced_x86::{Decoder, DecoderOptions, Instruction, OpKind};
 
 use crate::{binary::Binary, image::Region};
 
-/// The addresses of the C strings equal to `needle`; with `substring` any occurrence counts.
-pub(crate) fn find_strings(binary: &Binary, needle: &[u8], substring: bool) -> Vec<u64> {
+/// Which occurrences of a text in the data count as the string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Occurrence {
+    /// Only a whole C string, which ends with the terminator right after the text.
+    Whole,
+    /// Any place where the text appears.
+    Substring,
+}
+
+impl From<bool> for Occurrence {
+    fn from(substring: bool) -> Self {
+        if substring {
+            Self::Substring
+        } else {
+            Self::Whole
+        }
+    }
+}
+
+/// The addresses of the C strings equal to `needle`, or of every `occurrence` of it.
+pub(crate) fn find_strings(binary: &Binary, needle: &[u8], occurrence: Occurrence) -> Vec<u64> {
     if needle.is_empty() {
         return Vec::new();
     }
@@ -15,10 +34,11 @@ pub(crate) fn find_strings(binary: &Binary, needle: &[u8], substring: bool) -> V
         .flat_map(|region| {
             region
                 .bytes
-                .windows(needle.len() + usize::from(!substring))
+                .windows(needle.len() + usize::from(occurrence == Occurrence::Whole))
                 .enumerate()
                 .filter(|(_, window)| {
-                    window.starts_with(needle) && (substring || window[needle.len()] == 0)
+                    window.starts_with(needle)
+                        && (occurrence == Occurrence::Substring || window[needle.len()] == 0)
                 })
                 .map(|(offset, _)| region.base + offset as u64)
         })
@@ -130,20 +150,23 @@ mod tests {
 
     #[test]
     fn find_strings_requires_the_terminator_by_default() {
-        assert_eq!(find_strings(&binary(), b"hello", false), vec![STRING]);
+        assert_eq!(
+            find_strings(&binary(), b"hello", Occurrence::Whole),
+            vec![STRING]
+        );
     }
 
     #[test]
     fn find_strings_with_substring_matches_every_occurrence() {
         assert_eq!(
-            find_strings(&binary(), b"hello", true),
+            find_strings(&binary(), b"hello", Occurrence::Substring),
             vec![STRING, STRING + 6]
         );
     }
 
     #[test]
     fn find_strings_of_an_empty_needle_finds_nothing() {
-        assert!(find_strings(&binary(), b"", false).is_empty());
+        assert!(find_strings(&binary(), b"", Occurrence::Whole).is_empty());
     }
 
     #[test]

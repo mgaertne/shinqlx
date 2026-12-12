@@ -94,7 +94,7 @@ impl Renderer {
             write_value(
                 &mut line,
                 &parsed,
-                self.format == OutputFormat::Pretty,
+                Layout::from(self.format == OutputFormat::Pretty),
                 0,
                 self.palette,
             );
@@ -235,7 +235,20 @@ fn quote(text: &str) -> String {
     Value::String(text.to_string()).to_string()
 }
 
-fn write_value(out: &mut String, value: &Value, pretty: bool, level: usize, palette: Palette) {
+/// Whether the parts of a JSON value stay in one line or are indented.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    Compact,
+    Pretty,
+}
+
+impl From<bool> for Layout {
+    fn from(pretty: bool) -> Self {
+        if pretty { Self::Pretty } else { Self::Compact }
+    }
+}
+
+fn write_value(out: &mut String, value: &Value, layout: Layout, level: usize, palette: Palette) {
     match value {
         Value::Null => out.push_str(&palette.paint(LITERAL, "null")),
         Value::Bool(flag) => out.push_str(&palette.paint(LITERAL, &flag.to_string())),
@@ -245,7 +258,7 @@ fn write_value(out: &mut String, value: &Value, pretty: bool, level: usize, pale
             out,
             ('[', ']'),
             items.iter().map(|item| (None, item)).collect(),
-            (pretty, level),
+            (layout, level),
             palette,
         ),
         Value::Object(map) => write_container(
@@ -254,7 +267,7 @@ fn write_value(out: &mut String, value: &Value, pretty: bool, level: usize, pale
             map.iter()
                 .map(|(key, item)| (Some(key.as_str()), item))
                 .collect(),
-            (pretty, level),
+            (layout, level),
             palette,
         ),
     }
@@ -264,9 +277,10 @@ fn write_container(
     out: &mut String,
     (open, close): (char, char),
     entries: Vec<(Option<&str>, &Value)>,
-    (pretty, level): (bool, usize),
+    (layout, level): (Layout, usize),
     palette: Palette,
 ) {
+    let pretty = layout == Layout::Pretty;
     out.push(open);
     if entries.is_empty() {
         out.push(close);
@@ -287,7 +301,7 @@ fn write_container(
                 out.push(' ');
             }
         }
-        write_value(out, value, pretty, level + 1, palette);
+        write_value(out, value, layout, level + 1, palette);
     }
     if pretty {
         out.push('\n');
