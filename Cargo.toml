@@ -40,7 +40,7 @@ readme = "README.md"
 description = "ShiN0's QuakeLive extension in Rust"
 repository = "https://github.com/mgaertne/shinqlx"
 license-file = "LICENSE"
-include = ["run_server_shinqlx.sh", "shinqlx_log.yml"]
+include = ["packaging/data/share/shinqlx/*"]
 publish = false
 
 [lib]

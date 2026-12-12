@@ -132,12 +132,14 @@ mod tests {
         names
     }
 
+    const SHIPPED_CONFIG_FILE: &str = "packaging/data/share/shinqlx/shinqlx_log.yml";
+
     #[test]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn the_shipped_configuration_says_what_the_default_says() {
         log_file::clear_pending_files();
-        let shipped = log4rs::config::load_config_file(CONFIG_FILE_NAME, deserializers())
+        let shipped = log4rs::config::load_config_file(SHIPPED_CONFIG_FILE, deserializers())
             .expect("the shipped configuration is valid");
         let default = default_config();
 
@@ -168,7 +170,7 @@ mod tests {
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn a_valid_configuration_file_is_used_without_a_complaint() {
-        let (config, error) = config_from_file_or_default(Path::new(CONFIG_FILE_NAME));
+        let (config, error) = config_from_file_or_default(Path::new(SHIPPED_CONFIG_FILE));
 
         assert!(error.is_none());
         assert_eq!(appender_names(&config), vec!["file", "stdout"]);

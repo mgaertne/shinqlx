@@ -65,7 +65,7 @@ jobs:
         with:
           cache-on-failure: true
       - run: cargo fmt --all --check
-      - run: shellcheck run_server_shinqlx.sh
+      - run: shellcheck packaging/data/share/shinqlx/*.sh
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
       - run: cargo doc --workspace --no-deps --all-features

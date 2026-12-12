@@ -46,9 +46,8 @@ include = [
     { path = ".tarpaulin.toml", format = "sdist" },
     { path = ".readthedocs.yaml", format = "sdist" },
     { path = ".cargo/**/*", format = "sdist" },
-    { path = "run_server_shinqlx.sh", format = "sdist" },
-    { path = "shinqlx_log.yml", format = "sdist" },
 ]
+data = "packaging"
 bindings = "pyo3"
 compatibility = "linux"
 auditwheel = "skip"

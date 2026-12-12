@@ -35,7 +35,9 @@ Console and file
 Configuration
 =============
 
-The file ``shinqlx_log.yml`` that comes with shinqlx shows the defaults and the options. It is optional; without it
+The file ``shinqlx_log.yml`` that comes with shinqlx shows the defaults and the options. The package installs it into
+``share/shinqlx`` of the Python environment, a clone of the repository has it in ``packaging/data/share/shinqlx``. Copy
+it to ``fs_homepath`` or to the directory the server runs in to use it. It is optional; without it
 shinqlx logs as described above. shinqlx looks for it in ``fs_homepath`` first and in the working directory of the
 server second. A file that cannot be used is reported on the console and the defaults apply.
 

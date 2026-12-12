@@ -90,41 +90,34 @@ pip install shinqlx
 pip install -v shinqlx
 ```
 
-- Copy the convenience script `run_server_shinqlx.sh` into `~/qlds`, or whatever other directory you might have
+- The package installs the convenience scripts and examples into `share/shinqlx` of the Python environment. Copy the
+  start scripts `run_server_shinqlx.sh` and `run_server.sh` into `~/qlds`, or whatever other directory you might have
   installed the quake live dedicated server files in. (Note: The remaining sections assume you installed the dedicated
   server into ~/qlds)
 
 ```shell
-cp run_server_shinqlx.sh ~/qlds/
+cp "${VIRTUAL_ENV}"/share/shinqlx/run_server*.sh ~/qlds/
+chmod +x ~/qlds/run_server*.sh
 ```
 
-The script preloads the library of the shinqlx package from the active Python environment (`python3` on the `PATH`),
-and stops without starting the server if it finds none. Set `SHINQLX_LIBRARY=/path/to/shinqlx.cpython-….so` to use
-another file.
+| File in `share/shinqlx`        | Purpose                                                                           |
+|--------------------------------|-----------------------------------------------------------------------------------|
+| `run_server_shinqlx.sh`        | starts the server with shinqlx preloaded                                          |
+| `run_server.sh`                | example for several servers on one host, each with its own Python environment     |
+| `supervisor/quakelive.conf`    | example supervisor configuration with a heartbeat check for each server           |
+| `shinqlx_log.yml`              | the logging configuration with the defaults and the options, see the documentation |
+
+`run_server_shinqlx.sh` preloads the library of the shinqlx package from the active Python environment (`python3` on
+the `PATH`), and stops without starting the server if it finds none. Set `SHINQLX_LIBRARY=/path/to/shinqlx.cpython-….so`
+to use another file.
 
 Note: In your server startup script, you will have to also activate the the python virtual environment where the
-different python libraries are installed. I recommend writing a custom script that can be started with `supervisord`
-later on, that calls run_server_shinqlx.sh, i.e.:
+different python libraries are installed. `run_server.sh` does that, and passes the ports and the RCON and stats
+passwords (from the environment variables `ZMQ_RCON_PASSWORD` and `ZMQ_STATS_PASSWORD`) on to `run_server_shinqlx.sh`.
+`run_server.sh 0` will start a server on port 27960, `run_server.sh 1` on port 27961, and so on. It is the script that
+supervisord starts later on.
 
-```shell
-#!/bin/bash
-basepath="$(dirname $0)"
-gameport=`expr $1 + 27960`
-rconport=`expr $1 + 28960`
-
-source ~/.quakelive/$gameport/.venv/bin/activate
-
-exec $basepath/run_server_shinqlx.sh \
-+set fs_basepath $basepath \
-+set net_port $gameport \
-+set fs_homepath ~/.quakelive/$gameport \
-+set zmq_rcon_password "<a super secret rcon password that no one will ever guess>" \
-+set zmq_rcon_port $rconport \
-+set zmq_stats_password "<a super secret stats password that sites like qlstats.net will need to know to gather stats from your server>" \
-+set zmq_stats_port $gameport
-```
-
-`run_server.sh 0` will start a server on port 27960, `run_server.sh 1` on port 27961, and so on.
+In a clone of the repository, the files are in `packaging/data/share/shinqlx`.
 
 # Cargo features
 
@@ -200,24 +193,8 @@ However, you will have to install the package to your OS pip environment, like s
 sudo pip3 install --break-system-packages supervisor supervisor_checks
 ```
 
-After installation, you can configure your server in the supervisor configuration. Here is an
-example `/etc/supervisor/conf.d/quakelive.conf`, running two servers on the same host, and the supervisor_checks
-checking every 60 seconds for connectivity to the respective port (27960 and 27961) and restarting the server in case it
-stopped responding to TCP connection attempts on the server port:
-
-```ini
-[program:quakelive]
-command = /home/steam/bin/run_server.sh %(process_num)s
-user = steam
-process_name = qzeroded_%(process_num)s
-numprocs = 2
-autorestart = true
-
-[eventlistener:ql_heartbeat_0]
-command = /usr/local/bin/supervisor_tcp_check -N "quakelive:qzeroded_0" -n ql_heartbeat_0 -r 1 -p 27960
-events = TICK_60
-
-[eventlistener:ql_heartbeat_1]
-command = /usr/local/bin/supervisor_tcp_check -N "quakelive:qzeroded_1" -n ql_heartbeat_1 -r 1 -p 27961
-events = TICK_60
-```
+After installation, you can configure your server in the supervisor configuration. The package comes with the example
+`share/shinqlx/supervisor/quakelive.conf` for `/etc/supervisor/conf.d/quakelive.conf`. It runs two servers on the same
+host through `run_server.sh`, and the supervisor_checks check every 60 seconds the connectivity to the respective port
+(27960 and 27961) and restart the server in case it stopped responding to TCP connection attempts on the server port.
+Replace the passwords in its `environment` line, and the paths and the user to match your installation.

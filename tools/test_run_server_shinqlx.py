@@ -9,7 +9,9 @@ import sys
 import tempfile
 import unittest
 
-SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "run_server_shinqlx.sh"
+SCRIPT = (
+    pathlib.Path(__file__).resolve().parents[1] / "packaging" / "data" / "share" / "shinqlx" / "run_server_shinqlx.sh"
+)
 FAKE_SERVER = """#!/bin/bash
 echo "preload=${LD_PRELOAD}"
 echo "libpath=${LD_LIBRARY_PATH}"
