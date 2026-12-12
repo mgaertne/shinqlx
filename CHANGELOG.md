@@ -56,6 +56,12 @@ Changes since 0.9.1.
   never be called, is still registered as in minqlx and now logs a warning.
 * **Fixed:** `Plugin.remove_command` and the check for duplicate commands took the names `["foo", "foo"]` for the
   same as `["foo", "bar"]`. `Plugin.add_command` kept a command refused as a duplicate in `Plugin.commands`.
+* **Fixed:** `run_server_shinqlx.sh` started the server without shinqlx, with nothing but an error line, when it did
+  not find the library: `return 1` does not end a script that is run, and the second check tested the wrong variable.
+  The script now stops with exit code 1 and starts nothing. It finds the library of the active Python environment
+  through `importlib`, so it works in environments made with `uv venv`, which have no `pip`, and picks the file that
+  fits the running Python when several are installed. `SHINQLX_LIBRARY` names another library. The script also
+  works from any directory, keeps `LD_PRELOAD` and `LD_LIBRARY_PATH` values that are already set, and is executable.
 
 ### ql_rcon
 

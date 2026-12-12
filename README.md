@@ -98,6 +98,10 @@ pip install -v shinqlx
 cp run_server_shinqlx.sh ~/qlds/
 ```
 
+The script preloads the library of the shinqlx package from the active Python environment (`python3` on the `PATH`),
+and stops without starting the server if it finds none. Set `SHINQLX_LIBRARY=/path/to/shinqlx.cpython-….so` to use
+another file.
+
 Note: In your server startup script, you will have to also activate the the python virtual environment where the
 different python libraries are installed. I recommend writing a custom script that can be started with `supervisord`
 later on, that calls run_server_shinqlx.sh, i.e.:
