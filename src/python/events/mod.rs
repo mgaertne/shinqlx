@@ -130,6 +130,9 @@ pub(crate) use vote_ended_dispatcher::{VoteEndedDispatcher, VoteEndedDispatcherM
 pub(crate) use vote_started_dispatcher::{VoteStartedDispatcher, VoteStartedDispatcherMethods};
 pub(crate) use weapon_fired_dispatcher::{WeaponFiredDispatcher, WeaponFiredDispatcherMethods};
 
+#[cfg(test)]
+pub(crate) mod scenarios;
+
 use super::{commands::CommandPriorities, defer_next_frame, log_debug};
 use crate::python::prelude::*;
 

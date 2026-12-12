@@ -194,7 +194,11 @@ Changes since 0.9.1.
   a bool. The key handling of the preview in `ql_deck` and the registration of the Python module are split into
   smaller functions, and the five team chat channels share one function.
 * `composition.rs` holds the replaceable adapters of the ports in one generic `Port` with one reset guard for the
-  tests, instead of twelve copies of the same static, getter and guard.
+  tests, instead of twelve copies of the same static, getter and guard. The cvar, console, configstring and players
+  ports report an unavailable engine with one `EngineUnavailable` instead of four identical error types.
+* The tests of 24 event dispatchers run the eight hook scenarios (no handler, exception, `None`, `RET_NONE`,
+  `RET_STOP`, `RET_STOP_EVENT`, `RET_STOP_ALL`, a string) through one shared helper instead of eight copies each, which
+  removes about 5,700 lines of test code.
 * `ql_sigscan` needs `object` 0.40 or newer, which changed the ELF flags and constants to newtypes; the build with
   minimal versions failed with 0.37.
 
