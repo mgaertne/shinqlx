@@ -163,17 +163,19 @@ impl MapInfo {
         sources: Vec<MapSource>,
     ) -> Self {
         let worldspawn = worldspawn.unwrap_or_default();
-        let pick = |from_bsp: Option<String>, from_arena: fn(&ArenaInfo) -> &Option<String>| {
-            from_bsp
-                .filter(|value| !value.is_empty())
-                .or_else(|| arenas.iter().find_map(|arena| from_arena(arena).clone()))
+        let pick = |from_bsp: Option<String>, from_arena: fn(&ArenaInfo) -> Option<&str>| {
+            from_bsp.filter(|value| !value.is_empty()).or_else(|| {
+                arenas
+                    .iter()
+                    .find_map(|arena| from_arena(arena).map(str::to_owned))
+            })
         };
         Self {
             name: name.to_owned(),
-            longname: pick(worldspawn.message, |arena| &arena.longname)
+            longname: pick(worldspawn.message, |arena| arena.longname.as_deref())
                 .unwrap_or_else(|| name.to_owned()),
-            author: pick(worldspawn.author, |arena| &arena.author),
-            author2: pick(worldspawn.author2, |arena| &arena.author2),
+            author: pick(worldspawn.author, |arena| arena.author.as_deref()),
+            author2: pick(worldspawn.author2, |arena| arena.author2.as_deref()),
             arenas,
             sources,
             has_levelshot: false,

@@ -189,7 +189,7 @@ fn report_last_seen(
     let name = if python::pyshinqlx_owner(database.py())? == Some(steam_id) {
         "my ^6master^7".to_owned()
     } else if matches!(target, Target::Offline(..)) {
-        target::display_name(target)?
+        target::display_name(target)
     } else {
         "that player".to_owned()
     };

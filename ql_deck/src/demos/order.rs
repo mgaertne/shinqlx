@@ -154,7 +154,7 @@ fn length(recording: &Recording) -> Option<u64> {
     Some(sidecar.ended?.saturating_sub(sidecar.started))
 }
 
-fn text(recording: &Recording, field: impl Fn(&Sidecar) -> &String) -> Option<String> {
+fn text(recording: &Recording, field: impl Fn(&Sidecar) -> &str) -> Option<String> {
     recording
         .sidecar()
         .map(|sidecar| field(sidecar).to_lowercase())

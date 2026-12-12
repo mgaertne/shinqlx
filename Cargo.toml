@@ -182,6 +182,7 @@ undocumented_unsafe_blocks = "warn"
 std_instead_of_core = "warn"
 std_instead_of_alloc = "warn"
 alloc_instead_of_core = "warn"
+ref_option = "warn"
 
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"

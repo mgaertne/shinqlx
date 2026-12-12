@@ -179,7 +179,7 @@ fn pk3_warning(root: &Path, list: &WorkshopList) -> PyResult<Option<String>> {
     }))
 }
 
-fn parse_id(text: Option<&String>) -> Option<u64> {
+fn parse_id(text: Option<&str>) -> Option<u64> {
     text?.parse().ok().filter(|id| *id != 0)
 }
 
@@ -311,7 +311,7 @@ fn add_item(
     msg: &[String],
     channel: &Bound<'_, AbstractChannel>,
 ) -> PyResult<Option<i32>> {
-    let Some(id) = parse_id(msg.get(2)) else {
+    let Some(id) = parse_id(msg.get(2).map(String::as_str)) else {
         return target::usage();
     };
     if slf.get().is_downloading(id) {
@@ -346,7 +346,7 @@ fn remove_item(
     msg: &[String],
     channel: &Bound<'_, AbstractChannel>,
 ) -> PyResult<Option<i32>> {
-    let Some(id) = parse_id(msg.get(2)) else {
+    let Some(id) = parse_id(msg.get(2).map(String::as_str)) else {
         return target::usage();
     };
     let purge = match msg.get(3).map(|word| word.to_ascii_lowercase()).as_deref() {
@@ -1081,7 +1081,7 @@ mod workshop_tests {
     #[case(Some("-5"), None)]
     #[case(None, None)]
     fn ids_are_positive_numbers(#[case] text: Option<&str>, #[case] expected: Option<u64>) {
-        assert_eq!(parse_id(text.map(str::to_owned).as_ref()), expected);
+        assert_eq!(parse_id(text), expected);
     }
 
     #[rstest]

@@ -50,7 +50,7 @@ impl Permission {
             channel,
             &format!(
                 "^6{}^7 was given permission level ^6{level}^7.",
-                target::display_name(&target)?
+                target::display_name(&target)
             ),
         )
     }
@@ -121,7 +121,7 @@ fn show_permission(
         channel,
         &format!(
             "^6{}^7 has permission level ^6{}^7.",
-            target::display_name(target)?,
+            target::display_name(target),
             permission.str()?
         ),
     )

@@ -80,11 +80,11 @@ struct Given {
 
 impl Cli {
     /// Options win over the server file, the server file wins over the defaults.
-    fn resolve(self, server: Connection) -> Result<Resolved> {
+    fn resolve(self, server: Connection) -> Resolved {
         let color = self.color.or(server.color);
         let password = self.password.or(server.password);
 
-        Ok(Resolved {
+        Resolved {
             ask_password: password.is_none(),
             color,
             options: CommandLineOptions {
@@ -106,7 +106,7 @@ impl Cli {
                     .into(),
                 profile: self.server,
             },
-        })
+        }
     }
 }
 
@@ -173,7 +173,7 @@ fn options_from(
         mut options,
         ask_password,
         color,
-    } = cli.resolve(connection)?;
+    } = cli.resolve(connection);
     if let (true, Some(prompt)) = (ask_password, prompt) {
         options.password = prompt(&options.host)?;
     }
@@ -198,10 +198,7 @@ impl CommandLineOptions {
         T: Into<std::ffi::OsString> + Clone,
     {
         let cli = Cli::try_parse_from(args)?;
-        Ok(cli
-            .resolve(Connection::default())
-            .map_err(|err| clap::Error::raw(clap::error::ErrorKind::InvalidValue, err))?
-            .options)
+        Ok(cli.resolve(Connection::default()).options)
     }
 }
 
@@ -220,7 +217,6 @@ mod cmd_line_tests {
         Cli::try_parse_from(args)
             .expect("the options are valid")
             .resolve(server)
-            .expect("the settings are valid")
             .options
     }
 
@@ -355,7 +351,6 @@ mod cmd_line_tests {
             Cli::try_parse_from(args)
                 .expect("the options are valid")
                 .resolve(server)
-                .expect("the settings are valid")
                 .ask_password
         };
 

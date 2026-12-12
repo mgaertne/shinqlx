@@ -397,7 +397,7 @@ impl Ban {
                 Resolution::UnknownClientId => return target::reply(channel, INVALID_CLIENT_ID),
                 Resolution::Reported => return target::stop_all(),
             };
-        let name = target::display_name(&target)?;
+        let name = target::display_name(&target);
         let steam_id = target.steam_id();
         let database = slf.as_super().get_db()?;
 
@@ -488,7 +488,7 @@ impl Ban {
                 Resolution::UnknownClientId => return target::reply(channel, INVALID_CLIENT_ID),
                 Resolution::Reported => return target::stop_all(),
             };
-        let name = target::display_name(&target)?;
+        let name = target::display_name(&target);
         let steam_id = target.steam_id();
         let database = slf.as_super().get_db()?;
 
@@ -542,7 +542,7 @@ fn unban(
     channel: &Bound<'_, AbstractChannel>,
     target: &Target<'_>,
 ) -> PyResult<Option<i32>> {
-    let name = target::display_name(target)?;
+    let name = target::display_name(target);
     let key = bans_key(target.steam_id());
     let bans = timed_entries::active_entries(database, &key)?;
     if bans.is_empty() {
@@ -557,7 +557,7 @@ fn check_ban(
     channel: &Bound<'_, AbstractChannel>,
     target: &Target<'_>,
 ) -> PyResult<Option<i32>> {
-    let name = target::display_name(target)?;
+    let name = target::display_name(target);
     let steam_id = target.steam_id();
     let message = match timed_entries::latest_entry(database, &bans_key(steam_id))? {
         Some(banned) if banned.reason.is_empty() => {

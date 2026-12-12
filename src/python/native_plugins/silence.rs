@@ -159,7 +159,7 @@ impl Silence {
                 Resolution::UnknownClientId => return target::reply(channel, INVALID_CLIENT_ID),
                 Resolution::Reported => return target::stop_all(),
             };
-        let name = target::display_name(&target)?;
+        let name = target::display_name(&target);
         let steam_id = target.steam_id();
         let database = slf.as_super().get_db()?;
 
@@ -219,7 +219,7 @@ impl Silence {
                 Resolution::UnknownClientId => return target::reply(channel, INVALID_CLIENT_ID),
                 Resolution::Reported => return target::stop_all(),
             };
-        let name = target::display_name(&target)?;
+        let name = target::display_name(&target);
         let steam_id = target.steam_id();
 
         let database = slf.as_super().get_db()?;
@@ -253,7 +253,7 @@ impl Silence {
                 Resolution::UnknownClientId => return target::reply(channel, INVALID_CLIENT_ID),
                 Resolution::Reported => return target::stop_all(),
             };
-        let name = target::display_name(&target)?;
+        let name = target::display_name(&target);
 
         let key = silences_key(target.steam_id());
         let message = match timed_entries::latest_entry(&slf.as_super().get_db()?, &key)? {

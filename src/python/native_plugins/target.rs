@@ -176,12 +176,10 @@ pub(super) fn absent_target<'py>(py: Python<'py>, found: Candidate) -> PyResult<
     })
 }
 
-pub(super) fn display_name(target: &Target<'_>) -> PyResult<String> {
+pub(super) fn display_name(target: &Target<'_>) -> String {
     match target {
-        Target::Id(steam_id) => Ok(steam_id.to_string()),
-        Target::Offline(steam_id, name) => Ok(format!("{name}^7 (^6{steam_id}^7)")),
-        Target::Player(_, player) => {
-            Ok(without_trailing_color_reset(&player.get_name()).to_owned())
-        }
+        Target::Id(steam_id) => steam_id.to_string(),
+        Target::Offline(steam_id, name) => format!("{name}^7 (^6{steam_id}^7)"),
+        Target::Player(_, player) => without_trailing_color_reset(&player.get_name()).to_owned(),
     }
 }

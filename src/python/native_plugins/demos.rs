@@ -63,7 +63,7 @@ impl Demos {
         msg: Vec<String>,
         _channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
-        let Some(limit) = listing_limit(msg.get(1)) else {
+        let Some(limit) = listing_limit(msg.get(1).map(String::as_str)) else {
             return target::usage();
         };
         let py = player.py();
@@ -147,7 +147,7 @@ fn kept_notice(name: &str, running: bool, days: i64) -> String {
 }
 
 /// `None` if the argument is not a positive number.
-fn listing_limit(argument: Option<&String>) -> Option<usize> {
+fn listing_limit(argument: Option<&str>) -> Option<usize> {
     argument.map_or(Some(LISTED_BY_DEFAULT), |text| {
         text.parse::<usize>()
             .ok()
@@ -328,7 +328,7 @@ mod demos_plugin_tests {
         #[case] argument: Option<&str>,
         #[case] limit: Option<usize>,
     ) {
-        assert_eq!(listing_limit(argument.map(String::from).as_ref()), limit);
+        assert_eq!(listing_limit(argument), limit);
     }
 
     #[rstest]
