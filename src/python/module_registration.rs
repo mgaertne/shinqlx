@@ -1,5 +1,6 @@
 use core::hint::cold_path;
 
+use arc_swap::ArcSwapOption;
 use log::info;
 use pyo3::{
     exceptions::PyEnvironmentError,
@@ -240,6 +241,12 @@ pub(super) fn pyshinqlx_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
 fn register_shinqlx_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // The constants are exported first because Python functions may use them as keyword defaults.
+    add_constants(m)?;
+    add_classes(m)?;
+    add_functions(m)
+}
+
+fn add_constants(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("RET_NONE", ReturnCode::NONE as i32)?;
     m.add("RET_STOP", ReturnCode::STOP as i32)?;
     m.add("RET_STOP_EVENT", ReturnCode::STOP_EVENT as i32)?;
@@ -333,6 +340,10 @@ fn register_shinqlx_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
         DamageFlags::NO_TEAM_PROTECTION.__index__(),
     )?;
 
+    Ok(())
+}
+
+fn add_classes(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Vector3>()?;
     m.add_class::<Flight>()?;
     m.add_class::<ConfigString>()?;
@@ -370,6 +381,10 @@ fn register_shinqlx_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PlayerState>()?;
     m.add_class::<PlayerStats>()?;
 
+    Ok(())
+}
+
+fn add_functions(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pyshinqlx_player_info, m)?)?;
     m.add_function(wrap_pyfunction!(pyshinqlx_players_info, m)?)?;
     m.add_function(wrap_pyfunction!(pyshinqlx_get_userinfo, m)?)?;
@@ -569,100 +584,30 @@ fn register_commands_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ConsoleChannel>()?;
     m.add_class::<ClientCommandChannel>()?;
 
-    let all_chat_channel = Bound::new(
-        m.py(),
-        TeamChatChannel::py_new(
-            m.py(),
-            "all",
-            "chat",
-            "print \"{}\n\"\n",
-            m.py().None().bind(m.py()),
-            None,
-        ),
-    )?;
-    CHAT_CHANNEL.store(Some(all_chat_channel.unbind().into()));
-    m.add(
-        "CHAT_CHANNEL",
-        CHAT_CHANNEL
-            .load()
-            .as_ref()
-            .map(|channel| channel.as_ref().bind(m.py())),
-    )?;
-    let red_team_chat_channel = Bound::new(
-        m.py(),
-        TeamChatChannel::py_new(
-            m.py(),
-            "red",
-            "red_team_chat",
-            "print \"{}\n\"\n",
-            m.py().None().bind(m.py()),
-            None,
-        ),
-    )?;
-    RED_TEAM_CHAT_CHANNEL.store(Some(red_team_chat_channel.unbind().into()));
-    m.add(
+    add_team_chat_channel(m, "CHAT_CHANNEL", &CHAT_CHANNEL, ("all", "chat"))?;
+    add_team_chat_channel(
+        m,
         "RED_TEAM_CHAT_CHANNEL",
-        RED_TEAM_CHAT_CHANNEL
-            .load()
-            .as_ref()
-            .map(|channel| channel.as_ref().bind(m.py())),
+        &RED_TEAM_CHAT_CHANNEL,
+        ("red", "red_team_chat"),
     )?;
-    let blue_team_chat_channel = Bound::new(
-        m.py(),
-        TeamChatChannel::py_new(
-            m.py(),
-            "blue",
-            "blue_team_chat",
-            "print \"{}\n\"\n",
-            m.py().None().bind(m.py()),
-            None,
-        ),
-    )?;
-    BLUE_TEAM_CHAT_CHANNEL.store(Some(blue_team_chat_channel.unbind().into()));
-    m.add(
+    add_team_chat_channel(
+        m,
         "BLUE_TEAM_CHAT_CHANNEL",
-        BLUE_TEAM_CHAT_CHANNEL
-            .load()
-            .as_ref()
-            .map(|channel| channel.as_ref().bind(m.py())),
+        &BLUE_TEAM_CHAT_CHANNEL,
+        ("blue", "blue_team_chat"),
     )?;
-    let free_chat_channel = Bound::new(
-        m.py(),
-        TeamChatChannel::py_new(
-            m.py(),
-            "free",
-            "free_chat",
-            "print \"{}\n\"\n",
-            m.py().None().bind(m.py()),
-            None,
-        ),
-    )?;
-    FREE_CHAT_CHANNEL.store(Some(free_chat_channel.unbind().into()));
-    m.add(
+    add_team_chat_channel(
+        m,
         "FREE_CHAT_CHANNEL",
-        FREE_CHAT_CHANNEL
-            .load()
-            .as_ref()
-            .map(|channel| channel.as_ref().bind(m.py())),
+        &FREE_CHAT_CHANNEL,
+        ("free", "free_chat"),
     )?;
-    let spec_chat_channel = Bound::new(
-        m.py(),
-        TeamChatChannel::py_new(
-            m.py(),
-            "spectator",
-            "spectator_chat",
-            "print \"{}\n\"\n",
-            m.py().None().bind(m.py()),
-            None,
-        ),
-    )?;
-    SPECTATOR_CHAT_CHANNEL.store(Some(spec_chat_channel.unbind().into()));
-    m.add(
+    add_team_chat_channel(
+        m,
         "SPECTATOR_CHAT_CHANNEL",
-        SPECTATOR_CHAT_CHANNEL
-            .load()
-            .as_ref()
-            .map(|channel| channel.as_ref().bind(m.py())),
+        &SPECTATOR_CHAT_CHANNEL,
+        ("spectator", "spectator_chat"),
     )?;
     CONSOLE_CHANNEL.store(Some(
         Py::new(
@@ -693,6 +638,34 @@ fn register_commands_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
+/// Creates the chat channel of a team, keeps it in `slot` for the Rust side and exports it as
+/// `attribute`. `(name, command)` are the name of the channel and the command it speaks through.
+fn add_team_chat_channel(
+    m: &Bound<'_, PyModule>,
+    attribute: &str,
+    slot: &ArcSwapOption<Py<TeamChatChannel>>,
+    (name, command): (&str, &str),
+) -> PyResult<()> {
+    let channel = Bound::new(
+        m.py(),
+        TeamChatChannel::py_new(
+            m.py(),
+            name,
+            command,
+            "print \"{}\n\"\n",
+            m.py().None().bind(m.py()),
+            None,
+        ),
+    )?;
+    slot.store(Some(channel.unbind().into()));
+    m.add(
+        attribute,
+        slot.load()
+            .as_ref()
+            .map(|channel| channel.as_ref().bind(m.py())),
+    )
+}
+
 fn register_events_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let regex_module = m.py().import(intern!(m.py(), "re"))?;
     m.add(
@@ -702,6 +675,11 @@ fn register_events_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
             (r#"^(?P<cmd>[^ ]+)(?: "?(?P<args>.*?)"?)?$"#,),
         )?,
     )?;
+    add_dispatcher_classes(m)?;
+    add_dispatcher_manager(m)
+}
+
+fn add_dispatcher_classes(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<EventDispatcher>()?;
     m.add_class::<ConsolePrintDispatcher>()?;
     m.add_class::<CommandDispatcher>()?;
@@ -746,6 +724,10 @@ fn register_events_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<DamageDispatcher>()?;
     m.add_class::<EventDispatcherManager>()?;
 
+    Ok(())
+}
+
+fn add_dispatcher_manager(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let event_dispatchers = Bound::new(m.py(), EventDispatcherManager::default())?;
     event_dispatchers.add_dispatcher(&m.py().get_type::<ConsolePrintDispatcher>())?;
     event_dispatchers.add_dispatcher(&m.py().get_type::<CommandDispatcher>())?;
