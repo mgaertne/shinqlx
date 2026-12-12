@@ -14,7 +14,7 @@ use {crate::engine::modules::CodeSegment, crate::engine::symbols::try_find_stati
 use crate::engine::{mock_quake_functions, test_helpers};
 use crate::{
     MAIN_ENGINE,
-    domain::cvar::{CvarError, CvarStore},
+    domain::{EngineUnavailable, cvar::CvarStore},
     engine::{
         InitError, QuakeLiveEngine, QuakeLiveEngineError,
         patterns::{EngineFunction, QuakeLiveSymbol},
@@ -75,34 +75,39 @@ pub(crate) trait FindCVar<T: AsRef<str>> {
 pub(crate) struct EngineCvars;
 
 impl EngineCvars {
-    fn with_engine<T>(action: impl FnOnce(&MainEngine) -> T) -> Result<T, CvarError> {
+    fn with_engine<T>(action: impl FnOnce(&MainEngine) -> T) -> Result<T, EngineUnavailable> {
         MAIN_ENGINE
             .load()
             .as_ref()
             .map(|main_engine| action(main_engine))
             .ok_or_else(|| {
                 cold_path();
-                CvarError::EngineUnavailable
+                EngineUnavailable
             })
     }
 }
 
 impl CvarStore for EngineCvars {
-    fn get(&self, name: &str) -> Result<Option<String>, CvarError> {
+    fn get(&self, name: &str) -> Result<Option<String>, EngineUnavailable> {
         Self::with_engine(|engine| engine.find_cvar(name).map(|cvar| cvar.get_string()))
     }
 
-    fn get_integer(&self, name: &str) -> Result<Option<i32>, CvarError> {
+    fn get_integer(&self, name: &str) -> Result<Option<i32>, EngineUnavailable> {
         Self::with_engine(|engine| engine.find_cvar(name).map(|cvar| cvar.get_integer()))
     }
 
-    fn create(&self, name: &str, default: &str, flags: Option<i32>) -> Result<(), CvarError> {
+    fn create(
+        &self,
+        name: &str,
+        default: &str,
+        flags: Option<i32>,
+    ) -> Result<(), EngineUnavailable> {
         Self::with_engine(|engine| {
             engine.get_cvar(name, default, flags);
         })
     }
 
-    fn set(&self, name: &str, value: &str, forced: bool) -> Result<(), CvarError> {
+    fn set(&self, name: &str, value: &str, forced: bool) -> Result<(), EngineUnavailable> {
         Self::with_engine(|engine| {
             engine.set_cvar_forced(name, value, forced);
         })
@@ -115,7 +120,7 @@ impl CvarStore for EngineCvars {
         minimum: &str,
         maximum: &str,
         flags: Option<i32>,
-    ) -> Result<(), CvarError> {
+    ) -> Result<(), EngineUnavailable> {
         Self::with_engine(|engine| {
             engine.set_cvar_limit(name, value, minimum, maximum, flags);
         })
@@ -142,7 +147,7 @@ mod engine_cvars_tests {
     use mockall::predicate;
     use pretty_assertions::assert_eq;
 
-    use super::{CVar, CvarError, CvarStore, EngineCvars};
+    use super::{CVar, CvarStore, EngineCvars, EngineUnavailable};
     use crate::{
         engine::types::{CVarBuilder, cvar_flags, cvar_t},
         test_prelude::*,
@@ -153,25 +158,19 @@ mod engine_cvars_tests {
     fn every_operation_without_engine_reports_it() {
         let cvars = EngineCvars;
 
-        assert_eq!(
-            cvars.get("sv_maxclients"),
-            Err(CvarError::EngineUnavailable)
-        );
-        assert_eq!(
-            cvars.get_integer("sv_maxclients"),
-            Err(CvarError::EngineUnavailable)
-        );
+        assert_eq!(cvars.get("sv_maxclients"), Err(EngineUnavailable));
+        assert_eq!(cvars.get_integer("sv_maxclients"), Err(EngineUnavailable));
         assert_eq!(
             cvars.create("sv_maxclients", "16", None),
-            Err(CvarError::EngineUnavailable)
+            Err(EngineUnavailable)
         );
         assert_eq!(
             cvars.set("sv_maxclients", "16", true),
-            Err(CvarError::EngineUnavailable)
+            Err(EngineUnavailable)
         );
         assert_eq!(
             cvars.create_limited("sv_maxclients", "16", "1", "64", None),
-            Err(CvarError::EngineUnavailable)
+            Err(EngineUnavailable)
         );
     }
 

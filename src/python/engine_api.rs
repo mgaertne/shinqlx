@@ -8,25 +8,13 @@ use pyo3::{
 use super::Teams;
 use crate::{
     composition,
-    domain::{
-        configstring::{ConfigstringError, ConfigstringStore},
-        console::ConsoleError,
-        cvar::CvarError,
-        players::PlayersError,
-    },
+    domain::{EngineUnavailable, configstring::ConfigstringStore},
     engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
     python::{PlayerRef, prelude::*},
 };
 
-impl From<CvarError> for PyErr {
-    fn from(error: CvarError) -> Self {
-        cold_path();
-        PyEnvironmentError::new_err(error.to_string())
-    }
-}
-
-impl From<ConfigstringError> for PyErr {
-    fn from(error: ConfigstringError) -> Self {
+impl From<EngineUnavailable> for PyErr {
+    fn from(error: EngineUnavailable) -> Self {
         cold_path();
         PyEnvironmentError::new_err(error.to_string())
     }
@@ -55,20 +43,6 @@ pub(crate) fn set_cvar(cvar: &str, value: &str, flags: Option<i32>) -> PyResult<
 
 pub(crate) fn console_command(cmd: &str) -> PyResult<()> {
     Ok(composition::console().execute(cmd)?)
-}
-
-impl From<PlayersError> for PyErr {
-    fn from(error: PlayersError) -> Self {
-        cold_path();
-        PyEnvironmentError::new_err(error.to_string())
-    }
-}
-
-impl From<ConsoleError> for PyErr {
-    fn from(error: ConsoleError) -> Self {
-        cold_path();
-        PyEnvironmentError::new_err(error.to_string())
-    }
 }
 
 pub(crate) fn shuffle(py: Python<'_>) -> PyResult<()> {

@@ -1,40 +1,27 @@
 //! Port for the cvars of the server.
 
-use core::fmt;
-
-/// Why a cvar operation could not be carried out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub(crate) enum CvarError {
-    /// The engine behind the store is not available yet.
-    EngineUnavailable,
-}
-
-impl fmt::Display for CvarError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EngineUnavailable => f.write_str("main quake live engine not set"),
-        }
-    }
-}
-
-impl core::error::Error for CvarError {}
+use super::EngineUnavailable;
 
 /// Reads and writes the cvars of the server.
 ///
 /// A missing cvar is `Ok(None)`, an unreachable server is an error.
 pub(crate) trait CvarStore: Send + Sync {
     /// The current value of the cvar, `None` if no such cvar exists.
-    fn get(&self, name: &str) -> Result<Option<String>, CvarError>;
+    fn get(&self, name: &str) -> Result<Option<String>, EngineUnavailable>;
 
     /// The current integer value of the cvar, `None` if no such cvar exists.
-    fn get_integer(&self, name: &str) -> Result<Option<i32>, CvarError>;
+    fn get_integer(&self, name: &str) -> Result<Option<i32>, EngineUnavailable>;
 
     /// Creates the cvar with `default` if it does not exist yet. An existing cvar keeps its value.
-    fn create(&self, name: &str, default: &str, flags: Option<i32>) -> Result<(), CvarError>;
+    fn create(
+        &self,
+        name: &str,
+        default: &str,
+        flags: Option<i32>,
+    ) -> Result<(), EngineUnavailable>;
 
     /// Sets the value of the cvar, `forced` also changes read-only cvars.
-    fn set(&self, name: &str, value: &str, forced: bool) -> Result<(), CvarError>;
+    fn set(&self, name: &str, value: &str, forced: bool) -> Result<(), EngineUnavailable>;
 
     /// Creates the cvar with `value` and the limits `minimum` and `maximum`.
     fn create_limited(
@@ -44,7 +31,7 @@ pub(crate) trait CvarStore: Send + Sync {
         minimum: &str,
         maximum: &str,
         flags: Option<i32>,
-    ) -> Result<(), CvarError>;
+    ) -> Result<(), EngineUnavailable>;
 }
 
 #[cfg(test)]
@@ -54,7 +41,7 @@ pub(crate) mod memory {
 
     use parking_lot::Mutex;
 
-    use super::{CvarError, CvarStore};
+    use super::{CvarStore, EngineUnavailable};
 
     #[derive(Debug, Default)]
     struct State {
@@ -96,11 +83,11 @@ pub(crate) mod memory {
     }
 
     impl CvarStore for MemoryCvars {
-        fn get(&self, name: &str) -> Result<Option<String>, CvarError> {
+        fn get(&self, name: &str) -> Result<Option<String>, EngineUnavailable> {
             Ok(self.state.lock().values.get(name).cloned())
         }
 
-        fn get_integer(&self, name: &str) -> Result<Option<i32>, CvarError> {
+        fn get_integer(&self, name: &str) -> Result<Option<i32>, EngineUnavailable> {
             Ok(self
                 .state
                 .lock()
@@ -109,7 +96,12 @@ pub(crate) mod memory {
                 .map(|value| value.parse().unwrap_or_default()))
         }
 
-        fn create(&self, name: &str, default: &str, flags: Option<i32>) -> Result<(), CvarError> {
+        fn create(
+            &self,
+            name: &str,
+            default: &str,
+            flags: Option<i32>,
+        ) -> Result<(), EngineUnavailable> {
             let mut state = self.state.lock();
             if !state.values.contains_key(name) {
                 state.values.insert(name.into(), default.into());
@@ -118,7 +110,7 @@ pub(crate) mod memory {
             Ok(())
         }
 
-        fn set(&self, name: &str, value: &str, forced: bool) -> Result<(), CvarError> {
+        fn set(&self, name: &str, value: &str, forced: bool) -> Result<(), EngineUnavailable> {
             let mut state = self.state.lock();
             state.values.insert(name.into(), value.into());
             state.forced.insert(name.into(), forced);
@@ -132,7 +124,7 @@ pub(crate) mod memory {
             minimum: &str,
             maximum: &str,
             flags: Option<i32>,
-        ) -> Result<(), CvarError> {
+        ) -> Result<(), EngineUnavailable> {
             let mut state = self.state.lock();
             if !state.values.contains_key(name) {
                 state.values.insert(name.into(), value.into());
@@ -150,7 +142,7 @@ pub(crate) mod memory {
 mod memory_cvars_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{CvarError, CvarStore, memory::MemoryCvars};
+    use super::{CvarStore, memory::MemoryCvars};
 
     #[test]
     fn missing_cvar_is_none() {
@@ -190,14 +182,6 @@ mod memory_cvars_tests {
         assert_eq!(
             cvars.limits_of("sv_maxclients"),
             Some(("1".into(), "64".into()))
-        );
-    }
-
-    #[test]
-    fn error_names_the_missing_engine() {
-        assert_eq!(
-            CvarError::EngineUnavailable.to_string(),
-            "main quake live engine not set"
         );
     }
 }

@@ -1,6 +1,6 @@
 //! Port for reading the players on the server.
 
-use core::fmt;
+use super::EngineUnavailable;
 
 /// The connection state of a client slot that can be reused for a new connection.
 pub(crate) const CLIENT_FREE: i32 = 0;
@@ -10,24 +10,6 @@ pub(crate) const CLIENT_ZOMBIE: i32 = 1;
 
 /// The connection state of a client that is fully in the game.
 pub(crate) const CLIENT_ACTIVE: i32 = 4;
-
-/// Why the players could not be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub(crate) enum PlayersError {
-    /// The engine behind the players is not available yet.
-    EngineUnavailable,
-}
-
-impl fmt::Display for PlayersError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EngineUnavailable => f.write_str("main quake live engine not set"),
-        }
-    }
-}
-
-impl core::error::Error for PlayersError {}
 
 /// What the server knows about the connection of a client slot.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,7 +83,7 @@ pub(crate) struct PlayerStatsView {
 /// Reads the client slots and the player entities of the server.
 pub(crate) trait Players: Send + Sync {
     /// The number of client slots of the server.
-    fn max_clients(&self) -> Result<i32, PlayersError>;
+    fn max_clients(&self) -> Result<i32, EngineUnavailable>;
 
     /// The connection of the slot, or `None` if the engine has no such client.
     fn client(&self, client_id: i32) -> Option<ClientView>;
@@ -122,7 +104,9 @@ pub(crate) mod memory {
 
     use parking_lot::Mutex;
 
-    use super::{ClientView, EntityView, PlayerStateView, PlayerStatsView, Players, PlayersError};
+    use super::{
+        ClientView, EngineUnavailable, EntityView, PlayerStateView, PlayerStatsView, Players,
+    };
 
     #[derive(Debug, Default)]
     struct State {
@@ -195,11 +179,8 @@ pub(crate) mod memory {
     }
 
     impl Players for MemoryPlayers {
-        fn max_clients(&self) -> Result<i32, PlayersError> {
-            self.state
-                .lock()
-                .max_clients
-                .ok_or(PlayersError::EngineUnavailable)
+        fn max_clients(&self) -> Result<i32, EngineUnavailable> {
+            self.state.lock().max_clients.ok_or(EngineUnavailable)
         }
 
         fn client(&self, client_id: i32) -> Option<ClientView> {
@@ -224,13 +205,13 @@ pub(crate) mod memory {
 mod memory_players_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{CLIENT_FREE, Players, PlayersError, memory::MemoryPlayers};
+    use super::{CLIENT_FREE, EngineUnavailable, Players, memory::MemoryPlayers};
 
     #[test]
     fn without_max_clients_the_engine_is_unavailable() {
         assert_eq!(
             MemoryPlayers::default().max_clients(),
-            Err(PlayersError::EngineUnavailable)
+            Err(EngineUnavailable)
         );
     }
 

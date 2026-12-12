@@ -1,38 +1,20 @@
 //! Port for the configstrings of the server.
 
-use core::fmt;
-
-/// Why a configstring operation could not be carried out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub(crate) enum ConfigstringError {
-    /// The engine behind the store is not available yet.
-    EngineUnavailable,
-}
-
-impl fmt::Display for ConfigstringError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EngineUnavailable => f.write_str("main quake live engine not set"),
-        }
-    }
-}
-
-impl core::error::Error for ConfigstringError {}
+use super::EngineUnavailable;
 
 /// Reads and writes the configstrings of the server.
 ///
 /// `set` writes directly and does not run the `set_configstring` event.
 pub(crate) trait ConfigstringStore: Send + Sync {
     /// The current value of the configstring, empty if it was never set.
-    fn get(&self, index: u16) -> Result<String, ConfigstringError>;
+    fn get(&self, index: u16) -> Result<String, EngineUnavailable>;
 
     /// Replaces the value of the configstring and sends it to the clients.
-    fn set(&self, index: u16, value: &str) -> Result<(), ConfigstringError>;
+    fn set(&self, index: u16, value: &str) -> Result<(), EngineUnavailable>;
 
     /// Like `set`, but lets the `set_configstring` event of the plugins veto or change the value
     /// first, the way a configstring written by the game does.
-    fn set_dispatched(&self, index: u16, value: &str) -> Result<(), ConfigstringError>;
+    fn set_dispatched(&self, index: u16, value: &str) -> Result<(), EngineUnavailable>;
 }
 
 #[cfg(test)]
@@ -42,7 +24,7 @@ pub(crate) mod memory {
 
     use parking_lot::Mutex;
 
-    use super::{ConfigstringError, ConfigstringStore};
+    use super::{ConfigstringStore, EngineUnavailable};
 
     /// Configstrings in memory, so tests need no engine.
     ///
@@ -61,16 +43,16 @@ pub(crate) mod memory {
     }
 
     impl ConfigstringStore for MemoryConfigstrings {
-        fn get(&self, index: u16) -> Result<String, ConfigstringError> {
+        fn get(&self, index: u16) -> Result<String, EngineUnavailable> {
             Ok(self.values.lock().get(&index).cloned().unwrap_or_default())
         }
 
-        fn set(&self, index: u16, value: &str) -> Result<(), ConfigstringError> {
+        fn set(&self, index: u16, value: &str) -> Result<(), EngineUnavailable> {
             self.values.lock().insert(index, value.into());
             Ok(())
         }
 
-        fn set_dispatched(&self, index: u16, value: &str) -> Result<(), ConfigstringError> {
+        fn set_dispatched(&self, index: u16, value: &str) -> Result<(), EngineUnavailable> {
             self.set(index, value)
         }
     }
@@ -80,7 +62,7 @@ pub(crate) mod memory {
 mod memory_configstrings_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{ConfigstringError, ConfigstringStore, memory::MemoryConfigstrings};
+    use super::{ConfigstringStore, memory::MemoryConfigstrings};
 
     #[test]
     fn unset_configstring_is_empty() {
@@ -107,13 +89,5 @@ mod memory_configstrings_tests {
             .expect("memory configstrings never fail");
 
         assert_eq!(configstrings.get(42), Ok("new".into()));
-    }
-
-    #[test]
-    fn error_names_the_missing_engine() {
-        assert_eq!(
-            ConfigstringError::EngineUnavailable.to_string(),
-            "main quake live engine not set"
-        );
     }
 }

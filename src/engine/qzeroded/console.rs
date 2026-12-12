@@ -23,10 +23,7 @@ use crate::hooks::shinqlx_com_printf;
 use crate::{
     MAIN_ENGINE,
     commands::cmd_py_command,
-    domain::{
-        command_line::CommandLine,
-        console::{Console, ConsoleError},
-    },
+    domain::{EngineUnavailable, command_line::CommandLine, console::Console},
     engine::{
         Client, InitError, QuakeLiveEngine, SendServerCommand,
         patterns::{EngineFunction, QuakeLiveSymbol},
@@ -375,35 +372,35 @@ impl<T: AsRef<str>> ConsoleCommand<T> for QuakeLiveEngine {
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct EngineConsole;
 
-fn with_main_engine(action: impl FnOnce(&MainEngine)) -> Result<(), ConsoleError> {
+fn with_main_engine(action: impl FnOnce(&MainEngine)) -> Result<(), EngineUnavailable> {
     MAIN_ENGINE
         .load()
         .as_ref()
         .map(|main_engine| action(main_engine))
         .ok_or_else(|| {
             cold_path();
-            ConsoleError::EngineUnavailable
+            EngineUnavailable
         })
 }
 
 impl Console for EngineConsole {
-    fn execute(&self, command: &str) -> Result<(), ConsoleError> {
+    fn execute(&self, command: &str) -> Result<(), EngineUnavailable> {
         with_main_engine(|main_engine| main_engine.execute_console_command(command))
     }
 
-    fn add_python_command(&self, name: &str) -> Result<(), ConsoleError> {
+    fn add_python_command(&self, name: &str) -> Result<(), EngineUnavailable> {
         with_main_engine(|main_engine| main_engine.add_command(name, cmd_py_command))
     }
 
-    fn broadcast(&self, command: &str) -> Result<(), ConsoleError> {
+    fn broadcast(&self, command: &str) -> Result<(), EngineUnavailable> {
         with_main_engine(|main_engine| main_engine.send_server_command(None::<Client>, command))
     }
 
-    fn print(&self, text: &str) -> Result<(), ConsoleError> {
+    fn print(&self, text: &str) -> Result<(), EngineUnavailable> {
         with_main_engine(|main_engine| main_engine.com_printf(text))
     }
 
-    fn print_dispatched(&self, text: &str) -> Result<(), ConsoleError> {
+    fn print_dispatched(&self, text: &str) -> Result<(), EngineUnavailable> {
         shinqlx_com_printf(text);
         Ok(())
     }
@@ -468,16 +465,13 @@ mod engine_console_tests {
     use mockall::predicate;
     use pretty_assertions::assert_eq;
 
-    use super::{Console, ConsoleError, EngineConsole, cmd_py_command};
+    use super::{Console, EngineConsole, EngineUnavailable, cmd_py_command};
     use crate::{hooks::mock_hooks, test_prelude::*};
 
     #[test]
     #[serial]
     fn execute_without_engine_reports_it() {
-        assert_eq!(
-            EngineConsole.execute("pause"),
-            Err(ConsoleError::EngineUnavailable)
-        );
+        assert_eq!(EngineConsole.execute("pause"), Err(EngineUnavailable));
     }
 
     #[test]
@@ -500,7 +494,7 @@ mod engine_console_tests {
     #[test]
     #[serial]
     fn the_other_operations_without_engine_report_it() {
-        let unavailable = Err(ConsoleError::EngineUnavailable);
+        let unavailable = Err(EngineUnavailable);
 
         assert_eq!(EngineConsole.add_python_command("asdf"), unavailable);
         assert_eq!(EngineConsole.broadcast("print \"hi\n\""), unavailable);

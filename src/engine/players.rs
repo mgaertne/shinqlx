@@ -5,8 +5,9 @@ use tap::TryConv;
 use super::{Client, GameEntity};
 use crate::{
     MAIN_ENGINE,
-    domain::players::{
-        ClientView, EntityView, PlayerStateView, PlayerStatsView, Players, PlayersError,
+    domain::{
+        EngineUnavailable,
+        players::{ClientView, EntityView, PlayerStateView, PlayerStatsView, Players},
     },
 };
 
@@ -16,14 +17,14 @@ use crate::{
 pub(crate) struct EnginePlayers;
 
 impl Players for EnginePlayers {
-    fn max_clients(&self) -> Result<i32, PlayersError> {
+    fn max_clients(&self) -> Result<i32, EngineUnavailable> {
         MAIN_ENGINE
             .load()
             .as_ref()
             .map(|main_engine| main_engine.get_max_clients())
             .ok_or_else(|| {
                 cold_path();
-                PlayersError::EngineUnavailable
+                EngineUnavailable
             })
     }
 
@@ -96,7 +97,7 @@ mod engine_players_tests {
     use mockall::predicate;
     use pretty_assertions::assert_eq;
 
-    use super::{EnginePlayers, Players, PlayersError};
+    use super::{EnginePlayers, EngineUnavailable, Players};
     use crate::{
         domain::players::{CLIENT_ACTIVE, CLIENT_FREE, ClientView, EntityView},
         engine::types::{clientState_t, privileges_t, team_t, weapon_t},
@@ -108,10 +109,7 @@ mod engine_players_tests {
     #[test]
     #[serial]
     fn max_clients_without_engine_reports_it() {
-        assert_eq!(
-            EnginePlayers.max_clients(),
-            Err(PlayersError::EngineUnavailable)
-        );
+        assert_eq!(EnginePlayers.max_clients(), Err(EngineUnavailable));
     }
 
     #[test]

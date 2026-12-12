@@ -22,7 +22,7 @@ use crate::hooks::mock_hooks::shinqlx_set_configstring;
 use crate::hooks::shinqlx_set_configstring;
 use crate::{
     MAIN_ENGINE,
-    domain::configstring::{ConfigstringError, ConfigstringStore},
+    domain::{EngineUnavailable, configstring::ConfigstringStore},
     engine::{
         InitError, QuakeLiveEngine,
         patterns::{EngineFunction, QuakeLiveSymbol},
@@ -518,28 +518,28 @@ impl<T: Into<c_int>> GetConfigstring<T> for QuakeLiveEngine {
 pub(crate) struct EngineConfigstrings;
 
 impl EngineConfigstrings {
-    fn with_engine<T>(action: impl FnOnce(&MainEngine) -> T) -> Result<T, ConfigstringError> {
+    fn with_engine<T>(action: impl FnOnce(&MainEngine) -> T) -> Result<T, EngineUnavailable> {
         MAIN_ENGINE
             .load()
             .as_ref()
             .map(|main_engine| action(main_engine))
             .ok_or_else(|| {
                 cold_path();
-                ConfigstringError::EngineUnavailable
+                EngineUnavailable
             })
     }
 }
 
 impl ConfigstringStore for EngineConfigstrings {
-    fn get(&self, index: u16) -> Result<String, ConfigstringError> {
+    fn get(&self, index: u16) -> Result<String, EngineUnavailable> {
         Self::with_engine(|engine| engine.get_configstring(index))
     }
 
-    fn set(&self, index: u16, value: &str) -> Result<(), ConfigstringError> {
+    fn set(&self, index: u16, value: &str) -> Result<(), EngineUnavailable> {
         Self::with_engine(|engine| engine.set_configstring(i32::from(index), value))
     }
 
-    fn set_dispatched(&self, index: u16, value: &str) -> Result<(), ConfigstringError> {
+    fn set_dispatched(&self, index: u16, value: &str) -> Result<(), EngineUnavailable> {
         Self::with_engine(|_| shinqlx_set_configstring(u32::from(index), value))
     }
 }
@@ -548,7 +548,7 @@ impl ConfigstringStore for EngineConfigstrings {
 mod engine_configstrings_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{ConfigstringError, ConfigstringStore, EngineConfigstrings};
+    use super::{ConfigstringStore, EngineConfigstrings, EngineUnavailable};
     use crate::{hooks::mock_hooks, test_prelude::*};
 
     #[test]
@@ -556,17 +556,11 @@ mod engine_configstrings_tests {
     fn every_operation_without_engine_reports_it() {
         let configstrings = EngineConfigstrings;
 
-        assert_eq!(
-            configstrings.get(42),
-            Err(ConfigstringError::EngineUnavailable)
-        );
-        assert_eq!(
-            configstrings.set(42, "asdf"),
-            Err(ConfigstringError::EngineUnavailable)
-        );
+        assert_eq!(configstrings.get(42), Err(EngineUnavailable));
+        assert_eq!(configstrings.set(42, "asdf"), Err(EngineUnavailable));
         assert_eq!(
             configstrings.set_dispatched(42, "asdf"),
-            Err(ConfigstringError::EngineUnavailable)
+            Err(EngineUnavailable)
         );
     }
 
