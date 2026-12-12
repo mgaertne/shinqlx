@@ -202,6 +202,9 @@ Changes since 0.9.1.
 * The native `essentials` plugin keeps only thin command wrappers in `essentials.rs`; the vote checks, the information
   commands (`id`, `players`, `disconnects`, `commands`, `db`, `seen`, `time`, `help`) and the sound playback moved into
   the submodules `votes`, `reports` and `sounds`.
+* `tools/server_rig` starts a local server from a profile of a real server (its `server.cfg`, plugins and Python
+  environment) with the local shinqlx build, a fake Redis and a block for network access of the Python plugins, and
+  its `smoke` command drives bots through map changes and reports tracebacks that the block did not cause.
 * `ql_sigscan` needs `object` 0.40 or newer, which changed the ELF flags and constants to newtypes; the build with
   minimal versions failed with 0.37.
 
