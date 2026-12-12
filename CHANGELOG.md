@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.2 (2026-12-12)
 
 Changes since 0.9.1.
 
@@ -221,7 +221,9 @@ Changes since 0.9.1.
   the submodules `votes`, `reports` and `sounds`.
 * `tools/server_rig` starts a local server from a profile of a real server (its `server.cfg`, plugins and Python
   environment) with the local shinqlx build, a fake Redis, invented answers for the rating services and a block for
-  all other network access of the Python plugins, and its `smoke` command drives bots through map changes and reports tracebacks that the block did not cause.
+  all other network access of the Python plugins. Its `smoke` command drives bots through map changes and reports
+  tracebacks that the block did not cause; `--library` takes another build of the library, and a probe plugin runs
+  Python code in the server through `rcon "pycmd …"`.
 * `ql_sigscan` needs `object` 0.40 or newer, which changed the ELF flags and constants to newtypes; the build with
   minimal versions failed with 0.37.
 
