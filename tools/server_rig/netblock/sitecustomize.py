@@ -3,6 +3,9 @@
 Python imports this module at start-up when its directory is on `PYTHONPATH`. Every connection and every
 name lookup that does not stay on the machine fails, and each attempt is appended to the file named by
 `RIG_NETBLOCK_LOG`, so the rig can tell which plugin wanted to phone home.
+
+The hosts in `RIG_REDIRECT_HOSTS` (comma separated, names or IP literals) are the exception: they resolve to the
+loopback interface and connect to `RIG_REDIRECT_PORT`, where the rig serves invented answers in their place.
 """
 
 import errno
@@ -12,6 +15,9 @@ import socket
 import time
 
 _LOG_PATH = os.environ.get("RIG_NETBLOCK_LOG")
+_LOOPBACK = "127.0.0.1"
+_REDIRECT_HOSTS = frozenset(host for host in os.environ.get("RIG_REDIRECT_HOSTS", "").split(",") if host)
+_REDIRECT_PORT = int(os.environ.get("RIG_REDIRECT_PORT", "0"))
 _LOCAL_NAMES = frozenset({"localhost", "localhost.localdomain"})
 _INTERNET_FAMILIES = frozenset({socket.AF_INET, socket.AF_INET6})
 
@@ -59,7 +65,24 @@ _connect_ex = socket.socket.connect_ex
 _sendto = socket.socket.sendto
 
 
+def _redirected(host: object) -> bool:
+    if isinstance(host, bytes):
+        host = host.decode("ascii", "replace")
+    return isinstance(host, str) and host in _REDIRECT_HOSTS
+
+
+def _redirect_address(address: object) -> object:
+    if isinstance(address, tuple) and _redirected(address[0]):
+        _note("redirect", address)
+        return (_LOOPBACK, _REDIRECT_PORT, *address[2:])
+    return address
+
+
 def _guarded_getaddrinfo(host, *args, **kwargs):
+    if _redirected(host):
+        _note("redirect", host)
+        kwargs.pop("port", None)
+        return _getaddrinfo(_LOOPBACK, _REDIRECT_PORT, *args[1:], **kwargs)
     if not _is_local(host) and not _is_ip_literal(host):
         _note("dns", host)
         raise socket.gaierror(socket.EAI_NONAME, f"blocked by the rig: {host}")
@@ -67,6 +90,7 @@ def _guarded_getaddrinfo(host, *args, **kwargs):
 
 
 def _guarded_connect(self, address):
+    address = _redirect_address(address)
     if _blocked(self, address):
         _note("connect", address)
         raise ConnectionRefusedError(errno.ECONNREFUSED, f"blocked by the rig: {address}")
@@ -74,6 +98,7 @@ def _guarded_connect(self, address):
 
 
 def _guarded_connect_ex(self, address):
+    address = _redirect_address(address)
     if _blocked(self, address):
         _note("connect", address)
         return errno.ECONNREFUSED

@@ -5,6 +5,7 @@ Only documentation addresses (RFC 5737, `.invalid`) are used as targets that mus
 
 import os
 import pathlib
+import socket
 import subprocess
 import sys
 import textwrap
@@ -107,6 +108,84 @@ def test_loopback_connections_still_work(log: pathlib.Path) -> None:
 
     assert result.stdout.strip() == "connected 127.0.0.1", result.stderr
     assert not log.exists()
+
+
+def run_redirected(code: str, log: pathlib.Path, hosts: str, port: int) -> subprocess.CompletedProcess[str]:
+    env = dict(
+        os.environ,
+        PYTHONPATH=str(NETBLOCK_DIR),
+        RIG_NETBLOCK_LOG=str(log),
+        RIG_REDIRECT_HOSTS=hosts,
+        RIG_REDIRECT_PORT=str(port),
+    )
+    return subprocess.run(
+        [sys.executable, "-c", textwrap.dedent(code)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+
+
+@pytest.fixture(name="listener")
+def listener_fixture():
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        yield server
+
+
+def test_a_redirected_name_resolves_to_the_loopback_port(log: pathlib.Path, listener: socket.socket) -> None:
+    port = listener.getsockname()[1]
+
+    result = run_redirected(
+        """
+        import socket
+        print(socket.getaddrinfo("ratings.example.invalid", 80, type=socket.SOCK_STREAM)[0][4])
+        """,
+        log,
+        "ratings.example.invalid",
+        port,
+    )
+
+    assert result.stdout.strip() == f"('127.0.0.1', {port})", result.stderr
+    assert "redirect ratings.example.invalid" in log.read_text(encoding="utf-8")
+
+
+def test_a_redirected_ip_literal_connects_to_the_loopback_port(log: pathlib.Path, listener: socket.socket) -> None:
+    port = listener.getsockname()[1]
+
+    result = run_redirected(
+        """
+        import socket
+        client = socket.create_connection(("192.0.2.7", 7081), timeout=5)
+        print("connected", client.getpeername()[1] != 7081)
+        """,
+        log,
+        "192.0.2.7",
+        port,
+    )
+
+    assert result.stdout.strip() == "connected True", result.stderr
+    assert "redirect 192.0.2.7" in log.read_text(encoding="utf-8")
+
+
+def test_hosts_that_are_not_redirected_stay_blocked(log: pathlib.Path, listener: socket.socket) -> None:
+    result = run_redirected(
+        """
+        import socket
+        try:
+            socket.create_connection(("192.0.2.8", 80), timeout=5)
+        except ConnectionRefusedError:
+            print("refused")
+        """,
+        log,
+        "192.0.2.7",
+        listener.getsockname()[1],
+    )
+
+    assert result.stdout.strip() == "refused", result.stderr
 
 
 def test_unix_sockets_are_not_blocked(log: pathlib.Path, tmp_path: pathlib.Path) -> None:

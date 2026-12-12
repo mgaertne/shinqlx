@@ -35,6 +35,7 @@ TOOL_DIR = pathlib.Path(__file__).resolve().parent
 REPO = TOOL_DIR.parents[1]
 RCON_PASSWORD = "rigpass"
 START_UP_DONE = "We're good to go!"
+ROTATION_MAPS = 3
 NOT_INSTALLED = frozenset(
     {"discord", "discord.py", "openai", "tiktoken", "shinqlx", "maturin", "supervisor_checks", "zmq", "audioop-lts"}
 )
@@ -70,6 +71,10 @@ class Rig:
     def redis_port(self) -> int:
         return self.port + 4000
 
+    @property
+    def ratings_port(self) -> int:
+        return self.port + 5000
+
 
 def run_checked(command: list[str], **kwargs) -> None:
     subprocess.run(command, check=True, **kwargs)
@@ -89,6 +94,11 @@ def pinned_requirements(freeze: str) -> list[str]:
     return [line for line in lines if line.split("==")[0].lower() not in NOT_INSTALLED]
 
 
+def brings_factories(rig: Rig) -> bool:
+    """Whether the profile has a `scripts/` directory with the factories and bots of the real server."""
+    return (RIGS_ROOT / rig.profile / "scripts").is_dir()
+
+
 def render_server_cfg(rig: Rig, profile_cfg: str) -> str:
     """The cfg of the real server with the settings of the rig appended, which win as the last `set`."""
     overrides = {
@@ -100,6 +110,8 @@ def render_server_cfg(rig: Rig, profile_cfg: str) -> str:
         "qlx_redisAddress": f"127.0.0.1:{rig.redis_port}",
         "qlx_redisUnixSocket": "0",
     }
+    if not brings_factories(rig):
+        overrides["serverstartup"] = "map thunderstruck ca"
     lines = [f'set {name} "{value}"' for name, value in overrides.items()]
     return profile_cfg.rstrip("\n") + "\n\n// rig overrides\n" + "\n".join(lines) + "\n"
 
@@ -114,11 +126,28 @@ def prepare_files(rig: Rig) -> None:
     (baseq3 / "server.cfg").write_text(render_server_cfg(rig, cfg), encoding="utf-8")
     for pool in profile_dir.glob("*pool*.txt"):
         shutil.copy2(pool, baseq3 / pool.name)
+    if brings_factories(rig):
+        shutil.copytree(profile_dir / "scripts", baseq3 / "scripts", dirs_exist_ok=True)
+    else:
+        write_rotation(cfg, baseq3)
     plugins = rig.run_dir / "plugins"
     shutil.rmtree(plugins, ignore_errors=True)
     shutil.copytree(profile_dir / "plugins", plugins, ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(TOOL_DIR / "netblock", rig.run_dir / "netblock", dirs_exist_ok=True)
     link_minqlx(rig)
+
+
+def write_rotation(config: str, baseq3: pathlib.Path) -> None:
+    """Replaces the map pool of the engine by maps that exist here.
+
+    The real pool names factories that come with workshop items, which the rig does not have; without a valid
+    entry the engine starts no map and shinqlx never loads.
+    """
+    match = re.search(r'^set sv_mapPoolFile "([^"]+)"', config, re.MULTILINE)
+    if match is not None:
+        (baseq3 / match.group(1)).write_text(
+            "".join(f"{name}|ca\n" for name in ca_maps(ROTATION_MAPS)), encoding="utf-8"
+        )
 
 
 def link_minqlx(rig: Rig) -> None:
@@ -141,6 +170,15 @@ def prepare_venv(rig: Rig) -> None:
     marker.touch()
 
 
+def redirect_hosts(rig: Rig) -> list[str]:
+    """The hosts of the rating services that plugins ask, from `redirects.txt` of the profile (one per line)."""
+    path = RIGS_ROOT / rig.profile / "redirects.txt"
+    if not path.exists():
+        return []
+    lines = (line.split("#")[0].strip() for line in path.read_text(encoding="utf-8").splitlines())
+    return [line for line in lines if line]
+
+
 def site_packages(rig: Rig) -> pathlib.Path:
     return next((rig.run_dir / "venv" / "lib").glob("python*/site-packages"))
 
@@ -152,6 +190,8 @@ def server_environment(rig: Rig) -> dict[str, str]:
         LD_LIBRARY_PATH=str(QLDS / "linux64"),
         PYTHONPATH=f"{site_packages(rig)}:{rig.run_dir / 'shim'}:{rig.run_dir / 'netblock'}",
         RIG_NETBLOCK_LOG=str(rig.run_dir / "netblock.log"),
+        RIG_REDIRECT_HOSTS=",".join(redirect_hosts(rig)),
+        RIG_REDIRECT_PORT=str(rig.ratings_port),
     )
 
 
@@ -250,6 +290,13 @@ def start(rig: Rig, timeout: float) -> bool:
     prepare_venv(rig)
     env = server_environment(rig)
     spawn(rig, "redis", [str(rig.venv_python), str(TOOL_DIR / "fake_redis.py"), str(rig.redis_port)], env, rig.run_dir)
+    spawn(
+        rig,
+        "ratings",
+        [str(rig.venv_python), str(TOOL_DIR / "fake_ratings.py"), str(rig.ratings_port)],
+        env,
+        rig.run_dir,
+    )
     time.sleep(1.0)
     spawn(rig, "server", server_arguments(rig), env, QLDS)
     ready = wait_until_ready(rig, timeout)
@@ -270,8 +317,9 @@ def stop(rig: Rig) -> None:
         with Rcon(rig) as rcon:
             rcon.run("quit", wait=1.0)
         terminate(rig.run_dir / "server.pid", "qzeroded", grace=40.0)
-    if pid_alive(rig.run_dir / "redis.pid", "fake_redis"):
-        terminate(rig.run_dir / "redis.pid", "fake_redis", grace=0.0)
+    for name in ("redis", "ratings"):
+        if pid_alive(rig.run_dir / f"{name}.pid", f"fake_{name}"):
+            terminate(rig.run_dir / f"{name}.pid", f"fake_{name}", grace=0.0)
 
 
 def ca_maps(count: int) -> list[str]:
@@ -288,15 +336,21 @@ def drive_matches(rig: Rig, bots: int, maps: int, seconds: float) -> None:
             time.sleep(seconds)
 
 
+def attempts_of(log_lines: list[str], kind: str) -> list[str]:
+    """The distinct targets of the netblock log lines of one kind; `blocked` is every kind but `redirect`."""
+    entries = [line.split(maxsplit=2)[1:] for line in log_lines if len(line.split(maxsplit=2)) == 3]
+    return sorted({target for what, target in entries if (what == "redirect") == (kind == "redirect")})
+
+
 def report(rig: Rig) -> int:
     """Prints what the logs of the run say and returns the number of findings."""
     log = rig.home / "shinqlx.log"
     summary = log_summary.summarize(log.read_text(encoding="utf-8", errors="replace") if log.exists() else "")
     blocked = rig.run_dir / "netblock.log"
     lines = blocked.read_text(encoding="utf-8").splitlines() if blocked.exists() else []
-    attempts = sorted({" ".join(line.split()[1:]) for line in lines})
     print("\n".join(log_summary.describe(summary)))
-    print(f"blocked network attempts: {attempts or 'none'}")
+    for kind, title in (("redirect", "answered by the fake rating service"), ("blocked", "blocked network attempts")):
+        print(f"{title}: {attempts_of(lines, kind) or 'none'}")
     return summary.findings
 
 
