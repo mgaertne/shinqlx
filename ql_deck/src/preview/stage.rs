@@ -262,127 +262,12 @@ impl Stage {
         // A marked widget keeps the keys that work on it.
         let free = context.memory(|memory| memory.focused().is_none());
         let pressed = |action| shortcuts::pressed(context, action);
+        let loaded = &*self.loaded;
         let viewer = &mut self.viewer;
-        let replay = &self.loaded.replay;
-        if free {
-            if pressed(Action::Play) {
-                viewer.playback.toggle();
-            }
-            // The jumps come first: their keys with Shift would also skip.
-            if pressed(Action::PreviousKill) {
-                viewer.jump_to_kill(replay.markers(), Way::Back);
-            }
-            if pressed(Action::NextKill) {
-                viewer.jump_to_kill(replay.markers(), Way::Ahead);
-            }
-            if pressed(Action::PreviousCountdown) {
-                viewer.jump_to_countdown(replay.markers(), Way::Back);
-            }
-            if pressed(Action::NextCountdown) {
-                viewer.jump_to_countdown(replay.markers(), Way::Ahead);
-            }
-            if pressed(Action::SkipBack) {
-                viewer.playback.skip(-SKIP_SECONDS);
-            }
-            if pressed(Action::SkipAhead) {
-                viewer.playback.skip(SKIP_SECONDS);
-            }
-        }
-        for (action, steps) in [(Action::FrameBack, -1), (Action::FrameAhead, 1)] {
-            if pressed(action) {
-                viewer.playback.playing = false;
-                viewer
-                    .playback
-                    .seek(replay.step(viewer.playback.time, steps));
-            }
-        }
-        if pressed(Action::Slower) {
-            viewer.playback.slower();
-        }
-        if pressed(Action::Faster) {
-            viewer.playback.faster();
-        }
-        for (action, way) in [
-            (Action::PreviousRequest, Way::Back),
-            (Action::NextRequest, Way::Ahead),
-        ] {
-            if pressed(action) {
-                let places = self
-                    .loaded
-                    .notes
-                    .iter()
-                    .filter(|note| note.noted == Noted::Request)
-                    .map(|note| note.at.saturating_sub(LEAD));
-                viewer.jump(places, way);
-            }
-        }
-        for (action, way) in [
-            (Action::PreviousFinding, Way::Back),
-            (Action::NextFinding, Way::Ahead),
-        ] {
-            if pressed(action) {
-                let places = self
-                    .loaded
-                    .notes
-                    .iter()
-                    .filter(|note| note.noted != Noted::Request)
-                    .map(|note| note.at.saturating_sub(LEAD));
-                viewer.jump(places, way);
-            }
-        }
-        if free {
-            for (action, way) in [
-                (Action::PreviousPlayer, Way::Back),
-                (Action::NextPlayer, Way::Ahead),
-            ] {
-                if pressed(action) {
-                    let scene = replay.scene(viewer.playback.time);
-                    viewer.follow_neighbor(&scene, way);
-                }
-            }
-        }
-        if pressed(Action::NextCamera) {
-            viewer.next_camera();
-        }
-        if pressed(Action::GlassWalls) {
-            viewer.look.glass_walls ^= true;
-        }
-        if pressed(Action::PlayersThroughWalls) {
-            viewer.look.players_through_walls ^= true;
-        }
-        if pressed(Action::Textures) {
-            viewer.look.textures ^= true;
-        }
-        if pressed(Action::Models) {
-            viewer.look.models ^= true;
-        }
-        if pressed(Action::Sound) {
-            viewer.sound ^= true;
-        }
-        if pressed(Action::Names) {
-            viewer.names ^= true;
-        }
-        if pressed(Action::ViewDirections) {
-            viewer.view_directions ^= true;
-        }
-        if pressed(Action::TeamWeapons) {
-            viewer.team_weapons ^= true;
-            viewer.team_status |= viewer.team_weapons;
-        }
-        if pressed(Action::TeamStatus) {
-            viewer.team_status ^= true;
-        }
-        // Comes first: its key with Shift would also switch the killer.
-        if pressed(Action::FollowLiving) {
-            viewer.follow_living ^= true;
-            viewer.follow_killer |= viewer.follow_living;
-        }
-        if pressed(Action::FollowKiller) {
-            viewer.follow_killer ^= true;
-        }
-        if pressed(Action::Hud) {
-            viewer.hud.style = viewer.hud.style.next();
-        }
+        playback_keys(viewer, loaded, free, &pressed);
+        note_jump_keys(viewer, loaded, &pressed);
+        camera_keys(viewer, loaded, free, &pressed);
+        display_keys(viewer, &pressed);
         if pressed(Action::Settings) {
             self.adjusting ^= true;
         }
@@ -700,6 +585,139 @@ impl Stage {
             );
         }
         portrait.overlay(&ui.painter_at(area), area);
+    }
+}
+
+/// The keys for the time line: play, jumps to kills and countdowns, skips, single frames and speed.
+fn playback_keys(
+    viewer: &mut Viewer,
+    loaded: &Loaded,
+    free: bool,
+    pressed: &impl Fn(Action) -> bool,
+) {
+    let replay = &loaded.replay;
+    if free {
+        if pressed(Action::Play) {
+            viewer.playback.toggle();
+        }
+        // The jumps come first: their keys with Shift would also skip.
+        if pressed(Action::PreviousKill) {
+            viewer.jump_to_kill(replay.markers(), Way::Back);
+        }
+        if pressed(Action::NextKill) {
+            viewer.jump_to_kill(replay.markers(), Way::Ahead);
+        }
+        if pressed(Action::PreviousCountdown) {
+            viewer.jump_to_countdown(replay.markers(), Way::Back);
+        }
+        if pressed(Action::NextCountdown) {
+            viewer.jump_to_countdown(replay.markers(), Way::Ahead);
+        }
+        if pressed(Action::SkipBack) {
+            viewer.playback.skip(-SKIP_SECONDS);
+        }
+        if pressed(Action::SkipAhead) {
+            viewer.playback.skip(SKIP_SECONDS);
+        }
+    }
+    for (action, steps) in [(Action::FrameBack, -1), (Action::FrameAhead, 1)] {
+        if pressed(action) {
+            viewer.playback.playing = false;
+            viewer
+                .playback
+                .seek(replay.step(viewer.playback.time, steps));
+        }
+    }
+    if pressed(Action::Slower) {
+        viewer.playback.slower();
+    }
+    if pressed(Action::Faster) {
+        viewer.playback.faster();
+    }
+}
+
+/// The keys that jump to the previous or next request, or to a finding.
+fn note_jump_keys(viewer: &mut Viewer, loaded: &Loaded, pressed: &impl Fn(Action) -> bool) {
+    for (action, way, requests) in [
+        (Action::PreviousRequest, Way::Back, true),
+        (Action::NextRequest, Way::Ahead, true),
+        (Action::PreviousFinding, Way::Back, false),
+        (Action::NextFinding, Way::Ahead, false),
+    ] {
+        if pressed(action) {
+            let places = loaded
+                .notes
+                .iter()
+                .filter(|note| (note.noted == Noted::Request) == requests)
+                .map(|note| note.at.saturating_sub(LEAD));
+            viewer.jump(places, way);
+        }
+    }
+}
+
+/// The keys that change whose view the picture shows.
+fn camera_keys(
+    viewer: &mut Viewer,
+    loaded: &Loaded,
+    free: bool,
+    pressed: &impl Fn(Action) -> bool,
+) {
+    if free {
+        for (action, way) in [
+            (Action::PreviousPlayer, Way::Back),
+            (Action::NextPlayer, Way::Ahead),
+        ] {
+            if pressed(action) {
+                let scene = loaded.replay.scene(viewer.playback.time);
+                viewer.follow_neighbor(&scene, way);
+            }
+        }
+    }
+    if pressed(Action::NextCamera) {
+        viewer.next_camera();
+    }
+}
+
+/// The keys that switch what the picture and the sound show.
+fn display_keys(viewer: &mut Viewer, pressed: &impl Fn(Action) -> bool) {
+    if pressed(Action::GlassWalls) {
+        viewer.look.glass_walls ^= true;
+    }
+    if pressed(Action::PlayersThroughWalls) {
+        viewer.look.players_through_walls ^= true;
+    }
+    if pressed(Action::Textures) {
+        viewer.look.textures ^= true;
+    }
+    if pressed(Action::Models) {
+        viewer.look.models ^= true;
+    }
+    if pressed(Action::Sound) {
+        viewer.sound ^= true;
+    }
+    if pressed(Action::Names) {
+        viewer.names ^= true;
+    }
+    if pressed(Action::ViewDirections) {
+        viewer.view_directions ^= true;
+    }
+    if pressed(Action::TeamWeapons) {
+        viewer.team_weapons ^= true;
+        viewer.team_status |= viewer.team_weapons;
+    }
+    if pressed(Action::TeamStatus) {
+        viewer.team_status ^= true;
+    }
+    // Comes first: its key with Shift would also switch the killer.
+    if pressed(Action::FollowLiving) {
+        viewer.follow_living ^= true;
+        viewer.follow_killer |= viewer.follow_living;
+    }
+    if pressed(Action::FollowKiller) {
+        viewer.follow_killer ^= true;
+    }
+    if pressed(Action::Hud) {
+        viewer.hud.style = viewer.hud.style.next();
     }
 }
 
