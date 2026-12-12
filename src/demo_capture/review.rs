@@ -243,4 +243,49 @@ mod review_tests {
         assert_eq!(sidecar.requests[0], player);
         assert_eq!(sidecar.requests[1].time, 10);
     }
+
+    fn recording_named(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "shinqlx-review-{}-{name}.dm_sqx",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn a_recording_without_sidecar_is_skipped_unless_the_warmup_is_looked_at() {
+        let path = recording_named("no-sidecar");
+
+        review(&path, &settings(true), 1);
+
+        assert!(ql_sqx::sidecar::read(&path).expect("readable").is_none());
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn a_recording_that_cannot_be_opened_is_only_logged() {
+        let path = recording_named("missing");
+        let settings = ReviewSettings {
+            scope: Scope::MatchAndWarmup,
+            ..settings(true)
+        };
+
+        review(&path, &settings, 1);
+
+        assert!(ql_sqx::sidecar::read(&path).expect("readable").is_none());
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn a_broken_sidecar_is_left_alone_and_only_logged() {
+        let path = recording_named("broken-sidecar");
+        let sidecar_path = ql_sqx::sidecar::path_of(&path);
+        std::fs::write(&sidecar_path, b"{ not json").expect("writable");
+
+        review(&path, &settings(true), 1);
+
+        let content = std::fs::read(&sidecar_path).expect("still there");
+        std::fs::remove_file(&sidecar_path).expect("removable");
+        assert_eq!(content, b"{ not json");
+    }
 }

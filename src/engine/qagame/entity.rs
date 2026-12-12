@@ -623,6 +623,183 @@ mod start_kamikaze_quake_live_engine_tests {
     }
 }
 
+#[cfg(test)]
+mod original_function_tests {
+    use core::{
+        ffi::{c_char, c_int},
+        ptr,
+    };
+
+    use detour::TypedDetour;
+
+    use super::{
+        FireWeaponOriginal, QuakeLiveEngine, StatsFlagStatusOriginal, StatsMedalOriginal,
+        TouchItem,
+        mock_quake_functions::{
+            FireWeapon, FireWeapon_context, G_StatsFlagStatus, G_StatsFlagStatus_context,
+            G_StatsMedal, G_StatsMedal_context, Touch_Item, Touch_Item_context,
+        },
+        test_helpers,
+    };
+    use crate::{
+        engine::types::{gentity_t, trace_t},
+        test_prelude::serial,
+    };
+
+    extern "C" fn replaced_fire_weapon(_ent: *mut gentity_t) {}
+
+    extern "C" fn replaced_stats_medal(_ent: *mut gentity_t, _medal: *const c_char, _total: c_int) {
+    }
+
+    extern "C" fn replaced_stats_flag_status(
+        _team: c_int,
+        _status: c_int,
+        _carrier: *mut gentity_t,
+    ) {
+    }
+
+    extern "C" fn replaced_touch_item(
+        _item: *mut gentity_t,
+        _toucher: *mut gentity_t,
+        _trace: *mut trace_t,
+    ) {
+    }
+
+    fn engine() -> QuakeLiveEngine {
+        QuakeLiveEngine {
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
+        }
+    }
+
+    #[test]
+    fn the_original_functions_do_nothing_without_detours() {
+        let quake_engine = engine();
+        let entity = ptr::dangling_mut::<gentity_t>();
+
+        quake_engine.fire_weapon(entity);
+        quake_engine.stats_medal(entity, c"Accuracy".as_ptr(), 1);
+        quake_engine.stats_flag_status(1, 2, entity);
+        quake_engine.touch_item(entity, entity, ptr::null_mut());
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn fire_weapon_calls_the_original_function() {
+        let fire_weapon_ctx = FireWeapon_context();
+        fire_weapon_ctx
+            .expect()
+            .withf(|&ent| !ent.is_null())
+            .times(1);
+        let quake_engine = engine();
+        quake_engine
+            .vm_functions
+            .entity
+            .fire_weapon_detour
+            .store(Some(
+                // SAFETY: the mock original and the replacement have the same signature.
+                unsafe {
+                    TypedDetour::new(
+                        FireWeapon as extern "C" fn(*mut gentity_t),
+                        replaced_fire_weapon,
+                    )
+                }
+                .expect("this should not happen")
+                .into(),
+            ));
+
+        quake_engine.fire_weapon(ptr::dangling_mut::<gentity_t>());
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn stats_medal_passes_medal_and_total_to_the_original_function() {
+        let stats_medal_ctx = G_StatsMedal_context();
+        stats_medal_ctx
+            .expect()
+            .withf(|&ent, &medal, &total| !ent.is_null() && !medal.is_null() && total == 7)
+            .times(1);
+        let quake_engine = engine();
+        quake_engine
+            .vm_functions
+            .entity
+            .stats_medal_detour
+            .store(Some(
+                // SAFETY: the mock original and the replacement have the same signature.
+                unsafe {
+                    TypedDetour::new(
+                        G_StatsMedal as extern "C" fn(*mut gentity_t, *const c_char, c_int),
+                        replaced_stats_medal,
+                    )
+                }
+                .expect("this should not happen")
+                .into(),
+            ));
+
+        quake_engine.stats_medal(ptr::dangling_mut::<gentity_t>(), c"Accuracy".as_ptr(), 7);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn stats_flag_status_passes_team_and_status_to_the_original_function() {
+        let stats_flag_status_ctx = G_StatsFlagStatus_context();
+        stats_flag_status_ctx
+            .expect()
+            .withf(|&team, &status, &carrier| team == 1 && status == 2 && carrier.is_null())
+            .times(1);
+        let quake_engine = engine();
+        quake_engine
+            .vm_functions
+            .entity
+            .stats_flag_status_detour
+            .store(Some(
+                // SAFETY: the mock original and the replacement have the same signature.
+                unsafe {
+                    TypedDetour::new(
+                        G_StatsFlagStatus as extern "C" fn(c_int, c_int, *mut gentity_t),
+                        replaced_stats_flag_status,
+                    )
+                }
+                .expect("this should not happen")
+                .into(),
+            ));
+
+        quake_engine.stats_flag_status(1, 2, ptr::null_mut());
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn touch_item_calls_the_original_function() {
+        let touch_item_ctx = Touch_Item_context();
+        touch_item_ctx
+            .expect()
+            .withf(|&item, &toucher, &trace| {
+                !item.is_null() && !toucher.is_null() && trace.is_null()
+            })
+            .times(1);
+        let quake_engine = engine();
+        quake_engine.vm_functions.item.touch_item_detour.store(Some(
+            // SAFETY: the mock original and the replacement have the same signature.
+            unsafe {
+                TypedDetour::new(
+                    Touch_Item as extern "C" fn(*mut gentity_t, *mut gentity_t, *mut trace_t),
+                    replaced_touch_item,
+                )
+            }
+            .expect("this should not happen")
+            .into(),
+        ));
+
+        let entity = ptr::dangling_mut::<gentity_t>();
+        quake_engine.touch_item(entity, entity, ptr::null_mut());
+    }
+}
+
 /// The functions and hooks of the game module that act on entities.
 #[derive(Default)]
 pub(in crate::engine) struct EntityFunctions {

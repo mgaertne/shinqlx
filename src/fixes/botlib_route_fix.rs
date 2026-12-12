@@ -352,6 +352,57 @@ mod botlib_route_fix_tests {
     }
 
     #[test]
+    fn the_replacement_reports_no_route_before_the_fix_is_installed() {
+        let route = super::shinqlx_aas_area_route_to_goal_area(
+            1,
+            core::ptr::null(),
+            2,
+            0,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+        );
+
+        assert_eq!(route, super::NO_ROUTE);
+    }
+
+    #[cfg(target_os = "linux")]
+    mod installation {
+        use pretty_assertions::assert_eq;
+
+        use super::super::{InstallError, enable_route_fix, install};
+
+        #[test]
+        fn the_fix_is_not_enabled_without_a_code_segment_of_the_engine() {
+            assert!(matches!(
+                enable_route_fix(&[]),
+                Err(InstallError::Engine(_))
+            ));
+        }
+
+        #[test]
+        fn installing_without_a_code_segment_leaves_the_engine_as_it_was() {
+            install(&[]);
+
+            assert!(enable_route_fix(&[]).is_err());
+        }
+
+        #[test]
+        fn unexpected_code_is_reported_with_the_reason() {
+            assert_eq!(
+                InstallError::UnexpectedCode.to_string(),
+                "the area table is not loaded where the fix expects it"
+            );
+        }
+
+        #[test]
+        fn an_engine_error_is_reported_with_its_details() {
+            let error = enable_route_fix(&[]).expect_err("there is no engine to search");
+
+            assert!(!error.to_string().is_empty());
+        }
+    }
+
+    #[test]
     fn world_follows_the_displacements_of_the_code() {
         let mut code = [0x90_u8; 0xe0];
         code[AREA_SETTINGS_INSTRUCTION_OFFSET..AREA_SETTINGS_INSTRUCTION_OFFSET + 3]
