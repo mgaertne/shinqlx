@@ -63,6 +63,20 @@ impl SourceIndex {
         })
     }
 
+    /// The paths and file names of all archives that hold `file`, in order; the engine reads it from the first of them.
+    pub(crate) fn packs_with(
+        &self,
+        file: &str,
+    ) -> impl Iterator<Item = (&str, &BTreeMap<String, String>)> {
+        let lowercase = file.to_ascii_lowercase();
+        self.entries.iter().filter_map(move |entry| match entry {
+            SearchEntry::Pack { path, names } if names.contains_key(&lowercase) => {
+                Some((path.as_str(), names))
+            }
+            _ => None,
+        })
+    }
+
     /// The names (without directory) of the archive files in `dir` that end with `extension`, ignoring case.
     pub(crate) fn pack_file_names(&self, dir: &str, extension: &str) -> Vec<String> {
         let prefix = format!("{}/", dir.trim_end_matches('/').to_ascii_lowercase());

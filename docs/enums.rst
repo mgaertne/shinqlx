@@ -109,6 +109,11 @@ DamageFlags
 
 .. autoapiclass:: shinqlx.DamageFlags
 
+VoteFlags
+---------
+
+.. autoapiclass:: shinqlx.VoteFlags
+
 ConfigString
 ------------
 

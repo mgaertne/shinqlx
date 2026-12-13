@@ -500,7 +500,12 @@ fn command_line(arguments: &[String]) -> String {
     arguments
         .iter()
         .map(|argument| {
-            if argument.is_empty() || argument.contains(char::is_whitespace) {
+            // Unquoted, the engine takes `//` and `/*` for the start of a comment.
+            if argument.is_empty()
+                || argument.contains(char::is_whitespace)
+                || argument.contains("//")
+                || argument.contains("/*")
+            {
                 format!("\"{argument}\"")
             } else {
                 argument.clone()
@@ -3025,6 +3030,13 @@ mod hooks_tests {
             command_line(&arguments),
             "map thunderstruck \"\" \"two words\""
         );
+    }
+
+    #[test]
+    fn command_line_quotes_arguments_that_would_start_a_comment() {
+        let arguments = ["map", "a//b", "c/*d", "e/f"].map(String::from);
+
+        assert_eq!(command_line(&arguments), "map \"a//b\" \"c/*d\" e/f");
     }
 
     #[test]

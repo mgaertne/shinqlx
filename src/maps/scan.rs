@@ -1,13 +1,15 @@
 //! Collects the maps, arena blocks and factories of a virtual file system into one snapshot.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
 
 use super::{
     block, bsp, factory,
     filesystem::{FsError, MapFileSystem},
     model::{ArenaInfo, FactoryInfo, MapInfo, MapSource, SourceKind, WorldSpawn},
-    name, strip_control,
+    name,
+    sources::SourceIndex,
+    strip_control,
 };
 
 const SCRIPT_LIMIT: u64 = 1 << 20;
@@ -34,27 +36,39 @@ impl Snapshot {
         let mut maps = self.maps.clone();
         for (key, found) in &self.catalog {
             match maps.get_mut(key) {
-                Some(known) => {
-                    for source in &found.sources {
-                        if !known.sources.iter().any(|own| own.is_same_place(source)) {
-                            known.sources.push(source.clone());
-                        }
-                    }
-                    known.sources.sort_by_key(|source| rank(Some(source)));
-                    known.arenas.extend(found.arenas.iter().cloned());
-                    known
-                        .arenas
-                        .sort_by_key(|arena| rank(arena.source.as_ref()));
-                    known.has_levelshot |= found.has_levelshot;
-                    known.has_preview |= found.has_preview;
-                    known.has_aas |= found.has_aas;
-                }
+                Some(known) => merge(known, found),
                 None => {
                     maps.insert(key.clone(), found.clone());
                 }
             }
         }
         maps
+    }
+
+    /// The map of [`Self::catalog_maps`] with this lookup key, without building the others.
+    pub(crate) fn catalog_map(&self, key: &str) -> Option<MapInfo> {
+        match (self.maps.get(key), self.catalog.get(key)) {
+            (Some(known), Some(found)) => {
+                let mut info = known.clone();
+                merge(&mut info, found);
+                Some(info)
+            }
+            (known, found) => known.or(found).cloned(),
+        }
+    }
+
+    /// The maps of [`Self::catalog_maps`] that the workshop item brings, sorted by their lookup key.
+    pub(crate) fn catalog_maps_of_item(&self, id: u64) -> Vec<MapInfo> {
+        let brought_by_item = |info: &MapInfo| info.workshop_ids().contains(&id);
+        self.maps
+            .iter()
+            .chain(&self.catalog)
+            .filter(|(_, info)| brought_by_item(info))
+            .map(|(key, _)| key)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter_map(|key| self.catalog_map(key))
+            .collect()
     }
 
     /// The workshop items whose mounting the engine needs to find the map, `None` if it finds the map with the given
@@ -180,8 +194,52 @@ fn scan_with(
     snapshot
 }
 
-/// Orders sources the way the engine searches them: home scripts, base archives, base loose files, then workshop
-/// items from the highest id down, in each archives before loose files and later names first.
+fn merge(known: &mut MapInfo, found: &MapInfo) {
+    for source in &found.sources {
+        if !known.sources.iter().any(|own| own.is_same_place(source)) {
+            known.sources.push(source.clone());
+        }
+    }
+    known.sources.sort_by_key(|source| rank(Some(source)));
+    known.arenas.extend(found.arenas.iter().cloned());
+    known
+        .arenas
+        .sort_by_key(|arena| rank(arena.source.as_ref()));
+    known.has_levelshot |= found.has_levelshot;
+    known.has_preview |= found.has_preview;
+    known.has_aas |= found.has_aas;
+}
+
+/// Adds to every map the archives of `index` that hold it but that the scan did not read, because another one comes
+/// first.
+pub(crate) fn add_shadowed_sources(
+    maps: &mut BTreeMap<String, MapInfo>,
+    index: &SourceIndex,
+    homepath: &str,
+) {
+    for (key, map) in maps {
+        for (path, names) in index.packs_with(&format!("maps/{key}.bsp")) {
+            let mut source = MapSource::from_found_in(path, homepath);
+            if map.sources.iter().any(|own| own.is_same_place(&source)) {
+                continue;
+            }
+            let has_picture = |dir: &str| {
+                PICTURE_EXTENSIONS
+                    .iter()
+                    .any(|extension| names.contains_key(&format!("{dir}/{key}{extension}")))
+            };
+            source.has_aas = names.contains_key(&format!("maps/{key}.aas"));
+            source.has_levelshot = has_picture("levelshots");
+            source.has_preview = has_picture("levelshots/preview");
+            map.sources.push(source);
+        }
+        map.sources.sort_by_key(|source| rank(Some(source)));
+    }
+}
+
+/// Orders sources by precedence: home scripts, base archives, base loose files, then workshop items from the highest id
+/// down, in each archives before loose files and later names first. Between workshop items this is only a fixed order:
+/// the engine reads from the item that was mounted last.
 fn rank(source: Option<&MapSource>) -> (u8, Reverse<Option<u64>>, bool, Reverse<String>) {
     let Some(source) = source else {
         return (3, Reverse(None), true, Reverse(String::new()));
@@ -324,7 +382,7 @@ mod tests {
     use super::*;
     use crate::{
         gametypes::GameTypes,
-        maps::{bsp, filesystem::MemoryFileSystem},
+        maps::{bsp, filesystem::MemoryFileSystem, sources::SearchEntry},
     };
 
     const HOME: &str = "/home/ql/.quakelive/27960";
@@ -613,6 +671,81 @@ mod tests {
         assert_eq!(maps["campgrounds"].sources.len(), 2);
         assert_eq!(maps["campgrounds"].sources[0].kind, SourceKind::Base);
         assert_eq!(maps["campgrounds"].workshop_ids(), vec![200]);
+    }
+
+    #[rstest]
+    #[case("bare")]
+    #[case("campgrounds")]
+    #[case("cold")]
+    #[case("nowhere")]
+    fn one_map_of_the_catalog_is_the_same_as_in_the_whole_catalog(#[case] key: &str) {
+        let snapshot = catalog_snapshot();
+
+        assert_eq!(
+            snapshot.catalog_map(key),
+            snapshot.catalog_maps().remove(key)
+        );
+    }
+
+    #[rstest]
+    #[case(100, &["bare"])]
+    #[case(200, &["campgrounds", "cold"])]
+    #[case(300, &[])]
+    fn the_maps_of_an_item_are_found_in_the_scan_and_the_catalog(
+        #[case] id: u64,
+        #[case] expected: &[&str],
+    ) {
+        let names = catalog_snapshot()
+            .catalog_maps_of_item(id)
+            .into_iter()
+            .map(|info| info.name)
+            .collect::<Vec<_>>();
+
+        assert_eq!(names, expected);
+    }
+
+    #[test]
+    fn a_map_in_several_items_names_every_one_with_its_own_extras() {
+        let pack = |path: &str, files: &[&str]| SearchEntry::Pack {
+            path: path.to_owned(),
+            names: files
+                .iter()
+                .map(|file| (file.to_ascii_lowercase(), (*file).to_owned()))
+                .collect(),
+        };
+        let index = SourceIndex::new(vec![
+            pack(ITEM_HIGH, &["maps/Twice.bsp"]),
+            pack(
+                ITEM_LOW,
+                &[
+                    "maps/twice.bsp",
+                    "maps/twice.aas",
+                    "levelshots/preview/twice.jpg",
+                ],
+            ),
+        ]);
+        let mut maps = BTreeMap::from([(
+            "twice".to_owned(),
+            MapInfo::assemble(
+                "Twice",
+                None,
+                Vec::new(),
+                vec![MapSource::from_found_in(ITEM_HIGH, HOME)],
+            ),
+        )]);
+
+        add_shadowed_sources(&mut maps, &index, HOME);
+
+        let sources = &maps["twice"].sources;
+        assert_eq!(maps["twice"].workshop_ids(), vec![200, 100]);
+        assert_eq!(
+            (
+                sources[1].has_aas,
+                sources[1].has_levelshot,
+                sources[1].has_preview
+            ),
+            (true, false, true)
+        );
     }
 
     #[test]

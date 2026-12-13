@@ -6,6 +6,8 @@ Changes since 0.9.2.
 
 ### shinqlx
 
+* **New class `shinqlx.VoteFlags`** holds the bits of `g_voteFlags` as bit flags, like `DamageFlags`. A set flag
+  disables the vote for players without privileges.
 * **New functions `shinqlx.mounted_workshop_items()` and `shinqlx.unmount_workshop_item(item_id)`** read and change
   the table of workshop items that the engine has mounted (256 slots). With them a plugin can keep only the items
   that the running game needs, and bring in others on demand with `steam_downloadugc`, so that the info strings do not

@@ -15,8 +15,9 @@ use super::{filesystem, sources::SearchEntry};
 pub(crate) const WORKSHOP_APP_ID: &str = "282440";
 
 /// The archives of every workshop item below `content_root` (the directory that holds one directory per item id),
-/// the highest item id first and later archive names first, as the engine searches them. Items and archives that
-/// cannot be read are named in the second value.
+/// the highest item id first and within an item later archive names first, as the engine searches the archives of one
+/// item. Between items the engine goes by the order of mounting, which the catalog cannot know in advance. Items and
+/// archives that cannot be read are named in the second value.
 pub(crate) fn item_archives(content_root: &Path) -> (Vec<SearchEntry>, Vec<String>) {
     let mut problems = Vec::new();
     let Ok(directory) = std::fs::read_dir(content_root) else {

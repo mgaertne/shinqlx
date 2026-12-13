@@ -95,8 +95,7 @@ pub(crate) fn pyshinqlx_catalog_maps<'py>(
 #[pyo3(name = "catalog_map_info")]
 pub(crate) fn pyshinqlx_catalog_map_info(name: &str) -> Option<MapInfo> {
     store::current()?
-        .catalog_maps()
-        .remove(&name::map_key(name))
+        .catalog_map(&name::map_key(name))
         .map(MapInfo)
 }
 
@@ -307,6 +306,24 @@ mod maps_tests {
 
         Python::attach(|py| {
             assert!(pyshinqlx_catalog_maps(py, Some("nonsense")).is_err());
+        });
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn catalog_maps_filters_by_game_type(_pyshinqlx_setup: ()) {
+        let mut snapshot = Snapshot::default();
+        for (name, tokens) in [("duels", "duel"), ("flags", "ctf")] {
+            snapshot
+                .catalog
+                .insert(name.to_owned(), map(name, Some(tokens)));
+        }
+        store::publish(snapshot);
+
+        Python::attach(|py| {
+            let duel = pyshinqlx_catalog_maps(py, Some("duel")).expect("catalog");
+            assert_eq!(names(py, &duel), vec!["duels"]);
         });
     }
 

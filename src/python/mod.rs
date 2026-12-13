@@ -104,7 +104,7 @@ pub(crate) use engine_api::{
 pub(crate) use entity_info::EntityInfo;
 use events::EventDispatcherManager;
 pub(crate) use events_enum::EventName;
-pub(crate) use flag_enums::{CvarFlags, DamageFlags};
+pub(crate) use flag_enums::{CvarFlags, DamageFlags, VoteFlags};
 pub(crate) use flight::Flight;
 pub(crate) use game::{Game, GameMethods, NonexistentGameError};
 pub(crate) use game_enums::{

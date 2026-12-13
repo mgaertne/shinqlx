@@ -31,7 +31,7 @@ use crate::{
         Holdable, MAX_MSG_LENGTH, MapInfo, MapSource, MeansOfDeath, NonexistentGameError,
         NonexistentPlayerError, Permission, PlayerInfo, PlayerState, PlayerStats, Plugin, Powerups,
         Priority, Privileges, RconDummyPlayer, Recording, Redis, ReturnCode, RoundState, Team,
-        TeamChatChannel, TellChannel, Vector3, VoteState, Weapon, Weapons, WorkshopItem,
+        TeamChatChannel, TellChannel, Vector3, VoteFlags, VoteState, Weapon, Weapons, WorkshopItem,
         embed::{
             pyshinqlx_add_console_command, pyshinqlx_allow_single_player, pyshinqlx_callvote,
             pyshinqlx_catalog_map_info, pyshinqlx_catalog_maps, pyshinqlx_catalog_ready,
@@ -366,6 +366,7 @@ fn add_classes(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Holdable>()?;
     m.add_class::<CvarFlags>()?;
     m.add_class::<DamageFlags>()?;
+    m.add_class::<VoteFlags>()?;
     m.add_class::<MeansOfDeath>()?;
     m.add_class::<Powerups>()?;
     m.add_class::<Weapons>()?;

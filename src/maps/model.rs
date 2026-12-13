@@ -5,7 +5,6 @@ use alloc::collections::BTreeMap;
 use super::{block::Block, catalog, factory::Factory, gametype, name};
 use crate::gametypes::GameTypes;
 
-/// The Steam app id of Quake Live, which names the workshop directory.
 /// Where a file comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SourceKind {

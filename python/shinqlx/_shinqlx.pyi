@@ -1105,6 +1105,59 @@ class DamageFlags:
     def __iter__(self) -> Iterator[DamageFlags]: ...
 
 @final
+class VoteFlags:
+    """
+    .. shinqlx-only::
+
+    The bits of the cvar ``g_voteFlags``. A set flag disables the vote for players without privileges; mods and admins
+    can still call it.
+
+    A value is a set of flags that works like :class:`~shinqlx.CvarFlags`:
+
+    .. code-block:: python
+
+       flags = shinqlx.VoteFlags(int(shinqlx.get_cvar("g_voteFlags") or 0))
+       if shinqlx.VoteFlags.MAP in flags: ...
+
+    Members: ``MAP`` (1), ``MAP_RESTART`` (2), ``NEXTMAP`` (4), ``GAMETYPE`` (8, a map vote that also changes the
+    factory), ``KICK`` (16, also ``clientkick``), ``TIMELIMIT`` (32), ``FRAGLIMIT`` (64), ``SHUFFLE`` (128),
+    ``TEAMSIZE`` (256), ``COINTOSS`` (512, also ``random``), ``LOADOUTS`` (1024), ``ENDMAP_VOTING`` (2048, the map vote
+    at the end of a match), ``AMMO`` (4096), ``TIMERS`` (8192) and ``WEAPRESPAWN`` (16384).
+    """
+
+    MAP: ClassVar[VoteFlags]
+    MAP_RESTART: ClassVar[VoteFlags]
+    NEXTMAP: ClassVar[VoteFlags]
+    GAMETYPE: ClassVar[VoteFlags]
+    KICK: ClassVar[VoteFlags]
+    TIMELIMIT: ClassVar[VoteFlags]
+    FRAGLIMIT: ClassVar[VoteFlags]
+    SHUFFLE: ClassVar[VoteFlags]
+    TEAMSIZE: ClassVar[VoteFlags]
+    COINTOSS: ClassVar[VoteFlags]
+    LOADOUTS: ClassVar[VoteFlags]
+    ENDMAP_VOTING: ClassVar[VoteFlags]
+    AMMO: ClassVar[VoteFlags]
+    TIMERS: ClassVar[VoteFlags]
+    WEAPRESPAWN: ClassVar[VoteFlags]
+    def __new__(cls, value: SupportsIndex = 0) -> Self: ...
+    def __index__(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __bool__(self) -> bool: ...
+    def __hash__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __ne__(self, other: object, /) -> bool: ...
+    def __or__(self, other: SupportsIndex, /) -> VoteFlags: ...
+    def __ror__(self, other: SupportsIndex, /) -> VoteFlags: ...
+    def __and__(self, other: SupportsIndex, /) -> VoteFlags: ...
+    def __rand__(self, other: SupportsIndex, /) -> VoteFlags: ...
+    def __xor__(self, other: SupportsIndex, /) -> VoteFlags: ...
+    def __rxor__(self, other: SupportsIndex, /) -> VoteFlags: ...
+    def __invert__(self) -> VoteFlags: ...
+    def __contains__(self, other: SupportsIndex, /) -> bool: ...
+    def __iter__(self) -> Iterator[VoteFlags]: ...
+
+@final
 class MeansOfDeath:
     """
     .. shinqlx-only::
@@ -1578,10 +1631,18 @@ class MapInfo:
         """The archives that contain the BSP of the map, the most important first."""
     @property
     def workshop_ids(self) -> tuple[int, ...]:
-        """The ids of the workshop items that bring the map, the most important first; empty for a base game map."""
+        """The ids of the workshop items that bring the map, the most important first; empty for a base game map.
+
+        Several items can bring a map of the same name, possibly with different contents. The engine reads the map from
+        the item that was mounted last, so the order here only says which item :meth:`mount` tries first: the one with
+        the highest id. A map of the base game is always read from the base game.
+        """
     @property
     def items(self) -> tuple[WorkshopItem, ...]:
-        """The workshop items that bring the map, the most important first; empty for a base game map."""
+        """The workshop items that bring the map, the most important first; empty for a base game map.
+
+        The order is that of :attr:`workshop_ids`.
+        """
     @property
     def mounted(self) -> bool:
         """Whether the engine can load the map now.
@@ -2369,7 +2430,8 @@ def mount_workshop_item(item_id: int) -> bool:
 
     This runs ``steam_downloadugc`` for the item and reports whether it is in the table of the engine afterwards. It
     takes a fraction of a second for an installed item and nothing for one that is mounted already. An item that is not
-    installed is only requested from Steam, which downloads it in the background, so the result is ``False``. Call it
+    installed is only requested from Steam, which downloads it in the background, so the result is ``False``. The maps
+    catalog does not learn of such a download by itself; call :func:`reload_maps` once the item has arrived. Call it
     from the main thread of the server, e.g. in a handler of the ``map_change_attempt`` event.
 
     :param item_id: The id of the workshop item.

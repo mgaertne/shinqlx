@@ -168,7 +168,9 @@ fn run(setup: &ScanSetup) -> Snapshot {
     };
     let (archives, problems) = catalog::item_archives(Path::new(&root));
     if !archives.is_empty() {
-        let found = scan_index(&SourceIndex::new(archives), &setup.homepath);
+        let index = SourceIndex::new(archives);
+        let mut found = scan_index(&index, &setup.homepath);
+        scan::add_shadowed_sources(&mut found.maps, &index, &setup.homepath);
         snapshot.catalog = found.maps;
         snapshot.problems.extend(found.problems);
     }

@@ -208,6 +208,23 @@ pub const DAMAGE_NO_KNOCKBACK: u32 = 4; // do not affect velocity, just view ang
 pub const DAMAGE_NO_PROTECTION: u32 = 8; // armor, shields, invulnerability, and godmode have no effect
 pub const DAMAGE_NO_TEAM_PROTECTION: u32 = 16; // armor, shields, invulnerability, and godmode have no effect
 
+// The bits of `g_voteFlags`: a set bit disables the vote for players without privileges.
+pub const VOTE_FLAG_MAP: u32 = 1;
+pub const VOTE_FLAG_MAP_RESTART: u32 = 2;
+pub const VOTE_FLAG_NEXTMAP: u32 = 4;
+pub const VOTE_FLAG_GAMETYPE: u32 = 8;
+pub const VOTE_FLAG_KICK: u32 = 16;
+pub const VOTE_FLAG_TIMELIMIT: u32 = 32;
+pub const VOTE_FLAG_FRAGLIMIT: u32 = 64;
+pub const VOTE_FLAG_SHUFFLE: u32 = 128;
+pub const VOTE_FLAG_TEAMSIZE: u32 = 256;
+pub const VOTE_FLAG_COINTOSS: u32 = 512;
+pub const VOTE_FLAG_LOADOUTS: u32 = 1024;
+pub const VOTE_FLAG_ENDMAP_VOTING: u32 = 2048;
+pub const VOTE_FLAG_AMMO: u32 = 4096;
+pub const VOTE_FLAG_TIMERS: u32 = 8192;
+pub const VOTE_FLAG_WEAPRESPAWN: u32 = 16384;
+
 pub const MODELINDEX_ARMORSHARD: u32 = 0;
 pub const MODELINDEX_ARMORCOMBAT: u32 = 1;
 pub const MODELINDEX_ARMORBODY: u32 = 2;

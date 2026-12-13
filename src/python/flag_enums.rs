@@ -13,7 +13,10 @@ use super::game_enums;
 use crate::{
     engine::types::{
         DAMAGE_NO_ARMOR, DAMAGE_NO_KNOCKBACK, DAMAGE_NO_PROTECTION, DAMAGE_NO_TEAM_PROTECTION,
-        DAMAGE_RADIUS, cvar_flags,
+        DAMAGE_RADIUS, VOTE_FLAG_AMMO, VOTE_FLAG_COINTOSS, VOTE_FLAG_ENDMAP_VOTING,
+        VOTE_FLAG_FRAGLIMIT, VOTE_FLAG_GAMETYPE, VOTE_FLAG_KICK, VOTE_FLAG_LOADOUTS, VOTE_FLAG_MAP,
+        VOTE_FLAG_MAP_RESTART, VOTE_FLAG_NEXTMAP, VOTE_FLAG_SHUFFLE, VOTE_FLAG_TEAMSIZE,
+        VOTE_FLAG_TIMELIMIT, VOTE_FLAG_TIMERS, VOTE_FLAG_WEAPRESPAWN, cvar_flags,
     },
     python::prelude::*,
 };
@@ -178,11 +181,35 @@ py_flags!(
     ]
 );
 
+py_flags!(
+    VoteFlags,
+    VoteFlagSet,
+    "VoteFlags",
+    "The bits of the cvar `g_voteFlags`.",
+    [
+        MAP = VOTE_FLAG_MAP as i32,
+        MAP_RESTART = VOTE_FLAG_MAP_RESTART as i32,
+        NEXTMAP = VOTE_FLAG_NEXTMAP as i32,
+        GAMETYPE = VOTE_FLAG_GAMETYPE as i32,
+        KICK = VOTE_FLAG_KICK as i32,
+        TIMELIMIT = VOTE_FLAG_TIMELIMIT as i32,
+        FRAGLIMIT = VOTE_FLAG_FRAGLIMIT as i32,
+        SHUFFLE = VOTE_FLAG_SHUFFLE as i32,
+        TEAMSIZE = VOTE_FLAG_TEAMSIZE as i32,
+        COINTOSS = VOTE_FLAG_COINTOSS as i32,
+        LOADOUTS = VOTE_FLAG_LOADOUTS as i32,
+        ENDMAP_VOTING = VOTE_FLAG_ENDMAP_VOTING as i32,
+        AMMO = VOTE_FLAG_AMMO as i32,
+        TIMERS = VOTE_FLAG_TIMERS as i32,
+        WEAPRESPAWN = VOTE_FLAG_WEAPRESPAWN as i32,
+    ]
+);
+
 #[cfg(test)]
 mod flag_enums_tests {
     use rstest::rstest;
 
-    use super::{CvarFlags, DamageFlags};
+    use super::{CvarFlags, DamageFlags, VoteFlags};
     use crate::{python::prelude::*, test_prelude::*};
 
     #[rstest]
@@ -208,6 +235,26 @@ mod flag_enums_tests {
     #[case(DamageFlags::NO_PROTECTION, 8)]
     #[case(DamageFlags::NO_TEAM_PROTECTION, 16)]
     fn damage_flag_is_the_flag_of_the_engine(#[case] flag: DamageFlags, #[case] value: i32) {
+        assert_eq!(flag.__index__(), value);
+    }
+
+    #[rstest]
+    #[case(VoteFlags::MAP, 1)]
+    #[case(VoteFlags::MAP_RESTART, 2)]
+    #[case(VoteFlags::NEXTMAP, 4)]
+    #[case(VoteFlags::GAMETYPE, 8)]
+    #[case(VoteFlags::KICK, 16)]
+    #[case(VoteFlags::TIMELIMIT, 32)]
+    #[case(VoteFlags::FRAGLIMIT, 64)]
+    #[case(VoteFlags::SHUFFLE, 128)]
+    #[case(VoteFlags::TEAMSIZE, 256)]
+    #[case(VoteFlags::COINTOSS, 512)]
+    #[case(VoteFlags::LOADOUTS, 1024)]
+    #[case(VoteFlags::ENDMAP_VOTING, 2048)]
+    #[case(VoteFlags::AMMO, 4096)]
+    #[case(VoteFlags::TIMERS, 8192)]
+    #[case(VoteFlags::WEAPRESPAWN, 16384)]
+    fn vote_flag_is_the_flag_of_the_game(#[case] flag: VoteFlags, #[case] value: i32) {
         assert_eq!(flag.__index__(), value);
     }
 
@@ -293,6 +340,8 @@ assert ~both == shinqlx.CvarFlags(2047 - 33)
 assert not shinqlx.CvarFlags(0) and not shinqlx.CvarFlags()
 assert shinqlx.DamageFlags.RADIUS | shinqlx.DamageFlags.NO_ARMOR == 3
 assert shinqlx.DamageFlags.NO_ARMOR == shinqlx.DAMAGE_NO_ARMOR
+assert shinqlx.VoteFlags.MAP in shinqlx.VoteFlags(14055)
+assert shinqlx.VoteFlags.MAP not in shinqlx.VoteFlags(14054)
             "#,
                 None,
                 None,

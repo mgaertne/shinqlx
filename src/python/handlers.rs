@@ -6249,13 +6249,19 @@ pub(crate) fn handle_catalog_ready(py: Python<'_>) -> Option<bool> {
 
 #[cfg(test)]
 mod handle_catalog_ready_tests {
-    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::{exceptions::PyEnvironmentError, types::PyModule};
     use rstest::rstest;
 
     use super::{handle_catalog_ready, try_handle_catalog_ready};
     use crate::{
         python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
+            EVENT_DISPATCHERS,
+            commands::CommandPriorities,
+            events::{
+                CatalogReadyDispatcher, EventDispatcher, EventDispatcherManager,
+                EventDispatcherManagerMethods, EventDispatcherMethods,
+            },
+            prelude::*,
             pyshinqlx_setup_fixture::pyshinqlx_setup,
         },
         test_prelude::*,
@@ -6293,6 +6299,50 @@ mod handle_catalog_ready_tests {
             ));
 
             assert_eq!(handle_catalog_ready(py), Some(true));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn handle_catalog_ready_calls_the_hooks_of_the_plugins(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        Python::attach(|py| {
+            let manager = Bound::new(py, EventDispatcherManager::default())
+                .expect("could not create event dispatcher manager in python");
+            EventDispatcherManagerMethods::add_dispatcher(
+                &manager,
+                &py.get_type::<CatalogReadyDispatcher>(),
+            )
+            .expect("could not add the dispatcher");
+            let hook = PyModule::from_code(
+                py,
+                c"
+calls = []
+
+def hook():
+    calls.append(True)
+",
+                c"",
+                c"",
+            )
+            .expect("this should not happen");
+            EventDispatcherManagerMethods::__getitem__(&manager, "catalog_ready")
+                .and_then(|dispatcher| {
+                    EventDispatcherMethods::add_hook(
+                        dispatcher.cast::<EventDispatcher>()?,
+                        "test_plugin",
+                        &hook.getattr("hook")?,
+                        CommandPriorities::PRI_NORMAL as i32,
+                    )
+                })
+                .expect("could not add the hook");
+            EVENT_DISPATCHERS.store(Some(manager.unbind().into()));
+
+            assert_eq!(handle_catalog_ready(py), None);
+
+            let calls = hook.getattr("calls").and_then(|calls| calls.len());
+            assert_eq!(calls.expect("a list"), 1);
         });
     }
 }

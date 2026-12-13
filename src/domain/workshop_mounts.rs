@@ -9,8 +9,9 @@ pub(crate) trait WorkshopMounts: Send + Sync {
     /// The ids of the mounted items in the order of the engine's table, empty if the table is not available.
     fn mounted(&self) -> Vec<u64>;
 
-    /// Takes an item out of the table. It leaves the search path with the next restart of the file system. Whether the
-    /// item was in the table is the result, `false` as well if the table is not available.
+    /// Takes every entry of an item out of the table, which can hold one twice. The item leaves the search path with
+    /// the next restart of the file system. Whether the item was in the table is the result, `false` as well if the
+    /// table is not available.
     fn unmount(&self, id: u64) -> bool;
 }
 
@@ -47,11 +48,9 @@ pub(crate) mod memory {
 
         fn unmount(&self, id: u64) -> bool {
             let mut items = self.items.lock();
-            items
-                .iter()
-                .position(|item| *item == id)
-                .map(|index| items.remove(index))
-                .is_some()
+            let used = items.len();
+            items.retain(|item| *item != id);
+            items.len() < used
         }
     }
 }
@@ -70,8 +69,8 @@ mod memory_workshop_mounts_tests {
     }
 
     #[test]
-    fn unmounting_removes_the_item_once() {
-        let mounts = MemoryWorkshopMounts::with_items(&[1, 2, 3]);
+    fn unmounting_removes_every_entry_of_the_item_like_the_engine_table() {
+        let mounts = MemoryWorkshopMounts::with_items(&[2, 1, 2, 3, 2]);
 
         assert!(mounts.unmount(2));
         assert!(!mounts.unmount(2));

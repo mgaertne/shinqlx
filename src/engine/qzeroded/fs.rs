@@ -313,21 +313,27 @@ impl WorkshopTable {
     pub(crate) unsafe fn unmount(self, id: u64) -> bool {
         // SAFETY: the caller guarantees the table.
         let items = unsafe { self.items() };
-        let used = items.len();
-        let Some(index) = items.iter().position(|&item| item == id) else {
-            return false;
-        };
-        // SAFETY: both ranges lie inside the table and `copy` handles that they overlap; the first byte of the path
-        // marks the last slot as free.
-        unsafe {
-            ptr::copy(
-                self.slot(index + 1),
-                self.slot(index),
-                (used - index - 1) * WORKSHOP_SLOT_SIZE,
-            );
-            self.slot(used - 1).write(0);
+        let mut used = items.len();
+        // From the back, so that the indexes of the entries still to be removed stay valid.
+        for (index, _) in items
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, item)| **item == id)
+        {
+            // SAFETY: both ranges lie inside the table and `copy` handles that they overlap; the first byte of the
+            // path marks the last slot as free.
+            unsafe {
+                ptr::copy(
+                    self.slot(index + 1),
+                    self.slot(index),
+                    (used - index - 1) * WORKSHOP_SLOT_SIZE,
+                );
+                self.slot(used - 1).write(0);
+            }
+            used -= 1;
         }
-        true
+        used < items.len()
     }
 }
 
@@ -1132,6 +1138,29 @@ mod tests {
             assert_eq!(table.items(), vec![1002, 1003]);
             assert_eq!(read::<u8>(table.slot(0)), b'/');
             assert_eq!(read::<u8>(table.slot(2)), 0);
+        }
+    }
+
+    #[test]
+    fn unmounting_removes_every_entry_of_an_item_that_the_engine_added_twice() {
+        let mut engine = FakeEngine::new();
+        let table = workshop_table(
+            &mut engine,
+            &[
+                (0, "/a/1", 1001),
+                (1, "/a/2", 1002),
+                (2, "/a/1", 1001),
+                (3, "/a/3", 1003),
+                (4, "/a/1", 1001),
+            ],
+        );
+
+        // SAFETY: the table is a block of the engine's layout.
+        unsafe {
+            assert!(table.unmount(1001));
+            assert_eq!(table.items(), vec![1002, 1003]);
+            assert_eq!(read::<u8>(table.slot(2)), 0);
+            assert!(!table.unmount(1001));
         }
     }
 

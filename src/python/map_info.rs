@@ -281,15 +281,9 @@ impl WorkshopItem {
     #[getter]
     fn maps<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         let id = self.0;
-        let maps = store::current().map_or_else(Vec::new, |snapshot| {
-            snapshot
-                .catalog_maps()
-                .into_values()
-                .filter(|map| map.workshop_ids().contains(&id))
-                .map(MapInfo)
-                .collect()
-        });
-        tuple_of(py, maps)
+        let maps =
+            store::current().map_or_else(Vec::new, |snapshot| snapshot.catalog_maps_of_item(id));
+        tuple_of(py, maps.into_iter().map(MapInfo))
     }
 
     /// Mounts the item, see :func:`mount_workshop_item`.
@@ -856,6 +850,17 @@ mod map_info_tests {
         assert_eq!(WorkshopItem(7), WorkshopItem(7));
         assert_ne!(WorkshopItem(7), WorkshopItem(8));
         assert_eq!(WorkshopItem(7).__repr__(), "WorkshopItem(7)");
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn a_workshop_item_is_created_from_python_with_its_id(_pyshinqlx_setup: ()) {
+        Python::attach(|py| {
+            let item = py.get_type::<WorkshopItem>().call1((7,)).expect("an item");
+
+            assert_eq!(item.cast::<WorkshopItem>().expect("an item").get().0, 7);
+        });
     }
 
     #[rstest]
