@@ -5,6 +5,7 @@
 pub(crate) mod archive;
 pub(crate) mod block;
 pub(crate) mod bsp;
+pub(crate) mod catalog;
 pub(crate) mod factory;
 pub(crate) mod filesystem;
 pub(crate) mod gametype;

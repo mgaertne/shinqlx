@@ -41,6 +41,7 @@ macro_rules! event_names {
 }
 
 event_names! {
+    CatalogReady => "catalog_ready",
     Chat => "chat",
     ClientCommand => "client_command",
     Command => "command",
@@ -60,6 +61,7 @@ event_names! {
     KamikazeUse => "kamikaze_use",
     Kill => "kill",
     Map => "map",
+    MapChangeAttempt => "map_change_attempt",
     Medal => "medal",
     NewGame => "new_game",
     Objective => "objective",

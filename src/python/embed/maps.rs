@@ -45,6 +45,61 @@ pub(crate) fn pyshinqlx_maps<'py>(
     PyTuple::new(py, infos)
 }
 
+/// Whether a scan of the maps has finished, so that the catalog can be read.
+#[pyfunction]
+#[pyo3(name = "catalog_ready")]
+pub(crate) fn pyshinqlx_catalog_ready() -> bool {
+    store::has_snapshot()
+}
+
+/// Every map that is installed or can be mounted from a workshop item on the disk, sorted by name.
+#[pyfunction]
+#[pyo3(name = "catalog_maps", signature = (gametype = None), text_signature = "(gametype=None)")]
+pub(crate) fn pyshinqlx_catalog_maps<'py>(
+    py: Python<'py>,
+    gametype: Option<&str>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    if let Some(gametype) = gametype
+        && !GameTypes::ALL
+            .iter()
+            .any(|known| known.type_short() == gametype)
+    {
+        return Err(PyValueError::new_err(format!(
+            "unknown game type '{gametype}', use a short name of GameTypes."
+        )));
+    }
+
+    let infos = store::current().map_or_else(Vec::new, |snapshot| {
+        snapshot
+            .catalog_maps()
+            .into_values()
+            .filter(|map| {
+                gametype.is_none_or(|gametype| {
+                    map.gametypes()
+                        .iter()
+                        .any(|known| known.type_short() == gametype)
+                })
+            })
+            .map(MapInfo)
+            .collect()
+    });
+    let infos = infos
+        .into_iter()
+        .map(|info| Bound::new(py, info))
+        .collect::<PyResult<Vec<_>>>()?;
+    PyTuple::new(py, infos)
+}
+
+/// The information about one map of the catalog, wherever it comes from.
+#[pyfunction]
+#[pyo3(name = "catalog_map_info")]
+pub(crate) fn pyshinqlx_catalog_map_info(name: &str) -> Option<MapInfo> {
+    store::current()?
+        .catalog_maps()
+        .remove(&name::map_key(name))
+        .map(MapInfo)
+}
+
 /// The information about one map.
 #[pyfunction]
 #[pyo3(name = "map_info")]
@@ -106,10 +161,13 @@ mod maps_tests {
         maps::{
             block,
             factory::Factory,
-            model::{ArenaInfo as CoreArena, FactoryInfo as CoreFactory, MapInfo as CoreMap},
+            model::{
+                ArenaInfo as CoreArena, FactoryInfo as CoreFactory, MapInfo as CoreMap, MapSource,
+            },
             scan::Snapshot,
         },
         python::pyshinqlx_setup_fixture::pyshinqlx_setup,
+        test_prelude::{MemoryWorkshopMounts, replace_workshop_mounts},
     };
 
     fn map(name: &str, tokens: Option<&str>) -> CoreMap {
@@ -180,6 +238,128 @@ mod maps_tests {
             let duel = pyshinqlx_maps(py, Some("duel")).expect("maps");
             assert_eq!(names(py, &duel), vec!["aerowalk", "bare"]);
         });
+    }
+
+    fn map_from(name: &str, found_in: &str) -> CoreMap {
+        let source = MapSource::from_found_in(found_in, "/nowhere");
+        CoreMap::assemble(name, None, Vec::new(), vec![source])
+    }
+
+    fn publish_with_catalog() {
+        let mut snapshot = Snapshot::default();
+        for info in [
+            map_from("campgrounds", "/srv/qlds/baseq3/pak00.pk3"),
+            map_from(
+                "mounted",
+                "/srv/qlds/steamapps/workshop/content/282440/100/a.pk3",
+            ),
+        ] {
+            snapshot.maps.insert(info.key(), info);
+        }
+        for info in [
+            map_from(
+                "mounted",
+                "/srv/qlds/steamapps/workshop/content/282440/100/a.pk3",
+            ),
+            map_from(
+                "cold",
+                "/srv/qlds/steamapps/workshop/content/282440/200/b.pk3",
+            ),
+            map_from(
+                "campgrounds",
+                "/srv/qlds/steamapps/workshop/content/282440/300/c.pk3",
+            ),
+        ] {
+            snapshot.catalog.insert(info.key(), info);
+        }
+        store::publish(snapshot);
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn catalog_maps_adds_the_maps_of_items_that_are_not_mounted(_pyshinqlx_setup: ()) {
+        publish_with_catalog();
+
+        Python::attach(|py| {
+            let catalog = pyshinqlx_catalog_maps(py, None).expect("catalog");
+            assert_eq!(names(py, &catalog), vec!["campgrounds", "cold", "mounted"]);
+
+            let installed = pyshinqlx_maps(py, None).expect("maps");
+            assert_eq!(names(py, &installed), vec!["campgrounds", "mounted"]);
+        });
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn the_catalog_is_ready_once_a_scan_has_been_published(_pyshinqlx_setup: ()) {
+        publish_with_catalog();
+
+        assert!(pyshinqlx_catalog_ready());
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn catalog_maps_rejects_an_unknown_game_type(_pyshinqlx_setup: ()) {
+        publish_with_catalog();
+
+        Python::attach(|py| {
+            assert!(pyshinqlx_catalog_maps(py, Some("nonsense")).is_err());
+        });
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn the_catalog_tells_the_items_and_whether_the_map_is_mounted_now(_pyshinqlx_setup: ()) {
+        publish_with_catalog();
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[100]));
+
+        Python::attach(|py| {
+            let read = |name: &str| {
+                let info = Bound::new(py, pyshinqlx_catalog_map_info(name).expect("a map"))
+                    .expect("an object");
+                let ids = info
+                    .getattr(intern!(py, "workshop_ids"))
+                    .and_then(|ids| ids.extract::<Vec<u64>>())
+                    .expect("ids");
+                let mounted = info
+                    .getattr(intern!(py, "mounted"))
+                    .and_then(|mounted| mounted.extract::<bool>())
+                    .expect("a flag");
+                (ids, mounted)
+            };
+
+            assert_eq!(read("cold"), (vec![200], false));
+            assert_eq!(read("mounted"), (vec![100], true));
+            assert_eq!(read("Campgrounds"), (vec![300], true));
+        });
+        assert!(pyshinqlx_catalog_map_info("missing").is_none());
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn mounting_the_item_changes_the_answer_without_a_new_scan(_pyshinqlx_setup: ()) {
+        publish_with_catalog();
+        let mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[100]));
+
+        let mounted_now = || {
+            Python::attach(|py| {
+                let info = Bound::new(py, pyshinqlx_catalog_map_info("cold").expect("a map"))
+                    .expect("an object");
+                info.getattr(intern!(py, "mounted"))
+                    .and_then(|mounted| mounted.extract::<bool>())
+                    .expect("a flag")
+            })
+        };
+
+        assert!(!mounted_now());
+        drop(mounts);
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[100, 200]));
+        assert!(mounted_now());
     }
 
     #[rstest]

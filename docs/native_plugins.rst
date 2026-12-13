@@ -340,11 +340,24 @@ entries in the manifest of Steam (``appworkshop_282440.acf``) and takes it out o
 
 What the engine can take is limited by the number of ``.pk3`` files, not by the number of workshop items. Measured on a
 test server with the engine alone, the names and checksums of all ``.pk3`` files go into info strings of 8192
-characters, which takes the length of the name plus about 14 characters per file, and from about 380 ``.pk3`` files
-the engine reports ``Info string length exceeded`` after the start of a game. From about 750 to 790 ``.pk3`` files it
-stops with ``Z_Malloc: failed on allocation ... from the main zone`` when a map is loaded; ``com_zoneMegs 64`` raised
-that limit beyond 990. The values depend on the length of the names and the number of files in the archives. The cvar
-``qlx_workshopWarnPk3`` names the number of ``.pk3`` files of the listed items above which ``add`` and ``list`` warn.
+characters, which takes the length of the name plus about 14 characters per file. With 355 ``.pk3`` files, about 7700
+characters, it still works; with 380 the engine reports ``Info string length exceeded`` after the start of a game and
+drops ``sv_paks`` from the system info, so that clients no longer get the checksums of the archives. The server keeps
+running. From about 850 to 900 ``.pk3`` files it stops with ``Z_Malloc: failed on allocation ... from the main zone``
+when a map is loaded; ``com_zoneMegs 64`` raised that limit beyond 990. The values depend on the length of the names and
+the number of files in the archives. The engine also keeps its workshop items in a table of 256 slots.
+
+The plugin warns about these limits, in the log with every map and in the reply of ``!workshop list`` and
+``!workshop add``:
+
+* The info string is judged by what the engine holds, the length of the cvars ``sv_paks`` and ``sv_pakNames`` plus about
+  300 characters for the rest of the system info. From 80 % of 8192 characters it warns, from 95 % the warning is
+  critical.
+* From 240 of the 256 slots it warns, from 255 it is critical, and ``!workshop add`` refuses another item, because the
+  last slot stays free.
+* The cvar ``qlx_workshopWarnPk3`` names the number of ``.pk3`` files of the listed items above which ``add`` and
+  ``list`` warn, which is a rough guess made without the engine's information. The warning by the length of the info
+  string is the one to trust.
 
 =========================== ============= =========================================================================
 Cvar                        Default       Meaning

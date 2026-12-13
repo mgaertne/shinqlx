@@ -2,12 +2,10 @@
 
 use alloc::collections::BTreeMap;
 
-use super::{block::Block, factory::Factory, gametype, name};
+use super::{block::Block, catalog, factory::Factory, gametype, name};
 use crate::gametypes::GameTypes;
 
 /// The Steam app id of Quake Live, which names the workshop directory.
-const WORKSHOP_APP_ID: &str = "282440";
-
 /// Where a file comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SourceKind {
@@ -66,7 +64,9 @@ impl MapSource {
 }
 
 fn workshop_id(path: &str) -> Option<u64> {
-    let mut parts = path.split('/').skip_while(|part| *part != WORKSHOP_APP_ID);
+    let mut parts = path
+        .split('/')
+        .skip_while(|part| *part != catalog::WORKSHOP_APP_ID);
     parts.next()?;
     parts.next()?.parse().ok()
 }
@@ -196,6 +196,27 @@ impl MapInfo {
         self.arenas
             .first()
             .map_or(&[][..], |arena| &arena.type_tokens)
+    }
+
+    /// Whether the engine can load the map with the given workshop items mounted: a source of the base game or the
+    /// home directory is always there, a workshop source only while its item is mounted.
+    pub(crate) fn is_mounted(&self, mounted_items: &[u64]) -> bool {
+        self.sources.iter().any(|source| {
+            source
+                .workshop_id
+                .is_none_or(|item| mounted_items.contains(&item))
+        })
+    }
+
+    /// The ids of the workshop items that bring the map, the most important first and without repeats.
+    pub(crate) fn workshop_ids(&self) -> Vec<u64> {
+        let mut ids = Vec::new();
+        for id in self.sources.iter().filter_map(|source| source.workshop_id) {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        ids
     }
 
     /// The key under which the map is looked up.
@@ -341,5 +362,46 @@ mod tests {
         assert_eq!(info.longname, "Other");
         assert_eq!(info.arenas.len(), 2);
         assert_eq!(info.key(), "a");
+    }
+
+    fn map_from(paths: &[&str]) -> MapInfo {
+        let sources = paths
+            .iter()
+            .map(|path| MapSource::from_found_in(path, "/home/ql"))
+            .collect();
+        MapInfo::assemble("m", None, Vec::new(), sources)
+    }
+
+    const PAK: &str = "/srv/qlds/baseq3/pak00.pk3";
+    const ITEM_ONE: &str = "/srv/qlds/steamapps/workshop/content/282440/100/a.pk3";
+    const ITEM_TWO: &str = "/srv/qlds/steamapps/workshop/content/282440/200/b.pk3";
+
+    #[rstest]
+    #[case(&[PAK], &[], true)]
+    #[case(&[ITEM_ONE], &[], false)]
+    #[case(&[ITEM_ONE], &[100], true)]
+    #[case(&[ITEM_ONE], &[200], false)]
+    #[case(&[ITEM_TWO, ITEM_ONE], &[100], true)]
+    #[case(&[ITEM_ONE, PAK], &[], true)]
+    #[case(&[], &[100], false)]
+    fn a_map_is_mounted_when_a_source_is_always_there_or_its_item_is_mounted(
+        #[case] sources: &[&str],
+        #[case] mounted: &[u64],
+        #[case] expected: bool,
+    ) {
+        assert_eq!(map_from(sources).is_mounted(mounted), expected);
+    }
+
+    #[test]
+    fn the_workshop_ids_follow_the_order_of_the_sources_without_repeats() {
+        let info = map_from(&[
+            ITEM_TWO,
+            PAK,
+            ITEM_ONE,
+            "/srv/qlds/steamapps/workshop/content/282440/200/c.pk3",
+        ]);
+
+        assert_eq!(info.workshop_ids(), vec![200, 100]);
+        assert_eq!(map_from(&[PAK]).workshop_ids(), Vec::<u64>::new());
     }
 }

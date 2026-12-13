@@ -73,6 +73,13 @@ pub(crate) trait GameEvents: Send + Sync {
     /// A kamikaze explodes.
     fn kamikaze_explode(&self, client_id: i32, is_used_on_demand: bool);
 
+    /// The server is told to change the map with `map` or `devmap`, before the engine looks for it;
+    /// `false` keeps the engine from changing it.
+    fn map_change_attempt(&self, mapname: &str, factory: Option<&str>) -> bool;
+
+    /// A scan of the maps has finished and its catalog can be read.
+    fn catalog_ready(&self);
+
     /// The file of a recording is written.
     #[cfg(feature = "demo-recording")]
     fn demo_finished(&self, recording: &RecordingInfo);
@@ -169,6 +176,11 @@ pub(crate) mod memory {
             client_id: i32,
             is_used_on_demand: bool,
         },
+        MapChangeAttempt {
+            mapname: String,
+            factory: Option<String>,
+        },
+        CatalogReady,
         #[cfg(feature = "demo-recording")]
         DemoFinished(String),
         Damage {
@@ -206,6 +218,7 @@ pub(crate) mod memory {
         console_print: Answer,
         connection_refusal: Option<String>,
         item_touch_allowed: bool,
+        map_change_allowed: bool,
     }
 
     impl Default for State {
@@ -218,6 +231,7 @@ pub(crate) mod memory {
                 console_print: Answer::default(),
                 connection_refusal: None,
                 item_touch_allowed: true,
+                map_change_allowed: true,
             }
         }
     }
@@ -284,6 +298,12 @@ pub(crate) mod memory {
         /// The plugins keep every client from picking items up.
         pub(crate) fn refusing_item_touches(self) -> Self {
             self.state.lock().item_touch_allowed = false;
+            self
+        }
+
+        /// The plugins keep the server from changing the map.
+        pub(crate) fn refusing_map_changes(self) -> Self {
+            self.state.lock().map_change_allowed = false;
             self
         }
 
@@ -431,6 +451,18 @@ pub(crate) mod memory {
             });
         }
 
+        fn map_change_attempt(&self, mapname: &str, factory: Option<&str>) -> bool {
+            self.record(GameEvent::MapChangeAttempt {
+                mapname: mapname.to_owned(),
+                factory: factory.map(str::to_owned),
+            });
+            self.state.lock().map_change_allowed
+        }
+
+        fn catalog_ready(&self) {
+            self.record(GameEvent::CatalogReady);
+        }
+
         #[cfg(feature = "demo-recording")]
         fn demo_finished(&self, recording: &RecordingInfo) {
             self.record(GameEvent::DemoFinished(recording.name.clone()));
@@ -494,6 +526,30 @@ mod memory_game_events_tests {
         );
         assert_eq!(events.client_connect(2, false), None);
         assert!(events.item_touch(2, 7, "item_armor_body"));
+        assert!(events.map_change_attempt("thunderstruck", None));
+    }
+
+    #[test]
+    fn map_changes_are_remembered_and_can_be_refused() {
+        let events = MemoryGameEvents::default().refusing_map_changes();
+
+        assert!(!events.map_change_attempt("campgrounds", Some("ca")));
+        assert_eq!(
+            events.events(),
+            [GameEvent::MapChangeAttempt {
+                mapname: "campgrounds".into(),
+                factory: Some("ca".into()),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_finished_scan_is_remembered() {
+        let events = MemoryGameEvents::default();
+
+        events.catalog_ready();
+
+        assert_eq!(events.events(), [GameEvent::CatalogReady]);
     }
 
     #[test]

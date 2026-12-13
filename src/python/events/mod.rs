@@ -2,6 +2,7 @@ use crate::{
     python,
     python::{PythonReturnCodes, events_enum::EventName},
 };
+mod catalog_ready_dispatcher;
 mod chat_event_dispatcher;
 mod client_command_dispatcher;
 mod command_dispatcher;
@@ -20,6 +21,7 @@ mod item_touch_dispatcher;
 mod kamikaze_explode_dispatcher;
 mod kamikaze_use_dispatcher;
 mod kill_dispatcher;
+mod map_change_attempt_dispatcher;
 mod map_dispatcher;
 mod medal_dispatcher;
 mod new_game_dispatcher;
@@ -52,6 +54,7 @@ use core::{
 use std::sync::OnceLock;
 
 use arc_swap::ArcSwapOption;
+pub(crate) use catalog_ready_dispatcher::{CatalogReadyDispatcher, CatalogReadyDispatcherMethods};
 pub(crate) use chat_event_dispatcher::{ChatEventDispatcher, ChatEventDispatcherMethods};
 pub(crate) use client_command_dispatcher::{
     ClientCommandDispatcher, ClientCommandDispatcherMethods,
@@ -87,6 +90,9 @@ pub(crate) use kamikaze_explode_dispatcher::{
 pub(crate) use kamikaze_use_dispatcher::{KamikazeUseDispatcher, KamikazeUseDispatcherMethods};
 pub(crate) use kill_dispatcher::KillDispatcher;
 use log::{Level, log_enabled, warn};
+pub(crate) use map_change_attempt_dispatcher::{
+    MapChangeAttemptDispatcher, MapChangeAttemptDispatcherMethods,
+};
 pub(crate) use map_dispatcher::{MapDispatcher, MapDispatcherMethods};
 pub(crate) use medal_dispatcher::{MedalDispatcher, MedalDispatcherMethods};
 pub(crate) use new_game_dispatcher::{NewGameDispatcher, NewGameDispatcherMethods};

@@ -55,6 +55,14 @@ impl SourceIndex {
         })
     }
 
+    /// The paths of the archives of the list, in order.
+    pub(crate) fn pack_paths(&self) -> impl Iterator<Item = &str> {
+        self.entries.iter().filter_map(|entry| match entry {
+            SearchEntry::Pack { path, .. } => Some(path.as_str()),
+            SearchEntry::Directory { .. } => None,
+        })
+    }
+
     /// The names (without directory) of the archive files in `dir` that end with `extension`, ignoring case.
     pub(crate) fn pack_file_names(&self, dir: &str, extension: &str) -> Vec<String> {
         let prefix = format!("{}/", dir.trim_end_matches('/').to_ascii_lowercase());

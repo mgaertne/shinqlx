@@ -41,6 +41,10 @@ Low-level handlers. These are all called by the Rust-code, not within Python.
 
 .. autoapifunction:: shinqlx.handle_item_touch
 
+.. autoapifunction:: shinqlx.handle_map_change_attempt
+
+.. autoapifunction:: shinqlx.handle_catalog_ready
+
 .. autoapifunction:: shinqlx.handle_kamikaze_use
 
 .. autoapifunction:: shinqlx.handle_kamikaze_explode

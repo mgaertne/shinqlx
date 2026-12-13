@@ -127,6 +127,7 @@ pub(crate) mod test_prelude {
             replace_client_commands, replace_command_line, replace_configstrings, replace_console,
             replace_cvars, replace_entities, replace_entity_control, replace_game_events,
             replace_level, replace_player_control, replace_players, replace_scripting,
+            replace_workshop_mounts,
         },
         domain::{
             client_commands::memory::MemoryClientCommands,
@@ -144,6 +145,7 @@ pub(crate) mod test_prelude {
             player_control::{PlayerChange, PlayerEvent, memory::MemoryPlayerControl},
             players::memory::MemoryPlayers,
             scripting::memory::MemoryScripting,
+            workshop_mounts::memory::MemoryWorkshopMounts,
         },
         engine::{
             MockActivator, MockClient, MockCurrentLevel, MockEngineBuilder, MockGameClient,

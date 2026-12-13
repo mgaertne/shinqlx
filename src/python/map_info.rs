@@ -10,11 +10,12 @@ use pyo3::{
 };
 
 use super::{
-    GameTypes,
+    GameTypes, embed,
     string_enums::{Factories, MapSourceKind},
 };
 use crate::{
-    maps::{model, model::SourceKind},
+    composition,
+    maps::{model, model::SourceKind, store},
     python::prelude::*,
 };
 
@@ -250,6 +251,62 @@ impl ArenaInfo {
     }
 }
 
+/// A workshop item of the Steam workshop, known by its id, whether it is mounted or only on the disk.
+#[pyclass(module = "_shinqlx", name = "WorkshopItem", frozen, eq, hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct WorkshopItem(pub(crate) u64);
+
+#[pymethods]
+impl WorkshopItem {
+    #[new]
+    #[pyo3(signature = (item_id), text_signature = "(item_id)")]
+    fn py_new(item_id: u64) -> Self {
+        Self(item_id)
+    }
+
+    /// The id of the item.
+    #[getter]
+    fn id(&self) -> u64 {
+        self.0
+    }
+
+    /// Whether the engine has the item mounted now.
+    #[getter]
+    fn mounted(&self) -> bool {
+        composition::workshop_mounts().mounted().contains(&self.0)
+    }
+
+    /// The maps of the catalog that the item brings, sorted by name; empty if the item has none or the first scan has
+    /// not finished.
+    #[getter]
+    fn maps<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        let id = self.0;
+        let maps = store::current().map_or_else(Vec::new, |snapshot| {
+            snapshot
+                .catalog_maps()
+                .into_values()
+                .filter(|map| map.workshop_ids().contains(&id))
+                .map(MapInfo)
+                .collect()
+        });
+        tuple_of(py, maps)
+    }
+
+    /// Mounts the item, see :func:`mount_workshop_item`.
+    fn mount(&self, py: Python<'_>) -> bool {
+        py.detach(|| embed::mount_workshop_item(self.0))
+    }
+
+    /// Takes the item out of the table of mounted items, see :func:`unmount_workshop_item`.
+    fn unmount(&self) -> bool {
+        composition::workshop_mounts().unmount(self.0)
+    }
+
+    fn __repr__(&self) -> String {
+        format!("WorkshopItem({})", self.0)
+    }
+}
+
 /// Everything known about an installed map.
 #[pyclass(module = "_shinqlx", name = "MapInfo", frozen, eq)]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -303,6 +360,29 @@ impl MapInfo {
     #[getter]
     fn sources<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         tuple_of(py, self.0.sources.iter().map(MapSource::from))
+    }
+
+    /// The ids of the workshop items that bring the map, the most important first; empty for a base game map.
+    #[getter]
+    fn workshop_ids(&self) -> Vec<u64> {
+        self.0.workshop_ids()
+    }
+
+    /// The workshop items that bring the map, the most important first; empty for a base game map.
+    #[getter]
+    fn items<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        tuple_of(py, self.0.workshop_ids().into_iter().map(WorkshopItem))
+    }
+
+    /// Whether the engine can load the map now.
+    #[getter]
+    fn mounted(&self) -> bool {
+        self.0.is_mounted(&composition::workshop_mounts().mounted())
+    }
+
+    /// Makes the map loadable by mounting the first of its items that can be mounted.
+    fn mount(&self, py: Python<'_>) -> bool {
+        py.detach(|| embed::mount_map(&self.0))
     }
 
     /// Whether a levelshot picture exists for the map.
@@ -416,6 +496,9 @@ mod map_info_tests {
             model::{ArenaInfo as CoreArena, MapInfo as CoreMap, WorldSpawn},
         },
         python::pyshinqlx_setup_fixture::pyshinqlx_setup,
+        test_prelude::{
+            MemoryConsole, MemoryWorkshopMounts, replace_console, replace_workshop_mounts,
+        },
     };
 
     fn source() -> model::MapSource {
@@ -716,5 +799,116 @@ mod map_info_tests {
             let own_base = own.getattr("basegt").expect("basegt");
             assert!(!is_member(own_base, "GameTypes"));
         });
+    }
+
+    fn publish_catalog_with_items() {
+        use crate::maps::scan::Snapshot;
+
+        let from = |name: &str, item: u64| {
+            let path = format!("/srv/qlds/steamapps/workshop/content/282440/{item}/map.pk3");
+            CoreMap::assemble(
+                name,
+                None,
+                Vec::new(),
+                vec![model::MapSource::from_found_in(&path, "/nowhere")],
+            )
+        };
+        let mut snapshot = Snapshot::default();
+        for info in [
+            from("coldone", 200),
+            from("coldtwo", 200),
+            from("other", 300),
+        ] {
+            snapshot.catalog.insert(info.key(), info);
+        }
+        store::publish(snapshot);
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn a_workshop_item_tells_its_id_whether_it_is_mounted_and_its_maps(_pyshinqlx_setup: ()) {
+        publish_catalog_with_items();
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[100]));
+        let item = WorkshopItem(200);
+
+        assert_eq!(item.id(), 200);
+        assert!(!item.mounted());
+        Python::attach(|py| {
+            let maps = item.maps(py).expect("maps");
+            let names = maps
+                .iter()
+                .map(|map| {
+                    map.getattr(intern!(py, "name"))
+                        .and_then(|name| name.extract::<String>())
+                        .expect("a name")
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(names, ["coldone", "coldtwo"]);
+        });
+
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[100, 200]));
+        assert!(item.mounted());
+    }
+
+    #[test]
+    fn workshop_items_with_the_same_id_are_equal_and_have_a_readable_repr() {
+        assert_eq!(WorkshopItem(7), WorkshopItem(7));
+        assert_ne!(WorkshopItem(7), WorkshopItem(8));
+        assert_eq!(WorkshopItem(7).__repr__(), "WorkshopItem(7)");
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn mounting_an_item_that_is_mounted_runs_no_command_and_succeeds(_pyshinqlx_setup: ()) {
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[7]));
+        let _console = replace_console(MemoryConsole::default());
+
+        assert!(Python::attach(|py| WorkshopItem(7).mount(py)));
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn unmounting_an_item_takes_it_out_of_the_table(_pyshinqlx_setup: ()) {
+        let mounts = MemoryWorkshopMounts::with_items(&[7, 8]);
+        let _mounts = replace_workshop_mounts(mounts);
+
+        assert!(WorkshopItem(7).unmount());
+        assert!(!WorkshopItem(7).mounted());
+        assert!(!WorkshopItem(7).unmount());
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn a_map_names_its_items_and_mounts_the_first_that_the_engine_gets(_pyshinqlx_setup: ()) {
+        publish_catalog_with_items();
+        let info = store::current()
+            .expect("a snapshot")
+            .catalog_maps()
+            .remove("coldone")
+            .map(MapInfo)
+            .expect("the map");
+
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[100]));
+        let console = MemoryConsole::default().expecting("steam_downloadugc 200", 1);
+        let _console = replace_console(console);
+        Python::attach(|py| {
+            let items = info.items(py).expect("items");
+            assert_eq!(items.len(), 1);
+            let first = items.get_item(0).expect("an item");
+            assert_eq!(
+                *first.cast::<WorkshopItem>().expect("a WorkshopItem").get(),
+                WorkshopItem(200)
+            );
+            assert!(!info.mount(py));
+        });
+
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[100, 200]));
+        let _console = replace_console(MemoryConsole::default());
+        assert!(info.mounted());
+        assert!(Python::attach(|py| info.mount(py)));
     }
 }

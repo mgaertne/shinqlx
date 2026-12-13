@@ -115,6 +115,8 @@ pub enum EngineFunction {
     FS_ListFilteredFiles,
     #[cfg(any(target_os = "linux", test))]
     FS_FreeFileList,
+    #[cfg(any(target_os = "linux", test))]
+    Workshop_AddInstalledItem,
 }
 
 /// A function of the game module (`qagame`) that is found by its byte pattern.
@@ -279,6 +281,8 @@ fn engine_pattern(function: &EngineFunction) -> &'static [u8] {
             EngineFunction::FS_ListFilteredFiles => b"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x48\x89\xd5\x53\x48\x81\xec\x00\x00\x00\x00\x64\x48\x8b\x04\x25\x00\x00\x00\x00",
             #[cfg(any(target_os = "linux", test))]
             EngineFunction::FS_FreeFileList => b"\x55\x48\x89\xfd\x53\x48\x83\xec\x00\x48\x83\x3d\x00\x00\x00\x00\x00\x74\x00\x48\x85\xed",
+            #[cfg(any(target_os = "linux", test))]
+            EngineFunction::Workshop_AddInstalledItem => b"\x41\x54\x41\xb8\x00\x00\x00\x00\x41\x89\xf4\x55\x53\x48\x89\xfb\x48\x89\xde\x48\x81\xec\x00\x00\x00\x00\x48\x8b\x3d\x00\x00\x00\x00\x64\x48\x8b\x04\x25\x00\x00\x00\x00\x48\x89\x84\x24\x00\x00\x00\x00\x31\xc0\x48\xc7\x44\x24\x00\x00\x00\x00\x00\xc7\x44\x24\x00\x00\x00\x00\x00\x48\x8d\x54\x24\x00\x48\x8b\x07\x4c\x8d\x4c\x24\x00\x48\x8d\x4c\x24\x00\xff\x90\x00\x00\x00\x00\xb8\x00\x00\x00\x00\x31\xd2\xeb\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x83\xc2\x01\x48\x05\x08\x10\x00\x00\x81\xfa\x00\x01\x00\x00",
         }
 }
 
@@ -365,6 +369,10 @@ fn engine_mask(function: &EngineFunction) -> &'static [u8] {
         EngineFunction::FS_ListFilteredFiles => b"XXXXXXXXXXXXXXXX----XXXXX----",
         #[cfg(any(target_os = "linux", test))]
         EngineFunction::FS_FreeFileList => b"XXXXXXXX-XXX-----X-XXX",
+        #[cfg(any(target_os = "linux", test))]
+        EngineFunction::Workshop_AddInstalledItem => {
+            b"XXXX----XXXXXXXXXXXXXX----XXX----XXXXX----XXXX----XXXXXX-----XXX-----XXXX-XXXXXXX-XXXX-XX----X----XXX-----------XXXXXXXXXXXXXXX"
+        }
     }
 }
 
@@ -625,6 +633,7 @@ mod quake_live_function_tests {
     #[case(EngineFunction::FS_FreeFile, "FS_FreeFile")]
     #[case(EngineFunction::FS_ListFilteredFiles, "FS_ListFilteredFiles")]
     #[case(EngineFunction::FS_FreeFileList, "FS_FreeFileList")]
+    #[case(EngineFunction::Workshop_AddInstalledItem, "Workshop_AddInstalledItem")]
     fn function_can_be_formatted<F: Display>(#[case] func: F, #[case] output: &str) {
         let result = format!("{func}");
         assert_eq!(result, output);
@@ -719,6 +728,10 @@ mod quake_live_function_tests {
     #[case(
         EngineFunction::FS_FreeFileList,
         b"\x55\x48\x89\xfd\x53\x48\x83\xec\x00\x48\x83\x3d\x00\x00\x00\x00\x00\x74\x00\x48\x85\xed"
+    )]
+    #[case(
+        EngineFunction::Workshop_AddInstalledItem,
+        b"\x41\x54\x41\xb8\x00\x00\x00\x00\x41\x89\xf4\x55\x53\x48\x89\xfb\x48\x89\xde\x48\x81\xec\x00\x00\x00\x00\x48\x8b\x3d\x00\x00\x00\x00\x64\x48\x8b\x04\x25\x00\x00\x00\x00\x48\x89\x84\x24\x00\x00\x00\x00\x31\xc0\x48\xc7\x44\x24\x00\x00\x00\x00\x00\xc7\x44\x24\x00\x00\x00\x00\x00\x48\x8d\x54\x24\x00\x48\x8b\x07\x4c\x8d\x4c\x24\x00\x48\x8d\x4c\x24\x00\xff\x90\x00\x00\x00\x00\xb8\x00\x00\x00\x00\x31\xd2\xeb\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x83\xc2\x01\x48\x05\x08\x10\x00\x00\x81\xfa\x00\x01\x00\x00"
     )]
     fn function_patterns<F: FunctionPattern>(#[case] func: F, #[case] expected_pattern: &[u8]) {
         assert_eq!(func.pattern(), expected_pattern);
@@ -865,6 +878,10 @@ mod quake_live_function_tests {
     #[case(EngineFunction::FS_FreeFile, b"XXX-----XXXXX-XXXX-")]
     #[case(EngineFunction::FS_ListFilteredFiles, b"XXXXXXXXXXXXXXXX----XXXXX----")]
     #[case(EngineFunction::FS_FreeFileList, b"XXXXXXXX-XXX-----X-XXX")]
+    #[case(
+        EngineFunction::Workshop_AddInstalledItem,
+        b"XXXX----XXXXXXXXXXXXXX----XXX----XXXXX----XXXX----XXXXXX-----XXX-----XXXX-XXXXXXX-XXXX-XX----X----XXX-----------XXXXXXXXXXXXXXX"
+    )]
     fn function_masks<F: FunctionPattern>(#[case] func: F, #[case] expected_mask: &[u8]) {
         assert_eq!(func.mask(), expected_mask);
     }

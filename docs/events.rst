@@ -72,6 +72,10 @@ Concrete Event dispatchers
 
 .. autoapiclass:: shinqlx.MapDispatcher
 
+.. autoapiclass:: shinqlx.MapChangeAttemptDispatcher
+
+.. autoapiclass:: shinqlx.CatalogReadyDispatcher
+
 .. autoapiclass:: shinqlx.NewGameDispatcher
 
 .. autoapiclass:: shinqlx.KillDispatcher

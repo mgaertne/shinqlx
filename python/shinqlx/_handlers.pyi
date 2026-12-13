@@ -175,6 +175,22 @@ def handle_item_touch(client_id: int, entity_id: int, classname: str) -> bool | 
     :return: ``False`` if the touch was stopped, ``True`` if the event is passed on to the game.
     """
 
+def handle_map_change_attempt(mapname: str, factory: str | None = None) -> bool | None:
+    """This will be called whenever the server is told to change the map, before the engine looks for the map.
+
+    Returning ``False`` from the hooks keeps the engine from changing the map.
+
+    :param str mapname: The name of the map that is to be loaded.
+    :param str | None factory: The factory that was given with the command, ``None`` if there was none.
+    :return: ``False`` if the map change was stopped, ``True`` if the event is passed on to the engine.
+    """
+
+def handle_catalog_ready() -> bool | None:
+    """This will be called whenever a scan of the maps has finished and its catalog can be read.
+
+    :return: ``False`` if the event was stopped, ``True`` if it is passed on.
+    """
+
 def handle_kamikaze_use(client_id: int) -> bool | None:
     """This will be called whenever a player uses the kamikaze item.
 

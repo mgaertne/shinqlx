@@ -31,15 +31,17 @@ use crate::{
         Holdable, MAX_MSG_LENGTH, MapInfo, MapSource, MeansOfDeath, NonexistentGameError,
         NonexistentPlayerError, Permission, PlayerInfo, PlayerState, PlayerStats, Plugin, Powerups,
         Priority, Privileges, RconDummyPlayer, Recording, Redis, ReturnCode, RoundState, Team,
-        TeamChatChannel, TellChannel, Vector3, VoteState, Weapon, Weapons,
+        TeamChatChannel, TellChannel, Vector3, VoteState, Weapon, Weapons, WorkshopItem,
         embed::{
             pyshinqlx_add_console_command, pyshinqlx_allow_single_player, pyshinqlx_callvote,
+            pyshinqlx_catalog_map_info, pyshinqlx_catalog_maps, pyshinqlx_catalog_ready,
             pyshinqlx_client_command, pyshinqlx_console_command, pyshinqlx_console_print,
             pyshinqlx_destroy_kamikaze_timers, pyshinqlx_dev_print_items, pyshinqlx_drop_holdable,
             pyshinqlx_entities, pyshinqlx_factories, pyshinqlx_factory_info, pyshinqlx_force_vote,
             pyshinqlx_force_weapon_respawn_time, pyshinqlx_get_configstring, pyshinqlx_get_cvar,
             pyshinqlx_get_entity_targets, pyshinqlx_get_userinfo, pyshinqlx_kick,
-            pyshinqlx_map_info, pyshinqlx_maps, pyshinqlx_move_entity, pyshinqlx_noclip,
+            pyshinqlx_map_info, pyshinqlx_maps, pyshinqlx_mount_workshop_item,
+            pyshinqlx_mounted_workshop_items, pyshinqlx_move_entity, pyshinqlx_noclip,
             pyshinqlx_player_info, pyshinqlx_player_spawn, pyshinqlx_player_state,
             pyshinqlx_player_stats, pyshinqlx_players_info, pyshinqlx_register_handler,
             pyshinqlx_reload_maps, pyshinqlx_remove_dropped_items, pyshinqlx_remove_entity,
@@ -50,22 +52,22 @@ use crate::{
             pyshinqlx_set_invulnerability, pyshinqlx_set_position, pyshinqlx_set_powerups,
             pyshinqlx_set_privileges, pyshinqlx_set_score, pyshinqlx_set_velocity,
             pyshinqlx_set_weapon, pyshinqlx_set_weapons, pyshinqlx_slay_with_mod,
-            pyshinqlx_spawn_entity, pyshinqlx_spawn_item,
+            pyshinqlx_spawn_entity, pyshinqlx_spawn_item, pyshinqlx_unmount_workshop_item,
         },
         events::{
-            ChatEventDispatcher, ClientCommandDispatcher, CommandDispatcher,
-            ConsolePrintDispatcher, CvarChangedDispatcher, DamageDispatcher, DeathDispatcher,
-            DemoFinishedDispatcher, EventDispatcher, EventDispatcherManager,
+            CatalogReadyDispatcher, ChatEventDispatcher, ClientCommandDispatcher,
+            CommandDispatcher, ConsolePrintDispatcher, CvarChangedDispatcher, DamageDispatcher,
+            DeathDispatcher, DemoFinishedDispatcher, EventDispatcher, EventDispatcherManager,
             EventDispatcherManagerMethods, FlagStatusDispatcher, FrameEventDispatcher,
             GameCountdownDispatcher, GameEndDispatcher, GameStartDispatcher, ItemPickupDispatcher,
             ItemTouchDispatcher, KamikazeExplodeDispatcher, KamikazeUseDispatcher, KillDispatcher,
-            MapDispatcher, MedalDispatcher, NewGameDispatcher, ObjectiveDispatcher,
-            PlayerConnectDispatcher, PlayerDisconnectDispatcher, PlayerLoadedDispatcher,
-            PlayerSpawnDispatcher, RoundCountdownDispatcher, RoundEndDispatcher,
-            RoundStartDispatcher, ServerCommandDispatcher, SetConfigstringDispatcher,
-            StatsDispatcher, TeamSwitchAttemptDispatcher, TeamSwitchDispatcher, UnloadDispatcher,
-            UserinfoDispatcher, VoteCalledDispatcher, VoteDispatcher, VoteEndedDispatcher,
-            VoteStartedDispatcher, WeaponFiredDispatcher,
+            MapChangeAttemptDispatcher, MapDispatcher, MedalDispatcher, NewGameDispatcher,
+            ObjectiveDispatcher, PlayerConnectDispatcher, PlayerDisconnectDispatcher,
+            PlayerLoadedDispatcher, PlayerSpawnDispatcher, RoundCountdownDispatcher,
+            RoundEndDispatcher, RoundStartDispatcher, ServerCommandDispatcher,
+            SetConfigstringDispatcher, StatsDispatcher, TeamSwitchAttemptDispatcher,
+            TeamSwitchDispatcher, UnloadDispatcher, UserinfoDispatcher, VoteCalledDispatcher,
+            VoteDispatcher, VoteEndedDispatcher, VoteStartedDispatcher, WeaponFiredDispatcher,
         },
         prelude::*,
         pyshinqlx_demo_status, pyshinqlx_export_demo, pyshinqlx_recording, pyshinqlx_recordings,
@@ -98,6 +100,8 @@ fn register_handlers_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(handlers::handle_cvar_changed, m)?)?;
     m.add_function(wrap_pyfunction!(handlers::handle_item_pickup, m)?)?;
     m.add_function(wrap_pyfunction!(handlers::handle_item_touch, m)?)?;
+    m.add_function(wrap_pyfunction!(handlers::handle_map_change_attempt, m)?)?;
+    m.add_function(wrap_pyfunction!(handlers::handle_catalog_ready, m)?)?;
     m.add_function(wrap_pyfunction!(handlers::handle_weapon_fired, m)?)?;
     m.add_function(wrap_pyfunction!(handlers::handle_objective, m)?)?;
     m.add_function(wrap_pyfunction!(handlers::handle_medal, m)?)?;
@@ -163,6 +167,7 @@ pub(super) fn late_init(module: &Bound<'_, PyModule>) -> PyResult<()> {
     #[cfg(all(target_os = "linux", not(test)))]
     {
         let homepath = cvars.get("fs_homepath")?.unwrap_or_default();
+        crate::maps::loader::set_basepath(&cvars.get("fs_basepath")?.unwrap_or_default());
         let scan_setting = cvars
             .get(crate::maps::store::SCAN_CVAR)?
             .unwrap_or_else(|| "1".to_owned());
@@ -377,6 +382,7 @@ fn add_classes(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ExportedDemo>()?;
     m.add_class::<ArenaInfo>()?;
     m.add_class::<MapInfo>()?;
+    m.add_class::<WorkshopItem>()?;
     m.add_class::<FactoryInfo>()?;
     m.add_class::<PlayerState>()?;
     m.add_class::<PlayerStats>()?;
@@ -433,6 +439,9 @@ fn add_functions(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pyshinqlx_remove_entity, m)?)?;
     m.add_function(wrap_pyfunction!(pyshinqlx_maps, m)?)?;
     m.add_function(wrap_pyfunction!(pyshinqlx_map_info, m)?)?;
+    m.add_function(wrap_pyfunction!(pyshinqlx_catalog_maps, m)?)?;
+    m.add_function(wrap_pyfunction!(pyshinqlx_catalog_map_info, m)?)?;
+    m.add_function(wrap_pyfunction!(pyshinqlx_catalog_ready, m)?)?;
     m.add_function(wrap_pyfunction!(pyshinqlx_demo_status, m)?)?;
     m.add_function(wrap_pyfunction!(pyshinqlx_recordings, m)?)?;
     m.add_function(wrap_pyfunction!(pyshinqlx_recording, m)?)?;
@@ -443,6 +452,9 @@ fn add_functions(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pyshinqlx_reload_maps, m)?)?;
     m.add_function(wrap_pyfunction!(pyshinqlx_move_entity, m)?)?;
     m.add_function(wrap_pyfunction!(pyshinqlx_spawn_entity, m)?)?;
+    m.add_function(wrap_pyfunction!(pyshinqlx_mounted_workshop_items, m)?)?;
+    m.add_function(wrap_pyfunction!(pyshinqlx_mount_workshop_item, m)?)?;
+    m.add_function(wrap_pyfunction!(pyshinqlx_unmount_workshop_item, m)?)?;
 
     Ok(())
 }
@@ -708,6 +720,8 @@ fn add_dispatcher_classes(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<TeamSwitchDispatcher>()?;
     m.add_class::<TeamSwitchAttemptDispatcher>()?;
     m.add_class::<MapDispatcher>()?;
+    m.add_class::<MapChangeAttemptDispatcher>()?;
+    m.add_class::<CatalogReadyDispatcher>()?;
     m.add_class::<NewGameDispatcher>()?;
     m.add_class::<KillDispatcher>()?;
     m.add_class::<DeathDispatcher>()?;
@@ -758,6 +772,8 @@ fn add_dispatcher_manager(m: &Bound<'_, PyModule>) -> PyResult<()> {
     event_dispatchers.add_dispatcher(&m.py().get_type::<TeamSwitchDispatcher>())?;
     event_dispatchers.add_dispatcher(&m.py().get_type::<TeamSwitchAttemptDispatcher>())?;
     event_dispatchers.add_dispatcher(&m.py().get_type::<MapDispatcher>())?;
+    event_dispatchers.add_dispatcher(&m.py().get_type::<MapChangeAttemptDispatcher>())?;
+    event_dispatchers.add_dispatcher(&m.py().get_type::<CatalogReadyDispatcher>())?;
     event_dispatchers.add_dispatcher(&m.py().get_type::<NewGameDispatcher>())?;
     event_dispatchers.add_dispatcher(&m.py().get_type::<KillDispatcher>())?;
     event_dispatchers.add_dispatcher(&m.py().get_type::<DeathDispatcher>())?;

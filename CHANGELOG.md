@@ -4,6 +4,49 @@
 
 Changes since 0.9.2.
 
+### shinqlx
+
+* **New functions `shinqlx.mounted_workshop_items()` and `shinqlx.unmount_workshop_item(item_id)`** read and change
+  the table of workshop items that the engine has mounted (256 slots). With them a plugin can keep only the items
+  that the running game needs, and bring in others on demand with `steam_downloadugc`, so that the info strings do not
+  overflow with several hundred `.pk3` files. The files stay on the disk and `workshop.txt` is not touched. The table
+  is found with a byte pattern (`Workshop_AddInstalledItem`, made with `ql_sigscan`) that also checks the slot size
+  and count; without a match the functions do nothing. These are additions to the `shinqlx` namespace, a minor bump
+  for `0.y.z`.
+* **New event `map_change_attempt`** (`MapChangeAttemptDispatcher`, `handle_map_change_attempt`, `Events.MAP_CHANGE_ATTEMPT`) goes off when the
+  server is told to change the map with `map` or `devmap`, before the engine looks for the map. Every way to change
+  the map goes through it: the console, rcon, `callvote map` and `!map`. A hook gets `(mapname, factory)`, can mount
+  the workshop item of the map first and lets the engine go on, or stops the event to keep the engine from changing
+  the map. The event is made with a detour of `SV_Map_f`, which the engine registers for both commands.
+* **New function `shinqlx.mount_workshop_item(item_id)`** mounts an installed workshop item with
+  `steam_downloadugc`, which restarts the file system of the engine, and reports whether the item is in the table
+  afterwards. An item that is not installed is only requested from Steam, so the result is `False`. An addition to the
+  `shinqlx` namespace, a minor bump for `0.y.z`.
+* **New class `shinqlx.WorkshopItem(item_id)`, and `MapInfo.items` and `MapInfo.mount()`.** The item wraps the id of a
+  workshop item and offers `id`, `mounted`, `maps`, `mount()` and `unmount()` on top of the functions above; it keeps
+  no state, is hashable and equal by id. `MapInfo.items` returns the `WorkshopItem`s that bring a map, and
+  `MapInfo.mount()` mounts the first of them that the engine takes, unless the map can be loaded already. Additions to
+  the `shinqlx` namespace, a minor bump for `0.y.z`.
+* **New event `catalog_ready`** (`CatalogReadyDispatcher`, `handle_catalog_ready`, `Events.CATALOG_READY`) goes off in
+  the frame after every scan of the maps has finished, also after `reload_maps()`, and **new function
+  `shinqlx.catalog_ready()`** tells a plugin that is loaded later whether a catalog exists already. The scan runs on a
+  thread of its own, a flag hands the news over to the frame hook, so handlers run on the main thread.
+* **Guard against map changes to an unmounted item.** If the catalog is ready and knows the map, but no source of it is
+  mounted, `map` and `devmap` no longer reach the engine, which would stop the server with `Couldn't load maps/…`.
+  The server prints and logs which items are missing. Without a catalog, with an unknown map or without the table of
+  mounted items nothing changes.
+* **New functions `shinqlx.catalog_maps(gametype=None)` and `shinqlx.catalog_map_info(name)`, and the properties
+  `MapInfo.workshop_ids` and `MapInfo.mounted`.** The scan of the maps now also reads the archives of all workshop
+  items below `steamapps/workshop/content/282440`, mounted or not. The catalog tells which item brings a map, so a
+  plugin can mount that item before the map is loaded. `MapInfo.mounted` follows the table of mounted items at the time
+  of the call. `maps()` and `map_info()` are unchanged. Additions to the `shinqlx` namespace, a minor bump for `0.y.z`.
+* **The native plugin `workshop` warns before the engine runs into its limits.** With every map it logs, and
+  `!workshop list` and `!workshop add` reply, when the archives fill 80 % (warning) or 95 % (critical) of the 8192
+  characters of the info string, judged by the length of `sv_paks` and `sv_pakNames`, and when 240 or more of the 256
+  slots for workshop items are used. `!workshop add` refuses another item when only one slot is left. The text of the
+  `qlx_workshopWarnPk3` warning and `native_plugins.rst` carry the measured limits: the info string overflows between 355
+  and 380 archives and the engine runs out of memory from about 850 to 900.
+
 ### ql_deck
 
 * The release assets of GitHub carry QL Deck for Linux (with its desktop entry), macOS (`QL Deck.app` for Apple

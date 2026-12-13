@@ -191,6 +191,12 @@ class EventDispatcher(Generic[_E]):
     @overload
     def dispatch(self: EventDispatcher[MapDispatcher], mapname: str, factory: str) -> bool: ...
     @overload
+    def dispatch(
+        self: EventDispatcher[MapChangeAttemptDispatcher], mapname: str, factory: str | None = ...
+    ) -> bool: ...
+    @overload
+    def dispatch(self: EventDispatcher[CatalogReadyDispatcher]) -> bool: ...
+    @overload
     def dispatch(self: EventDispatcher[NewGameDispatcher]) -> bool: ...
     @overload
     def dispatch(
@@ -629,6 +635,45 @@ class MapDispatcher(EventDispatcher[MapDispatcher]):
     """
 
 @final
+class MapChangeAttemptDispatcher(EventDispatcher[MapChangeAttemptDispatcher]):
+    """
+    .. shinqlx-only::
+
+    Event that goes off when the server is told to change the map with ``map`` or ``devmap``, before the engine looks
+    for the map.
+
+    Every way to change the map goes through here: the console, rcon, ``callvote map`` and ``!map`` of the plugins.
+    A hook can mount the workshop item that holds the map, e.g. with :func:`~shinqlx.unmount_workshop_item` and
+    ``steam_downloadugc``, and let the engine go on. Stopping the event keeps the engine from changing the map. Do not
+    change the map again from a hook, that dispatches the event again.
+
+    ``name = "map_change_attempt"``
+
+    .. method:: dispatch(mapname, factory=None) -> bool
+
+       :param str mapname: The name of the map that is to be loaded.
+       :param str | None factory: The factory that was given with the command, ``None`` if there was none.
+       :return: Whether to pass on the event to the engine.
+    """
+
+@final
+class CatalogReadyDispatcher(EventDispatcher[CatalogReadyDispatcher]):
+    """
+    .. shinqlx-only::
+
+    Event that goes off when a scan of the maps has finished, so the maps catalog can be read.
+
+    It goes off in the frame after every scan, also after :func:`~shinqlx.reload_maps`. A plugin that is loaded after
+    the first scan does not see it, :func:`~shinqlx.catalog_ready` tells whether a catalog is there already.
+
+    ``name = "catalog_ready"``
+
+    .. method:: dispatch() -> bool
+
+       :return: Whether to pass on the event to the engine.
+    """
+
+@final
 class NewGameDispatcher(EventDispatcher[NewGameDispatcher]):
     """Event that goes off when the game module is initialized.
 
@@ -973,6 +1018,12 @@ class EventDispatcherManager:
     ) -> TeamSwitchAttemptDispatcher: ...
     @overload
     def __getitem__(self, key: Literal["map", Events.MAP], /) -> MapDispatcher: ...
+    @overload
+    def __getitem__(
+        self, key: Literal["map_change_attempt", Events.MAP_CHANGE_ATTEMPT], /
+    ) -> MapChangeAttemptDispatcher: ...
+    @overload
+    def __getitem__(self, key: Literal["catalog_ready", Events.CATALOG_READY], /) -> CatalogReadyDispatcher: ...
     @overload
     def __getitem__(self, key: Literal["new_game", Events.NEW_GAME], /) -> NewGameDispatcher: ...
     @overload

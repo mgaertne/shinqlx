@@ -9,13 +9,15 @@ use core::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
-use std::{thread::JoinHandle, time::Instant};
+use std::{path::Path, thread::JoinHandle, time::Instant};
 
 use arc_swap::ArcSwapOption;
 use derive_more::Display;
 use log::{error, info, warn};
 
-use super::{archive::ArchiveFileSystem, scan, scan::Snapshot, sources::SourceIndex, store};
+use super::{
+    archive::ArchiveFileSystem, catalog, scan, scan::Snapshot, sources::SourceIndex, store,
+};
 
 const MAX_WORKERS: usize = 4;
 const PROBLEMS_LOGGED: usize = 50;
@@ -30,6 +32,7 @@ struct ScanSetup {
 }
 
 static SETUP: ArcSwapOption<ScanSetup> = ArcSwapOption::const_empty();
+static BASEPATH: ArcSwapOption<String> = ArcSwapOption::const_empty();
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static REFRESH_REQUESTED: AtomicBool = AtomicBool::new(false);
 
@@ -53,6 +56,11 @@ pub(crate) fn configure(index: SourceIndex, homepath: &str) {
         index,
         homepath: homepath.to_owned(),
     })));
+}
+
+/// Remembers the base path of the server (`fs_basepath`), below which the workshop items lie when none is mounted yet.
+pub(crate) fn set_basepath(basepath: &str) {
+    BASEPATH.store((!basepath.is_empty()).then(|| Arc::new(basepath.to_owned())));
 }
 
 /// Replaces the frozen search path list and keeps the home path; returns whether there was a setup to update.
@@ -121,23 +129,51 @@ fn lower_priority_of_this_thread() {
 #[cfg(not(target_os = "linux"))]
 fn lower_priority_of_this_thread() {}
 
-fn run(setup: &ScanSetup) -> Snapshot {
+fn scan_index(index: &SourceIndex, homepath: &str) -> Snapshot {
     let workers = worker_count();
-    let reader = || ArchiveFileSystem::new(setup.index.clone());
+    let reader = || ArchiveFileSystem::new(index.clone());
     if workers == 1 {
-        return scan::scan(&reader(), &setup.homepath);
+        return scan::scan(&reader(), homepath);
     }
     match rayon::ThreadPoolBuilder::new()
         .num_threads(workers)
         .start_handler(|_| lower_priority_of_this_thread())
         .build()
     {
-        Ok(pool) => scan::scan_parallel(&reader(), &setup.homepath, &pool, reader),
+        Ok(pool) => scan::scan_parallel(&reader(), homepath, &pool, reader),
         Err(error) => {
             warn!(target: "shinqlx", func = "run"; "No pool of {workers} threads ({error}), scanning in this thread");
-            scan::scan(&reader(), &setup.homepath)
+            scan::scan(&reader(), homepath)
         }
     }
+}
+
+/// The directory of the workshop items: the one the mounted items already sit in, else the one below the base path.
+fn content_root(setup: &ScanSetup) -> Option<String> {
+    setup
+        .index
+        .pack_paths()
+        .find_map(catalog::content_root_of)
+        .or_else(|| {
+            BASEPATH
+                .load_full()
+                .map(|basepath| catalog::content_root_below(&basepath))
+        })
+}
+
+fn run(setup: &ScanSetup) -> Snapshot {
+    let mut snapshot = scan_index(&setup.index, &setup.homepath);
+    let Some(root) = content_root(setup) else {
+        return snapshot;
+    };
+    let (archives, problems) = catalog::item_archives(Path::new(&root));
+    if !archives.is_empty() {
+        let found = scan_index(&SourceIndex::new(archives), &setup.homepath);
+        snapshot.catalog = found.maps;
+        snapshot.problems.extend(found.problems);
+    }
+    snapshot.problems.extend(problems);
+    snapshot
 }
 
 struct RunningGuard;
@@ -186,7 +222,7 @@ mod tests {
     use super::*;
     use crate::maps::{bsp, sources::SearchEntry};
 
-    fn index_with_one_loose_map(root: &std::path::Path) -> SourceIndex {
+    fn index_with_one_loose_map(root: &Path) -> SourceIndex {
         std::fs::create_dir_all(root.join("baseq3/maps")).expect("dirs");
         std::fs::write(
             root.join("baseq3/maps/sample.bsp"),
@@ -197,6 +233,66 @@ mod tests {
             path: root.to_string_lossy().into_owned(),
             gamedir: "baseq3".into(),
         }])
+    }
+
+    fn write_item_pack(content_root: &Path, id: &str, map: &str) {
+        use std::io::Write;
+
+        let item = content_root.join(id);
+        std::fs::create_dir_all(&item).expect("item dir");
+        let mut writer = zip::ZipWriter::new(
+            std::fs::File::create(item.join("map.pk3")).expect("pack can be created"),
+        );
+        writer
+            .start_file(
+                format!("maps/{map}.bsp"),
+                zip::write::SimpleFileOptions::default(),
+            )
+            .expect("entry can start");
+        writer
+            .write_all(&bsp::mini_bsp(
+                r#"{ "classname" "worldspawn" "message" "Cold Map" }"#,
+            ))
+            .expect("entry can be written");
+        writer.finish().expect("pack can be finished");
+    }
+
+    #[test]
+    #[serial]
+    #[cfg_attr(miri, ignore = "starts threads and reads real files")]
+    fn a_scan_finds_the_maps_of_items_below_the_base_path_that_are_not_mounted() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let content = dir.path().join("steamapps/workshop/content/282440");
+        write_item_pack(&content, "200", "coldmap");
+        configure(index_with_one_loose_map(dir.path()), "/nowhere");
+        set_basepath(&dir.path().to_string_lossy());
+
+        let handle = start_scan().expect("the scan starts");
+        handle.join().expect("the scan thread ends");
+        set_basepath("");
+
+        let snapshot = store::current().expect("a snapshot was published");
+        assert!(!snapshot.maps.contains_key("coldmap"));
+        assert_eq!(snapshot.catalog["coldmap"].longname, "Cold Map");
+        assert_eq!(snapshot.catalog["coldmap"].workshop_ids(), vec![200]);
+        assert!(snapshot.catalog_maps().contains_key("sample"));
+    }
+
+    #[test]
+    #[serial]
+    #[cfg_attr(miri, ignore = "starts threads and reads real files")]
+    fn a_scan_without_any_item_directory_leaves_the_catalog_empty() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        configure(index_with_one_loose_map(dir.path()), "/nowhere");
+        set_basepath(&dir.path().to_string_lossy());
+
+        let handle = start_scan().expect("the scan starts");
+        handle.join().expect("the scan thread ends");
+        set_basepath("");
+
+        let snapshot = store::current().expect("a snapshot was published");
+        assert!(snapshot.catalog.is_empty());
+        assert!(snapshot.maps.contains_key("sample"));
     }
 
     #[test]

@@ -5,6 +5,7 @@ use std::{
     sync::Mutex,
 };
 
+use log::{error, warn};
 use pyo3::{
     intern,
     types::{PyDict, PyList, PyTuple},
@@ -12,6 +13,7 @@ use pyo3::{
 
 use super::{create_cvar, register_command, register_hook, target};
 use crate::{
+    composition,
     maps::loader,
     python,
     python::{
@@ -27,6 +29,7 @@ use crate::{
     workshop::{
         item,
         item::{ListFiles, Pk3Maps},
+        limits,
         list::WorkshopList,
         steam,
         steam::{SteamLibrary, SteamWorkshop},
@@ -160,6 +163,38 @@ fn installed_pk3s(root: &Path, id: u64) -> Option<Vec<Pk3Maps>> {
         .filter(|pk3s| !pk3s.is_empty())
 }
 
+/// The limits of the engine that the mounted items are close to, judged by what the engine holds now.
+fn limit_findings() -> PyResult<Vec<limits::Finding>> {
+    let paks = python::get_cvar("sv_paks")?.unwrap_or_default();
+    let pak_names = python::get_cvar("sv_pakNames")?.unwrap_or_default();
+    Ok(limits::info_string(&paks, &pak_names)
+        .into_iter()
+        .chain(limits::slots(
+            composition::workshop_mounts().mounted().len(),
+        ))
+        .collect())
+}
+
+fn reply_limit_findings(channel: &Bound<'_, AbstractChannel>) -> PyResult<()> {
+    for finding in limit_findings()? {
+        target::reply(channel, &format!("Warning: {}", finding.message))?;
+    }
+    Ok(())
+}
+
+fn log_limit_findings() {
+    for finding in limit_findings().unwrap_or_default() {
+        match finding.severity {
+            limits::Severity::Warning => {
+                warn!(target: "shinqlx", func = "log_limit_findings"; "{}", finding.message);
+            }
+            limits::Severity::Critical => {
+                error!(target: "shinqlx", func = "log_limit_findings"; "{}", finding.message);
+            }
+        }
+    }
+}
+
 /// The warning for a server with so many `.pk3` files that the engine may become unstable, if the limit is set.
 fn pk3_warning(root: &Path, list: &WorkshopList) -> PyResult<Option<String>> {
     let limit = cvar_text("qlx_workshopWarnPk3", "350")?
@@ -172,9 +207,9 @@ fn pk3_warning(root: &Path, list: &WorkshopList) -> PyResult<Option<String>> {
     Ok((limit > 0 && total > limit).then(|| {
         format!(
             "Warning: the workshop items bring {total} pk3 files, more than {limit}. \
-            From about 380 pk3 files the info strings of the engine \
-            overflow, from about 750 it runs out of memory when a map loads; \
-            a larger com_zoneMegs (64) helps."
+            From about 360 to 380 pk3 files the info strings of the engine \
+            overflow, from about 850 to 900 it runs out of memory when a map loads; \
+            a larger com_zoneMegs (64) helps with the memory."
         )
     }))
 }
@@ -191,6 +226,7 @@ impl Workshop {
         _args: &Bound<'_, PyTuple>,
         _kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
+        log_limit_findings();
         add_references(slf)
     }
 
@@ -288,6 +324,7 @@ fn finish_install(
     if let Some(warning) = pk3_warning(root, &read_list(&files)?)? {
         target::reply(channel, &warning)?;
     }
+    reply_limit_findings(channel)?;
     Ok(())
 }
 
@@ -320,6 +357,12 @@ fn add_item(
     let Some(root) = content_root()? else {
         return target::reply(channel, "The workshop directory was not found.");
     };
+    if limits::slots_are_full(composition::workshop_mounts().mounted().len()) {
+        return target::reply(
+            channel,
+            "The engine has no free slot for another workshop item, so the item is not added.",
+        );
+    }
 
     let cached = installed_pk3s(&root, id);
     // Steam is asked directly: the engine neither updates an installed item nor fetches a deleted one again
@@ -458,6 +501,7 @@ fn list_items(msg: &[String], channel: &Bound<'_, AbstractChannel>) -> PyResult<
     if let Some(warning) = pk3_warning(&root, &list)? {
         target::reply(channel, &warning)?;
     }
+    reply_limit_findings(channel)?;
     Ok(None)
 }
 
@@ -1114,6 +1158,109 @@ mod workshop_tests {
 
         let list = std::fs::read_to_string(home.path().join("baseq3/workshop.txt")).expect("list");
         assert!(list.starts_with("7 # "), "{list}");
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn add_refuses_an_item_when_the_engine_has_no_free_slot(_pyshinqlx_setup: ()) {
+        let (home, base) = (
+            tempfile::tempdir().expect("temp dir"),
+            tempfile::tempdir().expect("temp dir"),
+        );
+        install_item(&base, 7, &["a.pk3"]);
+        let items = (1..=255).collect::<Vec<u64>>();
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&items));
+
+        let _console =
+            replace_console(MemoryConsole::default().expecting("steam_downloadugc 7", 0));
+        with_cvars(&directory_cvars(&home, &base), || {
+            Python::attach(|py| {
+                let plugin = workshop_plugin(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
+
+                assert_eq!(command(&plugin, &channel, &["workshop", "add", "7"]), None);
+
+                let replies = pyshinqlx_test_support::recorded_replies(&channel);
+                assert_eq!(
+                    replies,
+                    vec![
+                        "The engine has no free slot for another workshop item, so the item is not added."
+                    ]
+                );
+            });
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn list_warns_when_the_info_string_is_nearly_full_and_when_the_slots_are(_pyshinqlx_setup: ()) {
+        let (home, base) = (
+            tempfile::tempdir().expect("temp dir"),
+            tempfile::tempdir().expect("temp dir"),
+        );
+        write_list_file(&home, "7 # a\n");
+        install_item(&base, 7, &["a.pk3"]);
+        let items = (1..=250).collect::<Vec<u64>>();
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&items));
+
+        let mut cvars = directory_cvars(&home, &base);
+        cvars.push(("sv_paks", "1".repeat(3400)));
+        cvars.push(("sv_pakNames", "a".repeat(3300)));
+        with_cvars(&cvars, || {
+            Python::attach(|py| {
+                let plugin = workshop_plugin(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
+
+                assert_eq!(command(&plugin, &channel, &["workshop", "list"]), None);
+
+                let replies = pyshinqlx_test_support::recorded_replies(&channel);
+                assert!(
+                    replies
+                        .iter()
+                        .any(|reply| reply.starts_with("Warning: The archives fill")),
+                    "{replies:?}"
+                );
+                assert!(
+                    replies
+                        .iter()
+                        .any(|reply| reply.contains("250 of the 256 slots")),
+                    "{replies:?}"
+                );
+            });
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn list_does_not_warn_while_there_is_room(_pyshinqlx_setup: ()) {
+        let (home, base) = (
+            tempfile::tempdir().expect("temp dir"),
+            tempfile::tempdir().expect("temp dir"),
+        );
+        write_list_file(&home, "7 # a\n");
+        install_item(&base, 7, &["a.pk3"]);
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[7]));
+
+        let mut cvars = directory_cvars(&home, &base);
+        cvars.push(("sv_paks", "1".repeat(300)));
+        cvars.push(("sv_pakNames", "a".repeat(300)));
+        with_cvars(&cvars, || {
+            Python::attach(|py| {
+                let plugin = workshop_plugin(py);
+                let channel = pyshinqlx_test_support::recording_channel(py);
+
+                assert_eq!(command(&plugin, &channel, &["workshop", "list"]), None);
+
+                let replies = pyshinqlx_test_support::recorded_replies(&channel);
+                assert!(
+                    replies.iter().all(|reply| !reply.starts_with("Warning")),
+                    "{replies:?}"
+                );
+            });
+        });
     }
 
     #[rstest]

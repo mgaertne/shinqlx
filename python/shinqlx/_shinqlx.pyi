@@ -909,6 +909,7 @@ class Events(str, Enum):
     There is a member for every event of :ref:`events`, named like the event in upper case.
     """
 
+    CATALOG_READY = "catalog_ready"
     CHAT = "chat"
     CLIENT_COMMAND = "client_command"
     COMMAND = "command"
@@ -931,6 +932,7 @@ class Events(str, Enum):
     KAMIKAZE_USE = "kamikaze_use"
     KILL = "kill"
     MAP = "map"
+    MAP_CHANGE_ATTEMPT = "map_change_attempt"
     NEW_GAME = "new_game"
     PLAYER_CONNECT = "player_connect"
     PLAYER_DISCONNECT = "player_disconnect"
@@ -1575,6 +1577,27 @@ class MapInfo:
     def sources(self) -> tuple[MapSource, ...]:
         """The archives that contain the BSP of the map, the most important first."""
     @property
+    def workshop_ids(self) -> tuple[int, ...]:
+        """The ids of the workshop items that bring the map, the most important first; empty for a base game map."""
+    @property
+    def items(self) -> tuple[WorkshopItem, ...]:
+        """The workshop items that bring the map, the most important first; empty for a base game map."""
+    @property
+    def mounted(self) -> bool:
+        """Whether the engine can load the map now.
+
+        That is the case if the map comes from the base game or one of its workshop items is mounted. The answer follows
+        the table of mounted items (:func:`mounted_workshop_items`) at the time of the call, not the time of the scan.
+        """
+    def mount(self) -> bool:
+        """Makes the map loadable by mounting the first of its items that can be mounted.
+
+        Nothing happens if the engine can load the map already. An item that is not installed is only requested from
+        Steam, so it does not count. Call it from the main thread of the server, see :func:`mount_workshop_item`.
+
+        :return: ``True`` if the engine can load the map now.
+        """
+    @property
     def has_levelshot(self) -> bool:
         """Whether a levelshot picture exists for the map."""
     @property
@@ -1583,6 +1606,37 @@ class MapInfo:
     @property
     def has_aas(self) -> bool:
         """Whether the bot file ``maps/<name>.aas`` exists, without which the map has no bot support."""
+
+@final
+class WorkshopItem:
+    """A workshop item of the Steam workshop, known by its id, whether it is mounted or only on the disk.
+
+    .. shinqlx-only::
+
+    It holds nothing but the id, every property reads the engine or the maps catalog when it is asked, and two items
+    with the same id are equal and have the same hash. It is a convenient way to use :func:`mount_workshop_item`,
+    :func:`unmount_workshop_item` and :func:`mounted_workshop_items`; :attr:`MapInfo.items` returns the items of a map.
+    """
+
+    def __new__(cls, item_id: int) -> Self: ...
+    @property
+    def id(self) -> int:
+        """The id of the item."""
+    @property
+    def mounted(self) -> bool:
+        """Whether the engine has the item mounted now."""
+    @property
+    def maps(self) -> tuple[MapInfo, ...]:
+        """The maps of the catalog that the item brings, sorted by name; empty if the item has none or the first scan
+        has not finished.
+
+        An item with sounds or pictures only has no maps, and the catalog does not know it, so this says nothing about
+        whether it is installed.
+        """
+    def mount(self) -> bool:
+        """Mounts the item, see :func:`mount_workshop_item`."""
+    def unmount(self) -> bool:
+        """Takes the item out of the table of mounted items, see :func:`unmount_workshop_item`."""
 
 @final
 class FactoryInfo:
@@ -2227,6 +2281,45 @@ def map_info(name: str) -> MapInfo | None:
     :return: The :class:`MapInfo`, or ``None`` if no such map is installed or the first scan has not finished.
     """
 
+def catalog_ready() -> bool:
+    """.. shinqlx-only::
+
+    Whether a scan of the maps has finished, so that the catalog can be read.
+
+    The ``catalog_ready`` event tells when a scan has finished. A plugin that is loaded later asks here, because it
+    does not see the event of a scan that is over. The guard against map changes without a mounted item works only
+    while this is ``True``.
+
+    :return: ``True`` once the first scan has finished.
+    """
+
+def catalog_maps(gametype: str | GameTypes | None = None) -> tuple[MapInfo, ...]:
+    """.. shinqlx-only::
+
+    Every map that is installed or can be mounted from a workshop item on the disk, sorted by name.
+
+    :func:`maps` only knows what the engine has mounted. The catalog adds the maps of all items below
+    ``steamapps/workshop/content/282440`` that are not mounted, so a plugin can tell which item to mount for a map:
+    :attr:`MapInfo.workshop_ids` names the items and :attr:`MapInfo.mounted` whether one of them is mounted now. The
+    catalog also holds items that were left on the disk on purpose, a plugin filters by the ids it manages. It is made
+    by the same scan as :func:`maps` and renewed by :func:`reload_maps`.
+
+    :param gametype: Limits the list to the maps that run in this game type, a member of :class:`GameTypes` or its
+        short name, e.g. ``"ca"``.
+    :return: The tuple of :class:`MapInfo`; empty until the first scan has finished.
+    :raises ValueError: if ``gametype`` is not a short name of :class:`GameTypes`.
+    """
+
+def catalog_map_info(name: str) -> MapInfo | None:
+    """.. shinqlx-only::
+
+    The information about one map of the catalog, wherever it comes from.
+
+    :param str name: The name of the map, e.g. ``"campgrounds"``, without regard to upper and lower case.
+    :return: The :class:`MapInfo`, or ``None`` if neither the engine nor a workshop item on the disk has the map or the
+        first scan has not finished.
+    """
+
 def factories() -> tuple[FactoryInfo, ...]:
     """.. shinqlx-only::
 
@@ -2255,6 +2348,50 @@ def reload_maps() -> bool:
     is answered when it has finished.
 
     :return: ``True`` if the scan was requested, ``False`` if the search paths of the game are not known yet.
+    """
+
+def mounted_workshop_items() -> tuple[int, ...]:
+    """.. shinqlx-only::
+
+    The ids of the workshop items that the engine has mounted, in the order of its table.
+
+    This is the table the engine builds its search path from, not the list in ``workshop.txt``. It holds the items of
+    that list, the ones mounted later with ``steam_downloadugc`` and the one of the running map. Call it from the main
+    thread of the server, i.e. from event handlers, commands, :func:`delay` or :func:`next_frame`.
+
+    :return: The ids; empty if the table of the engine was not found.
+    """
+
+def mount_workshop_item(item_id: int) -> bool:
+    """.. shinqlx-only::
+
+    Mounts a workshop item that is installed, which restarts the file system of the engine.
+
+    This runs ``steam_downloadugc`` for the item and reports whether it is in the table of the engine afterwards. It
+    takes a fraction of a second for an installed item and nothing for one that is mounted already. An item that is not
+    installed is only requested from Steam, which downloads it in the background, so the result is ``False``. Call it
+    from the main thread of the server, e.g. in a handler of the ``map_change_attempt`` event.
+
+    :param item_id: The id of the workshop item.
+    :return: ``True`` if the item is mounted, ``False`` if it is not or the table of the engine was not found.
+    """
+
+def unmount_workshop_item(item_id: int) -> bool:
+    """.. shinqlx-only::
+
+    Takes a workshop item out of the engine's table of mounted items.
+
+    The files of the item stay where they are, and the items behind it in the table move up, because the engine reads
+    the table only up to the first free slot. The item leaves the search path with the next restart of the file system
+    of the engine, which happens with every ``map`` and whenever the engine mounts an item, e.g. with
+    ``steam_downloadugc`` for an installed one. The map that the engine loads next must come from an item that is
+    mounted at that time (or from the base game), otherwise the engine stops the server with an error. The running map
+    may lose its item before a ``map`` to another one. Mount the item of the next map in a handler of the
+    ``map_change_attempt`` event, which goes off before the engine looks for the map. Call it from the main thread
+    of the server.
+
+    :param item_id: The id of the workshop item.
+    :return: ``True`` if the item was in the table, ``False`` if it was not or the table was not found.
     """
 
 def demo_status() -> DemoStatus:

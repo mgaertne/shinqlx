@@ -82,6 +82,10 @@ _TeamSwitchAttemptHookHandler: TypeAlias = Callable[[Player, str, str], shinqlx.
 _TeamSwitchAttemptHookMethod: TypeAlias = Callable[[_PluginT, Player, str, str], shinqlx.CancellableEventReturn]
 _MapHookHandler: TypeAlias = Callable[[str, str], shinqlx.CancellableEventReturn]
 _MapHookMethod: TypeAlias = Callable[[_PluginT, str, str], shinqlx.CancellableEventReturn]
+_MapChangeAttemptHookHandler: TypeAlias = Callable[[str, str | None], shinqlx.CancellableEventReturn]
+_MapChangeAttemptHookMethod: TypeAlias = Callable[[_PluginT, str, str | None], shinqlx.CancellableEventReturn]
+_CatalogReadyHookHandler: TypeAlias = Callable[[], shinqlx.CancellableEventReturn]
+_CatalogReadyHookMethod: TypeAlias = Callable[[_PluginT], shinqlx.CancellableEventReturn]
 _NewGameHookHandler: TypeAlias = Callable[[], shinqlx.CancellableEventReturn]
 _NewGameHookMethod: TypeAlias = Callable[[_PluginT], shinqlx.CancellableEventReturn]
 _KillHookHandler: TypeAlias = Callable[[Player, Player, shinqlx.KillData], shinqlx.CancellableEventReturn]
@@ -234,6 +238,14 @@ def hook(
 def hook(
     event: Literal["map", Events.MAP], priority: SupportsIndex | None = ...
 ) -> Callable[[_MapHookMethod[_PluginT]], _MapHookMethod[_PluginT]]: ...
+@overload
+def hook(
+    event: Literal["map_change_attempt", Events.MAP_CHANGE_ATTEMPT], priority: SupportsIndex | None = ...
+) -> Callable[[_MapChangeAttemptHookMethod[_PluginT]], _MapChangeAttemptHookMethod[_PluginT]]: ...
+@overload
+def hook(
+    event: Literal["catalog_ready", Events.CATALOG_READY], priority: SupportsIndex | None = ...
+) -> Callable[[_CatalogReadyHookMethod[_PluginT]], _CatalogReadyHookMethod[_PluginT]]: ...
 @overload
 def hook(
     event: Literal["new_game", Events.NEW_GAME], priority: SupportsIndex | None = ...
@@ -1361,6 +1373,20 @@ class Plugin:
     @overload
     def add_hook(
         self,
+        event: Literal["map_change_attempt", Events.MAP_CHANGE_ATTEMPT],
+        handler: _MapChangeAttemptHookHandler,
+        priority: SupportsIndex = ...,
+    ) -> None: ...
+    @overload
+    def add_hook(
+        self,
+        event: Literal["catalog_ready", Events.CATALOG_READY],
+        handler: _CatalogReadyHookHandler,
+        priority: SupportsIndex = ...,
+    ) -> None: ...
+    @overload
+    def add_hook(
+        self,
         event: Literal["new_game", Events.NEW_GAME],
         handler: _NewGameHookHandler,
         priority: SupportsIndex = ...,
@@ -1657,6 +1683,20 @@ class Plugin:
         self,
         event: Literal["map", Events.MAP],
         handler: _MapHookHandler,
+        priority: SupportsIndex = ...,
+    ) -> None: ...
+    @overload
+    def remove_hook(
+        self,
+        event: Literal["map_change_attempt", Events.MAP_CHANGE_ATTEMPT],
+        handler: _MapChangeAttemptHookHandler,
+        priority: SupportsIndex = ...,
+    ) -> None: ...
+    @overload
+    def remove_hook(
+        self,
+        event: Literal["catalog_ready", Events.CATALOG_READY],
+        handler: _CatalogReadyHookHandler,
         priority: SupportsIndex = ...,
     ) -> None: ...
     @overload

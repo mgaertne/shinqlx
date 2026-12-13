@@ -465,6 +465,50 @@ mod spawn_server_quake_live_engine_tests {
     }
 }
 
+pub(crate) trait MapCommand {
+    /// Runs the `map` and `devmap` command of the engine with the arguments that were typed.
+    fn map_command(&self);
+}
+
+impl MapCommand for QuakeLiveEngine {
+    fn map_command(&self) {
+        let _ = self.sv_map_f_detour().tap_ok(|detour| {
+            detour.call();
+        });
+    }
+}
+
+#[cfg(test)]
+mod map_command_quake_live_engine_tests {
+    use super::{
+        MapCommand, QuakeLiveEngine, mock_quake_functions::SV_Map_f_context, test_helpers,
+    };
+    use crate::test_prelude::serial;
+
+    #[test]
+    fn map_command_with_no_detour_set() {
+        let quake_engine = test_helpers::default_quake_engine();
+
+        quake_engine.map_command();
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn map_command_with_valid_detour_function() {
+        let sv_map_f_ctx = SV_Map_f_context();
+        sv_map_f_ctx.expect().times(1);
+
+        let quake_engine = QuakeLiveEngine {
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
+        };
+
+        quake_engine.map_command();
+    }
+}
+
 #[cfg(all(feature = "demo-recording", not(test)))]
 impl QuakeLiveEngine {
     /// The unaltered bytes of a configstring, including the long ones like the server info.
@@ -751,6 +795,7 @@ pub(in crate::engine) struct ServerDetours {
     pub(in crate::engine) sv_dropclient_detour:
         TypedDetour<extern "C" fn(*mut client_t, *const c_char)>,
     pub(in crate::engine) sv_spawnserver_detour: TypedDetour<extern "C" fn(*mut c_char, qboolean)>,
+    pub(in crate::engine) sv_map_f_detour: TypedDetour<extern "C" fn()>,
     #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
     pub(in crate::engine) sv_handlesteampacket_detour: Option<TypedDetour<SteamPacketHandlerType>>,
     pub(in crate::engine) sv_sendservercommand_detour: RawDetour,
@@ -813,6 +858,11 @@ impl ServerDetours {
                 engine.callbacks().server.sv_spawnserver,
             )?;
 
+        let sv_map_f_detour = EngineFunction::SV_Map_f.create_and_enable_generic_detour(
+            engine.sv_map_f_orig()?,
+            engine.callbacks().server.sv_map_f,
+        )?;
+
         #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
         let sv_handlesteampacket_detour = engine
             .sv_handlesteampacket_orig()
@@ -831,6 +881,7 @@ impl ServerDetours {
             sv_setconfgistring_detour,
             sv_dropclient_detour,
             sv_spawnserver_detour,
+            sv_map_f_detour,
             #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
             sv_handlesteampacket_detour,
             sv_sendservercommand_detour,
@@ -1062,6 +1113,20 @@ impl QuakeLiveEngine {
                 ))
             },
             |static_detours| Ok(&static_detours.server.sv_spawnserver_detour),
+        )
+    }
+
+    pub(in crate::engine) fn sv_map_f_detour(
+        &self,
+    ) -> Result<&TypedDetour<extern "C" fn()>, InitError> {
+        self.static_detours.get().map_or_else(
+            || {
+                cold_path();
+                Err(InitError::StaticDetourNotFound(
+                    EngineFunction::SV_Map_f.into(),
+                ))
+            },
+            |static_detours| Ok(&static_detours.server.sv_map_f_detour),
         )
     }
 
@@ -1440,6 +1505,29 @@ mod table_accessor_tests {
         };
 
         let result = quake_engine.sv_spawnserver_detour();
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn sv_map_f_detour_when_no_detour_set() {
+        let quake_engine = test_helpers::default_quake_engine();
+
+        let result = quake_engine.sv_map_f_detour();
+        assert!(result.is_err_and(
+            |err| err == InitError::StaticDetourNotFound(EngineFunction::SV_Map_f.into())
+        ));
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn sv_map_f_detour_when_detour_set() {
+        let quake_engine = QuakeLiveEngine {
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
+        };
+
+        let result = quake_engine.sv_map_f_detour();
         assert!(result.is_ok());
     }
 

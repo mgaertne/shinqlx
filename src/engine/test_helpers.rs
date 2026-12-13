@@ -12,8 +12,8 @@ use super::{
         SV_SpawnServer, Sys_SetModuleOffset, detoured_Cmd_AddCommand, detoured_Com_Printf,
         detoured_Cvar_Get, detoured_Cvar_Set2, detoured_SV_ClientEnterWorld,
         detoured_SV_DropClient, detoured_SV_ExecuteClientCommand, detoured_SV_HandleSteamPacket,
-        detoured_SV_SendServerCommand, detoured_SV_SetConfigstring, detoured_SV_SpawnServer,
-        detoured_Sys_SetModuleOffset,
+        detoured_SV_Map_f, detoured_SV_SendServerCommand, detoured_SV_SetConfigstring,
+        detoured_SV_SpawnServer, detoured_Sys_SetModuleOffset,
     },
     qagame::module::{ModuleLoaderDetours, ModuleLoaderFunctions},
     qzeroded::{
@@ -139,6 +139,11 @@ pub(crate) fn default_static_detours() -> StaticDetours {
                     SV_SpawnServer as extern "C" fn(*mut c_char, qboolean),
                     detoured_SV_SpawnServer,
                 )
+            }
+            .expect("this should not happen"),
+            // SAFETY: the original is a function of the engine and the replacement has the same signature.
+            sv_map_f_detour: unsafe {
+                TypedDetour::new(SV_Map_f as extern "C" fn(), detoured_SV_Map_f)
             }
             .expect("this should not happen"),
             sv_handlesteampacket_detour: Some(

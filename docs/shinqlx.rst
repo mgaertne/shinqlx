@@ -162,7 +162,49 @@ change.
 
 .. autoapifunction:: shinqlx.reload_maps
 
+.. rubric:: Mounted workshop items
+
+.. shinqlx-only::
+
+The engine keeps the workshop items it has mounted in a table of 256 slots and builds its search path from it each
+time it restarts its file system. :func:`mounted_workshop_items` reads the table and :func:`unmount_workshop_item`
+takes an item out of it, without touching its files, so that a plugin can keep only the items that the running game
+needs and mount others with :func:`mount_workshop_item` when a map from them is wanted. The list in ``workshop.txt``
+is not changed. The engine reads its table when it loads a map, so the info strings of the server, which hold the names
+and checksums of all ``.pk3`` files, shrink with the next map after items were unmounted. The map that is loaded must
+come from a mounted item or the base game, otherwise the engine stops the server. A handler of the
+``map_change_attempt`` event, which goes off before the engine looks for the map, is the place to mount the item of the
+wanted map. If the catalog (below) is ready and knows the map, the server refuses a map change to a map whose item is
+not mounted and prints a message instead of stopping; without the catalog the engine decides alone.
+
+.. autoapifunction:: shinqlx.mounted_workshop_items
+
+.. autoapifunction:: shinqlx.mount_workshop_item
+
+.. autoapifunction:: shinqlx.unmount_workshop_item
+
+To know which item to mount, the same scan also reads the archives of all workshop items below
+``steamapps/workshop/content/282440``, mounted or not. :func:`catalog_maps` and :func:`catalog_map_info` return the
+maps of the engine together with those, :attr:`MapInfo.workshop_ids` names the items that bring a map and
+:attr:`MapInfo.mounted` tells whether one of them is mounted now. The directory is taken from the items the engine has
+mounted, else from ``fs_basepath``. The catalog holds every item on the disk, also those that were left there on
+purpose; a plugin that manages only some items filters by their ids. The ``catalog_ready`` event goes off in the frame
+after every scan, and :func:`catalog_ready` tells a plugin that is loaded later whether there is a catalog already.
+
+.. autoapifunction:: shinqlx.catalog_ready
+
+.. autoapifunction:: shinqlx.catalog_maps
+
+.. autoapifunction:: shinqlx.catalog_map_info
+
 .. autoapiclass:: shinqlx.MapInfo
+   :members:
+
+:class:`WorkshopItem` is the same as the functions above, but with the id wrapped in an object: it mounts and unmounts
+itself and knows its maps. :attr:`MapInfo.items` returns the items of a map and :meth:`MapInfo.mount` mounts the first
+item that works.
+
+.. autoapiclass:: shinqlx.WorkshopItem
    :members:
 
 .. autoapiclass:: shinqlx.ArenaInfo

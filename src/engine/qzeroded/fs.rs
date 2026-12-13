@@ -52,6 +52,8 @@ pub(crate) enum EngineFsError {
     FunctionNotFound(&'static str),
     #[display("the search path list was not found")]
     SearchPathsNotFound,
+    #[display("the table of mounted workshop items was not found")]
+    WorkshopTableMissing,
 }
 
 /// # Safety
@@ -192,6 +194,142 @@ type FreeFileFn = extern "C" fn(*mut c_void);
 type ListFilesFn =
     extern "C" fn(*const c_char, *const c_char, *const c_char, *mut c_int) -> *mut *mut c_char;
 type FreeFileListFn = extern "C" fn(*mut *mut c_char);
+
+// The workshop items the engine has mounted sit in a fixed table (qzeroded 1069): 256 slots of a path (0x1000 bytes,
+// an empty first byte marks a free slot) and the item id behind it. The search path is built from it at every restart
+// of the file system.
+const WORKSHOP_SLOTS: usize = 256;
+const WORKSHOP_SLOT_SIZE: usize = 0x1008;
+const WORKSHOP_SLOT_ID: usize = 0x1000;
+/// `mov eax, imm32` with the address of the table sits this many bytes into `Workshop_AddInstalledItem`.
+const WORKSHOP_TABLE_OPCODE_OFFSET: usize = 0x5d;
+const WORKSHOP_TABLE_OPCODE: u8 = 0xb8;
+
+/// The target of the `mov eax, imm32` at `function + 0x5d`, which is the engine's table of mounted workshop items.
+///
+/// # Safety
+///
+/// `function` must point to the engine's `Workshop_AddInstalledItem`, or to readable memory of at least 0x62 bytes.
+unsafe fn workshop_table_address(function: *const u8) -> Option<usize> {
+    // SAFETY: the caller guarantees readable memory at the function.
+    let (opcode, address) = unsafe {
+        let instruction = function.add(WORKSHOP_TABLE_OPCODE_OFFSET);
+        (read::<u8>(instruction), read::<u32>(instruction.add(1)))
+    };
+    (opcode == WORKSHOP_TABLE_OPCODE)
+        .then(|| usize::try_from(address).ok())
+        .flatten()
+}
+
+/// The table of workshop items that the engine has mounted.
+///
+/// Everything here must run on the main thread of the server. Taking an item out of the table only takes effect with
+/// the next restart of the file system, which the engine does whenever it mounts an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WorkshopTable {
+    base: usize,
+}
+
+impl WorkshopTable {
+    /// Finds the table in the memory of the engine.
+    ///
+    /// # Safety
+    ///
+    /// Must be called in the process of the engine version that the byte pattern and table layout were made for.
+    #[cfg(target_os = "linux")]
+    pub(crate) unsafe fn locate() -> Result<Self, EngineFsError> {
+        use crate::{
+            QZERODED,
+            engine::{modules, patterns, patterns::EngineFunction},
+        };
+
+        let engine_segments = modules::find_module(QZERODED)
+            .map(|module| module.segments)
+            .unwrap_or_default();
+        let function = patterns::pattern_search_module(
+            &engine_segments,
+            EngineFunction::Workshop_AddInstalledItem,
+        )
+        .map_err(|_| EngineFsError::FunctionNotFound("Workshop_AddInstalledItem"))?;
+        // SAFETY: `function` is the address of the function in the mapped engine.
+        let base = unsafe { workshop_table_address(ptr::with_exposed_provenance(function)) }
+            .ok_or(EngineFsError::WorkshopTableMissing)?;
+        Ok(Self { base })
+    }
+
+    /// # Safety
+    ///
+    /// `base` must be the address of memory with the layout of the engine's table.
+    #[cfg(test)]
+    unsafe fn at(base: usize) -> Self {
+        Self { base }
+    }
+
+    fn slot(self, index: usize) -> *mut u8 {
+        ptr::with_exposed_provenance_mut::<u8>(self.base).wrapping_add(index * WORKSHOP_SLOT_SIZE)
+    }
+
+    /// How many slots the engine uses: it reads the table up to the first free slot and ignores the rest.
+    ///
+    /// # Safety
+    ///
+    /// The table must be the engine's, or memory of the same layout.
+    unsafe fn used(self) -> usize {
+        (0..WORKSHOP_SLOTS)
+            // SAFETY: the caller guarantees the table; every slot lies inside it.
+            .take_while(|&index| unsafe { read::<u8>(self.slot(index)) } != 0)
+            .count()
+    }
+
+    /// # Safety
+    ///
+    /// The table must be the engine's, or memory of the same layout, and `index` a slot of it.
+    unsafe fn id_at(self, index: usize) -> u64 {
+        // SAFETY: the caller guarantees the table and the slot.
+        unsafe { read::<u64>(self.slot(index).add(WORKSHOP_SLOT_ID)) }
+    }
+
+    /// The ids of the mounted items in the order of the table.
+    ///
+    /// # Safety
+    ///
+    /// The table must be the engine's, or memory of the same layout.
+    pub(crate) unsafe fn items(self) -> Vec<u64> {
+        // SAFETY: the caller guarantees the table; the slots below `used` lie inside it.
+        let used = unsafe { self.used() };
+        (0..used)
+            // SAFETY: as above.
+            .map(|index| unsafe { self.id_at(index) })
+            .collect()
+    }
+
+    /// Takes an item out of the table, so that the engine no longer mounts it with its next restart of the file
+    /// system. The slots behind it move up, because the engine stops reading at the first free slot. Whether the
+    /// item was in the table is the result.
+    ///
+    /// # Safety
+    ///
+    /// The table must be the engine's, or memory of the same layout.
+    pub(crate) unsafe fn unmount(self, id: u64) -> bool {
+        // SAFETY: the caller guarantees the table.
+        let items = unsafe { self.items() };
+        let used = items.len();
+        let Some(index) = items.iter().position(|&item| item == id) else {
+            return false;
+        };
+        // SAFETY: both ranges lie inside the table and `copy` handles that they overlap; the first byte of the path
+        // marks the last slot as free.
+        unsafe {
+            ptr::copy(
+                self.slot(index + 1),
+                self.slot(index),
+                (used - index - 1) * WORKSHOP_SLOT_SIZE,
+            );
+            self.slot(used - 1).write(0);
+        }
+        true
+    }
+}
 
 /// The engine's file system.
 pub(crate) struct EngineFileSystem {
@@ -899,5 +1037,159 @@ mod tests {
 
         log_difference(&reference, &other, 2, 5);
         compare_with_archive_scan(&reference, &SourceIndex::default(), "/nowhere");
+    }
+
+    fn workshop_table(engine: &mut FakeEngine, items: &[(usize, &str, u64)]) -> WorkshopTable {
+        let base = engine.alloc(WORKSHOP_SLOTS * WORKSHOP_SLOT_SIZE);
+        for (index, path, id) in items {
+            let slot = index * WORKSHOP_SLOT_SIZE;
+            FakeEngine::write_text(base, slot, path);
+            FakeEngine::write(base, slot + WORKSHOP_SLOT_ID, *id);
+        }
+        // SAFETY: `base` is a block of the size and layout of the engine's table.
+        unsafe { WorkshopTable::at(base.expose_provenance()) }
+    }
+
+    #[test]
+    fn the_table_address_is_read_from_the_move_into_eax() {
+        let mut code = [0_u8; 0x70];
+        code[WORKSHOP_TABLE_OPCODE_OFFSET] = WORKSHOP_TABLE_OPCODE;
+        code[WORKSHOP_TABLE_OPCODE_OFFSET + 1..WORKSHOP_TABLE_OPCODE_OFFSET + 5]
+            .copy_from_slice(&0x0130_9880_u32.to_le_bytes());
+
+        // SAFETY: `code` is readable for the 0x70 bytes that are read.
+        let address = unsafe { workshop_table_address(code.as_ptr()) };
+
+        assert_eq!(address, Some(0x0130_9880));
+    }
+
+    #[test]
+    fn another_opcode_at_the_place_of_the_move_gives_no_table_address() {
+        let code = [0x90_u8; 0x70];
+
+        // SAFETY: `code` is readable for the 0x70 bytes that are read.
+        let address = unsafe { workshop_table_address(code.as_ptr()) };
+
+        assert_eq!(address, None);
+    }
+
+    #[test]
+    fn the_table_lists_the_ids_of_the_used_slots_in_order() {
+        let mut engine = FakeEngine::new();
+        let table = workshop_table(
+            &mut engine,
+            &[(0, "/a/1", 1001), (1, "/a/2", 1002), (2, "/a/3", 1003)],
+        );
+
+        // SAFETY: the table is a block of the engine's layout.
+        assert_eq!(unsafe { table.items() }, vec![1001, 1002, 1003]);
+    }
+
+    #[test]
+    fn the_table_ends_at_the_first_free_slot_like_the_engine_reads_it() {
+        let mut engine = FakeEngine::new();
+        let table = workshop_table(
+            &mut engine,
+            &[(0, "/a/1", 1001), (2, "/a/3", 1003), (255, "/a/last", 1255)],
+        );
+
+        // SAFETY: the table is a block of the engine's layout.
+        assert_eq!(unsafe { table.items() }, vec![1001]);
+    }
+
+    #[test]
+    fn a_full_table_lists_all_its_slots() {
+        let mut engine = FakeEngine::new();
+        let items = (0..WORKSHOP_SLOTS)
+            .map(|index| (index, "/a/item", 1000 + index as u64))
+            .collect::<Vec<_>>();
+        let table = workshop_table(&mut engine, &items);
+
+        // SAFETY: the table is a block of the engine's layout.
+        assert_eq!(unsafe { table.items() }.len(), WORKSHOP_SLOTS);
+    }
+
+    #[test]
+    fn an_empty_table_lists_no_ids() {
+        let mut engine = FakeEngine::new();
+        let table = workshop_table(&mut engine, &[]);
+
+        // SAFETY: the table is a block of the engine's layout.
+        assert!(unsafe { table.items() }.is_empty());
+    }
+
+    #[test]
+    fn unmounting_moves_the_following_slots_up_so_that_no_gap_hides_them() {
+        let mut engine = FakeEngine::new();
+        let table = workshop_table(
+            &mut engine,
+            &[(0, "/a/1", 1001), (1, "/a/2", 1002), (2, "/a/3", 1003)],
+        );
+
+        // SAFETY: the table is a block of the engine's layout.
+        unsafe {
+            assert!(table.unmount(1001));
+            assert_eq!(table.items(), vec![1002, 1003]);
+            assert_eq!(read::<u8>(table.slot(0)), b'/');
+            assert_eq!(read::<u8>(table.slot(2)), 0);
+        }
+    }
+
+    #[test]
+    fn unmounting_the_last_item_frees_its_slot() {
+        let mut engine = FakeEngine::new();
+        let table = workshop_table(
+            &mut engine,
+            &[(0, "/a/1", 1001), (1, "/a/2", 1002), (2, "/a/3", 1003)],
+        );
+
+        // SAFETY: the table is a block of the engine's layout.
+        unsafe {
+            assert!(table.unmount(1003));
+            assert_eq!(table.items(), vec![1001, 1002]);
+        }
+    }
+
+    #[test]
+    fn unmounting_in_a_full_table_frees_the_last_slot() {
+        let mut engine = FakeEngine::new();
+        let items = (0..WORKSHOP_SLOTS)
+            .map(|index| (index, "/a/item", 1000 + index as u64))
+            .collect::<Vec<_>>();
+        let table = workshop_table(&mut engine, &items);
+
+        // SAFETY: the table is a block of the engine's layout.
+        unsafe {
+            assert!(table.unmount(1000));
+            let ids = table.items();
+            assert_eq!(ids.len(), WORKSHOP_SLOTS - 1);
+            assert_eq!(ids[0], 1001);
+            assert_eq!(ids[WORKSHOP_SLOTS - 2], 1000 + WORKSHOP_SLOTS as u64 - 1);
+        }
+    }
+
+    #[test]
+    fn unmounting_an_item_that_is_not_mounted_changes_nothing() {
+        let mut engine = FakeEngine::new();
+        let table = workshop_table(&mut engine, &[(0, "/a/1", 1001)]);
+
+        // SAFETY: the table is a block of the engine's layout.
+        unsafe {
+            assert!(!table.unmount(4242));
+            assert_eq!(table.items(), vec![1001]);
+        }
+    }
+
+    #[test]
+    fn a_freed_slot_with_a_left_over_id_is_not_unmounted_twice() {
+        let mut engine = FakeEngine::new();
+        let table = workshop_table(&mut engine, &[(0, "/a/1", 1001)]);
+
+        // SAFETY: the table is a block of the engine's layout.
+        unsafe {
+            assert!(table.unmount(1001));
+            assert!(!table.unmount(1001));
+            assert!(table.items().is_empty());
+        }
     }
 }

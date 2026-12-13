@@ -19,10 +19,11 @@ use crate::fixes::zmq_rcon;
 use crate::{
     MAIN_ENGINE, composition,
     engine::{
-        AddCommand, BuildScoreboard, CVar, ClientConnect, ClientEnterWorld, ClientSpawn,
-        ExecuteClientCommand, FindCVar, FireWeaponOriginal, InitGame, RegisterDamage, RunFrame,
-        SendServerCommand, SetCvarUndetected, SetModuleOffset, ShutdownGame, SpawnServer,
-        StatsFlagStatusOriginal, StatsMedalOriginal, TouchItem,
+        AddCommand, BuildScoreboard, CVar, ClientConnect, ClientEnterWorld, ClientSpawn, CmdArgc,
+        CmdArgv, CmdTokenizeString, ExecuteClientCommand, FindCVar, FireWeaponOriginal, InitGame,
+        MapCommand, RegisterDamage, RunFrame, SendServerCommand, SetCvarUndetected,
+        SetModuleOffset, ShutdownGame, SpawnServer, StatsFlagStatusOriginal, StatsMedalOriginal,
+        TouchItem,
         types::{
             MAX_CLIENTS, MAX_MSGLEN, MAX_STRING_CHARS, client_t, clientConnected_t, clientState_t,
             cvar_t, gentity_t, qboolean, trace_t, usercmd_t, vec3_t,
@@ -495,6 +496,73 @@ pub(crate) extern "C" fn shinqlx_sv_spawnserver(server: *mut c_char, kill_bots: 
     });
 }
 
+fn command_line(arguments: &[String]) -> String {
+    arguments
+        .iter()
+        .map(|argument| {
+            if argument.is_empty() || argument.contains(char::is_whitespace) {
+                format!("\"{argument}\"")
+            } else {
+                argument.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Lets the plugins veto `map` and `devmap` before the engine looks for the map, so they can mount
+/// the workshop item of the map first.
+pub(crate) extern "C" fn shinqlx_sv_map_f() {
+    MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
+        let arguments = (0..main_engine.cmd_argc())
+            .map(|index| main_engine.cmd_argv(index).unwrap_or_default())
+            .collect::<Vec<_>>();
+        let argument = |index: usize| arguments.get(index).filter(|argument| !argument.is_empty());
+
+        let Some(mapname) = argument(1) else {
+            main_engine.map_command();
+            return;
+        };
+
+        if !composition::game_events().map_change_attempt(mapname, argument(2).map(String::as_str))
+        {
+            return;
+        }
+
+        if let Some(items) = items_missing_for(mapname) {
+            refuse_map_without_items(mapname, &items);
+            return;
+        }
+
+        // The handlers may run commands of their own, which replace the tokens of this one.
+        main_engine.cmd_tokenizestring(command_line(&arguments).as_str());
+        main_engine.map_command();
+    });
+}
+
+/// The workshop items that are not mounted but that the engine needs to find the map, which would end the server
+/// otherwise. `None` if the engine finds the map, or if the catalog or the table of mounted items is not there to judge.
+fn items_missing_for(mapname: &str) -> Option<Vec<u64>> {
+    let mounts = composition::workshop_mounts();
+    if !mounts.available() {
+        return None;
+    }
+    crate::maps::store::current()?.items_missing_for(mapname, &mounts.mounted())
+}
+
+fn refuse_map_without_items(mapname: &str, items: &[u64]) {
+    let items = items
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let message = format!(
+        "The map {mapname} is not available, its workshop item {items} is not mounted. The map is not changed."
+    );
+    log::warn!(target: "shinqlx", "{message}");
+    let _ = composition::console().print(&format!("{message}\n"));
+}
+
 pub(crate) extern "C" fn shinqlx_g_runframe(time: c_int) {
     MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
         if terminate_requested() {
@@ -512,6 +580,10 @@ pub(crate) extern "C" fn shinqlx_g_runframe(time: c_int) {
         refresh_guard_settings();
         reliable_guard::release_held_commands(main_engine);
         composition::game_events().stats_feed();
+
+        if crate::maps::store::take_publication() {
+            composition::game_events().catalog_ready();
+        }
 
         composition::game_events().frame();
 
@@ -1936,18 +2008,19 @@ mod hooks_tests {
     use tap::Conv;
 
     use super::{
-        RELIABLE_GUARD, ShiNQlx_Com_Printf, ShiNQlx_SV_SendServerCommand, grown_objectives,
-        initialize_static_or_exit, initialize_vm_or_exit, reset_objective_tracking,
-        shinqlx_client_connect, shinqlx_client_spawn, shinqlx_clientspawn, shinqlx_cmd_addcommand,
-        shinqlx_com_printf, shinqlx_drop_client, shinqlx_execute_client_command, shinqlx_g_damage,
-        shinqlx_g_initgame, shinqlx_g_runframe, shinqlx_g_shutdowngame, shinqlx_g_startkamikaze,
-        shinqlx_send_server_command, shinqlx_set_configstring, shinqlx_sv_cliententerworld,
-        shinqlx_sv_dropclient, shinqlx_sv_executeclientcommand, shinqlx_sv_handlesteampacket,
+        RELIABLE_GUARD, ShiNQlx_Com_Printf, ShiNQlx_SV_SendServerCommand, command_line,
+        grown_objectives, initialize_static_or_exit, initialize_vm_or_exit,
+        reset_objective_tracking, shinqlx_client_connect, shinqlx_client_spawn,
+        shinqlx_clientspawn, shinqlx_cmd_addcommand, shinqlx_com_printf, shinqlx_drop_client,
+        shinqlx_execute_client_command, shinqlx_g_damage, shinqlx_g_initgame, shinqlx_g_runframe,
+        shinqlx_g_shutdowngame, shinqlx_g_startkamikaze, shinqlx_send_server_command,
+        shinqlx_set_configstring, shinqlx_sv_cliententerworld, shinqlx_sv_dropclient,
+        shinqlx_sv_executeclientcommand, shinqlx_sv_handlesteampacket, shinqlx_sv_map_f,
         shinqlx_sv_setconfigstring, shinqlx_sv_spawnserver, shinqlx_sys_setmoduleoffset,
     };
     use crate::{
         engine::{
-            CVar,
+            CVar, MockQuakeEngine,
             types::{
                 CVarBuilder, ClientBuilder, GEntityBuilder, NetadrBuilder, UserCmdBuilder,
                 clientConnected_t, clientState_t, cvar_t, gentity_t, msg_t, netadr_t, netadrtype_t,
@@ -2930,6 +3003,247 @@ mod hooks_tests {
         assert_eq!(events.events(), [GameEvent::NewGame { restart: false }]);
     }
 
+    fn expect_command_line(mock_engine: &mut MockQuakeEngine, arguments: &[&str]) {
+        mock_engine
+            .expect_cmd_argc()
+            .return_const(i32::try_from(arguments.len()).expect("a few arguments"));
+        for (index, argument) in arguments.iter().enumerate() {
+            mock_engine
+                .expect_cmd_argv()
+                .with(predicate::eq(
+                    i32::try_from(index).expect("a few arguments"),
+                ))
+                .return_const(Some((*argument).to_string()));
+        }
+    }
+
+    #[test]
+    fn command_line_quotes_empty_arguments_and_those_with_whitespace() {
+        let arguments = ["map", "thunderstruck", "", "two words"].map(String::from);
+
+        assert_eq!(
+            command_line(&arguments),
+            "map thunderstruck \"\" \"two words\""
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn sv_map_f_with_no_main_engine() {
+        shinqlx_sv_map_f();
+    }
+
+    #[test]
+    #[serial]
+    fn sv_map_f_tells_the_plugins_and_runs_the_map_command() {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                expect_command_line(mock_engine, &["map", "thunderstruck", "ffa"]);
+                mock_engine
+                    .expect_cmd_tokenizestring()
+                    .with(predicate::eq("map thunderstruck ffa"))
+                    .times(1);
+                mock_engine.expect_map_command().times(1);
+            })
+            .run(|| {
+                shinqlx_sv_map_f();
+            });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::MapChangeAttempt {
+                mapname: "thunderstruck".into(),
+                factory: Some("ffa".into()),
+            }]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn sv_map_f_without_factory_tells_the_plugins_no_factory() {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                expect_command_line(mock_engine, &["devmap", "thunderstruck"]);
+                mock_engine
+                    .expect_cmd_tokenizestring()
+                    .with(predicate::eq("devmap thunderstruck"))
+                    .times(1);
+                mock_engine.expect_map_command().times(1);
+            })
+            .run(|| {
+                shinqlx_sv_map_f();
+            });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::MapChangeAttempt {
+                mapname: "thunderstruck".into(),
+                factory: None,
+            }]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn sv_map_f_does_not_run_the_map_command_when_the_plugins_refuse() {
+        let events = MemoryGameEvents::default().refusing_map_changes();
+        let _events = replace_game_events(events.clone());
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                expect_command_line(mock_engine, &["map", "thunderstruck"]);
+                mock_engine.expect_cmd_tokenizestring().times(0);
+                mock_engine.expect_map_command().times(0);
+            })
+            .run(|| {
+                shinqlx_sv_map_f();
+            });
+
+        assert_eq!(events.events().len(), 1);
+    }
+
+    fn publish_catalog_of_a_cold_map() {
+        use crate::maps::{
+            model::{MapInfo, MapSource},
+            scan::Snapshot,
+            store,
+        };
+
+        let mut snapshot = Snapshot::default();
+        let cold = MapInfo::assemble(
+            "coldmap",
+            None,
+            Vec::new(),
+            vec![MapSource::from_found_in(
+                "/srv/qlds/steamapps/workshop/content/282440/200/cold.pk3",
+                "/nowhere",
+            )],
+        );
+        snapshot.catalog.insert(cold.key(), cold);
+        store::publish(snapshot);
+        let _ = store::take_publication();
+    }
+
+    #[test]
+    #[serial]
+    fn sv_map_f_refuses_a_map_whose_item_is_not_mounted() {
+        publish_catalog_of_a_cold_map();
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[100]));
+        let console = MemoryConsole::default();
+        let _console = replace_console(console.clone());
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                expect_command_line(mock_engine, &["map", "COLDMAP"]);
+                mock_engine.expect_cmd_tokenizestring().times(0);
+                mock_engine.expect_map_command().times(0);
+            })
+            .run(|| {
+                shinqlx_sv_map_f();
+            });
+
+        assert_eq!(events.events().len(), 1);
+        assert_eq!(
+            console.printed(),
+            [
+                "The map COLDMAP is not available, its workshop item 200 is not mounted. The map is not changed.\n"
+            ]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn sv_map_f_runs_the_map_command_once_the_item_is_mounted() {
+        publish_catalog_of_a_cold_map();
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[100, 200]));
+        let _events = replace_game_events(MemoryGameEvents::default());
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                expect_command_line(mock_engine, &["map", "coldmap"]);
+                mock_engine.expect_cmd_tokenizestring().times(1);
+                mock_engine.expect_map_command().times(1);
+            })
+            .run(|| {
+                shinqlx_sv_map_f();
+            });
+    }
+
+    #[test]
+    #[serial]
+    fn sv_map_f_leaves_a_map_that_the_catalog_does_not_know_to_the_engine() {
+        publish_catalog_of_a_cold_map();
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[100]));
+        let _events = replace_game_events(MemoryGameEvents::default());
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                expect_command_line(mock_engine, &["map", "nowhere"]);
+                mock_engine.expect_cmd_tokenizestring().times(1);
+                mock_engine.expect_map_command().times(1);
+            })
+            .run(|| {
+                shinqlx_sv_map_f();
+            });
+    }
+
+    #[test]
+    #[serial]
+    fn g_runframe_tells_the_plugins_once_that_a_scan_has_finished() {
+        publish_catalog_of_a_cold_map();
+        crate::maps::store::publish(crate::maps::scan::Snapshot::default());
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
+
+        MockEngineBuilder::default()
+            .with_max_clients(0)
+            .configure(|mock_engine| {
+                mock_engine.expect_run_frame().times(2);
+            })
+            .run(|| {
+                shinqlx_g_runframe(1);
+                shinqlx_g_runframe(2);
+            });
+
+        assert_eq!(
+            events.events(),
+            [
+                GameEvent::StatsFeed,
+                GameEvent::CatalogReady,
+                GameEvent::Frame,
+                GameEvent::StatsFeed,
+                GameEvent::Frame,
+            ]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn sv_map_f_without_arguments_runs_the_map_command_without_telling_the_plugins() {
+        let events = MemoryGameEvents::default();
+        let _events = replace_game_events(events.clone());
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                expect_command_line(mock_engine, &["map"]);
+                mock_engine.expect_cmd_tokenizestring().times(0);
+                mock_engine.expect_map_command().times(1);
+            })
+            .run(|| {
+                shinqlx_sv_map_f();
+            });
+
+        assert_eq!(events.events(), []);
+    }
+
     #[test]
     #[serial]
     fn g_runframe_with_no_main_engine() {
@@ -2939,6 +3253,7 @@ mod hooks_tests {
     #[test]
     #[serial]
     fn g_runframe_forwards_to_python() {
+        let _ = crate::maps::store::take_publication();
         let events = MemoryGameEvents::default();
         let _events = replace_game_events(events.clone());
 
@@ -2973,6 +3288,7 @@ mod hooks_tests {
         events::set_event_listened_to(EventName::Objective, false);
         events::configure_no_debug_events("objective");
         reset_objective_tracking();
+        let _ = crate::maps::store::take_publication();
         let events = MemoryGameEvents::default();
         let _events = replace_game_events(events.clone());
 
@@ -2993,6 +3309,7 @@ mod hooks_tests {
         static CAPTURES: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(2);
 
         reset_objective_tracking();
+        let _ = crate::maps::store::take_publication();
         CAPTURES.store(2, Ordering::Relaxed);
         let events = MemoryGameEvents::default();
         let _events = replace_game_events(events.clone());

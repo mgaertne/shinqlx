@@ -59,6 +59,7 @@ pub(crate) struct ServerCallbacks {
     pub(crate) sv_setconfigstring: extern "C" fn(c_int, *const c_char),
     pub(crate) sv_dropclient: extern "C" fn(*mut client_t, *const c_char),
     pub(crate) sv_spawnserver: extern "C" fn(*mut c_char, qboolean),
+    pub(crate) sv_map_f: extern "C" fn(),
     #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
     pub(crate) sv_handlesteampacket: extern "C" fn(*const netadr_t, *const msg_t) -> c_int,
 }

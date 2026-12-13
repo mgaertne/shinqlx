@@ -46,6 +46,7 @@ mod set_weapon;
 mod set_weapons;
 mod slay_with_mod;
 mod spawn_item;
+mod workshop_items;
 
 use core::hint::cold_path;
 
@@ -69,6 +70,7 @@ pub(crate) use get_targetting_entities::pyshinqlx_get_entity_targets;
 pub(crate) use get_userinfo::pyshinqlx_get_userinfo;
 pub(crate) use kick::pyshinqlx_kick;
 pub(crate) use maps::{
+    pyshinqlx_catalog_map_info, pyshinqlx_catalog_maps, pyshinqlx_catalog_ready,
     pyshinqlx_factories, pyshinqlx_factory_info, pyshinqlx_map_info, pyshinqlx_maps,
     pyshinqlx_reload_maps,
 };
@@ -103,6 +105,10 @@ pub(crate) use set_weapon::pyshinqlx_set_weapon;
 pub(crate) use set_weapons::pyshinqlx_set_weapons;
 pub(crate) use slay_with_mod::pyshinqlx_slay_with_mod;
 pub(crate) use spawn_item::pyshinqlx_spawn_item;
+pub(crate) use workshop_items::{
+    mount_map, mount_workshop_item, pyshinqlx_mount_workshop_item,
+    pyshinqlx_mounted_workshop_items, pyshinqlx_unmount_workshop_item,
+};
 
 use crate::composition;
 

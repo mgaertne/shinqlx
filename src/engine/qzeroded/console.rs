@@ -353,6 +353,84 @@ mod cmd_argv_quake_live_engine_tests {
     }
 }
 
+pub(crate) trait CmdTokenizeString<T: AsRef<str>> {
+    /// Makes the engine read `text` as the command line, so that `Cmd_Argc` and `Cmd_Argv` answer for it.
+    fn cmd_tokenizestring(&self, text: T);
+}
+
+impl<T: AsRef<str>> CmdTokenizeString<T> for QuakeLiveEngine {
+    fn cmd_tokenizestring(&self, text: T) {
+        let _ = self.cmd_tokenizestring_orig().tap_ok(|original_func| {
+            let _ = CString::new(text.as_ref()).tap_ok(|c_text| {
+                original_func(c_text.as_ptr());
+            });
+        });
+    }
+}
+
+#[cfg(test)]
+mod cmd_tokenizestring_quake_live_engine_tests {
+    use core::ptr;
+
+    use mockall::predicate;
+
+    use super::{
+        CmdTokenizeString, QuakeLiveEngine, mock_quake_functions::Cmd_Tokenizestring_context,
+        test_helpers,
+    };
+    use crate::test_prelude::serial;
+
+    #[test]
+    fn cmd_tokenizestring_with_no_original_function_set() {
+        let quake_engine = test_helpers::default_quake_engine();
+
+        quake_engine.cmd_tokenizestring("map thunderstruck");
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn cmd_tokenizestring_with_valid_original_function() {
+        let cmd_tokenizestring_ctx = Cmd_Tokenizestring_context();
+        cmd_tokenizestring_ctx
+            .expect()
+            .withf(|&text| {
+                // SAFETY: the engine function gets a valid, NUL-terminated C string.
+                let received = unsafe { core::ffi::CStr::from_ptr(text) };
+                received == c"map thunderstruck"
+            })
+            .returning(|_| ptr::null())
+            .times(1);
+
+        let quake_engine = QuakeLiveEngine {
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
+        };
+
+        quake_engine.cmd_tokenizestring("map thunderstruck");
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn cmd_tokenizestring_with_interior_nul_does_not_call_the_engine() {
+        let cmd_tokenizestring_ctx = Cmd_Tokenizestring_context();
+        cmd_tokenizestring_ctx
+            .expect()
+            .with(predicate::always())
+            .times(0);
+
+        let quake_engine = QuakeLiveEngine {
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
+        };
+
+        quake_engine.cmd_tokenizestring("map\0thunderstruck");
+    }
+}
+
 pub(crate) trait ConsoleCommand<T: AsRef<str>> {
     fn execute_console_command(&self, cmd: T);
 }

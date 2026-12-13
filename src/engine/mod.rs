@@ -26,6 +26,7 @@ mod symbols;
 #[cfg(test)]
 mod test_helpers;
 pub(crate) mod types;
+mod workshop_mounts;
 
 pub(crate) use client_commands::EngineClientCommands;
 pub(crate) use entities::EngineEntities;
@@ -55,19 +56,23 @@ pub(crate) use qzeroded::cvar::GetCvarUndetected;
 pub(crate) use qzeroded::server::HandleSteamPacket;
 use qzeroded::{StaticDetours, StaticFunctions};
 pub(crate) use qzeroded::{
-    console::{AddCommand, ComPrintf, EngineCommandLine, EngineConsole},
+    console::{
+        AddCommand, CmdArgc, CmdArgv, CmdTokenizeString, ComPrintf, EngineCommandLine,
+        EngineConsole,
+    },
     cvar::{CVar, EngineCvars, FindCVar, SetCVarForced, SetCvarUndetected},
     server::{
-        ClientEnterWorld, EngineConfigstrings, ExecuteClientCommand, GetConfigstring,
+        ClientEnterWorld, EngineConfigstrings, ExecuteClientCommand, GetConfigstring, MapCommand,
         SendServerCommand, SpawnServer,
     },
 };
 #[cfg(test)]
 pub(crate) use qzeroded::{
-    console::{CmdArgc, CmdArgs, CmdArgv, ConsoleCommand},
+    console::{CmdArgs, ConsoleCommand},
     cvar::{GetCVar, SetCVarLimit},
     server::SetConfigstring,
 };
+pub(crate) use workshop_mounts::EngineWorkshopMounts;
 #[cfg(test)]
 pub(crate) use {
     mock::{MockEngineBuilder, MockQuakeEngine, mock_quake_functions},

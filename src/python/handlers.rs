@@ -31,12 +31,13 @@ use crate::{
         AbstractChannel, MAX_MSG_LENGTH, RconDummyPlayer,
         commands::CommandInvokerMethods,
         events::{
-            ChatEventDispatcherMethods, ClientCommandDispatcherMethods,
-            ConsolePrintDispatcherMethods, CvarChangedDispatcherMethods, DamageDispatcherMethods,
-            FlagStatusDispatcherMethods, FrameEventDispatcherMethods,
-            GameCountdownDispatcherMethods, ItemPickupDispatcherMethods,
-            ItemTouchDispatcherMethods, KamikazeExplodeDispatcherMethods,
-            KamikazeUseDispatcherMethods, MapDispatcherMethods, MedalDispatcherMethods,
+            CatalogReadyDispatcherMethods, ChatEventDispatcherMethods,
+            ClientCommandDispatcherMethods, ConsolePrintDispatcherMethods,
+            CvarChangedDispatcherMethods, DamageDispatcherMethods, FlagStatusDispatcherMethods,
+            FrameEventDispatcherMethods, GameCountdownDispatcherMethods,
+            ItemPickupDispatcherMethods, ItemTouchDispatcherMethods,
+            KamikazeExplodeDispatcherMethods, KamikazeUseDispatcherMethods,
+            MapChangeAttemptDispatcherMethods, MapDispatcherMethods, MedalDispatcherMethods,
             NewGameDispatcherMethods, ObjectiveDispatcherMethods, PlayerConnectDispatcherMethods,
             PlayerDisconnectDispatcherMethods, PlayerLoadedDispatcherMethods,
             PlayerSpawnDispatcherMethods, RoundCountdownDispatcherMethods,
@@ -6211,6 +6212,171 @@ mod handle_item_pickup_tests {
             ));
 
             let result = handle_item_pickup(py, 42, 100, "item_armor_body");
+            assert!(
+                result
+                    .bind(py)
+                    .cast::<PyBool>()
+                    .is_ok_and(|bool_value| bool_value.is_true())
+            );
+        });
+    }
+}
+
+fn try_handle_catalog_ready(py: Python<'_>) -> PyResult<()> {
+    event_dispatcher(
+        py,
+        intern!(py, EventName::CatalogReady.as_str()),
+        "could not get access to catalog ready dispatcher",
+    )
+    .and_then(|catalog_ready_dispatcher| {
+        CatalogReadyDispatcherMethods::dispatch(catalog_ready_dispatcher.cast()?)
+    })?;
+
+    Ok(())
+}
+
+/// This will be called whenever a scan of the maps has finished and its catalog can be read.
+#[pyfunction]
+pub(crate) fn handle_catalog_ready(py: Python<'_>) -> Option<bool> {
+    match try_handle_catalog_ready(py).tap_err(|e| {
+        cold_path();
+        log_exception(py, e);
+    }) {
+        Err(_) => Some(true),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod handle_catalog_ready_tests {
+    use pyo3::exceptions::PyEnvironmentError;
+    use rstest::rstest;
+
+    use super::{handle_catalog_ready, try_handle_catalog_ready};
+    use crate::{
+        python::{
+            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
+            pyshinqlx_setup_fixture::pyshinqlx_setup,
+        },
+        test_prelude::*,
+    };
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn try_handle_catalog_ready_with_no_dispatcher(_pyshinqlx_setup: ()) {
+        Python::attach(|py| {
+            let event_dispatcher = EventDispatcherManager::default();
+            EVENT_DISPATCHERS.store(Some(
+                Py::new(py, event_dispatcher)
+                    .expect("could not create event dispatcher manager in python")
+                    .into(),
+            ));
+
+            let result = try_handle_catalog_ready(py);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn handle_catalog_ready_when_the_dispatcher_is_missing_reports_the_failure(
+        _pyshinqlx_setup: (),
+    ) {
+        Python::attach(|py| {
+            let event_dispatcher = EventDispatcherManager::default();
+            EVENT_DISPATCHERS.store(Some(
+                Py::new(py, event_dispatcher)
+                    .expect("could not create event dispatcher manager in python")
+                    .into(),
+            ));
+
+            assert_eq!(handle_catalog_ready(py), Some(true));
+        });
+    }
+}
+
+fn try_handle_map_change_attempt(
+    py: Python<'_>,
+    mapname: &str,
+    factory: Option<&str>,
+) -> PyResult<Py<PyAny>> {
+    event_dispatcher(
+        py,
+        intern!(py, EventName::MapChangeAttempt.as_str()),
+        "could not get access to map change dispatcher",
+    )
+    .and_then(|map_change_attempt_dispatcher| {
+        MapChangeAttemptDispatcherMethods::dispatch(
+            map_change_attempt_dispatcher.cast()?,
+            mapname,
+            factory,
+        )
+        .map(|value| value.unbind())
+    })
+}
+
+/// This will be called whenever the server is told to change the map, before the engine looks for the map.
+#[pyfunction]
+#[pyo3(signature = (mapname, factory=None))]
+pub(crate) fn handle_map_change_attempt(
+    py: Python<'_>,
+    mapname: &str,
+    factory: Option<&str>,
+) -> Py<PyAny> {
+    try_handle_map_change_attempt(py, mapname, factory).unwrap_or_else(|e| {
+        log_exception(py, &e);
+        PyBool::new(py, true).to_owned().into_any().unbind()
+    })
+}
+
+#[cfg(test)]
+mod handle_map_change_attempt_tests {
+    use pyo3::{exceptions::PyEnvironmentError, types::PyBool};
+    use rstest::rstest;
+
+    use super::{handle_map_change_attempt, try_handle_map_change_attempt};
+    use crate::{
+        python::{
+            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
+            pyshinqlx_setup_fixture::pyshinqlx_setup,
+        },
+        test_prelude::*,
+    };
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn try_handle_map_change_attempt_with_no_dispatcher(_pyshinqlx_setup: ()) {
+        Python::attach(|py| {
+            let event_dispatcher = EventDispatcherManager::default();
+            EVENT_DISPATCHERS.store(Some(
+                Py::new(py, event_dispatcher)
+                    .expect("could not create event dispatcher manager in python")
+                    .into(),
+            ));
+
+            let result = try_handle_map_change_attempt(py, "thunderstruck", None);
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn handle_map_change_attempt_when_dispatcher_throws_exception_lets_the_map_change_pass(
+        _pyshinqlx_setup: (),
+    ) {
+        Python::attach(|py| {
+            let event_dispatcher = EventDispatcherManager::default();
+            EVENT_DISPATCHERS.store(Some(
+                Py::new(py, event_dispatcher)
+                    .expect("could not create event dispatcher manager in python")
+                    .into(),
+            ));
+
+            let result = handle_map_change_attempt(py, "thunderstruck", Some("ffa"));
             assert!(
                 result
                     .bind(py)

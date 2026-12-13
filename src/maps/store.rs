@@ -3,6 +3,7 @@
 //! It lives in a static, so it survives `pyrestart`, which runs the Python start-up again.
 
 use alloc::sync::Arc;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use arc_swap::ArcSwapOption;
 
@@ -12,6 +13,7 @@ use super::scan::Snapshot;
 pub(crate) const SCAN_CVAR: &str = "qlx_mapsScan";
 
 static SNAPSHOT: ArcSwapOption<Snapshot> = ArcSwapOption::const_empty();
+static UNANNOUNCED: AtomicBool = AtomicBool::new(false);
 
 /// Whether a scan has been stored.
 pub(crate) fn has_snapshot() -> bool {
@@ -26,6 +28,13 @@ pub(crate) fn current() -> Option<Arc<Snapshot>> {
 /// Replaces the stored snapshot; readers that hold the old one keep it until they let go.
 pub(crate) fn publish(snapshot: Snapshot) {
     SNAPSHOT.store(Some(Arc::new(snapshot)));
+    UNANNOUNCED.store(true, Ordering::Release);
+}
+
+/// Whether a snapshot was published since the last call. The scan runs in a thread of its own and must not call
+/// Python, so the frame hook asks this and announces the new snapshot on the main thread.
+pub(crate) fn take_publication() -> bool {
+    UNANNOUNCED.load(Ordering::Relaxed) && UNANNOUNCED.swap(false, Ordering::AcqRel)
 }
 
 /// Whether the start-up scan is switched on by the value of [`SCAN_CVAR`].
@@ -48,6 +57,18 @@ mod tests {
     #[case("yes", true)]
     fn cvar_value_decides_whether_the_scan_runs(#[case] value: &str, #[case] enabled: bool) {
         assert_eq!(scan_enabled(value), enabled);
+    }
+
+    #[test]
+    #[serial]
+    fn a_publication_is_taken_once() {
+        take_publication();
+        assert!(!take_publication());
+
+        publish(Snapshot::default());
+
+        assert!(take_publication());
+        assert!(!take_publication());
     }
 
     #[test]

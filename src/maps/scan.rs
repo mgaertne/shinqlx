@@ -23,6 +23,62 @@ pub(crate) struct Snapshot {
     pub(crate) factories: Vec<FactoryInfo>,
     /// Files that could not be used, one line each, free of control characters.
     pub(crate) problems: Vec<String>,
+    /// The maps of all workshop items on the disk, mounted or not, by their lookup key.
+    pub(crate) catalog: BTreeMap<String, MapInfo>,
+}
+
+impl Snapshot {
+    /// Every map that is installed or can be mounted: the maps of the scan together with those of the catalog. A map
+    /// that both have gets the sources of both.
+    pub(crate) fn catalog_maps(&self) -> BTreeMap<String, MapInfo> {
+        let mut maps = self.maps.clone();
+        for (key, found) in &self.catalog {
+            match maps.get_mut(key) {
+                Some(known) => {
+                    for source in &found.sources {
+                        if !known.sources.iter().any(|own| own.is_same_place(source)) {
+                            known.sources.push(source.clone());
+                        }
+                    }
+                    known.sources.sort_by_key(|source| rank(Some(source)));
+                    known.arenas.extend(found.arenas.iter().cloned());
+                    known
+                        .arenas
+                        .sort_by_key(|arena| rank(arena.source.as_ref()));
+                    known.has_levelshot |= found.has_levelshot;
+                    known.has_preview |= found.has_preview;
+                    known.has_aas |= found.has_aas;
+                }
+                None => {
+                    maps.insert(key.clone(), found.clone());
+                }
+            }
+        }
+        maps
+    }
+
+    /// The workshop items whose mounting the engine needs to find the map, `None` if it finds the map with the given
+    /// items mounted. A map that neither the scan nor the catalog knows is left to the engine, so is a map with a
+    /// source that does not depend on an item.
+    pub(crate) fn items_missing_for(&self, mapname: &str, mounted: &[u64]) -> Option<Vec<u64>> {
+        let key = name::map_key(mapname);
+        let infos = self
+            .maps
+            .get(&key)
+            .into_iter()
+            .chain(self.catalog.get(&key))
+            .collect::<Vec<_>>();
+        if infos.is_empty() || infos.iter().any(|info| info.is_mounted(mounted)) {
+            return None;
+        }
+        let mut items = Vec::new();
+        for item in infos.iter().flat_map(|info| info.workshop_ids()) {
+            if !items.contains(&item) {
+                items.push(item);
+            }
+        }
+        Some(items)
+    }
 }
 
 /// Scans `fs`. A map exists when `maps/<name>.bsp` exists; arena blocks without a BSP are dropped.
@@ -263,6 +319,7 @@ fn find_files(fs: &dyn MapFileSystem, dir: &str, extensions: &[&str]) -> BTreeMa
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::*;
     use crate::{
@@ -512,6 +569,78 @@ mod tests {
                 .any(|problem| problem.contains("scripts/bad.factories"))
         );
         assert_eq!(snapshot.maps.len(), 3);
+    }
+
+    fn catalog_snapshot() -> Snapshot {
+        let mut snapshot = Snapshot::default();
+        let from = |name: &str, path: &str| {
+            MapInfo::assemble(
+                name,
+                None,
+                Vec::new(),
+                vec![MapSource::from_found_in(path, HOME)],
+            )
+        };
+        for info in [from("campgrounds", PAK), from("bare", ITEM_LOW)] {
+            snapshot.maps.insert(info.key(), info);
+        }
+        for info in [
+            from("bare", ITEM_LOW),
+            from("campgrounds", ITEM_HIGH),
+            from("cold", ITEM_HIGH),
+        ] {
+            snapshot.catalog.insert(info.key(), info);
+        }
+        snapshot
+    }
+
+    #[test]
+    fn the_catalog_adds_the_maps_that_only_an_unmounted_item_has() {
+        let maps = catalog_snapshot().catalog_maps();
+
+        assert_eq!(
+            maps.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["bare", "campgrounds", "cold"]
+        );
+        assert_eq!(maps["cold"].workshop_ids(), vec![200]);
+    }
+
+    #[test]
+    fn a_map_in_both_gets_the_sources_of_both_without_repeats() {
+        let maps = catalog_snapshot().catalog_maps();
+
+        assert_eq!(maps["bare"].sources.len(), 1);
+        assert_eq!(maps["campgrounds"].sources.len(), 2);
+        assert_eq!(maps["campgrounds"].sources[0].kind, SourceKind::Base);
+        assert_eq!(maps["campgrounds"].workshop_ids(), vec![200]);
+    }
+
+    #[test]
+    fn without_a_catalog_the_maps_are_those_of_the_scan() {
+        let mut snapshot = catalog_snapshot();
+        snapshot.catalog.clear();
+
+        assert_eq!(snapshot.catalog_maps(), snapshot.maps);
+    }
+
+    #[rstest]
+    #[case::cold_map_without_its_item("cold", &[], Some(vec![200]))]
+    #[case::cold_map_with_another_item("cold", &[100], Some(vec![200]))]
+    #[case::cold_map_with_its_item("cold", &[200], None)]
+    #[case::the_key_ignores_the_case("COLD", &[], Some(vec![200]))]
+    #[case::map_of_the_base_game("campgrounds", &[], None)]
+    #[case::map_of_a_mounted_item_that_the_scan_saw("bare", &[100], None)]
+    #[case::map_of_an_item_that_was_dropped("bare", &[], Some(vec![100]))]
+    #[case::map_that_nobody_knows("nowhere", &[], None)]
+    fn the_items_that_a_map_needs_are_those_that_are_not_mounted(
+        #[case] mapname: &str,
+        #[case] mounted: &[u64],
+        #[case] expected: Option<Vec<u64>>,
+    ) {
+        assert_eq!(
+            catalog_snapshot().items_missing_for(mapname, mounted),
+            expected
+        );
     }
 
     #[test]

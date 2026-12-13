@@ -89,6 +89,12 @@ mockall::mock! {
     impl SpawnServer<&str, bool> for QuakeEngine {
         fn spawn_server(&self, server_str: &str, kill_bots: bool);
     }
+    impl CmdTokenizeString<&str> for QuakeEngine {
+        fn cmd_tokenizestring(&self, text: &str);
+    }
+    impl MapCommand for QuakeEngine {
+        fn map_command(&self);
+    }
     impl RunFrame<c_int> for QuakeEngine {
         fn run_frame(&self, time: c_int);
     }
@@ -709,6 +715,14 @@ pub(crate) mod quake_functions {
     )]
     #[cfg(not(tarpaulin_include))]
     pub(crate) extern "C" fn detoured_SV_SpawnServer(_server: *mut c_char, _killBots: qboolean) {}
+
+    #[allow(
+        unused_attributes,
+        non_snake_case,
+        reason = "mock stand-in for the engine function of the same C name"
+    )]
+    #[cfg(not(tarpaulin_include))]
+    pub(crate) extern "C" fn detoured_SV_Map_f() {}
 
     #[allow(
         unused_attributes,

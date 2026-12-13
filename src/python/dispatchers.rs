@@ -305,6 +305,38 @@ pub(crate) fn item_touch_dispatcher(client_id: i32, entity_id: i32, classname: &
     })
 }
 
+/// Whether the engine may change the map, `false` if a handler stopped the event.
+pub(crate) fn map_change_attempt_dispatcher(mapname: &str, factory: Option<&str>) -> bool {
+    if !events::event_wanted(EventName::MapChangeAttempt) {
+        return true;
+    }
+
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return true;
+    }
+
+    Python::attach(|py| {
+        let result = python::handle_map_change_attempt(py, mapname, factory).into_bound(py);
+        !result
+            .cast::<PyBool>()
+            .is_ok_and(|py_bool| !py_bool.is_true())
+    })
+}
+
+pub(crate) fn catalog_ready_dispatcher() {
+    if !events::event_wanted(EventName::CatalogReady) {
+        return;
+    }
+
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return;
+    }
+
+    let _ = Python::attach(python::handle_catalog_ready);
+}
+
 pub(crate) fn kamikaze_explode_dispatcher(client_id: i32, is_used_on_demand: bool) {
     if !events::event_wanted(EventName::KamikazeExplode) {
         return;
@@ -363,9 +395,10 @@ mod pyshinqlx_dispatcher_tests {
         client_loaded_dispatcher, client_spawn_dispatcher, connection_refusal,
         console_print_dispatcher, cvar_changed_dispatcher, damage_dispatcher,
         flag_status_dispatcher, frame_dispatcher, item_pickup_dispatcher, item_touch_dispatcher,
-        kamikaze_explode_dispatcher, kamikaze_use_dispatcher, medal_dispatcher,
-        new_game_dispatcher, objective_dispatcher, rcon_dispatcher, server_command_dispatcher,
-        set_configstring_dispatcher, stats_feed_dispatcher, weapon_fired_dispatcher,
+        kamikaze_explode_dispatcher, kamikaze_use_dispatcher, map_change_attempt_dispatcher,
+        medal_dispatcher, new_game_dispatcher, objective_dispatcher, rcon_dispatcher,
+        server_command_dispatcher, set_configstring_dispatcher, stats_feed_dispatcher,
+        weapon_fired_dispatcher,
     };
     use crate::{
         python::{
@@ -376,10 +409,10 @@ mod pyshinqlx_dispatcher_tests {
                 DamageDispatcher, EventDispatcher, EventDispatcherManager,
                 EventDispatcherManagerMethods, EventDispatcherMethods, FlagStatusDispatcher,
                 FrameEventDispatcher, ItemPickupDispatcher, ItemTouchDispatcher,
-                KamikazeExplodeDispatcher, KamikazeUseDispatcher, MedalDispatcher,
-                NewGameDispatcher, ObjectiveDispatcher, PlayerDisconnectDispatcher,
-                PlayerLoadedDispatcher, PlayerSpawnDispatcher, ServerCommandDispatcher,
-                SetConfigstringDispatcher, WeaponFiredDispatcher,
+                KamikazeExplodeDispatcher, KamikazeUseDispatcher, MapChangeAttemptDispatcher,
+                MedalDispatcher, NewGameDispatcher, ObjectiveDispatcher,
+                PlayerDisconnectDispatcher, PlayerLoadedDispatcher, PlayerSpawnDispatcher,
+                ServerCommandDispatcher, SetConfigstringDispatcher, WeaponFiredDispatcher,
             },
             events_enum::EventName,
             handlers::IS_FIRST_GAME,
@@ -715,6 +748,40 @@ mod pyshinqlx_dispatcher_tests {
         let _initialized = python_initialized(false);
 
         assert!(item_touch_dispatcher(7, 42, "item_armor_body"));
+    }
+
+    #[rstest]
+    #[case("True", true)]
+    #[case("shinqlx.RET_STOP_EVENT", false)]
+    #[case("None", true)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn map_change_attempt_dispatcher_follows_the_plugins(
+        _pyshinqlx_setup: (),
+        #[case] returned: &str,
+        #[case] expected: bool,
+    ) {
+        let _initialized = python_initialized(true);
+        Python::attach(|py| {
+            let _hooked = install::<MapChangeAttemptDispatcher>(
+                py,
+                EventName::MapChangeAttempt,
+                &hook_returning(py, returned),
+            );
+
+            assert_eq!(
+                map_change_attempt_dispatcher("thunderstruck", Some("ffa")),
+                expected
+            );
+        });
+    }
+
+    #[test]
+    #[serial]
+    fn map_change_attempt_dispatcher_lets_the_map_change_pass_when_python_not_initialized() {
+        let _initialized = python_initialized(false);
+
+        assert!(map_change_attempt_dispatcher("thunderstruck", None));
     }
 
     #[rstest]

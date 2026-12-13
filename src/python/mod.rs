@@ -112,12 +112,13 @@ pub(crate) use game_enums::{
     VoteState, Weapon,
 };
 pub(crate) use handlers::{
-    handle_client_command_outcome, handle_console_print_outcome, handle_cvar_changed,
-    handle_damage, handle_flag_status, handle_frame, handle_item_pickup, handle_item_touch,
-    handle_kamikaze_explode, handle_kamikaze_use, handle_medal, handle_new_game, handle_objective,
-    handle_player_connect, handle_player_disconnect, handle_player_loaded, handle_player_spawn,
-    handle_rcon, handle_server_command_outcome, handle_set_configstring_outcome,
-    handle_weapon_fired, register_handlers,
+    handle_catalog_ready, handle_client_command_outcome, handle_console_print_outcome,
+    handle_cvar_changed, handle_damage, handle_flag_status, handle_frame, handle_item_pickup,
+    handle_item_touch, handle_kamikaze_explode, handle_kamikaze_use, handle_map_change_attempt,
+    handle_medal, handle_new_game, handle_objective, handle_player_connect,
+    handle_player_disconnect, handle_player_loaded, handle_player_spawn, handle_rcon,
+    handle_server_command_outcome, handle_set_configstring_outcome, handle_weapon_fired,
+    register_handlers,
 };
 pub(crate) use holdable::Holdable;
 use log::{debug, error};
@@ -126,7 +127,7 @@ use logging::{
     pyshinqlx_configure_logger, pyshinqlx_handle_exception, pyshinqlx_handle_threading_exception,
     pyshinqlx_log_exception,
 };
-pub(crate) use map_info::{ArenaInfo, FactoryInfo, MapInfo, MapSource};
+pub(crate) use map_info::{ArenaInfo, FactoryInfo, MapInfo, MapSource, WorkshopItem};
 pub(crate) use means_of_death::MeansOfDeath;
 use module_registration::{late_init, pyshinqlx_module};
 pub(crate) use permissions::Permission;
@@ -1682,6 +1683,14 @@ impl GameEvents for PythonGameEvents {
 
     fn kamikaze_explode(&self, client_id: i32, is_used_on_demand: bool) {
         dispatchers::kamikaze_explode_dispatcher(client_id, is_used_on_demand);
+    }
+
+    fn map_change_attempt(&self, mapname: &str, factory: Option<&str>) -> bool {
+        dispatchers::map_change_attempt_dispatcher(mapname, factory)
+    }
+
+    fn catalog_ready(&self) {
+        dispatchers::catalog_ready_dispatcher();
     }
 
     #[cfg(feature = "demo-recording")]

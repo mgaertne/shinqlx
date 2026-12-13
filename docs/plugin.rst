@@ -221,6 +221,18 @@ event                     handler prototype
                                  mapname: str,
                                  factory: str
                                ) ->  None | RET_NONE | RET_STOP | RET_STOP_EVENT | RET_STOP_ALL
+``"map_change_attempt"``  .. code-block:: python
+
+                             def handle_map_change_attempt(
+                                 self,
+                                 mapname: str,
+                                 factory: str | None
+                               ) ->  None | RET_NONE | RET_STOP | RET_STOP_EVENT | RET_STOP_ALL
+``"catalog_ready"``       .. code-block:: python
+
+                             def handle_catalog_ready(
+                                 self
+                               ) ->  None | RET_NONE | RET_STOP | RET_STOP_EVENT | RET_STOP_ALL
 ``"new_game"``            .. code-block:: python
 
                              def handle_new_game(

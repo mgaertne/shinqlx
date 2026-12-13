@@ -40,10 +40,12 @@ use crate::{
         player_control::PlayerControl,
         players::Players,
         scripting::{PythonInitializationError, Scripting},
+        workshop_mounts::WorkshopMounts,
     },
     engine::{
         EngineClientCommands, EngineCommandLine, EngineConfigstrings, EngineConsole, EngineCvars,
         EngineEntities, EngineEntityControl, EngineLevel, EnginePlayerControl, EnginePlayers,
+        EngineWorkshopMounts,
         callbacks::{
             ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
             ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
@@ -56,8 +58,8 @@ use crate::{
         shinqlx_g_damage, shinqlx_g_initgame, shinqlx_g_runframe, shinqlx_g_shutdowngame,
         shinqlx_g_startkamikaze, shinqlx_scoreboard, shinqlx_stats_flag_status,
         shinqlx_stats_medal, shinqlx_sv_cliententerworld, shinqlx_sv_dropclient,
-        shinqlx_sv_executeclientcommand, shinqlx_sv_setconfigstring, shinqlx_sv_spawnserver,
-        shinqlx_sys_setmoduleoffset, shinqlx_touch_item,
+        shinqlx_sv_executeclientcommand, shinqlx_sv_map_f, shinqlx_sv_setconfigstring,
+        shinqlx_sv_spawnserver, shinqlx_sys_setmoduleoffset, shinqlx_touch_item,
     },
     python::{PythonGameEvents, PythonScripting},
 };
@@ -79,6 +81,7 @@ pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
         sv_setconfigstring: shinqlx_sv_setconfigstring,
         sv_dropclient: shinqlx_sv_dropclient,
         sv_spawnserver: shinqlx_sv_spawnserver,
+        sv_map_f: shinqlx_sv_map_f,
         #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
         sv_handlesteampacket: shinqlx_sv_handlesteampacket,
     },
@@ -318,6 +321,22 @@ pub(crate) fn level() -> Arc<dyn Level> {
 #[cfg(test)]
 pub(crate) fn replace_level(level: impl Level + 'static) -> Reset<dyn Level> {
     LEVEL.replace(Arc::new(level))
+}
+
+static WORKSHOP_MOUNTS: LazyLock<Port<dyn WorkshopMounts>> =
+    LazyLock::new(|| Port::new(Arc::new(EngineWorkshopMounts)));
+
+/// The mounted workshop items; the adapter of the running engine unless a test replaced it.
+pub(crate) fn workshop_mounts() -> Arc<dyn WorkshopMounts> {
+    WORKSHOP_MOUNTS.get()
+}
+
+/// Puts `mounts` in place of the workshop items of the engine until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_workshop_mounts(
+    mounts: impl WorkshopMounts + 'static,
+) -> Reset<dyn WorkshopMounts> {
+    WORKSHOP_MOUNTS.replace(Arc::new(mounts))
 }
 
 static CLIENT_COMMANDS: LazyLock<Port<dyn ClientCommands>> =

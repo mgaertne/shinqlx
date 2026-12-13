@@ -18,6 +18,7 @@ pub(crate) mod level;
 pub(crate) mod player_control;
 pub(crate) mod players;
 pub(crate) mod scripting;
+pub(crate) mod workshop_mounts;
 
 /// The engine behind a port is not available yet, so nothing could be read or changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
