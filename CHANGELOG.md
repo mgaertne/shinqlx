@@ -48,6 +48,13 @@ Changes since 0.9.2.
   slots for workshop items are used. `!workshop add` refuses another item when only one slot is left. The text of the
   `qlx_workshopWarnPk3` warning and `native_plugins.rst` carry the measured limits: the info string overflows between 355
   and 380 archives and the engine runs out of memory from about 850 to 900.
+* **New native plugin `mapnames`** (load it with `r!mapnames`) accepts the long name of a map in `callvote map`, shows
+  `Long Name (shortname)` in the vote and replaces the short names in the map-end vote. It also resolves maps of workshop
+  items that are not mounted, so it works together with a plugin that mounts them when the vote is called. The names come
+  from the maps API (the BSP and the arena files).
+* **A `set_configstring` handler can change the vote string now.** A returned string for the vote configstring was
+  passed to `vote_started`, but the engine stored the original. Now the engine stores the returned one, and `vote_ended`
+  reports it too.
 
 ### ql_deck
 

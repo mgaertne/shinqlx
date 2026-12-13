@@ -4055,7 +4055,10 @@ fn set_configstring_outcome(py: Python<'_>, index: u32, value: &str) -> PyResult
     let configstring_value = updated.as_deref().unwrap_or(value);
     let outcome = match index {
         CS_VOTE_STRING if !configstring_value.is_empty() => {
-            handle_vote_string(py, configstring_value)
+            handle_vote_string(py, configstring_value).map(|outcome| match updated {
+                Some(_) => Outcome::Unchanged,
+                None => outcome,
+            })
         }
         CS_SERVERINFO => handle_server_info(py, configstring_value),
         CS_ROUND_STATUS => handle_round_status(py, configstring_value),
@@ -4248,6 +4251,56 @@ mod handle_set_configstring_tests {
                 value
                     .extract::<String>(py)
                     .is_ok_and(|str_value| str_value == "quit")
+            }));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn try_set_configstring_keeps_the_vote_string_a_hook_returns(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
+                .expect("could not add set_configstring dispatcher");
+            event_dispatcher
+                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
+                .expect("could not add vote_started dispatcher");
+            let replacing_hook = PyModule::from_code(
+                py,
+                cr#"
+def hook(*args):
+    return "map Lost Arena (13arena)"
+                "#,
+                c"",
+                c"",
+            )
+            .and_then(|module| module.getattr(intern!(py, "hook")))
+            .expect("could not create the hook");
+            event_dispatcher
+                .get_item(intern!(py, "set_configstring"))
+                .and_then(|dispatcher| {
+                    dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook(
+                            "asdf",
+                            &replacing_hook,
+                            CommandPriorities::PRI_NORMAL as i32,
+                        )
+                })
+                .expect("could not add hook to set_configstring dispatcher");
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+            let result = try_handle_set_configstring(py, CS_VOTE_STRING, "map 13arena");
+
+            assert!(result.is_ok_and(|value| {
+                value
+                    .extract::<String>(py)
+                    .is_ok_and(|text| text == "map Lost Arena (13arena)")
             }));
         });
     }

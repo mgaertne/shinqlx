@@ -294,6 +294,28 @@ cvar                          default   description
 ``qlx_demoRequestPermission`` ``1``     Permission level for ``!request demo``, read when the plugin is loaded.
 ============================= ========= ==========================================================================
 
+mapnames
+========
+
+Lets players call map votes with the long name of a map and shows the long names in the votes. The plugin is new in
+shinqlx, has no commands and no cvars and is not among the default plugins of ``qlx_plugins``, load it with
+``r!mapnames``.
+
+* ``callvote map <long name> [factory]`` calls the vote for that map. The long name is the one of the BSP or of an arena
+  file, compared without case, colors, spaces and punctuation. A part of it (at least three characters) is enough if it
+  matches one map only; otherwise the player is told which maps match.
+* The vote shows ``map Long Name (shortname) [factory]``. Other plugins receive this text as the arguments of
+  ``vote_started`` and ``vote_ended``.
+* The map-end vote shows the long names.
+* The vote keeps the short name alone when the long name reads like it: a leading "The", case, spaces, punctuation and
+  small differences such as ``Heroes' Keep`` for ``heroskeep`` do not count. The map-end vote shows the long name then
+  as well, since the engine often titles a workshop map with its short name only.
+
+The names are those of :func:`map_info` and :func:`catalog_maps`, so nothing is changed until the first scan of the maps has finished, or
+with the scan switched off. Maps of workshop items that are not mounted are found as well. Mounting them is left to
+another plugin, which does that in ``vote_called``: this plugin has already replaced the long name with the short one
+then.
+
 workshop
 ========
 

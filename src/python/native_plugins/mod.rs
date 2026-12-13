@@ -5,6 +5,7 @@ mod clan;
 mod demos;
 mod departures;
 mod essentials;
+mod mapnames;
 mod motd;
 mod name_search;
 mod names;
@@ -31,12 +32,13 @@ use crate::python::{embed, prelude::*};
 
 type Constructor = for<'py> fn(Python<'py>) -> PyResult<Bound<'py, Plugin>>;
 
-static NATIVE_PLUGINS: [(&str, Constructor); 11] = [
+static NATIVE_PLUGINS: [(&str, Constructor); 12] = [
     ("ban", ban::create),
     ("clan", clan::create),
     ("demos", demos::create),
     ("essentials", essentials::create),
     ("log", chat_log::create),
+    ("mapnames", mapnames::create),
     ("motd", motd::create),
     ("names", names::create),
     ("permission", permission::create),
