@@ -62,6 +62,7 @@ Changes since 0.9.2.
   needs glibc 2.43, which Debian 13 does not have. The assets keep the `ubuntu-latest` in their names.
 * The CI no longer uploads `run_server_shinqlx.sh` and `shinqlx_log.yml` as artifacts; they moved to
   `packaging/data/share/shinqlx` and are part of the package.
+* `tools/server_rig` is no longer part of the repository.
 
 ## 0.9.2 (2026-12-12)
 
