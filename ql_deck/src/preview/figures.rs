@@ -199,14 +199,22 @@ impl Dresser<'_> {
         }
     }
 
-    /// A weapon that lies around; `false` for other items.
+    /// An item that lies around, turning; `false` without its model.
     pub(super) fn item(&self, figures: &mut Figures, scene: &Scene, item: Item) -> bool {
-        let Some(gun) = weapon_item(item.kind).and_then(|weapon| self.library.gun(weapon)) else {
+        let turned = scene.at.as_secs_f32() * PICKUP_TURNS_PER_SECOND * core::f32::consts::TAU;
+        let place =
+            Affine3A::from_translation(item.position.into()) * Affine3A::from_rotation_z(turned);
+        let Some(weapon) = weapon_item(item.kind) else {
+            let Some(mesh) = self.library.item(item.kind) else {
+                return false;
+            };
+            draw_part(figures, &Part::still(mesh, place));
+            return true;
+        };
+        let Some(gun) = self.library.gun(weapon) else {
             return false;
         };
-        let turned = scene.at.as_secs_f32() * PICKUP_TURNS_PER_SECOND * core::f32::consts::TAU;
-        let place = Affine3A::from_translation(item.position.into())
-            * Affine3A::from_rotation_z(turned)
+        let place = place
             * Affine3A::from_scale(Vec3::splat(PICKUP_SIZE))
             * Affine3A::from_translation(-gun.body.middle());
         for part in gun.parts(Part::still(&gun.body, place), Muzzle::Dark) {

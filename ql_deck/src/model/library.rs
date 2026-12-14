@@ -38,6 +38,52 @@ const GUNS: [(u32, &str); 14] = [
     (13, "models/weapons/vulcan/vulcan"),
     (14, "models/weapons3/hmg/hmg"),
 ];
+/// The items that are not weapons, by the numbers the game gives them. The glass around some of
+/// them is left out, so that what it holds can be seen.
+const ITEMS: [(u32, &str); 42] = [
+    (1, "armor/shard"),
+    (2, "armor/armor_yel"),
+    (3, "armor/armor_red"),
+    (4, "armor/armor_grn"),
+    (5, "health/small_cross"),
+    (6, "health/medium_cross"),
+    (7, "health/large_cross"),
+    (8, "health/mega_cross"),
+    (19, "ammo/shotgunam"),
+    (20, "ammo/machinegunam"),
+    (21, "ammo/grenadeam"),
+    (22, "ammo/plasmaam"),
+    (23, "ammo/lightningam"),
+    (24, "ammo/rocketam"),
+    (25, "ammo/railgunam"),
+    (26, "ammo/bfgam"),
+    (27, "holdable/teleporter"),
+    (28, "holdable/medkit"),
+    (29, "instant/quad"),
+    (30, "instant/enviro"),
+    (31, "instant/haste"),
+    (32, "instant/invis"),
+    (33, "instant/regen"),
+    (34, "instant/flight"),
+    (35, "/flags/r_flag"),
+    (36, "/flags/b_flag"),
+    (37, "kamikazi"),
+    (38, "holdable/porter"),
+    (39, "holdable/invulnerability"),
+    (40, "ammo/nailgunam"),
+    (41, "ammo/proxmineam"),
+    (42, "ammo/chaingunam"),
+    (43, "scout"),
+    (44, "guard"),
+    (45, "doubler"),
+    (46, "ammo"),
+    (47, "/flags/n_flag"),
+    (55, "ammo/hmgam"),
+    (56, "ammo/ammopack"),
+    (57, "keys/key_silver"),
+    (58, "keys/key_gold"),
+    (59, "keys/key_master"),
+];
 /// The projectiles that are models, by the number of their weapon.
 const FLYING_MODELS: [(u32, &str); 3] = [
     (4, "models/ammo/grenade1.md3"),
@@ -180,6 +226,7 @@ pub struct Library {
     textures: Vec<Texture>,
     characters: BTreeMap<Appearance, Character>,
     guns: BTreeMap<u32, Gun>,
+    items: BTreeMap<u32, Mesh>,
     projectiles: BTreeMap<u32, Projectile>,
     explosions: BTreeMap<u32, Explosion>,
 }
@@ -266,6 +313,14 @@ impl Materials {
     }
 }
 
+/// Where the model of an item is: among the power-ups, or else in the folder of all models.
+fn item_file(name: &str) -> String {
+    match name.strip_prefix('/') {
+        Some(elsewhere) => format!("models/{elsewhere}.md3"),
+        None => format!("models/powerups/{name}.md3"),
+    }
+}
+
 fn wanted_files(appearances: &BTreeSet<Appearance>) -> Vec<String> {
     let characters = appearances
         .iter()
@@ -275,7 +330,8 @@ fn wanted_files(appearances: &BTreeSet<Appearance>) -> Vec<String> {
         ["", "_barrel", "_flash", "_hand"].map(|part| format!("{stem}{part}.md3"))
     });
     let flying = FLYING_MODELS.into_iter().map(|(_, path)| path.to_string());
-    let wanted: BTreeSet<String> = characters.chain(guns).chain(flying).collect();
+    let items = ITEMS.into_iter().map(|(_, name)| item_file(name));
+    let wanted: BTreeSet<String> = characters.chain(guns).chain(flying).chain(items).collect();
     wanted.into_iter().collect()
 }
 
@@ -331,6 +387,10 @@ impl Library {
                 Some((weapon, gun))
             })
             .collect();
+        let items = ITEMS
+            .into_iter()
+            .filter_map(|(kind, name)| Some((kind, mesh(&item_file(name))?)))
+            .collect();
         let mut projectiles: BTreeMap<u32, Projectile> = FLYING_MODELS
             .into_iter()
             .filter_map(|(weapon, path)| Some((weapon, Projectile::Model(mesh(path)?))))
@@ -358,6 +418,7 @@ impl Library {
             textures: Vec::new(),
             characters,
             guns,
+            items,
             projectiles,
             explosions,
         };
@@ -395,7 +456,7 @@ impl Library {
                 .chain(&mut gun.flash)
                 .chain(&mut gun.hand)
         });
-        for mesh in characters.chain(guns) {
+        for mesh in characters.chain(guns).chain(self.items.values_mut()) {
             mesh.covers.iter_mut().for_each(renumber);
         }
         for projectile in self.projectiles.values_mut() {
@@ -431,6 +492,11 @@ impl Library {
     /// The model of a weapon.
     pub fn gun(&self, weapon: u32) -> Option<&Gun> {
         self.guns.get(&weapon)
+    }
+
+    /// The model of an item that is not a weapon.
+    pub fn item(&self, kind: u32) -> Option<&Mesh> {
+        self.items.get(&kind)
     }
 
     /// What a weapon shoots, if it can be seen flying.

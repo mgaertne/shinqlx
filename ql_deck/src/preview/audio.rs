@@ -12,7 +12,10 @@ pub(super) use announcer::{Announcer, announcements};
 pub(super) use bank::Bank;
 pub(crate) use bank::Clip;
 use glam::Vec3;
-use ql_sqx::scene::{Occurrence, Replay};
+use ql_sqx::{
+    Weapon,
+    scene::{Hum, HumSource, Occurrence, Replay},
+};
 pub(crate) use speaker::{Silent, Speaker, SpeakerOpener, loudspeaker, silent};
 
 use super::camera::{self, View};
@@ -26,6 +29,9 @@ const SHADOW: f32 = 0.7;
 /// A longer step of the time is a jump, whose sounds are not played.
 const LONGEST_STEP: f32 = 0.3;
 const MOST_AT_ONCE: usize = 16;
+const MOST_HUMS: usize = 8;
+/// Sounds that go on are kept below the others.
+const HUM_LOUDNESS: f32 = 0.6;
 
 /// A clip to play with its volume at each ear.
 #[derive(Debug, Clone)]
@@ -33,6 +39,13 @@ pub(crate) struct Voice {
     pub(crate) clip: Clip,
     pub(crate) left: f32,
     pub(crate) right: f32,
+}
+
+/// A clip that goes on, with what tells it apart from the others.
+#[derive(Debug, Clone)]
+pub(crate) struct Loop {
+    pub(crate) key: u16,
+    pub(crate) voice: Voice,
 }
 
 /// Where the sounds are heard from.
@@ -49,7 +62,11 @@ impl Listener {
         if occurrence.client.is_some() && occurrence.client == self.companion {
             return [1.0, 1.0];
         }
-        let towards = Vec3::from(occurrence.position) - self.view.eye;
+        self.hears_from(occurrence.position)
+    }
+
+    fn hears_from(&self, position: [f32; 3]) -> [f32; 2] {
+        let towards = Vec3::from(position) - self.view.eye;
         let volume = (1.0 - (towards.length() - NEAR) / REACH).clamp(0.0, 1.0);
         let right = camera::direction(0.0, self.view.yaw - 90.0).dot(towards.normalize_or_zero());
         [right, -right].map(|away| volume * (1.0 - SHADOW * away.max(0.0)))
@@ -69,8 +86,8 @@ pub(super) struct Clock {
 pub(super) enum Heard {
     /// Everything stops, like in a pause or after a jump.
     Silence,
-    /// These begin.
-    Voices(Vec<Voice>),
+    /// These begin, and these go on.
+    Sounds { voices: Vec<Voice>, hums: Vec<Loop> },
 }
 
 /// What there is to hear in a recording.
@@ -112,7 +129,8 @@ impl Ears {
         let volume = |voice: &Voice| voice.left + voice.right;
         voices.sort_by(|one, other| volume(other).total_cmp(&volume(one)));
         voices.truncate(MOST_AT_ONCE);
-        Heard::Voices(voices)
+        let hums = hums(score, listener, clock.time);
+        Heard::Sounds { voices, hums }
     }
 
     fn voice(
@@ -158,6 +176,43 @@ impl Ears {
     }
 }
 
+/// The file of a sound that goes on, without ending.
+fn hum_name(source: &HumSource) -> Option<&str> {
+    match source {
+        HumSource::Projectile(Weapon::RocketLauncher | Weapon::Bfg) => {
+            Some("sound/weapons/rocket/rockfly")
+        }
+        HumSource::Projectile(Weapon::Plasmagun) => Some("sound/weapons/plasma/lasfly"),
+        HumSource::Sound(name) => Some(cues::file_stem(name)),
+        _ => None,
+    }
+}
+
+/// The loudest of the sounds that go on at this time.
+fn hums(score: Score<'_>, listener: Listener, time: Duration) -> Vec<Loop> {
+    let mut heard: Vec<Loop> = score
+        .replay
+        .hums(time)
+        .iter()
+        .filter_map(|hum: &Hum| {
+            let clip = score.bank.get(hum_name(&hum.source)?)?;
+            let [left, right] = listener.hears_from(hum.position);
+            (left > 0.0 || right > 0.0).then(|| Loop {
+                key: hum.entity,
+                voice: Voice {
+                    clip: clip.clone(),
+                    left: left * HUM_LOUDNESS,
+                    right: right * HUM_LOUDNESS,
+                },
+            })
+        })
+        .collect();
+    let volume = |hum: &Loop| hum.voice.left + hum.voice.right;
+    heard.sort_by(|one, other| volume(other).total_cmp(&volume(one)));
+    heard.truncate(MOST_HUMS);
+    heard
+}
+
 /// The names of all sounds a recording and its announcer can ask for, in every voice.
 pub(super) fn wanted<'a>(
     replay: &'a Replay,
@@ -174,6 +229,16 @@ pub(super) fn wanted<'a>(
             cues::cue(occurrence, model.unwrap_or_default())
         })
         .flat_map(|cue| cue.names)
+        .chain(
+            replay
+                .sound_names()
+                .filter_map(|name| hum_name(&HumSource::Sound(name.into())).map(String::from)),
+        )
+        .chain(
+            [Weapon::RocketLauncher, Weapon::Plasmagun]
+                .into_iter()
+                .filter_map(|weapon| hum_name(&HumSource::Projectile(weapon)).map(String::from)),
+        )
         .flat_map(|name| {
             Announcer::ALL
                 .into_iter()

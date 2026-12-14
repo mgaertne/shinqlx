@@ -4,6 +4,7 @@ use alloc::{format, string::String};
 use core::time::Duration;
 
 use eframe::egui;
+use ql_sqx::scene::Pause;
 
 use super::moments::{Kind, Moment, Round};
 
@@ -23,12 +24,13 @@ pub(super) struct Bar<'a> {
     pub(super) time: Duration,
     pub(super) length: Duration,
     pub(super) rounds: &'a [Round],
+    pub(super) pauses: &'a [Pause],
     pub(super) moments: &'a [Moment<'a>],
     pub(super) section: Option<(Duration, Duration)>,
 }
 
 impl Bar<'_> {
-    /// What the pointer rests on: the nearest mark within `near`, else the round.
+    /// What the pointer rests on: the nearest mark within `near`, else the pause or round.
     fn tell(&self, time: Duration, near: Duration) -> String {
         let marked = self
             .moments
@@ -38,6 +40,10 @@ impl Bar<'_> {
             .min_by_key(|(distance, _)| *distance);
         if let Some((_, moment)) = marked {
             return format!("{}  {}", clock(moment.at), moment.text());
+        }
+        let paused = |pause: &Pause| (pause.from..=pause.to).contains(&time);
+        if self.pauses.iter().any(paused) {
+            return format!("{}  Pause", clock(time));
         }
         let round = self
             .rounds
@@ -69,6 +75,10 @@ impl Bar<'_> {
             let strength = if position % 2 == 0 { 0.16 } else { 0.08 };
             let shade = visuals.strong_text_color().gamma_multiply(strength);
             painter.rect_filled(between(round.from, round.to), 0.0, shade);
+        }
+        for pause in self.pauses {
+            let shade = visuals.warn_fg_color.gamma_multiply(0.35);
+            painter.rect_filled(between(pause.from, pause.to), 0.0, shade);
         }
         let passed = between(Duration::ZERO, self.time);
         painter.rect_filled(passed, 3.0, visuals.selection.bg_fill.gamma_multiply(0.6));
@@ -144,6 +154,7 @@ mod timeline_tests {
             time: Duration::ZERO,
             length: Duration::from_secs(100),
             rounds: &rounds,
+            pauses: &[],
             moments: &moments,
             section: None,
         };

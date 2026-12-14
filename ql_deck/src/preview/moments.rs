@@ -19,6 +19,7 @@ use super::{
 pub(super) struct Choice {
     pub(super) rounds: bool,
     pub(super) kills: bool,
+    pub(super) captures: bool,
     pub(super) requests: bool,
     pub(super) findings: bool,
 }
@@ -28,6 +29,7 @@ impl Default for Choice {
         Self {
             rounds: true,
             kills: true,
+            captures: true,
             requests: true,
             findings: true,
         }
@@ -41,6 +43,8 @@ pub(super) enum Kind {
     /// The countdown to a round, or its start if the recording does not hold the countdown.
     Round,
     RoundEnd,
+    /// A flag brought home.
+    Capture,
     /// A kill of the followed player.
     OwnKill,
     /// A death of the followed player.
@@ -64,6 +68,7 @@ impl Kind {
             Self::OwnKill => Some(Color32::from_rgb(80, 200, 100)),
             Self::OwnDeath => Some(Color32::from_rgb(235, 90, 80)),
             Self::Kill => None,
+            Self::Capture => Some(Color32::from_rgb(170, 220, 60)),
             Self::Request => Some(Color32::from_rgb(250, 210, 40)),
             Self::Finding => Some(Color32::from_rgb(60, 200, 200)),
             Self::Suspicion => Some(Color32::from_rgb(240, 70, 190)),
@@ -75,6 +80,7 @@ impl Kind {
         match self {
             Self::Request | Self::Match | Self::Suspicion => 0.0,
             Self::Round | Self::RoundEnd => 0.2,
+            Self::Capture => 0.1,
             Self::Finding => 0.35,
             Self::OwnKill | Self::OwnDeath => 0.5,
             Self::Kill => 0.65,
@@ -110,7 +116,8 @@ impl Moment<'_> {
     pub(super) fn target(&self) -> Duration {
         match self.kind {
             Kind::Match | Kind::Round | Kind::RoundEnd => self.at,
-            Kind::OwnKill
+            Kind::Capture
+            | Kind::OwnKill
             | Kind::OwnDeath
             | Kind::Kill
             | Kind::Request
@@ -149,6 +156,10 @@ fn describe(marker: &MarkerKind) -> Cow<'_, str> {
                 _ => format!("{victim} died{means}").into(),
             }
         }
+        MarkerKind::FlagCapture { team, name, .. } => match name {
+            Some(name) => format!("{name} captures for {team:?}").into(),
+            None => format!("{team:?} captures the flag").into(),
+        },
         MarkerKind::MatchCountdown => "Match countdown".into(),
         MarkerKind::MatchStart => "Match starts".into(),
         MarkerKind::RoundCountdown { number } => format!("Round {number} countdown").into(),
@@ -269,6 +280,7 @@ impl Choice {
         match kind {
             Kind::Match | Kind::Round | Kind::RoundEnd => self.rounds,
             Kind::OwnKill | Kind::OwnDeath | Kind::Kill => self.kills,
+            Kind::Capture => self.captures,
             Kind::Request => self.requests,
             Kind::Finding | Kind::Suspicion => self.findings,
         }
@@ -284,6 +296,7 @@ impl Choice {
         let ends_and_kills = markers.iter().filter_map(|marker| {
             let kind = match marker.kind {
                 MarkerKind::RoundEnd { .. } => Kind::RoundEnd,
+                MarkerKind::FlagCapture { .. } => Kind::Capture,
                 _ => kill_kind(&marker.kind, followed)?,
             };
             Some((marker, kind))

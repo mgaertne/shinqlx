@@ -145,9 +145,15 @@ fn item(kind: u32) -> Option<String> {
     Some(format!("sound/{name}"))
 }
 
+/// A name of a sound as the bank knows it: without ending and without a slash in front.
+pub(super) fn file_stem(name: &str) -> &str {
+    let name = name.strip_prefix('/').unwrap_or(name);
+    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
+}
+
 /// A sound the map or the server names. A name starting with `*` is meant in the voice of a player.
 fn named(model: &str, name: &str) -> Cue {
-    let name = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    let name = file_stem(name);
     name.strip_prefix('*')
         .map_or_else(|| Cue::of(name), |own| voice(model, own))
 }
@@ -268,6 +274,10 @@ mod cues_tests {
     #[case::hurt(Effect::Pain(30), &["sound/player/keel/pain50_1", "sound/player/sarge/pain50_1"])]
     #[case::pickup(Effect::Pickup(8), &["sound/items/m_health"])]
     #[case::map_sound(Effect::Sound("sound/world/bell.wav".into()), &["sound/world/bell"])]
+    #[case::slash_in_front(
+        Effect::Sound("/sound/world/fan4.wav".into()),
+        &["sound/world/fan4"]
+    )]
     #[case::own_voice(
         Effect::Sound("*falling1.wav".into()),
         &["sound/player/keel/falling1", "sound/player/sarge/falling1"]

@@ -4,7 +4,7 @@ use alloc::{boxed::Box, format, string::String, sync::Arc};
 use core::time::Duration;
 
 use eframe::egui;
-use ql_sqx::scene::Scene;
+use ql_sqx::scene::{Marker, MarkerKind, Scene};
 
 use super::{
     audio::{Clock, Ears, Heard, Listener, Silent, Speaker, SpeakerOpener},
@@ -73,7 +73,7 @@ fn moment_color(visuals: &egui::Visuals, kind: Kind) -> egui::Color32 {
 }
 
 /// Which color on the time line stands for what; kills are told apart while a player is followed.
-fn legend(ui: &mut egui::Ui, followed: bool) {
+fn legend(ui: &mut egui::Ui, followed: bool, captured: bool) {
     let kills: &[(Kind, &str)] = if followed {
         &[(Kind::OwnKill, "Frag"), (Kind::OwnDeath, "Death")]
     } else {
@@ -82,6 +82,7 @@ fn legend(ui: &mut egui::Ui, followed: bool) {
     let entries = [(Kind::Match, "Match"), (Kind::Round, "Countdown")]
         .into_iter()
         .chain([(Kind::RoundEnd, "Round end")])
+        .chain(captured.then_some((Kind::Capture, "Capture")))
         .chain(kills.iter().copied())
         .chain([
             (Kind::Request, "Request"),
@@ -229,8 +230,9 @@ impl Stage {
                     speaker.silence();
                 }
             }
-            Heard::Voices(voices) if voices.is_empty() => {}
-            Heard::Voices(voices) => {
+            Heard::Sounds { voices, hums }
+                if voices.is_empty() && hums.is_empty() && self.speaker.is_none() => {}
+            Heard::Sounds { voices, hums } => {
                 let speaker = self.speaker.get_or_insert_with(|| {
                     (self.open_speaker)().unwrap_or_else(|error| {
                         self.speaker_problem = Some(format!("No sound: {error}"));
@@ -240,6 +242,7 @@ impl Stage {
                 for voice in &voices {
                     speaker.play(voice, self.viewer.volume);
                 }
+                speaker.hum(&hums, self.viewer.volume);
             }
         }
     }
@@ -296,6 +299,9 @@ impl Stage {
         self.preferences.apply(&mut self.viewer, &mut self.known);
         let passed = Duration::from_secs_f32(ui.input(|input| input.stable_dt).max(0.0));
         self.viewer.playback.advance(passed);
+        if self.viewer.skip_pauses {
+            self.viewer.playback.skip_pause(self.loaded.replay.pauses());
+        }
         if self.viewer.playback.playing {
             ui.ctx().request_repaint();
         }
@@ -346,6 +352,7 @@ impl Stage {
             time: playback.time,
             length: playback.length,
             rounds: &rounds,
+            pauses: self.loaded.replay.pauses(),
             moments: &moments,
             section,
         };
@@ -375,6 +382,10 @@ impl Stage {
                     }
                 });
             named_choice(&speed.response, "Speed");
+            if !self.loaded.replay.pauses().is_empty() {
+                ui.checkbox(&mut self.viewer.skip_pauses, "Skip pauses")
+                    .on_hover_text("Playing jumps over timeouts and pauses");
+            }
             let markers = self.loaded.replay.markers();
             let previous = ui.button("Previous countdown");
             if hinted(previous, Action::PreviousCountdown).clicked() {
@@ -390,7 +401,7 @@ impl Stage {
                 self.viewer.jump_to_kill(markers, Way::Ahead);
             }
             ui.separator();
-            legend(ui, self.viewer.watched().is_some());
+            legend(ui, self.viewer.watched().is_some(), self.captured());
         });
         self.exporting.show(ui, &self.loaded, &mut self.viewer);
     }
@@ -477,13 +488,23 @@ impl Stage {
         }
     }
 
+    /// Whether a flag was ever brought home.
+    fn captured(&self) -> bool {
+        let captures = |marker: &Marker| matches!(marker.kind, MarkerKind::FlagCapture { .. });
+        self.loaded.replay.markers().iter().any(captures)
+    }
+
     /// The moments of the time line as a list, which follows the time of the recording.
     fn moment_list(&mut self, ui: &mut egui::Ui) {
+        let captured = self.captured();
         ui.horizontal_wrapped(|ui| {
             ui.strong("Moments");
             let choice = &mut self.viewer.choice;
             ui.checkbox(&mut choice.rounds, "Rounds");
             ui.checkbox(&mut choice.kills, "Kills");
+            if captured {
+                ui.checkbox(&mut choice.captures, "Captures");
+            }
             ui.checkbox(&mut choice.requests, "Requests");
             ui.checkbox(&mut choice.findings, "Findings")
                 .on_hover_text("What the review of the server noted for the admins");

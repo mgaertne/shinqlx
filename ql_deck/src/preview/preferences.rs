@@ -83,6 +83,7 @@ fn exchange(viewer: &mut Viewer, with: &mut Exchange<'_>) {
             viewer.camera = camera;
         }
     }
+    with.flag("skip-pauses", &mut viewer.skip_pauses);
     with.flag("follow-killer", &mut viewer.follow_killer);
     with.flag("follow-living", &mut viewer.follow_living);
     with.choice(
@@ -126,6 +127,7 @@ fn exchange(viewer: &mut Viewer, with: &mut Exchange<'_>) {
     with.flag("players-alive-first", &mut viewer.order.alive_first);
     with.flag("moments-rounds", &mut viewer.choice.rounds);
     with.flag("moments-kills", &mut viewer.choice.kills);
+    with.flag("moments-captures", &mut viewer.choice.captures);
     with.flag("moments-requests", &mut viewer.choice.requests);
     with.flag("moments-findings", &mut viewer.choice.findings);
     with.flag("chat", &mut viewer.talk.chat);

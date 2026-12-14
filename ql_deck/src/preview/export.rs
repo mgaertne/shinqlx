@@ -109,11 +109,13 @@ impl Script {
                 playing: true,
                 speed: self.plan.speed,
             };
-            if let Heard::Voices(voices) =
-                ears.follow(self.loaded.score(viewer.announcer), listener, clock)
-            {
-                for voice in &voices {
-                    mixer.begin(voice, viewer.volume);
+            match ears.follow(self.loaded.score(viewer.announcer), listener, clock) {
+                Heard::Silence => mixer.hum(&[], viewer.volume),
+                Heard::Sounds { voices, hums } => {
+                    for voice in &voices {
+                        mixer.begin(voice, viewer.volume);
+                    }
+                    mixer.hum(&hums, viewer.volume);
                 }
             }
             mixer.go_on(per_picture).map_err(ExportError::Io)?;

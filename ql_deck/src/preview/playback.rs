@@ -2,7 +2,12 @@
 
 use core::time::Duration;
 
+use ql_sqx::scene::Pause;
+
 pub(super) const SPEEDS: [f32; 6] = [0.1, 0.25, 0.5, 1.0, 2.0, 4.0];
+/// How much of a skipped pause is still played at its begin and before its end.
+const PAUSE_BEGIN: Duration = Duration::from_secs(1);
+const PAUSE_END: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Playback {
@@ -42,6 +47,16 @@ impl Playback {
         } else {
             self.time.saturating_add(distance)
         });
+    }
+
+    /// Jumps to the end of a pause while playing through one.
+    pub(super) fn skip_pause(&mut self, pauses: &[Pause]) {
+        let skipped = pauses.iter().find(|pause| {
+            self.time >= pause.from + PAUSE_BEGIN && self.time + PAUSE_END < pause.to
+        });
+        if let Some(pause) = skipped.filter(|_| self.playing) {
+            self.seek(pause.to - PAUSE_END);
+        }
     }
 
     /// Lets the time that has passed on the clock go by.
@@ -90,6 +105,32 @@ mod playback_tests {
         assert_eq!((playback.time, playback.playing), (SECOND * 10, false));
         playback.toggle();
         assert_eq!((playback.time, playback.playing), (Duration::ZERO, true));
+    }
+
+    #[test]
+    fn only_playing_jumps_over_the_middle_of_a_pause() {
+        let pauses = [Pause {
+            from: SECOND * 10,
+            to: SECOND * 60,
+        }];
+        let after = |seconds, playing| {
+            let mut playback = Playback::new(SECOND * 100);
+            playback.playing = playing;
+            playback.seek(SECOND * seconds);
+            playback.skip_pause(&pauses);
+            playback.time.as_secs()
+        };
+
+        assert_eq!(
+            [
+                after(10, true),
+                after(11, true),
+                after(40, true),
+                after(58, true),
+                after(40, false),
+            ],
+            [10, 58, 58, 58, 40]
+        );
     }
 
     #[test]

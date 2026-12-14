@@ -151,14 +151,16 @@ models or sounds are missing.
 * **Camera:** through the eyes of a player, behind a player ("Chase"), or free. Choose the player in the list. Dragging
   the picture or flying with the keys switches to the free camera.
 * **Textures:** the map with its textures and its light, as far as they are found (see below). Without the check mark
-  it is drawn in one color. The textures are the plain pictures: no animation, scrolling, reflections, fog or sky.
+  it is drawn in one color. Textures are drawn as the shader scripts of the game tell, with animation, scrolling,
+  reflections, moving surfaces and sky. Fog is left out.
 * **Models:** players with their animations, the weapons in their hands and lying around, your own weapon in first
   person, flying projectiles and their explosions. Players have the red or blue skin of their team, else the skin they
-  chose. Other items are coloured blocks. Without the check mark, or where a model is not found, players are blocks as
-  well.
+  chose. The items that lie around turn as in the game, without the glass around some of them. Without the check mark,
+  or where a model is not found, players and items are blocks.
 * **Sound:** weapons, hits, steps, jumps, voices, items, jump pads, teleporters and the sounds the server plays, quieter
-  with distance and from the side they come from. The followed player is heard from the middle. Sound is only played
-  while the recording runs; there are no sounds that go on, like those of flying rockets or of the map, and no music.
+  with distance and from the side they come from. The followed player is heard from the middle. Flying rockets, BFG
+  shots and plasma and the sounds the map lets go on, such as wind, water or fire, go on while they are there. Sound is
+  only played while the recording runs; there is no music.
 * **Announcer:** before every round that was counted down "Round begins in", "3", "2", "1" and "Fight", which ends as
   the round starts. "Announcer" chooses the voice of the game: standard, female or evil. Recordings do not hold these
   announcements; QL Deck adds them. Other announcements of the game, like those about the score, are not heard.
@@ -193,7 +195,10 @@ models or sounds are missing.
   transparent and shows it without textures.
 * **Time line:** click or drag to move through the recording. The rounds are shaded, and it marks the same moments as
   the list "Moments"; resting the pointer on a mark tells what it stands for.
-* **Moments:** the countdown to the match (orange), the countdowns (blue) and ends (violet) of rounds, the kills of
+* **Pauses:** timeouts and pauses of the game are shaded orange on the time line. "Skip pauses", offered when the
+  recording has any, lets playing jump over them; a video is exported with them.
+* **Moments:** the countdown to the match (orange), the countdowns (blue) and ends (violet) of rounds, flags brought home
+  with who carried them (light green), the kills of
   the followed player (green) and their deaths (red), or all kills with the free camera, and the requests to keep the
   recording (yellow) with their reasons, and the findings of the review of the server with the player and what was
   measured: suspicious ones (magenta) and the others (cyan). Where a recording holds no countdown, the start is listed
@@ -203,8 +208,11 @@ models or sounds are missing.
   lines and center prints. **Team chat and tells are hidden** until their check marks are set. Other messages sent to a
   single player, such as the answers of server plugins, are console lines and are shown. While a player is followed,
   only what reached them is listed, unless "Only the followed player's" is unchecked.
-* Railgun, machinegun and shotgun shots flash as a line along the view of the shooter to the first wall; the spread and
-  what was hit are not shown.
+* Railgun trails are those of the game and end where the shot hit a player or a wall.
+* Machinegun shots flash as a line along the view of the shooter to the first wall; the spread and what was hit are not
+  shown.
+* Shotgun blasts flash as a line for each of the twenty pellets, as the server traces them, with a mark where one meets a
+  wall. Players do not stop the lines.
 * **Remembered options:** the camera, "Picture and sound", the check marks of the player list, the moments and the
   messages, including team chat and tells, are the same in all previews and are kept in `settings.toml` for the next
   start. The free camera is not remembered, nor are the followed player, the speed and the marked section. Changes in

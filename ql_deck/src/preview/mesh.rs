@@ -6,7 +6,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use ql_sqx::{
     Team, Weapon,
-    scene::{Player, Scene, Shot},
+    scene::{Blast, Player, RailTrail, Scene, Shot},
 };
 
 use super::{
@@ -36,6 +36,8 @@ const CORPSE: [u8; 4] = [90, 90, 90, 255];
 const GLANCE: f32 = 96.0;
 const LIGHTNING_RANGE: f32 = 768.0;
 const FARTHEST_SHOT: f32 = 8192.0;
+/// Half the size of the mark where a pellet hits.
+const PELLET_MARK: f32 = 2.0;
 
 #[must_use]
 pub(super) fn team_color(team: Team) -> [u8; 4] {
@@ -247,6 +249,12 @@ impl Drawing<'_> {
         for shot in &scene.shots {
             self.shot(&mut shapes.solid, shot);
         }
+        for blast in &scene.blasts {
+            self.blast(&mut shapes.solid, blast);
+        }
+        for rail in &scene.rails {
+            self.rail(&mut shapes.solid, rail);
+        }
         for mover in scene.movers.iter().filter(|_| self.plain_movers) {
             if let Some(model) = self.geometry.models.get(mover.model as usize)
                 && mover.model > 0
@@ -317,11 +325,34 @@ impl Drawing<'_> {
         }
     }
 
+    fn rail(&self, into: &mut Vec<Corner>, rail: &RailTrail) {
+        let width = 4.0 * (1.0 - rail.age) + 0.5;
+        let color = weapon_color(Some(Weapon::Railgun));
+        beam(into, rail.from.into(), rail.to.into(), width, color);
+    }
+
+    /// A thin line for every pellet, with a mark where it meets a wall.
+    fn blast(&self, into: &mut Vec<Corner>, blast: &Blast) {
+        let muzzle = Vec3::from(blast.from);
+        let color = weapon_color(Some(Weapon::Shotgun));
+        let width = 1.0 * (1.0 - blast.age) + 0.25;
+        for towards in blast.pellets.map(Vec3::from) {
+            let hit = self
+                .walls
+                .first_hit(muzzle.into(), towards.into(), FARTHEST_SHOT);
+            let end = muzzle + towards * hit.unwrap_or(FARTHEST_SHOT);
+            beam(into, muzzle - Vec3::Z * 6.0, end, width, color);
+            if hit.is_some() {
+                cube(into, end, PELLET_MARK, color);
+            }
+        }
+    }
+
     fn shot(&self, into: &mut Vec<Corner>, shot: &Shot) {
         let range = match shot.weapon {
-            Some(Weapon::Railgun | Weapon::Machinegun | Weapon::HeavyMachinegun) => FARTHEST_SHOT,
-            Some(Weapon::Shotgun) => 1024.0,
-            // Projectiles are drawn where they fly, the lightning while it flashes.
+            Some(Weapon::Machinegun | Weapon::HeavyMachinegun) => FARTHEST_SHOT,
+            // Projectiles are drawn where they fly, the lightning while it flashes, the pellets of
+            // the shotgun as blasts and the railgun as the trails of the game.
             _ => return,
         };
         let eye = Vec3::from(shot.from);
@@ -421,6 +452,37 @@ mod mesh_tests {
 
         assert!(farthest(&drawn(None).solid) < 100.0);
         assert!((farthest(&drawn(Some(0)).solid) - 100.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn every_pellet_of_a_blast_ends_at_the_wall_with_a_mark() {
+        let geometry = wall_at_100();
+        let walls = walls_of(&geometry);
+        let scene = Scene {
+            blasts: vec![Blast {
+                from: [0.0; 3],
+                pellets: [[1.0, 0.0, 0.0]; 20],
+                age: 0.0,
+            }],
+            ..Scene::default()
+        };
+
+        let solid = Drawing {
+            geometry: &geometry,
+            walls: &walls,
+            eyes_of: None,
+            aim_of: None,
+            view_directions: false,
+            plain_movers: true,
+            models: None,
+            view: View::default(),
+        }
+        .shapes(&scene)
+        .solid;
+
+        // Twelve corners of a line and 36 of a mark for each pellet.
+        assert_eq!(solid.len(), 20 * (12 + 36));
+        assert!((farthest(&solid) - 100.0).abs() < 2.0 * PELLET_MARK);
     }
 
     #[test]

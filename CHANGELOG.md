@@ -190,7 +190,7 @@ Changes since 0.9.1.
   Pageant work.
 * A recording can be previewed in three dimensions: the map with its textures and light, the animated player models
   with names and view directions, which can be switched off, weapons, projectiles, explosions and items, with sound, and a camera that follows a
-  player or flies freely. It begins with the countdown to the match. A time line and a list beside the picture mark the
+  player or flies freely. Shotgun blasts show the way of every pellet, railgun trails are those of the game, lying items have their models, flags brought home are moments, rockets, plasma and the map are heard as long as they are there, and pauses of the game are marked and can be skipped. It begins with the countdown to the match. A time line and a list beside the picture mark the
   countdowns to the match and the rounds, the ends of the rounds, kills and requests. Below the picture the chat, console lines and center prints appear as the recording runs;
   team chat and tells only on request. Maps, textures, models and sounds come from a chosen folder with the game or
   `.pk3` files, or are fetched from the server over SSH. The players can be listed by team and by whether they are

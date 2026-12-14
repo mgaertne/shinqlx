@@ -76,6 +76,8 @@ pub(super) enum Way {
 #[derive(Debug, Clone)]
 pub(super) struct Viewer {
     pub(super) playback: Playback,
+    /// Whether playing jumps over the pauses of the game.
+    pub(super) skip_pauses: bool,
     pub(super) camera: Camera,
     pub(super) followed: Option<u8>,
     /// Whether the view goes to the killer after the followed player died.
@@ -140,6 +142,7 @@ impl Viewer {
         });
         Self {
             playback: Playback::new(length),
+            skip_pauses: false,
             camera: Camera::Eyes,
             followed: first.players.first().map(|player| player.client),
             follow_killer: false,
