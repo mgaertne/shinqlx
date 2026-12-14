@@ -37,6 +37,10 @@ struct Search<'a> {
 /// The loader lists the program first and without a name, so its path comes from the system.
 #[cfg(target_os = "linux")]
 pub(crate) fn find_module(file_name: &str) -> Option<LoadedModule> {
+    // Miri has no `dl_iterate_phdr`, and there is no engine to find under it.
+    if cfg!(miri) {
+        return None;
+    }
     let mut search = Search {
         file_name,
         visited: 0,
