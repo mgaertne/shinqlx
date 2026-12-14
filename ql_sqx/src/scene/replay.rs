@@ -8,13 +8,14 @@ use crate::{
     ArchiveError, ArchiveReader, MeansOfDeath, Team, Trajectory, Weapon,
     scene::{
         actors::{
-            ActivePowerup, Animation, Armament, Item, Missile, Mover, Player, Powerup, Scene, Shot,
-            Spectating,
+            ActivePowerup, Animation, Armament, Blast, Hum, HumSource, Item, Missile, Mover,
+            Player, Powerup, RailTrail, Scene, Shot, Spectating,
         },
         ammunition::Ammunition,
         effect::Occurrence,
         message::Message,
-        reader::{self, Fired, Identities, Identity, Moment, Moving, Sample, Since},
+        reader::{self, Fired, Identities, Identity, Moment, Moving, Rail, Sample, Since, Timed},
+        shotgun::Aim,
     },
 };
 
@@ -22,6 +23,8 @@ use crate::{
 const SHOT_LASTS: u32 = 400;
 /// How long the scenes name what happened.
 const RECENT: Duration = Duration::from_secs(1);
+/// How long after a frame things are moved on without a next one, in milliseconds.
+const RECENT_FRAME: u32 = 100;
 
 /// What happened.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +42,15 @@ pub enum MarkerKind {
         killer_client: Option<u8>,
         /// How, `None` for a way that is not known.
         means: Option<MeansOfDeath>,
+    },
+    /// A flag was brought home.
+    FlagCapture {
+        /// The team that scores.
+        team: Team,
+        /// The client number of who carried the flag, if the recording tells.
+        client: Option<u8>,
+        /// The name of the carrier.
+        name: Option<String>,
     },
     /// The next round of a round based game is announced.
     RoundCountdown {
@@ -70,6 +82,15 @@ pub struct Marker {
     pub kind: MarkerKind,
 }
 
+/// A time in which the game was paused, by a timeout or by an admin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pause {
+    /// The time since the begin of the recording it starts at.
+    pub from: Duration,
+    /// When the game goes on, after the countdown that ends the pause.
+    pub to: Duration,
+}
+
 /// A recording, ready to give the scene of any time.
 #[derive(Debug, Default)]
 pub struct Replay {
@@ -77,7 +98,12 @@ pub struct Replay {
     pub(crate) moments: Vec<Moment>,
     pub(crate) identities: Identities,
     pub(crate) shots: Vec<Fired>,
+    pub(crate) blasts: Vec<Timed<Aim>>,
+    pub(crate) rails: Vec<Timed<Rail>>,
     pub(crate) markers: Vec<Marker>,
+    pub(crate) pauses: Vec<Pause>,
+    /// The sound names by their numbers.
+    pub(crate) sounds: BTreeMap<u32, String>,
     pub(crate) messages: Vec<Message>,
     pub(crate) occurrences: Vec<Occurrence>,
     pub(crate) ammunition: Ammunition,
@@ -128,6 +154,16 @@ fn speed(trajectory: &Trajectory, time: i32) -> [f32; 3] {
     core::array::from_fn(|axis| (next[axis] - now[axis]) * (1000 / MOMENT) as f32)
 }
 
+/// What happened shortly before `at`, the latest first, with its age from 0 to 1.
+fn recent<T>(list: &[Timed<T>], at: u32) -> impl Iterator<Item = (&T, f32)> {
+    let end = list.partition_point(|timed| timed.at <= at);
+    list[..end]
+        .iter()
+        .rev()
+        .take_while(move |timed| at - timed.at < SHOT_LASTS)
+        .map(move |timed| (&timed.what, (at - timed.at) as f32 / SHOT_LASTS as f32))
+}
+
 fn milliseconds(time: Duration) -> u32 {
     u32::try_from(time.as_millis()).unwrap_or(u32::MAX)
 }
@@ -160,6 +196,42 @@ impl Replay {
     #[must_use]
     pub fn markers(&self) -> &[Marker] {
         &self.markers
+    }
+
+    /// The names of the sounds the map and the server can let go on somewhere.
+    pub fn sound_names(&self) -> impl Iterator<Item = &str> {
+        self.sounds.values().map(String::as_str)
+    }
+
+    /// The sounds that go on at `time` after the begin.
+    #[must_use]
+    pub fn hums(&self, time: Duration) -> Vec<Hum> {
+        let at = milliseconds(time);
+        let Some(moment) = self.moments.get(self.position(at)) else {
+            return Vec::new();
+        };
+        let passed = at.saturating_sub(moment.at).min(RECENT_FRAME);
+        let server_time = moment.server_time.saturating_add(passed.cast_signed());
+        let hum = |moving: &Moving, source| Hum {
+            entity: moving.entity,
+            source,
+            position: moving.trajectory.at(server_time),
+        };
+        let flying = moment.missiles.iter().filter_map(|missile| {
+            let weapon = Weapon::from_number(missile.what)?;
+            Some(hum(missile, HumSource::Projectile(weapon)))
+        });
+        let placed = moment.sounding.iter().filter_map(|sounding| {
+            let name = self.sounds.get(&sounding.what)?;
+            Some(hum(sounding, HumSource::Sound(name.clone())))
+        });
+        flying.chain(placed).collect()
+    }
+
+    /// The pauses of the game, in the order of time.
+    #[must_use]
+    pub fn pauses(&self) -> &[Pause] {
+        &self.pauses
     }
 
     /// What the server told the players, in the order of time.
@@ -284,6 +356,8 @@ impl Replay {
                 })
                 .collect(),
             shots: self.shots_before(at),
+            blasts: self.blasts_before(at),
+            rails: self.rails_before(at),
             at: time,
             recent: self.occurrences(time.saturating_sub(RECENT), time).to_vec(),
         }
@@ -360,6 +434,26 @@ impl Replay {
                     ammo,
                     full_ammo: self.ammunition.full(weapon, &self.meta),
                 })
+            })
+            .collect()
+    }
+
+    fn blasts_before(&self, at: u32) -> Vec<Blast> {
+        recent(&self.blasts, at)
+            .map(|(aim, age)| Blast {
+                from: aim.from,
+                pellets: aim.pellets(),
+                age,
+            })
+            .collect()
+    }
+
+    fn rails_before(&self, at: u32) -> Vec<RailTrail> {
+        recent(&self.rails, at)
+            .map(|(rail, age)| RailTrail {
+                from: rail.from,
+                to: rail.to,
+                age,
             })
             .collect()
     }
@@ -573,6 +667,47 @@ mod replay_tests {
         assert_eq!(shots(100).len(), 1);
         assert_eq!(shots(100)[0].from, [0.0, 0.0, 26.0]);
         assert_eq!(shots(u64::from(SHOT_LASTS)), []);
+    }
+
+    #[test]
+    fn shotgun_blasts_stay_for_a_moment() {
+        let mut replay = replay(sample(0, 0.0, 0.0, false));
+        replay.blasts.push(Timed {
+            at: 0,
+            what: Aim::default(),
+        });
+        let blasts = |at| replay.scene(Duration::from_millis(at)).blasts.len();
+
+        assert_eq!((blasts(100), blasts(u64::from(SHOT_LASTS))), (1, 0));
+    }
+
+    #[test]
+    fn rockets_and_named_sounds_go_on_while_they_are_there() {
+        let mut replay = replay(sample(0, 0.0, 0.0, false));
+        let moving = |entity, what| Moving {
+            entity,
+            what,
+            trajectory: crate::EntityState::default().trajectory(),
+        };
+        let rocket = Weapon::RocketLauncher.number();
+        replay.moments[0].missiles.push(moving(70, rocket));
+        replay.moments[0].sounding.push(moving(71, 3));
+        replay.moments[0].sounding.push(moving(72, 4));
+        replay.sounds.insert(3, "sound/world/hum.wav".into());
+
+        let heard: Vec<_> = replay
+            .hums(Duration::ZERO)
+            .into_iter()
+            .map(|hum| (hum.entity, hum.source))
+            .collect();
+
+        assert_eq!(
+            heard,
+            [
+                (70, HumSource::Projectile(Weapon::RocketLauncher)),
+                (71, HumSource::Sound("sound/world/hum.wav".into())),
+            ]
+        );
     }
 
     #[test]

@@ -179,6 +179,11 @@ fn effect(event: u32, detail: u32, weapon: Option<Weapon>) -> Option<Effect> {
 }
 
 impl Effects {
+    /// The sound names the recording has told, by their numbers.
+    pub(crate) fn sounds(&self) -> &BTreeMap<u32, String> {
+        &self.sounds
+    }
+
     pub(crate) fn configstring(&mut self, index: u16, value: &[u8]) {
         let Some(number) = u32::from(index)
             .checked_sub(CS_SOUNDS)

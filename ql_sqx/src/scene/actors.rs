@@ -3,7 +3,10 @@
 use alloc::{string::String, vec::Vec};
 use core::time::Duration;
 
-use crate::{Team, Weapon, scene::effect::Occurrence};
+use crate::{
+    Team, Weapon,
+    scene::{effect::Occurrence, shotgun::PELLETS},
+};
 
 /// An animation of a player model and how long it has been running.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -193,6 +196,49 @@ pub struct Shot {
     pub age: f32,
 }
 
+/// A shotgun blast that was fired a moment ago.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Blast {
+    /// The muzzle.
+    pub from: [f32; 3],
+    /// The directions of the pellets, each of length 1.
+    pub pellets: [[f32; 3]; PELLETS],
+    /// How long ago, from 0 for now to 1 for about to be forgotten.
+    pub age: f32,
+}
+
+/// The trail of a railgun shot that was fired a moment ago.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RailTrail {
+    /// Where it starts, a little beside the eyes.
+    pub from: [f32; 3],
+    /// Where it hit a player or a wall.
+    pub to: [f32; 3],
+    /// How long ago, from 0 for now to 1 for about to be forgotten.
+    pub age: f32,
+}
+
+/// What makes a sound that goes on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum HumSource {
+    /// A projectile of this weapon in flight.
+    Projectile(Weapon),
+    /// A sound of this name, which the map or the server has put somewhere.
+    Sound(String),
+}
+
+/// A sound that goes on as long as what makes it is there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hum {
+    /// The number of the entity that makes it, which tells two equal sounds apart.
+    pub entity: u16,
+    /// What makes it.
+    pub source: HumSource,
+    /// Where it is.
+    pub position: [f32; 3],
+}
+
 /// Everything that is there at one moment.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Scene {
@@ -208,6 +254,10 @@ pub struct Scene {
     pub movers: Vec<Mover>,
     /// The shots of the last moments.
     pub shots: Vec<Shot>,
+    /// The shotgun blasts of the last moments.
+    pub blasts: Vec<Blast>,
+    /// The railgun trails of the last moments.
+    pub rails: Vec<RailTrail>,
     /// The time since the begin of the recording.
     pub at: Duration,
     /// What happened in the last second.

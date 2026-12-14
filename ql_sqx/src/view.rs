@@ -280,6 +280,12 @@ impl EntityState {
     );
 
     entity_value!(
+        /// The number of the sound that goes on as long as the entity is there, `0` without one.
+        loop_sound,
+        "loopSound"
+    );
+
+    entity_value!(
         /// The model, which for an item tells which one it is.
         model_index,
         "modelindex"

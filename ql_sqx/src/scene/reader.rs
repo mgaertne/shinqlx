@@ -10,23 +10,35 @@ use core::time::Duration;
 use std::io::Read;
 
 use crate::{
-    ArchiveError, ArchiveReader, EntityKind, Event, Frame, GameEvent, Happening, PlayerState,
-    Record, Team, Timeline, Trajectory, Warmup, Weapon,
+    ArchiveError, ArchiveReader, EntityKind, EntityState, Event, Frame, GameEvent, Happening,
+    PlayerState, Record, Team, Timeline, Trajectory, Warmup, Weapon,
     clock::Clock,
     events,
     scene::{
         actors::Powerup,
         effect::Effects,
         message::Messages,
-        replay::{Marker, MarkerKind, Replay},
+        passing::Passing,
+        replay::{Marker, MarkerKind, Pause, Replay},
+        shotgun::{Aim, EVENT_SHOTGUN},
     },
     state::ARRAY_LENGTH,
 };
 
 const CS_SERVERINFO: u16 = 0;
+/// The number the game gives the event of a rail trail.
+const EVENT_RAIL_TRAIL: u32 = 50;
+/// The number the game gives a sound all teams hear, like that of a capture.
+const EVENT_TEAM_SOUND: u32 = 44;
+/// The power-ups that are flags, by the numbers of the game.
+const RED_FLAG: usize = 1;
+const BLUE_FLAG: usize = 2;
+const NEUTRAL_FLAG: usize = 3;
 /// The number the game gives Quad Damage, the first of the power-ups.
 const FIRST_POWERUP: usize = 4;
 const CS_PLAYERS: u16 = 529;
+/// Holds the server time the running pause of the game began at.
+const CS_PAUSE_START: u16 = 669;
 const CLIENTS: u16 = 64;
 const EF_DEAD: u32 = 1;
 const EF_TELEPORT: u32 = 4;
@@ -73,7 +85,8 @@ pub(crate) struct Since {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Moving {
-    /// The weapon of a projectile, the model of a mover.
+    pub(crate) entity: u16,
+    /// The weapon of a projectile, the model of a mover, the number of a sound.
     pub(crate) what: u32,
     pub(crate) trajectory: Trajectory,
 }
@@ -89,6 +102,8 @@ pub(crate) struct Moment {
     pub(crate) watching: Vec<u8>,
     pub(crate) missiles: Vec<Moving>,
     pub(crate) movers: Vec<Moving>,
+    /// The entities that make a sound that goes on.
+    pub(crate) sounding: Vec<Moving>,
     pub(crate) items: Vec<(u32, [f32; 3])>,
 }
 
@@ -110,6 +125,29 @@ pub(crate) struct Fired {
     pub(crate) shot: crate::Shot,
 }
 
+/// Something and the time since the begin of the recording it happened at.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Timed<T> {
+    pub(crate) at: u32,
+    pub(crate) what: T,
+}
+
+/// The ends of a rail trail.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Rail {
+    pub(crate) from: [f32; 3],
+    pub(crate) to: [f32; 3],
+}
+
+impl Rail {
+    fn of(state: &EntityState) -> Self {
+        Self {
+            from: state.second_origin(),
+            to: state.trajectory().base,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Reading {
     replay: Replay,
@@ -121,6 +159,13 @@ struct Reading {
     /// The number and start of the round that was announced last.
     announced: Option<(u32, i32)>,
     effects: Effects,
+    blasts: Passing<Aim>,
+    rails: Passing<Rail>,
+    team_sounds: Passing<u32>,
+    /// Who carried each flag last, by the number of its power-up.
+    carriers: [Option<u8>; NEUTRAL_FLAG + 1],
+    /// When the running pause began.
+    paused: Option<Duration>,
     animations: BTreeMap<u8, [Since; 2]>,
     /// The weapon every client holds and since when.
     hands: BTreeMap<u8, (Option<Weapon>, u32)>,
@@ -135,6 +180,8 @@ pub(crate) fn read<R: Read>(mut recording: ArchiveReader<R>) -> Result<Replay, A
             reading.event(event);
         }
     }
+    reading.pause_ends();
+    reading.replay.sounds = reading.effects.sounds().clone();
     reading.replay.messages = reading.messages.list;
     reading.replay.occurrences = reading.effects.list;
     Ok(reading.replay)
@@ -172,6 +219,13 @@ impl Reading {
 
     fn configstring(&mut self, index: u16, value: &[u8]) {
         self.effects.configstring(index, value);
+        if index == CS_PAUSE_START {
+            if matches!(value, b"" | b"0") {
+                self.pause_ends();
+            } else {
+                self.paused.get_or_insert(self.clock.now());
+            }
+        }
         if index == CS_SERVERINFO {
             self.replay.ammunition.game_type = core::str::from_utf8(value)
                 .ok()
@@ -211,13 +265,27 @@ impl Reading {
         }
     }
 
+    fn pause_ends(&mut self) {
+        if let Some(from) = self.paused.take() {
+            let to = self.clock.now();
+            self.replay.pauses.push(Pause { from, to });
+        }
+    }
+
     fn frame(&mut self, frame: &Frame) {
         self.at = self.clock.frame(frame.server_time);
         let at = self.clock.now();
         self.effects.frame(at, frame);
+        for what in self.blasts.begun(frame, EVENT_SHOTGUN, Aim::of) {
+            self.replay.blasts.push(Timed { at: self.at, what });
+        }
+        for what in self.rails.begun(frame, EVENT_RAIL_TRAIL, Rail::of) {
+            self.replay.rails.push(Timed { at: self.at, what });
+        }
         for (_, state) in &frame.players {
             self.replay.ammunition.carried(&state.ammo);
         }
+        self.flags(frame);
         let mut moment = Moment {
             at: self.at,
             server_time: frame.server_time,
@@ -248,9 +316,14 @@ impl Reading {
             let state = &entity.state;
             let hidden = state.flags() & EF_NO_DRAW != 0;
             let moving = |what| Moving {
+                entity: state.number,
                 what,
                 trajectory: state.trajectory(),
             };
+            // Missiles hum by their weapon.
+            if state.loop_sound() > 0 && state.kind() != EntityKind::Missile {
+                moment.sounding.push(moving(state.loop_sound()));
+            }
             match state.kind() {
                 EntityKind::Missile if !hidden => moment
                     .missiles
@@ -265,6 +338,37 @@ impl Reading {
             }
         }
         self.replay.moments.push(moment);
+    }
+
+    /// Marks the captures and notes who carries the flags.
+    fn flags(&mut self, frame: &Frame) {
+        let sounds = self
+            .team_sounds
+            .begun(frame, EVENT_TEAM_SOUND, EntityState::event_parameter);
+        for sound in sounds {
+            let (team, taken) = match sound {
+                0 => (Team::Red, BLUE_FLAG),
+                1 => (Team::Blue, RED_FLAG),
+                _ => continue,
+            };
+            let client = self.carriers[taken].or(self.carriers[NEUTRAL_FLAG]);
+            self.carriers = Default::default();
+            let name = client.map(|client| self.name(client));
+            self.replay.markers.push(Marker {
+                at: self.clock.now(),
+                kind: MarkerKind::FlagCapture { team, client, name },
+            });
+        }
+        for (client, state) in &frame.players {
+            if state.client_number() != i32::from(*client) {
+                continue;
+            }
+            for flag in [RED_FLAG, BLUE_FLAG, NEUTRAL_FLAG] {
+                if state.powerups[flag] != 0 {
+                    self.carriers[flag] = Some(*client);
+                }
+            }
+        }
     }
 
     fn armed(&mut self, client: u8, weapon: Option<Weapon>) -> u32 {
@@ -371,6 +475,82 @@ mod reader_tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn pauses_last_until_the_game_goes_on_or_the_recording_ends() {
+        let mut reading = Reading::default();
+        let mut at = |server_time, value: &[u8]| {
+            reading.clock.frame(server_time);
+            reading.configstring(CS_PAUSE_START, value);
+        };
+
+        at(0, b"0");
+        at(1000, b"1000");
+        at(1500, b"1000");
+        at(2000, b"");
+        at(3000, b"3000");
+        reading.clock.frame(3500);
+        reading.pause_ends();
+
+        let second = Duration::from_secs(1);
+        assert_eq!(
+            reading.replay.pauses,
+            [
+                Pause {
+                    from: second,
+                    to: second * 2,
+                },
+                Pause {
+                    from: second * 3,
+                    to: Duration::from_millis(3500),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_capture_is_credited_to_who_carried_the_other_flag() {
+        let carrier = |powerup: usize| {
+            let mut state = PlayerState::default();
+            state.fields[crate::fields::player_field("clientNum")] = 3;
+            state.powerups[powerup] = i32::MAX;
+            (3, state)
+        };
+        let mut captured = EntityState {
+            number: 80,
+            ..EntityState::default()
+        };
+        captured.fields[crate::fields::entity_field("eType")] = 13 + EVENT_TEAM_SOUND;
+        captured.fields[crate::fields::entity_field("eventParm")] = 1;
+        let mut reading = Reading::default();
+
+        reading.flags(&Frame {
+            players: vec![carrier(RED_FLAG)],
+            ..Frame::default()
+        });
+        reading.flags(&Frame {
+            entities: vec![crate::CapturedEntity {
+                state: captured,
+                visibility: crate::Visibility::Everyone,
+            }],
+            ..Frame::default()
+        });
+
+        let marked: Vec<_> = reading
+            .replay
+            .markers
+            .into_iter()
+            .map(|marker| marker.kind)
+            .collect();
+        assert_eq!(
+            marked,
+            [MarkerKind::FlagCapture {
+                team: Team::Blue,
+                client: Some(3),
+                name: Some(String::new()),
+            }]
+        );
+    }
 
     #[test]
     fn every_countdown_is_marked_once() {

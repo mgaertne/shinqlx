@@ -7,13 +7,15 @@ mod ammunition;
 mod arena_tests;
 mod effect;
 mod message;
+mod passing;
 mod reader;
 mod replay;
+mod shotgun;
 
 pub use actors::{
-    ActivePowerup, Animation, Armament, Item, Missile, Mover, Player, Powerup, Scene, Shot,
-    Spectating,
+    ActivePowerup, Animation, Armament, Blast, Hum, HumSource, Item, Missile, Mover, Player,
+    Powerup, RailTrail, Scene, Shot, Spectating,
 };
 pub use effect::{Effect, Fall, Ground, Occurrence, Surface};
 pub use message::{Message, MessageKind, Recipients};
-pub use replay::{Marker, MarkerKind, Replay};
+pub use replay::{Marker, MarkerKind, Pause, Replay};
