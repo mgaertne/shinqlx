@@ -6,6 +6,7 @@ use alloc::{
     rc::Rc,
     string::{String, ToString},
     sync::Arc,
+    vec::Vec,
 };
 use core::time::Duration;
 use std::{io, path::PathBuf};
@@ -18,6 +19,7 @@ use super::{
     export::{Export, ExportError, Finder, Finding, Plan, Quality, Script},
     export_dialog::{self, Answer, Draft, Format},
     load::{Loaded, PreviewRequest},
+    playback,
     talk::Talk,
     timeline,
     viewer::Viewer,
@@ -241,7 +243,14 @@ impl ExportBar {
         let program = program.clone();
         let folder = self.pick("Folder for the video")?;
         let draft = self.draft.take()?;
+        let left_out = if draft.viewer.skip_pauses {
+            let pauses = loaded.replay.pauses().iter();
+            pauses.filter_map(playback::left_out).collect()
+        } else {
+            Vec::new()
+        };
         let plan = Plan {
+            left_out,
             from: draft.from,
             to: draft.to,
             speed: draft.viewer.playback.speed,

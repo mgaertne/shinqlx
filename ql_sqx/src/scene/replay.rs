@@ -16,6 +16,7 @@ use crate::{
         message::Message,
         reader::{self, Fired, Identities, Identity, Moment, Moving, Rail, Sample, Since, Timed},
         shotgun::Aim,
+        standing::{Book, Standing},
     },
 };
 
@@ -102,6 +103,8 @@ pub struct Replay {
     pub(crate) rails: Vec<Timed<Rail>>,
     pub(crate) markers: Vec<Marker>,
     pub(crate) pauses: Vec<Pause>,
+    /// The score and the clock, whenever they changed.
+    pub(crate) standings: Vec<Timed<Book>>,
     /// The sound names by their numbers.
     pub(crate) sounds: BTreeMap<u32, String>,
     pub(crate) messages: Vec<Message>,
@@ -360,7 +363,14 @@ impl Replay {
             rails: self.rails_before(at),
             at: time,
             recent: self.occurrences(time.saturating_sub(RECENT), time).to_vec(),
+            standing: self.standing(at, server_time),
         }
+    }
+
+    fn standing(&self, at: u32, server_time: i32) -> Option<Standing> {
+        let told = self.standings.partition_point(|timed| timed.at <= at);
+        let latest = self.standings[..told].last()?;
+        Some(latest.what.at(server_time))
     }
 
     fn spectating(&self, client: u8, at: u32) -> Option<Spectating> {

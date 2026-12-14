@@ -9,6 +9,13 @@ pub(super) const SPEEDS: [f32; 6] = [0.1, 0.25, 0.5, 1.0, 2.0, 4.0];
 const PAUSE_BEGIN: Duration = Duration::from_secs(1);
 const PAUSE_END: Duration = Duration::from_secs(2);
 
+/// The part of a pause that skipping leaves out, `None` for a short one.
+pub(super) fn left_out(pause: &Pause) -> Option<(Duration, Duration)> {
+    let from = pause.from + PAUSE_BEGIN;
+    let to = pause.to.saturating_sub(PAUSE_END);
+    (from < to).then_some((from, to))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Playback {
     pub(super) time: Duration,
@@ -51,11 +58,12 @@ impl Playback {
 
     /// Jumps to the end of a pause while playing through one.
     pub(super) fn skip_pause(&mut self, pauses: &[Pause]) {
-        let skipped = pauses.iter().find(|pause| {
-            self.time >= pause.from + PAUSE_BEGIN && self.time + PAUSE_END < pause.to
-        });
-        if let Some(pause) = skipped.filter(|_| self.playing) {
-            self.seek(pause.to - PAUSE_END);
+        let skipped = pauses
+            .iter()
+            .filter_map(left_out)
+            .find(|&(from, to)| self.time >= from && self.time < to);
+        if let Some((_, to)) = skipped.filter(|_| self.playing) {
+            self.seek(to);
         }
     }
 

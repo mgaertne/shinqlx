@@ -1,6 +1,6 @@
 //! Which moments of a recording the pictures of a video show, and how large they are.
 
-use alloc::format;
+use alloc::{format, vec::Vec};
 use core::time::Duration;
 use std::path::{Path, PathBuf};
 
@@ -35,8 +35,10 @@ impl Default for Quality {
 }
 
 /// A section of a recording, played at a speed.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Plan {
+    /// The parts of the section the video leaves out, in the order of time and apart.
+    pub(crate) left_out: Vec<(Duration, Duration)>,
     pub(crate) from: Duration,
     pub(crate) to: Duration,
     pub(crate) speed: f32,
@@ -45,7 +47,13 @@ pub(crate) struct Plan {
 
 impl Plan {
     pub(super) fn pictures(&self) -> u32 {
-        let shown = self.to.saturating_sub(self.from).as_secs_f64() / f64::from(self.speed);
+        let skipped: Duration = self
+            .left_out
+            .iter()
+            .map(|&(from, to)| to.min(self.to).saturating_sub(from.max(self.from)))
+            .sum();
+        let section = self.to.saturating_sub(self.from).saturating_sub(skipped);
+        let shown = section.as_secs_f64() / f64::from(self.speed);
         // The tolerance keeps rounding errors from adding a picture.
         let pictures = (shown * f64::from(self.quality.rate) - 1e-6).ceil();
         pictures.max(1.0) as u32
@@ -54,7 +62,14 @@ impl Plan {
     /// The time of the recording that a picture shows.
     pub(super) fn time(&self, picture: u32) -> Duration {
         let passed = f64::from(picture) / f64::from(self.quality.rate) * f64::from(self.speed);
-        (self.from + Duration::from_secs_f64(passed)).min(self.to)
+        let mut time = self.from + Duration::from_secs_f64(passed);
+        for &(from, to) in &self.left_out {
+            let from = from.max(self.from);
+            if from < to && time >= from {
+                time += to - from;
+            }
+        }
+        time.min(self.to)
     }
 
     /// A file in `folder` that does not exist yet, named after the recording and the section.
@@ -85,6 +100,7 @@ mod plan_tests {
 
     fn plan(from: u64, to: u64, speed: f32) -> Plan {
         Plan {
+            left_out: Vec::new(),
             from: Duration::from_secs(from),
             to: Duration::from_secs(to),
             speed,
@@ -109,6 +125,20 @@ mod plan_tests {
             plan.time(30),
             Duration::from_millis(after_a_second).min(plan.to)
         );
+    }
+
+    #[rstest]
+    #[case::before(0, 10_000)]
+    #[case::after_it(30, 41_000)]
+    fn what_is_left_out_has_no_pictures(#[case] picture: u32, #[case] shown: u64) {
+        let second = Duration::from_secs(1);
+        let plan = Plan {
+            left_out: Vec::from([(second * 11, second * 41)]),
+            ..plan(10, 50, 1.0)
+        };
+
+        assert_eq!(plan.pictures(), 300);
+        assert_eq!(plan.time(picture), Duration::from_millis(shown));
     }
 
     #[test]

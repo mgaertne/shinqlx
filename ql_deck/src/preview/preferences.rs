@@ -103,6 +103,7 @@ fn exchange(viewer: &mut Viewer, with: &mut Exchange<'_>) {
     with.flag("view-directions", &mut viewer.view_directions);
     with.flag("team-status", &mut viewer.team_status);
     with.flag("team-weapons", &mut viewer.team_weapons);
+    with.flag("score-and-clock", &mut viewer.scoreboard);
     let hud = &mut viewer.hud;
     with.choice("head-up-display", &mut hud.style, &Style::ALL, |one| {
         one.title().to_string()

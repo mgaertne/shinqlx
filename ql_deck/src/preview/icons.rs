@@ -1,12 +1,19 @@
 //! The little pictures of the game, for the head-up display and the team status.
 
-use alloc::{collections::BTreeMap, format, string::String, sync::Arc, vec::Vec};
+use alloc::{
+    collections::{BTreeMap, BTreeSet},
+    format,
+    string::String,
+    sync::Arc,
+    vec::Vec,
+};
 use std::io::Cursor;
 
 use eframe::egui;
 use image::{ImageFormat, ImageReader, Limits};
 use ql_sqx::{Weapon, scene::Powerup};
 
+use super::pickups;
 use crate::map::AssetSource;
 
 pub(super) const HEALTH: &str = "iconh_yellow";
@@ -54,6 +61,9 @@ fn wanted() -> impl Iterator<Item = &'static str> {
         .filter_map(of_weapon)
         .chain(Powerup::ALL.into_iter().filter_map(of_powerup))
         .chain([HEALTH, ARMOR])
+        .chain((1..=58).filter_map(pickups::item).map(|(_, icon)| icon))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
 }
 
 fn path(name: &str) -> String {

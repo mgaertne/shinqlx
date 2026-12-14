@@ -96,6 +96,8 @@ pub(super) struct Viewer {
     pub(super) view_directions: bool,
     /// Health and armor of both teams in the upper corners of the picture.
     pub(super) team_status: bool,
+    /// Score and clock at the top of the picture.
+    pub(super) scoreboard: bool,
     /// Whether the team status also tells the weapons held and their ammunition.
     pub(super) team_weapons: bool,
     /// What the picture tells about the followed player.
@@ -159,6 +161,7 @@ impl Viewer {
             names: true,
             view_directions: true,
             team_status: true,
+            scoreboard: true,
             team_weapons: false,
             hud: Hud::default(),
             sound: true,

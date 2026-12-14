@@ -21,6 +21,7 @@ use crate::{
         passing::Passing,
         replay::{Marker, MarkerKind, Pause, Replay},
         shotgun::{Aim, EVENT_SHOTGUN},
+        standing::Book,
     },
     state::ARRAY_LENGTH,
 };
@@ -166,6 +167,9 @@ struct Reading {
     carriers: [Option<u8>; NEUTRAL_FLAG + 1],
     /// When the running pause began.
     paused: Option<Duration>,
+    /// The score and the clock as told so far.
+    book: Book,
+    server_time: i32,
     animations: BTreeMap<u8, [Since; 2]>,
     /// The weapon every client holds and since when.
     hands: BTreeMap<u8, (Option<Weapon>, u32)>,
@@ -219,6 +223,11 @@ impl Reading {
 
     fn configstring(&mut self, index: u16, value: &[u8]) {
         self.effects.configstring(index, value);
+        self.book.configstring(index, value, self.server_time);
+        if self.replay.standings.last().map(|last| &last.what) != Some(&self.book) {
+            let what = self.book.clone();
+            self.replay.standings.push(Timed { at: self.at, what });
+        }
         if index == CS_PAUSE_START {
             if matches!(value, b"" | b"0") {
                 self.pause_ends();
@@ -273,6 +282,7 @@ impl Reading {
     }
 
     fn frame(&mut self, frame: &Frame) {
+        self.server_time = frame.server_time;
         self.at = self.clock.frame(frame.server_time);
         let at = self.clock.now();
         self.effects.frame(at, frame);

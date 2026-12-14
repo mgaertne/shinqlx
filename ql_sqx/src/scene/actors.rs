@@ -5,7 +5,7 @@ use core::time::Duration;
 
 use crate::{
     Team, Weapon,
-    scene::{effect::Occurrence, shotgun::PELLETS},
+    scene::{effect::Occurrence, shotgun::PELLETS, standing::Standing},
 };
 
 /// An animation of a player model and how long it has been running.
@@ -262,4 +262,6 @@ pub struct Scene {
     pub at: Duration,
     /// What happened in the last second.
     pub recent: Vec<Occurrence>,
+    /// The score and the clock, `None` without a scene.
+    pub standing: Option<Standing>,
 }

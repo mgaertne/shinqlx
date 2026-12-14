@@ -160,7 +160,7 @@ fn section_settings(ui: &mut egui::Ui, draft: &mut Draft) {
     });
 }
 
-fn film_settings(ui: &mut egui::Ui, draft: &mut Draft) {
+fn film_settings(ui: &mut egui::Ui, loaded: &Loaded, draft: &mut Draft) {
     ui.horizontal(|ui| {
         let quality = egui::ComboBox::from_id_salt("export quality")
             .selected_text(draft.quality.title())
@@ -182,6 +182,10 @@ fn film_settings(ui: &mut egui::Ui, draft: &mut Draft) {
             });
         choice.response.labelled_by(label.id);
     });
+    if !loaded.replay.pauses().is_empty() {
+        ui.checkbox(&mut draft.viewer.skip_pauses, "Skip pauses")
+            .on_hover_text("The video jumps over timeouts and pauses");
+    }
 }
 
 fn picture_settings(ui: &mut egui::Ui, loaded: &Loaded, draft: &mut Draft) {
@@ -309,7 +313,7 @@ pub(super) fn show(
                 section_settings(ui, draft);
                 match draft.format {
                     Format::Video => {
-                        film_settings(ui, draft);
+                        film_settings(ui, loaded, draft);
                         ui.separator();
                         picture_settings(ui, loaded, draft);
                         ui.separator();

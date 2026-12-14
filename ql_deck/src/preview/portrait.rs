@@ -14,7 +14,7 @@ use super::{
     load::Loaded,
     mesh::{self, Drawing, Shapes},
     names::{self, NameStyle},
-    team_status,
+    pickups, scoreboard, team_status,
     viewer::{Camera, Viewer},
 };
 
@@ -105,6 +105,10 @@ impl Portrait<'_> {
         } else {
             area.top()
         };
+        let standing = self.scene.standing.as_ref();
+        if let Some(standing) = standing.filter(|_| self.viewer.scoreboard) {
+            scoreboard::draw(painter, area, standing, self.loaded.has_teams());
+        }
         if self.viewer.names {
             for player in &self.scene.players {
                 if eyes_of.is_some_and(|own| own.client == player.client) || !player.alive {
@@ -147,6 +151,18 @@ impl Portrait<'_> {
             .companion(self.scene)
             .and_then(|player| hud::draw(painter, (area, top), (hud, &self.loaded.icons), player));
         if let Some(room) = room {
+            if let Some(player) = self.viewer.companion(self.scene).filter(|own| own.alive) {
+                let since = self.scene.at.saturating_sub(pickups::STAYS);
+                pickups::draw(
+                    painter,
+                    (area, area.bottom() - room.bottom),
+                    (
+                        self.loaded.replay.occurrences(since, self.scene.at),
+                        &self.loaded.icons,
+                    ),
+                    (player.client, self.scene.at),
+                );
+            }
             return Taken {
                 top,
                 bottom: room.bottom,

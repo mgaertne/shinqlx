@@ -188,15 +188,19 @@ models or sounds are missing.
   for those not owned. "Weapon bar stays" can let it show only for some seconds after a change of the weapon, and
   "Held weapon" leaves out the weapon and its ammunition between health and armor, which the bar tells as well.
   Ammunition of a fifth of the most or less is red. The icons are
-  those of the game; where they are not found, the names are written. It is built after the display of the game, not
-  a copy of it: what the game also shows there, such as scores, the clock, the head of the player or messages about
-  picked up items, is missing. "Off" leaves one line with name, health, armor and weapon in first person.
+  those of the game; where they are not found, the names are written. What the player has just picked up is named for
+  three seconds above the name. It is built after the display of the game, not a copy of it: what the game also shows
+  there, such as the head of the player, is missing. "Off" leaves one line with name, health, armor and weapon in first
+  person.
+* **Score and clock:** at the top, the score of red and blue, or of the leading two with their names in games without
+  teams, and the time the match has been running, which stands still while the game is paused. Beyond the time limit it
+  counts the overtime, and the last 30 seconds of a round are counted down below it. "Score and clock" switches it off.
 * **Walls:** "Through walls" (under "Players") shows hidden players faintly, "See-through walls" makes the whole map
   transparent and shows it without textures.
 * **Time line:** click or drag to move through the recording. The rounds are shaded, and it marks the same moments as
   the list "Moments"; resting the pointer on a mark tells what it stands for.
 * **Pauses:** timeouts and pauses of the game are shaded orange on the time line. "Skip pauses", offered when the
-  recording has any, lets playing jump over them; a video is exported with them.
+  recording has any, lets playing jump over them; the export of a video offers the same.
 * **Moments:** the countdown to the match (orange), the countdowns (blue) and ends (violet) of rounds, flags brought home
   with who carried them (light green), the kills of
   the followed player (green) and their deaths (red), or all kills with the free camera, and the requests to keep the

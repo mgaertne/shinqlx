@@ -11,6 +11,7 @@ mod passing;
 mod reader;
 mod replay;
 mod shotgun;
+mod standing;
 
 pub use actors::{
     ActivePowerup, Animation, Armament, Blast, Hum, HumSource, Item, Missile, Mover, Player,
@@ -19,3 +20,4 @@ pub use actors::{
 pub use effect::{Effect, Fall, Ground, Occurrence, Surface};
 pub use message::{Message, MessageKind, Recipients};
 pub use replay::{Marker, MarkerKind, Pause, Replay};
+pub use standing::{MatchClock, Standing};

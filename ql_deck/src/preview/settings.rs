@@ -92,6 +92,8 @@ fn players(ui: &mut egui::Ui, loaded: &Loaded, viewer: &mut Viewer, place: &Plac
         let lines = ui.checkbox(&mut viewer.view_directions, "View directions");
         place.hinted(lines, Action::ViewDirections);
         ui.end_row();
+        ui.checkbox(&mut viewer.scoreboard, "Score and clock");
+        ui.end_row();
         if loaded.has_teams() {
             let status = ui.checkbox(&mut viewer.team_status, "Team status");
             place.hinted(status, Action::TeamStatus);
