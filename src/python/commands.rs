@@ -203,17 +203,18 @@ impl Command {
         visit.call(&self.plugin)?;
         visit.call(&self.handler)?;
 
-        self.channels
-            .read()
-            .iter()
-            .map(|channel| visit.call(channel))
-            .collect::<Result<Vec<_>, PyTraverseError>>()?;
+        // The collector runs inside allocations, also while these locks are held, so it must not wait for them.
+        if let Some(channels) = self.channels.try_read() {
+            channels
+                .iter()
+                .try_for_each(|channel| visit.call(channel))?;
+        }
 
-        self.exclude_channels
-            .read()
-            .iter()
-            .map(|channel| visit.call(channel))
-            .collect::<Result<Vec<_>, PyTraverseError>>()?;
+        if let Some(exclude_channels) = self.exclude_channels.try_read() {
+            exclude_channels
+                .iter()
+                .try_for_each(|channel| visit.call(channel))?;
+        }
 
         Ok(())
     }
@@ -1700,12 +1701,13 @@ impl CommandInvoker {
     }
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        self.commands
-            .read()
+        let Some(commands) = self.commands.try_read() else {
+            return Ok(());
+        };
+        commands
             .iter()
-            .flat_map(|prio_cmds| prio_cmds.iter().map(|cmd| visit.call(cmd)))
-            .collect::<Result<Vec<_>, PyTraverseError>>()
-            .map(|_| ())
+            .flatten()
+            .try_for_each(|cmd| visit.call(cmd))
     }
 
     fn __clear__(&self) {

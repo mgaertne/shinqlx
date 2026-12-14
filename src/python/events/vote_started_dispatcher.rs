@@ -29,7 +29,10 @@ impl VoteStartedDispatcher {
     const need_zmq_stats_enabled: bool = false;
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        visit.call(&*self.player.read())
+        // The collector runs inside allocations, also while this lock is held, so it must not wait for it.
+        self.player
+            .try_read()
+            .map_or(Ok(()), |player| visit.call(&*player))
     }
 
     #[new]

@@ -117,14 +117,18 @@ impl Essentials {
 #[pymethods]
 impl Essentials {
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        self.recent_commands
-            .lock()
-            .iter()
-            .try_for_each(|(player, _)| visit.call(player))?;
-        self.recent_disconnects
-            .lock()
-            .iter()
-            .try_for_each(|(player, _)| visit.call(player))
+        // The collector runs inside allocations, also while these locks are held, so it must not wait for them.
+        if let Some(recent) = self.recent_commands.try_lock() {
+            recent
+                .iter()
+                .try_for_each(|(player, _)| visit.call(player))?;
+        }
+        if let Some(recent) = self.recent_disconnects.try_lock() {
+            recent
+                .iter()
+                .try_for_each(|(player, _)| visit.call(player))?;
+        }
+        Ok(())
     }
 
     fn handle_player_connect(slf: &Bound<'_, Self>, player: &Bound<'_, Player>) -> PyResult<()> {

@@ -158,8 +158,11 @@ fn is_in_progress(plugin: &Bound<'_, Ban>) -> PyResult<bool> {
 #[pymethods]
 impl Ban {
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        self.players_start
-            .lock()
+        // The collector runs inside allocations, also while this lock is held, so it must not wait for it.
+        let Some(players_start) = self.players_start.try_lock() else {
+            return Ok(());
+        };
+        players_start
             .iter()
             .try_for_each(|(_, started)| visit.call(started))
     }

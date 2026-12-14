@@ -55,6 +55,10 @@ Changes since 0.9.2.
 * **A `set_configstring` handler can change the vote string now.** A returned string for the vote configstring was
   passed to `vote_started`, but the engine stored the original. Now the engine stores the returned one, and `vote_ended`
   reports it too.
+* **Fix for a rare deadlock in the Python layer.** Python's garbage collector runs inside allocations and asks the
+  objects for their references. Some of them waited for a lock for that, also one that the same thread held, for
+  example while an event dispatcher was added. The collector now skips what is locked, and a dispatcher is created
+  before the lock is taken.
 
 ### ql_deck
 

@@ -317,16 +317,13 @@ impl EventDispatcher {
     }
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        self.plugins
-            .read()
+        let Some(plugins) = self.plugins.try_read() else {
+            return Ok(());
+        };
+        plugins
             .iter()
-            .flat_map(|(_, plugins)| {
-                plugins
-                    .iter()
-                    .flat_map(|prio_plugins| prio_plugins.iter().map(|plugin| visit.call(plugin)))
-            })
-            .collect::<Result<Vec<_>, PyTraverseError>>()
-            .map(|_| ())
+            .flat_map(|(_, plugins)| plugins.iter().flatten())
+            .try_for_each(|plugin| visit.call(plugin))
     }
 
     fn __clear__(&self) {
@@ -1564,12 +1561,13 @@ impl EventDispatcherManager {
     }
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        self.dispatchers
-            .read()
+        // The collector runs inside allocations, also while this lock is held, so it must not wait for it.
+        let Some(dispatchers) = self.dispatchers.try_read() else {
+            return Ok(());
+        };
+        dispatchers
             .iter()
-            .map(|(_, plugins)| visit.call(plugins))
-            .collect::<Result<Vec<_>, PyTraverseError>>()
-            .map(|_| ())
+            .try_for_each(|(_, plugins)| visit.call(plugins))
     }
 
     fn __clear__(&self) {
@@ -1680,10 +1678,13 @@ impl<'py> EventDispatcherManagerMethods<'py> for Bound<'py, EventDispatcherManag
             return Err(PyValueError::new_err("Event name already taken."));
         }
 
+        // Created before the lock is taken: the allocation can start a garbage collection, which traverses this
+        // manager.
+        let instance = dispatcher.call0()?.unbind();
         self.get()
             .dispatchers
             .write()
-            .push((dispatcher_name_str, dispatcher.call0()?.unbind()));
+            .push((dispatcher_name_str, instance));
 
         Ok(())
     }
@@ -1727,6 +1728,7 @@ mod event_dispatcher_manager_tests {
     use pyo3::{
         exceptions::{PyKeyError, PyValueError},
         intern,
+        types::PyType,
     };
     use rstest::rstest;
 
@@ -1922,6 +1924,58 @@ mod event_dispatcher_manager_tests {
                 event_dispatchers.add_dispatcher(&py.get_type::<GameCountdownDispatcher>());
 
             assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial_test::serial]
+    fn a_garbage_collection_while_a_dispatcher_is_added_does_not_deadlock(_pyshinqlx_setup: ()) {
+        Python::attach(|py| {
+            let event_dispatchers =
+                Bound::new(py, EventDispatcherManager::py_new(py)).expect("this should not happen");
+            let collecting_dispatcher = PyModule::from_code(
+                py,
+                c"
+import gc
+import shinqlx
+
+class CollectingDispatcher(shinqlx.EventDispatcher):
+    name = 'collecting_event'
+    need_zmq_stats_enabled = False
+
+    def __init__(self):
+        super().__init__()
+        gc.collect()
+",
+                c"",
+                c"",
+            )
+            .and_then(|module| module.getattr("CollectingDispatcher"))
+            .and_then(|class| Ok(class.cast_into::<PyType>()?))
+            .expect("could not create the dispatcher type");
+
+            let result = event_dispatchers.add_dispatcher(&collecting_dispatcher);
+
+            assert!(result.is_ok());
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial_test::serial]
+    fn a_garbage_collection_skips_dispatchers_that_are_locked(_pyshinqlx_setup: ()) {
+        Python::attach(|py| {
+            let event_dispatchers =
+                Bound::new(py, EventDispatcherManager::py_new(py)).expect("this should not happen");
+
+            let result = {
+                let _in_use = event_dispatchers.get().dispatchers.write();
+                py.import(intern!(py, "gc"))
+                    .and_then(|gc| gc.call_method0(intern!(py, "collect")))
+            };
+
+            assert!(result.is_ok());
         });
     }
 

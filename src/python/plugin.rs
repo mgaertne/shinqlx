@@ -245,17 +245,18 @@ impl Plugin {
     }
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        self.hooks
-            .read()
-            .iter()
-            .map(|(_, handler, _)| visit.call(handler))
-            .collect::<Result<Vec<_>, PyTraverseError>>()?;
-        self.commands
-            .read()
-            .iter()
-            .map(|cmd| visit.call(cmd))
-            .collect::<Result<Vec<_>, PyTraverseError>>()?;
-        visit.call(&*self.db_instance.read())?;
+        // The collector runs inside allocations, also while these locks are held, so it must not wait for them.
+        if let Some(hooks) = self.hooks.try_read() {
+            hooks
+                .iter()
+                .try_for_each(|(_, handler, _)| visit.call(handler))?;
+        }
+        if let Some(commands) = self.commands.try_read() {
+            commands.iter().try_for_each(|cmd| visit.call(cmd))?;
+        }
+        if let Some(db_instance) = self.db_instance.try_read() {
+            visit.call(&*db_instance)?;
+        }
         Ok(())
     }
 
