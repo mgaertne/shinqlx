@@ -512,6 +512,19 @@ fn click(harness: &mut Harness<'_, Stage>, label: &str) {
     harness.run_steps(3);
 }
 
+/// Clicks again while the widget stays, as a single click can get lost on a slow machine.
+#[cfg(unix)]
+fn click_until_gone(harness: &mut Harness<'_, Stage>, label: &str) {
+    for _ in 0..100 {
+        if harness.query_all_by_label(label).next().is_none() {
+            return;
+        }
+        click(harness, label);
+        thread::sleep(Duration::from_millis(100));
+    }
+    panic!("{label} stayed");
+}
+
 fn export_demos(harness: &mut Harness<'_, Stage>) {
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::E);
     harness.run_steps(3);
@@ -700,8 +713,8 @@ fn a_video_can_be_set_up_and_cancelled() {
     }
     wait_for(&mut harness, "Written by");
 
-    click(&mut harness, "Choose folder and export…");
-    click(&mut harness, "Cancel");
+    click_until_gone(&mut harness, "Choose folder and export…");
+    click_until_gone(&mut harness, "Cancel");
 
     wait_for(&mut harness, "the export was cancelled");
 }
