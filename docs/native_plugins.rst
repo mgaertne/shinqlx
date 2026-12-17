@@ -337,6 +337,12 @@ For an item that is on the disk already, ``add`` asks Steam for a newer version,
 and installs the item when Steam is done. If that fails, the version on the disk is installed as long as Steam still
 regards it as complete.
 
+This makes ``!workshop add <id>`` the way to update an item whose author published a new version, for example fixed
+bot navigation files (``.aas``) of a map: no restart is needed and the id stays in the list. Do it while no map of the
+item is running, because the files of a mounted item must not be replaced under the running game, and change the map
+afterwards, since the game reads the files of a map when it loads it. Servers that share a base path share the
+downloaded item, so the update reaches all of them.
+
 ``!workshop remove <id>`` takes the item out of the list; it stays mounted until the next restart of the server. It
 refuses an item that is still downloading and one that the running game uses (the running map comes from it, or
 ``qlx_workshopReferences`` names it), because players could not connect any more once the files they are checked against
