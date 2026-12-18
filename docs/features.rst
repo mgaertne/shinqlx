@@ -34,6 +34,24 @@ feature                         default what it does
                                         ``target-push-fix``
 =============================== ======= ===========================================================
 
+.. _features-fixes:
+
+Fixes without a feature
+=======================
+
+These fixes are part of every build and are switched with a cvar.
+
+=========================== ======= ==============================================================
+cvar                        default what it does
+=========================== ======= ==============================================================
+``qlx_spawnUnlink``         ``1``   Takes a player out of the world before the game spawns them
+                                    again. Without it, a Freeze Tag respawn onto a frozen body
+                                    can telefrag a player, thaw them at once and spawn them again
+                                    within the same spawn, over and over, until the game runs
+                                    out of entities (``G_Spawn: no free entities``) and the
+                                    server shuts down. ``0`` switches the fix off.
+=========================== ======= ==============================================================
+
 .. _features-install:
 
 Building with features
