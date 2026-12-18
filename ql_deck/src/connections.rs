@@ -112,6 +112,8 @@ pub(crate) struct CompletionFiles {
     pub(crate) keep: SessionFiles,
     /// Whether to ask the server for its lists once connected.
     pub(crate) fetch: bool,
+    /// The file that keeps the commands typed to the server, none to keep them for this start only.
+    pub(crate) history: Option<PathBuf>,
 }
 
 impl CompletionFiles {
@@ -132,6 +134,8 @@ pub struct Connections {
     pub ssh_config: Option<PathBuf>,
     /// The program that reads the registry of Windows, where PuTTY keeps its sessions.
     pub registry: Option<PathBuf>,
+    /// The home directory, where the commands typed to a server are kept; none keeps them for one start only.
+    pub home: Option<PathBuf>,
 }
 
 impl Connections {
@@ -144,6 +148,7 @@ impl Connections {
             ssh_config: BaseDirs::new()
                 .map(|directories| directories.home_dir().join(".ssh").join("config")),
             registry: cfg!(windows).then(|| "reg".into()),
+            home: BaseDirs::new().map(|directories| directories.home_dir().to_path_buf()),
         }
     }
 
@@ -215,10 +220,15 @@ impl Connections {
             .and_then(Path::parent)
             .map(|directory| directory.join(COMPLETIONS));
         let slug = SessionFiles::new(host.clone(), None, None).host_slug();
+        let history = self
+            .home
+            .as_deref()
+            .map(|home| SessionFiles::new(host.clone(), None, None).history_file_in(home));
         CompletionFiles {
             of_zmq_tools,
             keep: SessionFiles::new(host.clone(), slug, directory),
             fetch,
+            history,
         }
     }
 
@@ -428,6 +438,7 @@ mod connections_tests {
             zmq_servers: Some(directory.path().join("zmq")),
             ssh_config: Some(directory.path().join("config")),
             registry: None,
+            home: None,
         };
         (directory, connections)
     }
@@ -580,6 +591,7 @@ mod connections_tests {
             zmq_servers: Some(tools.join("servers")),
             ssh_config: None,
             registry: None,
+            home: None,
         };
         fs::create_dir_all(tools.join("servers")).expect("created");
         let server_file = tools.join("servers/duel.toml");
@@ -605,6 +617,28 @@ mod connections_tests {
         assert!(kept.starts_with(directory.path().join("ql_deck/completions")));
         assert_eq!(fs::read_to_string(&server_file).expect("read"), before);
         assert!(!fs::read_to_string(kept).expect("read").contains("secret"));
+    }
+
+    #[test]
+    fn the_history_is_the_file_of_ql_rcon_in_the_home_directory() {
+        let home = PathBuf::from("/home/someone");
+        let with_home = Connections {
+            home: Some(home.clone()),
+            ..Connections::default()
+        };
+
+        let files = with_home.completion_files("duel", &zmq(28960));
+
+        assert_eq!(
+            files.history,
+            Some(home.join(".ql_zmq_rcon-192_0_2_1_28960.history"))
+        );
+        assert_eq!(
+            Connections::default()
+                .completion_files("duel", &zmq(28960))
+                .history,
+            None
+        );
     }
 
     #[test]

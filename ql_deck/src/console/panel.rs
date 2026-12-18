@@ -92,6 +92,7 @@ impl ConsolePanel {
     ) -> Self {
         let suggestions = (interface == Interface::Rcon)
             .then(|| Suggestions::new(completion.sources().cloned().collect()));
+        let history = History::open(completion.history.clone());
         let mut panel = Self {
             title,
             interface,
@@ -102,7 +103,7 @@ impl ConsolePanel {
             status: Status::Disconnected,
             unread: false,
             scrollback: Scrollback::new(),
-            history: History::default(),
+            history,
             command: String::new(),
             recalled: None,
             offering: false,
@@ -201,6 +202,12 @@ impl ConsolePanel {
     /// Draws the console.
     pub(crate) fn draw(&mut self, ui: &mut egui::Ui) {
         self.unread = false;
+        let activated = ui.input(|input| {
+            (input.events.iter()).any(|event| matches!(event, egui::Event::WindowFocused(true)))
+        });
+        if activated {
+            self.focus_command = true;
+        }
         egui::Panel::top("console toolbar").show(ui, |ui| self.toolbar(ui));
         if self.interface == Interface::Rcon {
             egui::Panel::bottom("command line").show(ui, |ui| self.command_line(ui));
@@ -258,8 +265,11 @@ impl ConsolePanel {
 
     fn command_line(&mut self, ui: &mut egui::Ui) {
         let id = ui.make_persistent_id("command");
-        if !self.offering && ui.memory(|memory| memory.has_focus(id)) {
-            self.walk_history(ui);
+        if ui.memory(|memory| memory.has_focus(id)) {
+            self.jump_in_line(ui, id);
+            if !self.offering {
+                self.walk_history(ui);
+            }
         }
         let Self {
             command,
@@ -294,6 +304,24 @@ impl ConsolePanel {
         if entered || core::mem::take(&mut self.focus_command) {
             field.request_focus();
         }
+    }
+
+    /// Ctrl+A goes to the start of the command line and Ctrl+E to its end, as in `ql_rcon`.
+    fn jump_in_line(&self, ui: &egui::Ui, id: egui::Id) {
+        let pressed = |key| ui.input_mut(|input| input.consume_key(egui::Modifiers::CTRL, key));
+        let target = if pressed(egui::Key::A) {
+            0
+        } else if pressed(egui::Key::E) {
+            self.command.chars().count()
+        } else {
+            return;
+        };
+        let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+        let cursor = egui::text::CCursor::new(target);
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::one(cursor)));
+        state.store(ui.ctx(), id);
     }
 
     fn walk_history(&mut self, ui: &egui::Ui) {
@@ -331,10 +359,10 @@ impl ConsolePanel {
         self.command.clear();
     }
 
-    fn lines(&self, ui: &mut egui::Ui) {
+    fn lines(&mut self, ui: &mut egui::Ui) {
         let font = egui::TextStyle::Monospace.resolve(ui.style());
         let height = ui.text_style_height(&egui::TextStyle::Monospace);
-        egui::ScrollArea::both()
+        let output = egui::ScrollArea::both()
             .auto_shrink(false)
             .stick_to_bottom(true)
             .show_rows(ui, height, self.scrollback.len(), |ui, shown| {
@@ -353,6 +381,11 @@ impl ConsolePanel {
                     ui.add(egui::Label::new(colors::job(&parts, &font, ordinary, theme)).extend());
                 }
             });
+        // a click, not a drag that selects text, hands the keyboard back to the command line
+        let clicked = ui.input(|input| input.pointer.primary_clicked());
+        if clicked && ui.rect_contains_pointer(output.inner_rect) {
+            self.focus_command = true;
+        }
     }
 
     /// All lines without colors.
@@ -394,7 +427,7 @@ fn parts_of(row: &Row) -> colors::Parts<'_> {
 
 #[cfg(test)]
 mod console_tests {
-    use std::{thread, time::Instant};
+    use std::{path::PathBuf, thread, time::Instant};
 
     use arzmq::prelude::{
         ContextBuilder, Message, PublishSocket, Receiver, RecvFlags, RouterSocket, SendFlags,
@@ -589,6 +622,91 @@ mod console_tests {
         assert_eq!(harness.state().command, "map zzarena");
         press(&mut harness, egui::Key::ArrowDown);
         assert_eq!(harness.state().command, "status");
+    }
+
+    fn quiet_console(history: Option<PathBuf>) -> Harness<'static, ConsolePanel> {
+        let completion = CompletionFiles {
+            history,
+            ..CompletionFiles::default()
+        };
+        let mut harness = window(ConsolePanel::connect(
+            "arena".into(),
+            Interface::Rcon,
+            local("tcp://127.0.0.1:9".into()),
+            completion,
+        ));
+        harness
+            .state_mut()
+            .scrollback
+            .push(Origin::Reply, "map: aerowalk".into());
+        harness.state_mut().focus();
+        harness.run_steps(2);
+        harness
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "calls into libzmq, which Miri cannot do")]
+    fn ctrl_a_and_ctrl_e_jump_to_the_ends_of_the_command_line() {
+        let mut harness = quiet_console(None);
+        type_text(&mut harness, "status");
+
+        harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::A);
+        harness.run_steps(2);
+        type_text(&mut harness, "x");
+        harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::E);
+        harness.run_steps(2);
+        type_text(&mut harness, "y");
+
+        assert_eq!(harness.state().command, "xstatusy");
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "calls into libzmq, which Miri cannot do")]
+    fn a_click_into_the_output_gives_the_keyboard_back_to_the_command_line() {
+        let mut harness = quiet_console(None);
+        harness.get_by_label("Time stamps").click();
+        harness.run_steps(2);
+        type_text(&mut harness, "lost");
+        assert_eq!(harness.state().command, "");
+
+        harness.get_by_label_contains("map: aerowalk").click();
+        harness.run_steps(3);
+        type_text(&mut harness, "kept");
+
+        assert_eq!(harness.state().command, "kept");
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "calls into libzmq, which Miri cannot do")]
+    fn the_command_line_is_ready_when_the_window_is_activated() {
+        let mut harness = quiet_console(None);
+        harness.get_by_label("Time stamps").click();
+        harness.run_steps(2);
+
+        harness
+            .input_mut()
+            .events
+            .push(egui::Event::WindowFocused(true));
+        harness.run_steps(3);
+        type_text(&mut harness, "status");
+
+        assert_eq!(harness.state().command, "status");
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "calls into libzmq, which Miri cannot do")]
+    fn the_commands_of_the_last_start_can_be_recalled() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("arena.history");
+        let mut first = quiet_console(Some(file.clone()));
+        type_text(&mut first, "map aerowalk");
+        press(&mut first, egui::Key::Enter);
+        drop(first);
+
+        let mut second = quiet_console(Some(file));
+        press(&mut second, egui::Key::ArrowUp);
+
+        assert_eq!(second.state().command, "map aerowalk");
     }
 
     #[test]

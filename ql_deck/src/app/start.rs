@@ -132,6 +132,7 @@ mod start_tests {
             zmq_servers: Some(shared.path().into()),
             ssh_config: None,
             registry: None,
+            home: None,
         };
 
         let found = servers(&connections);

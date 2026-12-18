@@ -6,6 +6,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use directories::UserDirs;
+
 use crate::{
     console::{
         completion::{Knowledge, LearnedCvar},
@@ -50,6 +52,22 @@ impl SessionFiles {
         self.host
             .strip_prefix("tcp://")
             .map(|hostname| hostname.replace(".", "_").replace(":", "_"))
+    }
+
+    /// The file in the home directory that keeps the commands typed to the server, one per line. `ql_rcon` and QL
+    /// Deck share it, so each finds what the other sent.
+    #[must_use]
+    pub fn history_file(&self) -> Option<PathBuf> {
+        UserDirs::new().map(|user_dirs| self.history_file_in(user_dirs.home_dir()))
+    }
+
+    /// The history file of the server for a home directory other than the one of the current user.
+    #[must_use]
+    pub fn history_file_in(&self, home: &Path) -> PathBuf {
+        match self.host_slug() {
+            None => home.join(".ql_zmq_rcon.history"),
+            Some(slug) => home.join(format!(".ql_zmq_rcon-{slug}.history")),
+        }
     }
 }
 

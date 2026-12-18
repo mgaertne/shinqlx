@@ -8,7 +8,6 @@ use std::{
 };
 
 use anyhow::Result;
-use directories::UserDirs;
 use ql_zmq::{
     ColorChoice, Timestamp,
     console::{Knowledge, SessionFiles},
@@ -128,16 +127,6 @@ fn write_formatted_ql_colors(buffer: &mut Buffer, text: &str) -> Result<()> {
     Ok(())
 }
 
-fn history_file(session: &SessionFiles) -> Option<PathBuf> {
-    UserDirs::new().map(|user_dirs| {
-        let mut home_dir = user_dirs.home_dir().to_path_buf();
-        match session.host_slug() {
-            None => home_dir.push(".ql_zmq_rcon.history"),
-            Some(slug) => home_dir.push(format!(".ql_zmq_rcon-{slug}.history")),
-        }
-        home_dir
-    })
-}
 /// Entries of the history file that the editor keeps.
 const HISTORY_SIZE: usize = 1000;
 
@@ -268,7 +257,7 @@ pub(crate) async fn run_terminal(
     let output = printer.sender();
     let session = session_files(args);
     let (editor, history) = line_editor(
-        history_file(&session),
+        session.history_file(),
         &session,
         printer,
         Arc::clone(&break_signal),
@@ -467,8 +456,12 @@ mod line_editor_tests {
         let ipc = CommandLineOptions::try_parse_from(["ql_rcon", "--host", "ipc:///tmp/ql"])
             .expect("the options are valid");
 
-        let tcp_file = history_file(&session_files(&tcp)).expect("a home directory is set");
-        let ipc_file = history_file(&session_files(&ipc)).expect("a home directory is set");
+        let tcp_file = session_files(&tcp)
+            .history_file()
+            .expect("a home directory is set");
+        let ipc_file = session_files(&ipc)
+            .history_file()
+            .expect("a home directory is set");
 
         assert_eq!(
             tcp_file.file_name().and_then(|name| name.to_str()),

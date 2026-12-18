@@ -15,7 +15,7 @@ tokio-util = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true, features = ["color", "help", "usage", "wrap_help", "string"] }
 
-directories = { workspace = true }
+
 rpassword = { version = ">=7.4", default-features = false }
 reedline = { version = ">=0.53", default-features = false, features = ["external_printer"] }
 termcolor = { version = ">=1.4", default-features = false }
