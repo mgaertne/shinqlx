@@ -10,7 +10,7 @@ authors.workspace = true
 [dependencies]
 ql_zmq = { workspace = true }
 arzmq = { workspace = true, features = ["draft-api"] }
-tokio = { workspace = true, features = ["default", "macros", "rt", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
 tokio-util = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true, features = ["color", "help", "usage", "wrap_help", "string"] }
