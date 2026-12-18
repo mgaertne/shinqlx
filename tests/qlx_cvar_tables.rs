@@ -73,6 +73,10 @@ fn names_in(table: &str) -> BTreeSet<String> {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "reads the source tree, which the isolation of Miri forbids"
+)]
 fn every_qlx_cvar_of_the_code_has_a_help_text_in_the_console() {
     let missing: Vec<_> = cvars_in_the_code()
         .difference(&names_in(QLX_CVARS))
@@ -86,6 +90,10 @@ fn every_qlx_cvar_of_the_code_has_a_help_text_in_the_console() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "reads the source tree, which the isolation of Miri forbids"
+)]
 fn every_help_text_of_the_console_names_a_qlx_cvar_of_the_code() {
     let stale: Vec<_> = names_in(QLX_CVARS)
         .difference(&cvars_in_the_code())
@@ -99,6 +107,10 @@ fn every_help_text_of_the_console_names_a_qlx_cvar_of_the_code() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "reads the source tree, which the isolation of Miri forbids"
+)]
 fn every_value_suggestion_of_the_console_belongs_to_a_documented_cvar() {
     let unknown: Vec<_> = names_in(CVAR_VALUES)
         .difference(&names_in(QLX_CVARS))
