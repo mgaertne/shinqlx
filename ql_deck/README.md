@@ -95,7 +95,7 @@ connecting (orange) or given up (red); its title is underlined while there are m
 
 In a console, `Enter` sends the typed command and the arrow keys bring back earlier ones. The last 1000 commands stay
 across starts in the history file of `ql_rcon` for that server (`~/.ql_zmq_rcon-<host>.history`), which both tools
-share; a command that holds a password is kept in it as well. The command line has the keyboard when the window is
+share; a command that holds a password is not kept, neither in the file nor for the arrow keys. The command line has the keyboard when the window is
 activated and after a click into the output, so the next command can be typed at once; a selection with the mouse keeps
 it where it is. A stats feed shows one line per event ("Summary") or the messages as JSON; the choice applies to the messages
 already shown as well. Both can show the time of arrival and keep the latest 5000 messages or lines of replies.
@@ -364,13 +364,14 @@ In a preview:
 
 In a console or stats feed:
 
-| Keys     | Effect                                              |
-|----------|-----------------------------------------------------|
-| `Tab`    | Take the marked completion                          |
-| `↑`, `↓` | Choose a completion or an earlier command           |
-| `Ctrl+A` | Go to the start of the command line                 |
-| `Ctrl+E` | Go to the end of the command line                   |
-| `Ctrl+L` | Clear the tab                                       |
+| Keys           | Effect                                      |
+|----------------|---------------------------------------------|
+| `Tab`          | Take the marked completion                  |
+| `↑`, `↓`       | Choose a completion or an earlier command   |
+| `Ctrl+A`       | Go to the start of the command line         |
+| `Ctrl+E`       | Go to the end of the command line           |
+| `Ctrl+Shift+A` | Select the whole command line               |
+| `Ctrl+L`       | Clear the tab                               |
 
 ## Icon and application menu
 

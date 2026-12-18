@@ -76,9 +76,10 @@ Changes since 0.9.2.
   Silicon and Intel) and Windows, next to the other tools. The CI built them for 0.9.2, but did not put them into the
   release.
 * The rcon console keeps its command history across starts, in the same file as `ql_rcon` (`~/.ql_zmq_rcon-<host>.history`),
-  so both tools find the commands of the other.
+  so both tools find the commands of the other. A command that holds a password is not kept.
 * The command line of the rcon console has the keyboard when the window is activated and after a click into the output,
-  so the next command can be typed without another click. `Ctrl+A` and `Ctrl+E` go to the start and the end of the line.
+  so the next command can be typed without another click. `Ctrl+A` and `Ctrl+E` go to the start and the end of the line,
+  `Ctrl+Shift+A` selects the whole line.
 
 ### Internal
 

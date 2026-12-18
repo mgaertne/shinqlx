@@ -306,21 +306,26 @@ impl ConsolePanel {
         }
     }
 
-    /// Ctrl+A goes to the start of the command line and Ctrl+E to its end, as in `ql_rcon`.
+    /// Ctrl+A goes to the start of the command line and Ctrl+E to its end, as in `ql_rcon`. Ctrl+Shift+A selects
+    /// the whole line instead.
     fn jump_in_line(&self, ui: &egui::Ui, id: egui::Id) {
-        let pressed = |key| ui.input_mut(|input| input.consume_key(egui::Modifiers::CTRL, key));
-        let target = if pressed(egui::Key::A) {
-            0
-        } else if pressed(egui::Key::E) {
-            self.command.chars().count()
+        let pressed = |modifiers, key| ui.input_mut(|input| input.consume_key(modifiers, key));
+        let end = egui::text::CCursor::new(self.command.chars().count());
+        let start = egui::text::CCursor::new(0);
+        let range = if pressed(
+            egui::Modifiers::CTRL.plus(egui::Modifiers::SHIFT),
+            egui::Key::A,
+        ) {
+            egui::text::CCursorRange::two(start, end)
+        } else if pressed(egui::Modifiers::CTRL, egui::Key::A) {
+            egui::text::CCursorRange::one(start)
+        } else if pressed(egui::Modifiers::CTRL, egui::Key::E) {
+            egui::text::CCursorRange::one(end)
         } else {
             return;
         };
         let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
-        let cursor = egui::text::CCursor::new(target);
-        state
-            .cursor
-            .set_char_range(Some(egui::text::CCursorRange::one(cursor)));
+        state.cursor.set_char_range(Some(range));
         state.store(ui.ctx(), id);
     }
 
@@ -658,6 +663,22 @@ mod console_tests {
         type_text(&mut harness, "y");
 
         assert_eq!(harness.state().command, "xstatusy");
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "calls into libzmq, which Miri cannot do")]
+    fn ctrl_shift_a_selects_the_whole_command_line() {
+        let mut harness = quiet_console(None);
+        type_text(&mut harness, "status");
+
+        harness.key_press_modifiers(
+            egui::Modifiers::CTRL.plus(egui::Modifiers::SHIFT),
+            egui::Key::A,
+        );
+        harness.run_steps(2);
+        type_text(&mut harness, "map");
+
+        assert_eq!(harness.state().command, "map");
     }
 
     #[test]

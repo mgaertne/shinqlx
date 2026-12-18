@@ -32,7 +32,12 @@ impl History {
         }
     }
 
+    /// Remembers `command` unless it holds a password, which neither the arrows nor the file may keep.
     pub(super) fn add(&mut self, command: &str) {
+        if holds_password(command) {
+            self.position = None;
+            return;
+        }
         if self.commands.last().is_none_or(|last| last != command) {
             self.commands.push(command.into());
             if let Some(file) = &self.file {
@@ -73,12 +78,17 @@ fn load(file: &Path) -> Vec<String> {
         .lines()
         .rev()
         .map(str::trim)
-        .filter(|command| !command.is_empty() && seen.insert(*command))
+        .filter(|command| !command.is_empty() && !holds_password(command) && seen.insert(*command))
         .take(SIZE)
         .map(String::from)
         .collect();
     commands.reverse();
     commands
+}
+
+/// Whether the command sets or sends a password, like `zmq_rcon_password` or `g_password`.
+fn holds_password(command: &str) -> bool {
+    command.to_ascii_lowercase().contains("password")
 }
 
 fn append(file: &Path, command: &str) {
@@ -151,6 +161,28 @@ mod history_tests {
             history.newest_first().collect::<Vec<_>>(),
             vec!["vstr next", "status", "map aerowalk"]
         );
+    }
+
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "reads and writes files, which Miri's isolation forbids"
+    )]
+    fn a_command_with_a_password_is_neither_kept_nor_written() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("arena.history");
+        fs::write(&file, "status\nset G_Password hunter2\n").expect("a file");
+        let mut history = History::open(Some(file.clone()));
+        history.add("set zmq_rcon_password hunter2");
+        history.add("map aerowalk");
+
+        assert_eq!(
+            history.newest_first().collect::<Vec<_>>(),
+            vec!["map aerowalk", "status"]
+        );
+        let written = fs::read_to_string(file).expect("a file");
+        assert!(written.ends_with("map aerowalk\n"));
+        assert!(!written.contains("zmq_rcon_password"));
     }
 
     #[test]
