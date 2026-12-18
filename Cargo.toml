@@ -187,5 +187,9 @@ ref_option = "warn"
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 
+[workspace.lints.cargo]
+# the sdist of maturin holds only shinqlx and ql_sqx, so the entries of the other members look unused there
+unused_workspace_dependencies = "allow"
+
 [lints]
 workspace = true
