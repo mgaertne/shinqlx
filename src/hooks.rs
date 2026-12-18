@@ -732,8 +732,30 @@ pub(crate) extern "C" fn shinqlx_clientspawn(ent: *mut gentity_t) {
     });
 }
 
+/// The cvar that switches the unlink before a spawn off with `0`.
+const SPAWN_UNLINK_CVAR: &str = "qlx_spawnUnlink";
+
+/// Takes a player out of the world before the game module spawns them again, as Quake 3 did.
+///
+/// `ClientSpawn` of Quake Live moves the player to the spawn point and calls `G_KillBox`, which does not skip
+/// the player, before it links them again. A player who is respawned while still in the world can telefrag
+/// themselves, and in Freeze Tag that thaws them at once and spawns them again within the same spawn. When the
+/// spawn point picker keeps returning the same point, this repeats until `G_Spawn` runs out of entities and the
+/// server shuts down.
+fn unlink_before_spawn(player: &mut GameEntity) {
+    let enabled = composition::cvars()
+        .get_integer(SPAWN_UNLINK_CVAR)
+        .ok()
+        .flatten()
+        .is_none_or(|value| value != 0);
+    if enabled && player.is_linked() {
+        player.unlink();
+    }
+}
+
 pub(crate) fn shinqlx_client_spawn(game_entity: &mut GameEntity) {
     MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
+        unlink_before_spawn(game_entity);
         main_engine.client_spawn(game_entity.borrow_mut());
 
         // Since we won't ever stop the real function from being called,
@@ -3494,9 +3516,11 @@ mod hooks_tests {
     fn client_spawn_forwards_to_ql_and_python() {
         let mut mock_entity = MockGameEntity::new();
         mock_entity.expect_get_entity_id().return_const(42).times(1);
+        mock_entity.expect_is_linked().return_const(false);
 
         let events = MemoryGameEvents::default();
         let _events = replace_game_events(events.clone());
+        let _cvars = replace_cvars(MemoryCvars::default());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -3507,6 +3531,42 @@ mod hooks_tests {
             });
 
         assert_eq!(events.events(), [GameEvent::ClientSpawn(42)]);
+    }
+
+    #[rstest]
+    #[case::linked_player(true, None, 1)]
+    #[case::player_not_in_the_world(false, None, 0)]
+    #[case::switched_on_explicitly(true, Some("1"), 1)]
+    #[case::switched_off(true, Some("0"), 0)]
+    #[serial]
+    fn client_spawn_takes_a_linked_player_out_of_the_world_first(
+        #[case] linked: bool,
+        #[case] cvar: Option<&str>,
+        #[case] unlinks: usize,
+    ) {
+        let mut mock_entity = MockGameEntity::new();
+        mock_entity.expect_get_entity_id().return_const(42);
+        mock_entity.expect_is_linked().return_const(linked);
+        mock_entity
+            .expect_unlink()
+            .return_const(true)
+            .times(unlinks);
+
+        let _events = replace_game_events(MemoryGameEvents::default());
+        let _cvars = replace_cvars(
+            cvar.into_iter()
+                .fold(MemoryCvars::default(), |cvars, value| {
+                    cvars.with("qlx_spawnUnlink", value)
+                }),
+        );
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine.expect_client_spawn().times(1);
+            })
+            .run(|| {
+                shinqlx_client_spawn(mock_entity.borrow_mut());
+            });
     }
 
     #[test]
@@ -4624,10 +4684,12 @@ mod hooks_tests {
         try_from_ctx.expect().return_once_st(|_| {
             let mut mock_entity = MockGameEntity::new();
             mock_entity.expect_get_entity_id().return_const(42);
+            mock_entity.expect_is_linked().return_const(false);
             Ok(mock_entity)
         });
         let events = MemoryGameEvents::default();
         let _events = replace_game_events(events.clone());
+        let _cvars = replace_cvars(MemoryCvars::default());
 
         let mut gentity = GEntityBuilder::default()
             .build()

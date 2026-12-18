@@ -452,8 +452,24 @@ mod spawn_entity_quake_live_engine_tests {
 
 /// Slot of the import table of the game module that holds the engine function `trap_LinkEntity`.
 const LINK_ENTITY_SLOT: usize = 0x138;
+/// Slot of the import table of the game module that holds the engine function `trap_UnlinkEntity`.
+const UNLINK_ENTITY_SLOT: usize = 0x140;
 /// `G_FreeEntity` starts with the load of the pointer to the import table, which it uses for `trap_UnlinkEntity`.
 const FREE_ENTITY_TABLE_LOAD: [u8; 3] = [0x48, 0x8b, 0x05];
+
+impl QuakeLiveEngine {
+    /// The engine function in the slot of the import table of the game module, found through `G_FreeEntity`.
+    #[cfg(target_os = "linux")]
+    fn import_function(&self, slot: usize) -> Option<extern "C" fn(*mut gentity_t)> {
+        let free_entity = self.g_free_entity_orig().ok()?;
+        // SAFETY: the address is that of G_FreeEntity in the loaded game module, whose code is readable.
+        let import = unsafe {
+            stats_feed::locate_import_at(free_entity as *const u8, FREE_ENTITY_TABLE_LOAD, slot)
+        }?;
+        // SAFETY: the slots LINK_ENTITY_SLOT and UNLINK_ENTITY_SLOT hold functions that take the entity.
+        Some(unsafe { function_at::<extern "C" fn(*mut gentity_t)>(import) })
+    }
+}
 
 pub(crate) trait LinkEntity<T: AsMut<gentity_t>> {
     /// Tells the engine about the new position and size of the entity; returns whether that was possible.
@@ -463,27 +479,33 @@ pub(crate) trait LinkEntity<T: AsMut<gentity_t>> {
 impl<T: AsMut<gentity_t>> LinkEntity<T> for QuakeLiveEngine {
     #[cfg(target_os = "linux")]
     fn link_entity(&self, mut gentity: T) -> bool {
-        let Ok(free_entity) = self.g_free_entity_orig() else {
-            return false;
-        };
-        // SAFETY: the address is that of G_FreeEntity in the loaded game module, whose code is readable.
-        let Some(link_entity) = (unsafe {
-            stats_feed::locate_import_at(
-                free_entity as *const u8,
-                FREE_ENTITY_TABLE_LOAD,
-                LINK_ENTITY_SLOT,
-            )
-        }) else {
-            return false;
-        };
-        // SAFETY: the slot holds trap_LinkEntity, which takes the entity.
-        let link_entity = unsafe { function_at::<extern "C" fn(*mut gentity_t)>(link_entity) };
-        link_entity(gentity.as_mut());
-        true
+        self.import_function(LINK_ENTITY_SLOT)
+            .map(|link_entity| link_entity(gentity.as_mut()))
+            .is_some()
     }
 
     #[cfg(not(target_os = "linux"))]
     fn link_entity(&self, _gentity: T) -> bool {
+        false
+    }
+}
+
+pub(crate) trait UnlinkEntity<T: AsMut<gentity_t>> {
+    /// Takes the entity out of the world, so that it is not found in the world any more; returns whether that was
+    /// possible.
+    fn unlink_entity(&self, gentity: T) -> bool;
+}
+
+impl<T: AsMut<gentity_t>> UnlinkEntity<T> for QuakeLiveEngine {
+    #[cfg(target_os = "linux")]
+    fn unlink_entity(&self, mut gentity: T) -> bool {
+        self.import_function(UNLINK_ENTITY_SLOT)
+            .map(|unlink_entity| unlink_entity(gentity.as_mut()))
+            .is_some()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn unlink_entity(&self, _gentity: T) -> bool {
         false
     }
 }
@@ -493,7 +515,7 @@ mod link_entity_quake_live_engine_tests {
     use core::{borrow::BorrowMut, sync::atomic::Ordering};
 
     use super::{
-        LinkEntity, QuakeLiveEngine,
+        LinkEntity, QuakeLiveEngine, UnlinkEntity,
         mock_quake_functions::{G_FreeEntity, G_FreeEntity_context},
         test_helpers,
     };
@@ -537,6 +559,43 @@ mod link_entity_quake_live_engine_tests {
             .store(G_FreeEntity as *const () as usize, Ordering::Release);
 
         assert!(!quake_engine.link_entity(mock_gentity.borrow_mut()));
+    }
+
+    #[test]
+    fn unlink_entity_with_no_original_function_set() {
+        let mock_gentity = MockGameEntity::default();
+
+        let quake_engine = test_helpers::default_quake_engine();
+
+        assert!(!quake_engine.unlink_entity(mock_gentity));
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn unlink_entity_without_the_table_load_in_the_function() {
+        let mut mock_gentity = MockGameEntity::new();
+        mock_gentity.expect_as_mut().returning(|| {
+            GEntityBuilder::default()
+                .build()
+                .expect("this should not happen")
+        });
+
+        let g_free_entity_ctx = G_FreeEntity_context();
+        g_free_entity_ctx.expect().never();
+
+        let quake_engine = QuakeLiveEngine {
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
+        };
+        quake_engine
+            .vm_functions
+            .entity
+            .g_free_entity_orig
+            .store(G_FreeEntity as *const () as usize, Ordering::Release);
+
+        assert!(!quake_engine.unlink_entity(mock_gentity.borrow_mut()));
     }
 }
 

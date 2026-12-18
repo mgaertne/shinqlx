@@ -59,6 +59,16 @@ Changes since 0.9.2.
   objects for their references. Some of them waited for a lock for that, also one that the same thread held, for
   example while an event dispatcher was added. The collector now skips what is locked, and a dispatcher is created
   before the lock is taken.
+* **Fix for the Freeze Tag crash `G_Spawn: no free entities`, cvar `qlx_spawnUnlink` (default 1).** `ClientSpawn` of
+  Quake Live moves a player to the spawn point and calls `G_KillBox` before it links the player again, and
+  `G_KillBox` does not skip the player. Quake 3 took the player out of the world first. When a Freeze Tag player
+  respawns where their own body or that of another frozen player lies, the telefrag thaws a player at once and spawns
+  them again within the same spawn. If the spawn point picker keeps returning the same spot, this repeats until
+  the 1024 entities of the game module are used up and the server shuts down. Now the player is taken out of the world
+  before the spawn, as in Quake 3. `qlx_spawnUnlink 0` switches that off. Found in the analysis of the QLFT community
+  and reproduced on a test server with one spawn point and six bots: with `0` the server stops within a minute, with
+  `1` it runs on. The console of `ql_rcon` and QL Deck knows the cvar now, and the cvars of the demo review
+  (`qlx_demoReview*`, `qlx_demoAutoRequest`), which were missing.
 
 ### ql_deck
 

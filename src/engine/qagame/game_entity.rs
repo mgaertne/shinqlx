@@ -16,7 +16,7 @@ use crate::{
     MAIN_ENGINE,
     engine::{
         ComPrintf, FreeEntity, GetConfigstring, LinkEntity, RegisterDamage, SpawnEntityFromVars,
-        StartKamikaze, TryLaunchItem,
+        StartKamikaze, TryLaunchItem, UnlinkEntity,
         types::{
             CS_ITEMS, DAMAGE_NO_PROTECTION, EF_NODRAW, FL_DROPPED_ITEM, MAX_GENTITIES,
             clientConnected_t, entityType_t, gentity_t, itemType_t, meansOfDeath_t, privileges_t,
@@ -437,6 +437,19 @@ impl GameEntity {
             .is_some_and(|main_engine| main_engine.link_entity(self))
     }
 
+    /// Whether the entity is in the world, where `G_KillBox` of another spawn finds it.
+    pub(crate) fn is_linked(&self) -> bool {
+        self.entity().r.linked.into()
+    }
+
+    /// Takes the entity out of the world, so that the engine does not find it there any more.
+    pub(crate) fn unlink(&mut self) -> bool {
+        MAIN_ENGINE
+            .load()
+            .as_ref()
+            .is_some_and(|main_engine| main_engine.unlink_entity(self))
+    }
+
     pub(crate) fn replace_item(&mut self, item_id: i32) {
         MAIN_ENGINE.load().as_ref().tap_some(|&main_engine| {
             // SAFETY: the field is a NUL-terminated C string owned by the engine structure.
@@ -547,6 +560,8 @@ mockall::mock! {
         pub(crate) fn free_entity(&mut self);
         pub(crate) fn set_origin(&mut self, origin: vec3_t);
         pub(crate) fn link(&mut self) -> bool;
+        pub(crate) fn is_linked(&self) -> bool;
+        pub(crate) fn unlink(&mut self) -> bool;
         pub(crate) fn spawn_from_vars(vars: &[(String, String)]) -> bool;
         pub(crate) fn replace_item(&mut self, item_id: i32);
         pub(crate) fn get_targetting_entity_ids(&self) -> Vec<u32>;
@@ -661,6 +676,7 @@ mod game_entity_tests {
 
     use mockall::predicate;
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::{
         GameEntity, MockStaticFunc, ShiNQlx_Switch_Touch_Item, ShiNQlx_Touch_Item,
@@ -1610,6 +1626,59 @@ mod game_entity_tests {
             .run(|| {
                 assert!(game_entity.link());
             });
+    }
+
+    #[test]
+    #[serial]
+    fn game_entity_unlink_with_no_main_engine() {
+        let mut gentity = GEntityBuilder::default()
+            .build()
+            .expect("this should not happen");
+        let mut game_entity = GameEntity::try_from(gentity.borrow_mut() as *mut gentity_t)
+            .expect("this should not happen");
+
+        assert!(!game_entity.unlink());
+    }
+
+    #[test]
+    #[serial]
+    fn game_entity_unlink_asks_the_engine() {
+        let mut gentity = GEntityBuilder::default()
+            .build()
+            .expect("this should not happen");
+        let mut game_entity = GameEntity::try_from(gentity.borrow_mut() as *mut gentity_t)
+            .expect("this should not happen");
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine
+                    .expect_unlink_entity()
+                    .times(1)
+                    .returning(|_| true);
+            })
+            .run(|| {
+                assert!(game_entity.unlink());
+            });
+    }
+
+    #[rstest]
+    #[case(qboolean::qtrue, true)]
+    #[case(qboolean::qfalse, false)]
+    fn game_entity_is_linked_reads_the_shared_state(
+        #[case] linked: qboolean,
+        #[case] expected: bool,
+    ) {
+        let mut gentity = GEntityBuilder::default()
+            .r(EntitySharedBuilder::default()
+                .linked(linked)
+                .build()
+                .expect("this should not happen"))
+            .build()
+            .expect("this should not happen");
+        let game_entity = GameEntity::try_from(gentity.borrow_mut() as *mut gentity_t)
+            .expect("this should not happen");
+
+        assert_eq!(game_entity.is_linked(), expected);
     }
 
     #[test]

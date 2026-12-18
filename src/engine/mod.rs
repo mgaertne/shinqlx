@@ -45,6 +45,7 @@ pub(crate) use qagame::{
     entity::{
         FireWeaponOriginal, FreeEntity, GameAddEvent, LinkEntity, RegisterDamage,
         SpawnEntityFromVars, StartKamikaze, StatsFlagStatusOriginal, StatsMedalOriginal, TouchItem,
+        UnlinkEntity,
     },
     game::{BuildScoreboard, ClientConnect, ClientSpawn, InitGame, RunFrame, ShutdownGame},
     item::TryLaunchItem,

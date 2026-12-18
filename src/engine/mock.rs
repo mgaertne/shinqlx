@@ -162,6 +162,9 @@ mockall::mock! {
     impl LinkEntity<&mut qagame::game_entity::GameEntity> for QuakeEngine {
         fn link_entity(&self, mut gentity: &mut qagame::game_entity::GameEntity) -> bool;
     }
+    impl UnlinkEntity<&mut qagame::game_entity::GameEntity> for QuakeEngine {
+        fn unlink_entity(&self, mut gentity: &mut qagame::game_entity::GameEntity) -> bool;
+    }
     impl SpawnEntityFromVars for QuakeEngine {
         fn spawn_entity_from_vars(&self, vars: &[(String, String)]) -> bool;
     }
