@@ -112,6 +112,8 @@ warn_unused_configs = true
 no_implicit_reexport = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
+# spawn_entity has one generated overload per classname, more than mypy checks for overlap
+disable_error_code = ["performance-limit"]
 
 [tool.tox]
 env_list = ["ruff", "mypy", "ty", "stubtest", "stubs", "docs"]
@@ -143,7 +145,7 @@ commands_pre = [
     [ "python", "-c", "import os, shutil, sys, sysconfig; runtime = sys.argv[1] + '/runtime'; os.makedirs(runtime, exist_ok=True); shutil.copyfile(sys.argv[1] + '/target/debug/libshinqlx.so', runtime + '/shinqlx' + sysconfig.get_config_var('EXT_SUFFIX'))", "{env_dir}" ],
 ]
 commands = [
-    [ "python", "{toxinidir}{/}tools{/}run_stubtest.py", "shinqlx", "--allowlist", "{toxinidir}{/}stubtest_allowlist.txt", { replace = "posargs", default = [], extend = true } ],
+    [ "python", "{toxinidir}{/}tools{/}run_stubtest.py", "shinqlx", "--mypy-config-file", "{toxinidir}{/}pyproject.toml", "--allowlist", "{toxinidir}{/}stubtest_allowlist.txt", { replace = "posargs", default = [], extend = true } ],
     [ "python", "{toxinidir}{/}tools{/}check_docstrings.py" ],
 ]
 
