@@ -835,7 +835,10 @@ else:
     fn the_running_recording_and_its_people_are_described(_pyshinqlx_setup: ()) {
         use ql_sqx::{
             findings::{Scope, Thresholds},
-            sidecar::{FindingEntry, PlayerEntry, Request, RequestSource, Review, Sidecar},
+            sidecar::{
+                FindingEntry, MatchResult, PlayerEntry, PlayerScore, Request, RequestSource,
+                Review, Sidecar,
+            },
         };
 
         use crate::demo_capture::catalog::{Recording, Space, catalog};
@@ -846,8 +849,21 @@ else:
         let sidecar = Sidecar {
             map: "aerowalk".into(),
             factory: "duel".into(),
+            gametype: "duel".into(),
             started: 100,
             match_played: true,
+            match_guid: Some("guid-1".into()),
+            result: Some(MatchResult {
+                aborted: false,
+                red_score: 3,
+                blue_score: 5,
+            }),
+            scores: vec![PlayerScore {
+                steam_id: 5,
+                name: "Someone".into(),
+                team: "red".into(),
+                score: 12,
+            }],
             players: vec![PlayerEntry {
                 steam_id: 5,
                 name: "Someone".into(),
@@ -890,7 +906,14 @@ assert repr(request) == 'DemoRequest(requested_by=None, reason="check", time=7, 
 assert recording.reviewed
 (finding,) = recording.findings
 assert (finding.kind, finding.suspicious, finding.steam_id, finding.moments) == ("afk", False, 5, (61000, 90500))
+assert (finding.name, finding.client_id, finding.text) == ("Someone", 2, "no input, longest 16 s")
 assert repr(finding) == 'DemoFinding(kind="afk", name="Someone", client_id=2, text="no input, longest 16 s")'
+assert (recording.name, recording.gametype, recording.match_guid) == ("20260101_100000_aerowalk", "duel", "guid-1")
+assert (recording.map, recording.ended, recording.size) == ("aerowalk", None, 3)
+assert repr(recording.result) == "DemoResult(aborted=False, red_score=3, blue_score=5)"
+(score,) = recording.scores
+assert (score.steam_id, score.name, score.team, score.score) == (5, "Someone", "red", 12)
+assert repr(score) == 'DemoScore(steam_id=5, name="Someone", team="red", score=12)'
 assert repr(recording) == 'Recording(name="20260101_100000_aerowalk", map="aerowalk", started=100, ended=None, size=3)'
 assert repr(status) == 'DemoStatus(state="recording", current="20260101_100000_aerowalk")', repr(status)
 "#

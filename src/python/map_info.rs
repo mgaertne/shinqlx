@@ -916,4 +916,65 @@ mod map_info_tests {
         assert!(info.mounted());
         assert!(Python::attach(|py| info.mount(py)));
     }
+
+    #[rstest]
+    #[case(SourceKind::Base, MapSourceKind::Base)]
+    #[case(SourceKind::Home, MapSourceKind::Home)]
+    #[case(SourceKind::Workshop, MapSourceKind::Workshop)]
+    fn every_source_kind_has_the_name_of_its_member(
+        #[case] kind: SourceKind,
+        #[case] member: MapSourceKind,
+    ) {
+        assert_eq!(kind_name(kind), member.as_str());
+    }
+
+    #[rstest]
+    #[serial]
+    #[cfg_attr(miri, ignore)]
+    fn the_classes_of_the_maps_are_usable_from_python(_pyshinqlx_setup: ()) {
+        publish_catalog_with_items();
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&[200]));
+        let _console =
+            replace_console(MemoryConsole::default().expecting("steam_downloadugc 42", 1));
+
+        Python::attach(|py| {
+            let globals = PyDict::new(py);
+            globals
+                .set_item("item", Bound::new(py, WorkshopItem(200)).expect("an item"))
+                .expect("set");
+            globals
+                .set_item("map", Bound::new(py, map_info()).expect("a map"))
+                .expect("set");
+            py.run(
+                c"
+assert item.id == 200
+assert item.mounted
+assert [found.name for found in item.maps] == ['coldone', 'coldtwo']
+assert item == item
+assert hash(item) == hash(item)
+assert repr(item) == 'WorkshopItem(200)'
+assert item.unmount()
+assert not item.unmount()
+assert not item.mounted
+
+(arena,) = map.arenas
+assert [str(gametype) for gametype in arena.gametypes] == [str(gametype) for gametype in map.gametypes]
+assert arena.source.workshop_id == 42
+assert repr(arena.source).startswith('MapSource(')
+(source,) = map.sources
+assert source.pk3_path == '42/map-x.pk3'
+assert map.workshop_ids == [42]
+assert [item.id for item in map.items] == [42]
+assert not map.mounted
+assert not map.mount()
+assert (map.has_levelshot, map.has_preview, map.has_aas) == (False, False, False)
+assert repr(arena).startswith('ArenaInfo(')
+assert repr(map).startswith('MapInfo(')
+",
+                Some(&globals),
+                None,
+            )
+            .expect("passes");
+        });
+    }
 }

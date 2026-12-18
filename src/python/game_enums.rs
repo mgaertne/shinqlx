@@ -692,6 +692,57 @@ mod game_enums_tests {
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
+    fn every_enum_member_supports_the_python_protocols(_pyshinqlx_setup: ()) {
+        Python::attach(|py| {
+            py.run(
+                cr#"
+import operator
+import shinqlx
+
+enums = [
+    shinqlx.Teams,
+    shinqlx.Privileges,
+    shinqlx.ConnectionStates,
+    shinqlx.Priorities,
+    shinqlx.ReturnCodes,
+    shinqlx.Weapon,
+    shinqlx.GameStates,
+    shinqlx.RoundStates,
+    shinqlx.VoteStates,
+    shinqlx.Holdable,
+]
+checked = 0
+for enum in enums:
+    for member in vars(enum).values():
+        if not isinstance(member, enum):
+            continue
+        checked += 1
+        assert isinstance(repr(member), str)
+        assert isinstance(int(member), int)
+        assert hash(member) == hash(member)
+        assert member == member
+        assert not member != member
+        assert member != object()
+        assert not member == object()
+        assert (member == int(member)) in (True, False)
+        assert (member != int(member)) in (True, False)
+        assert (member == str(member)) in (True, False)
+        assert (member != str(member)) in (True, False)
+        assert (member == 1.5) in (True, False)
+        if hasattr(member, "__index__"):
+            assert operator.index(member) == int(member)
+assert checked >= 40
+            "#,
+                None,
+                None,
+            )
+            .expect("this should not happen");
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
     fn the_enums_are_registered_in_the_module(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
             py.run(
