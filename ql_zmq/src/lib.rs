@@ -15,8 +15,8 @@ use arzmq::{
     context::Context,
     prelude::{ContextBuilder, MonitorFlags, MonitorSocketEvent},
 };
-use chrono::Local;
 use clap::ValueEnum;
+use jiff::ZonedDateTime;
 use tokio::sync::mpsc::{UnboundedSender, error::SendError};
 use tokio_util::sync::CancellationToken;
 
@@ -92,7 +92,7 @@ impl From<bool> for Timestamp {
 #[must_use]
 pub fn with_timestamp(line: String, timestamp: Timestamp) -> String {
     match timestamp {
-        Timestamp::Shown => format!("{} {line}", Local::now().format("%H:%M:%S")),
+        Timestamp::Shown => format!("{} {line}", ZonedDateTime::now().strftime("%H:%M:%S")),
         Timestamp::Hidden => line,
     }
 }

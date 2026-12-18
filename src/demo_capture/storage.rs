@@ -11,8 +11,8 @@ use std::{
     time::SystemTime,
 };
 
-use chrono::{DateTime, Utc};
 use derive_more::Display;
+use jiff::{Timestamp, tz::TimeZone};
 use ql_sqx::sidecar;
 
 const EXTENSION: &str = ".dm_sqx";
@@ -271,7 +271,10 @@ fn stem(started: SystemTime, map: &str) -> String {
             }
         })
         .collect();
-    let time = DateTime::<Utc>::from(started).format("%Y%m%d_%H%M%S");
+    let time = Timestamp::try_from(started)
+        .unwrap_or_default()
+        .to_zoned_datetime(TimeZone::UTC)
+        .strftime("%Y%m%d_%H%M%S");
     format!("{time}_{map}")
 }
 

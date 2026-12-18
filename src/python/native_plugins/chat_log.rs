@@ -1,7 +1,7 @@
 use core::hint::cold_path;
 use std::{fs, path::Path};
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 use log::{Level, Record};
 use log4rs::append::Append;
 use pyo3::exceptions::PyEnvironmentError;
@@ -119,7 +119,7 @@ fn create_chatlog() -> PyResult<Box<dyn Append>> {
     let chatlog = logging::open_log_file(&file_path, CHATLOG_PATTERN, defaults)
         .map_err(|error| PyEnvironmentError::new_err(format!("{error:#}")))?;
 
-    let started = Local::now().format("%Y-%m-%d %H:%M:%S%.6f");
+    let started = ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S%.6f");
     append_line(
         chatlog.as_ref(),
         &format!(

@@ -2,7 +2,11 @@
 
 use core::hint::cold_path;
 
-use chrono::{FixedOffset, Local, NaiveDateTime, Utc};
+use jiff::{
+    Timestamp, ZonedDateTime,
+    fmt::strtime,
+    tz::{Offset, TimeZone},
+};
 use pyo3::{exceptions::PyValueError, intern, types::IntoPyDict};
 
 use super::{
@@ -44,14 +48,19 @@ fn report_last_seen(
     }
 
     let last_seen = database.get_item(&key)?.extract::<String>()?;
-    let then = NaiveDateTime::parse_from_str(&last_seen, DATETIME_FORMAT).map_err(|_| {
-        PyValueError::new_err(format!(
-            "time data '{last_seen}' does not match format '{DATETIME_FORMAT}'"
-        ))
-    })?;
-    let elapsed = Local::now().naive_local() - then;
-    let days = elapsed.num_days();
-    let seconds = elapsed.num_seconds() - days * 86_400;
+    let then = strtime::parse(DATETIME_FORMAT, &last_seen)
+        .and_then(|parsed| parsed.to_datetime())
+        .map_err(|_| {
+            PyValueError::new_err(format!(
+                "time data '{last_seen}' does not match format '{DATETIME_FORMAT}'"
+            ))
+        })?;
+    let elapsed = ZonedDateTime::now()
+        .datetime()
+        .duration_since(then)
+        .as_secs();
+    let days = elapsed / 86_400;
+    let seconds = elapsed - days * 86_400;
     let (hours, minutes) = (seconds / 3600, seconds % 3600 / 60);
 
     let days = if days == 0 {
@@ -275,7 +284,7 @@ pub(super) fn current_time(
     msg: &[String],
     channel: &Bound<'_, AbstractChannel>,
 ) -> PyResult<Option<i32>> {
-    let mut offset = i64::from(Local::now().offset().local_minus_utc()).div_euclid(3600);
+    let mut offset = i64::from(ZonedDateTime::now().offset().seconds()).div_euclid(3600);
 
     if let Some(requested) = msg.get(1) {
         match requested.parse::<i64>() {
@@ -286,12 +295,14 @@ pub(super) fn current_time(
 
     let zone = i32::try_from(offset * 3600)
         .ok()
-        .and_then(FixedOffset::east_opt)
+        .and_then(|seconds| Offset::from_seconds(seconds).ok())
         .ok_or_else(|| {
             cold_path();
             PyValueError::new_err("time zone offset out of range")
         })?;
-    let current = Utc::now().with_timezone(&zone).format(TIME_FORMAT);
+    let current = Timestamp::now()
+        .to_zoned_datetime(TimeZone::fixed(zone))
+        .strftime(TIME_FORMAT);
 
     let message = match offset {
         0 => format!("The current time is: ^6{current} UTC"),

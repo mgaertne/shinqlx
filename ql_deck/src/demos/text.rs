@@ -6,27 +6,23 @@ use alloc::{
     vec::Vec,
 };
 
-use chrono::{DateTime, Local, TimeZone};
+use jiff::{Timestamp, tz::TimeZone};
 use ql_sqx::sidecar::{PlayerEntry, Request, RequestSource, Sidecar};
 
 /// A time in seconds since the Unix epoch, in the time zone of the user.
 pub(crate) fn local_time(seconds: u64) -> String {
-    time_in(&Local, seconds)
+    time_in(&TimeZone::system(), seconds)
 }
 
-fn time_in<Zone>(zone: &Zone, seconds: u64) -> String
-where
-    Zone: TimeZone,
-    Zone::Offset: core::fmt::Display,
-{
+fn time_in(zone: &TimeZone, seconds: u64) -> String {
     i64::try_from(seconds)
         .ok()
-        .and_then(|seconds| DateTime::from_timestamp(seconds, 0))
+        .and_then(|seconds| Timestamp::from_second(seconds).ok())
         .map_or_else(
             || "unknown".to_string(),
             |time| {
-                time.with_timezone(zone)
-                    .format("%Y-%m-%d %H:%M")
+                time.to_zoned_datetime(zone.clone())
+                    .strftime("%Y-%m-%d %H:%M")
                     .to_string()
             },
         )
@@ -102,7 +98,6 @@ pub(crate) fn request(request: &Request, players: &[PlayerEntry]) -> String {
 
 #[cfg(test)]
 mod text_tests {
-    use chrono::Utc;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -128,7 +123,7 @@ mod text_tests {
     #[case::known(1_767_297_600, "2026-01-01 20:00")]
     #[case::impossible(u64::MAX, "unknown")]
     fn times_are_written_for_a_time_zone(#[case] seconds: u64, #[case] written: &str) {
-        assert_eq!(time_in(&Utc, seconds), written);
+        assert_eq!(time_in(&TimeZone::UTC, seconds), written);
     }
 
     #[rstest]

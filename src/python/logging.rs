@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 use log::{error, info};
 use pyo3::{intern, types::PyTuple};
 
@@ -161,7 +161,7 @@ pub(super) fn pyshinqlx_configure_logger(py: Python<'_>) -> PyResult<()> {
     )?;
     shinqlx_logger.call_method1(intern!(py, "addHandler"), (handler,))?;
 
-    let datetime_now = Local::now().format("%Y-%m-%d %H:%M:%S%.6f");
+    let datetime_now = ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S%.6f");
     info!(
         target: "shinqlx",
         func = "_configure_logger";

@@ -15,7 +15,7 @@ bytemuck = { version = ">=1.25", default-features = false, features = ["derive"]
 glam = { version = ">=0.34", default-features = false, features = ["std"] }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 clap = { workspace = true, features = ["color", "help", "usage", "wrap_help", "string"] }
 derive_more = { workspace = true }
 directories = { workspace = true }

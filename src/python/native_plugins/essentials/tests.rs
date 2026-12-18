@@ -972,7 +972,7 @@ fn time_reports_the_time_in_the_requested_zone(
 #[serial]
 fn time_uses_the_local_offset_by_default(_pyshinqlx_setup: ()) {
     with_essentials(&NO_VOTEPASS, None, |fixtures| {
-        let offset = chrono::Local::now().offset().local_minus_utc() / 3600;
+        let offset = jiff::ZonedDateTime::now().offset().seconds() / 3600;
         let suffix = match offset {
             0 => " UTC".to_owned(),
             offset if offset > 0 => format!(" UTC+{offset}"),

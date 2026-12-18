@@ -84,6 +84,13 @@ Changes since 0.9.2.
 * The CI no longer uploads `run_server_shinqlx.sh` and `shinqlx_log.yml` as artifacts; they moved to
   `packaging/data/share/shinqlx` and are part of the package.
 * `tools/server_rig` is no longer part of the repository.
+* The minimum versions of `serde` and `serde_json` are the patched ones: `serde_json` before 1.0.157 has three
+  advisories, and `serde` 1.0.229 is yanked.
+* `jiff` replaces `chrono` in shinqlx, `ql_zmq` and QL Deck, because `chrono` is unmaintained
+  (RUSTSEC-2026-0543). `chrono` stays in the dependency tree for `log4rs`.
+* `tikv-jemallocator` is 0.8 (jemalloc 5.4). `detour` and `tikv-jemallocator` have an upper bound now, so that a new
+  minor version is taken on purpose.
+* The CI tests QL Deck with the minimal versions of its dependencies too.
 
 ## 0.9.2 (2026-12-12)
 

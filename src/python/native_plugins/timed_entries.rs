@@ -5,7 +5,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use chrono::{Local, TimeZone};
+use jiff::{Timestamp, tz::TimeZone};
 use pyo3::{
     exceptions::{PyTypeError, PyValueError},
     intern,
@@ -44,11 +44,13 @@ pub(super) fn local_time(epoch: f64) -> PyResult<String> {
         clippy::cast_possible_truncation,
         reason = "epochs far outside of the i64 range are rejected as out of range below"
     )]
-    Local
-        .timestamp_opt(epoch.floor() as i64, 0)
-        .single()
-        .map(|time| time.format(TIME_FORMAT).to_string())
-        .ok_or_else(|| {
+    Timestamp::from_second(epoch.floor() as i64)
+        .map(|time| {
+            time.to_zoned_datetime(TimeZone::system())
+                .strftime(TIME_FORMAT)
+                .to_string()
+        })
+        .map_err(|_| {
             cold_path();
             PyValueError::new_err("timestamp out of range for platform time_t")
         })

@@ -11,8 +11,8 @@ use std::{
     thread::ThreadId,
 };
 
-use chrono::NaiveDateTime;
 use derive_more::Display;
+use jiff::{fmt::strtime, tz::TimeZone};
 use parking_lot::{Mutex, MutexGuard};
 use ql_sqx::{
     DemoFileError, PrivateMessages, Stay, sidecar,
@@ -299,15 +299,22 @@ fn name_of(recording: &Path) -> String {
         .into_owned()
 }
 
+/// The length of `YYYYMMDD_HHmmSS_` at the start of the name of a recording.
+const NAME_TIME_LENGTH: usize = 16;
+
 /// What the name `YYYYMMDD_HHmmSS_mapname` tells about a recording without a sidecar.
 fn sidecar_from_name(name: &str) -> Sidecar {
-    let (started, map) = NaiveDateTime::parse_and_remainder(name, "%Y%m%d_%H%M%S_").map_or(
-        (0, name),
-        |(time, map)| {
-            let seconds = time.and_utc().timestamp();
-            (u64::try_from(seconds).unwrap_or_default(), map)
-        },
-    );
+    let (started, map) = name
+        .split_at_checked(NAME_TIME_LENGTH)
+        .and_then(|(time, map)| {
+            let seconds = strtime::parse("%Y%m%d_%H%M%S_", time)
+                .and_then(|parsed| parsed.to_datetime())
+                .and_then(|datetime| TimeZone::UTC.to_timestamp(datetime))
+                .ok()?
+                .as_second();
+            Some((u64::try_from(seconds).unwrap_or_default(), map))
+        })
+        .unwrap_or((0, name));
     Sidecar {
         map: map.into(),
         started,
