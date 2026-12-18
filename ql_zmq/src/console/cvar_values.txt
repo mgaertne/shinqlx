@@ -1124,3 +1124,16 @@ qlx_demoMaxTotalMB	5120
 qlx_demoMinFreeMB	1024
 qlx_demoUsercmds	1	0|1
 qlx_demoRequestPermission	1	0|1|2|3|4|5
+qlx_demoReview	1	0|1
+qlx_demoReviewWarmup	0	0|1
+qlx_demoAutoRequest	1	0|1
+qlx_demoReviewAfkSeconds	15
+qlx_demoReviewTeamDamage	100
+qlx_demoReviewGapMs	100
+qlx_demoReviewGaps	5
+qlx_demoReviewRailHits	6
+qlx_demoReviewRailPercent	25
+qlx_demoReviewTrackFrames	300
+qlx_demoReviewTrackPercent	15
+qlx_demoReviewTrackFactor	3
+qlx_spawnUnlink	1	0|1

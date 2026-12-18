@@ -56,3 +56,16 @@ qlx_demoMaxTotalMB	Delete old recordings above this size of all together (defaul
 qlx_demoMinFreeMB	Delete old recordings while the disk has less free space (default 1024, 0 no limit).
 qlx_demoUsercmds	1 records the inputs of the players, pressed keys and view angles (default 1).
 qlx_demoRequestPermission	Permission level for !request demo (default 1, demos plugin).
+qlx_demoReview	1 looks through every finished match recording for moments worth a review (default 1).
+qlx_demoReviewWarmup	1 looks at the warmup and at recordings without a match too (default 0).
+qlx_demoAutoRequest	1 asks to keep a recording with a suspicious finding (default 1).
+qlx_demoReviewAfkSeconds	Seconds without any input that make a finding afk (default 15).
+qlx_demoReviewTeamDamage	Damage to team mates that makes a finding team_damage (default 100).
+qlx_demoReviewGapMs	Pause between two commands in milliseconds that counts as a gap (default 100).
+qlx_demoReviewGaps	Gaps of one player that make a finding connection (default 5).
+qlx_demoReviewRailHits	Railgun hits in the first command on the target for a finding rail_first_command (default 6).
+qlx_demoReviewRailPercent	Share of these hits in all railgun hits of the player in percent (default 25).
+qlx_demoReviewTrackFrames	Firing frames with a hitscan weapon needed for a finding tracking (default 300).
+qlx_demoReviewTrackPercent	Share of these frames with the view on an enemy in percent (default 15).
+qlx_demoReviewTrackFactor	How many times the average share of the other players the tracking share must be (default 3).
+qlx_spawnUnlink	1 takes a player out of the world before they spawn, which stops a Freeze Tag death loop (default 1).
