@@ -80,6 +80,8 @@ Changes since 0.9.2.
 * The command line of the rcon console has the keyboard when the window is activated and after a click into the output,
   so the next command can be typed without another click. `Ctrl+A` and `Ctrl+E` go to the start and the end of the line,
   `Ctrl+Shift+A` selects the whole line.
+* **Fixed:** "Fetch completions" showed the cvars whose flags sit in neighbouring slots (`AL com_hunkMegs "384"`)
+  in the console instead of collecting them silently.
 
 ### Internal
 

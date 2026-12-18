@@ -87,8 +87,10 @@ fn is_name(text: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '+' | '-'))
 }
 
+/// Neighbouring slots run together (`AL`), so a word of flag letters counts as several flags.
 fn is_flag(text: &str) -> bool {
-    text.len() == 1 && text.starts_with(|c: char| c.is_ascii_uppercase())
+    let single = text.len() == 1 && text.starts_with(|c: char| c.is_ascii_uppercase());
+    single || (!text.is_empty() && text.chars().all(|c| "SURIALCT".contains(c)))
 }
 
 /// The server puts the flags of a cvar (`S`, `A`, `L` and so on) in front of its name, each in a place of its own.
@@ -386,6 +388,37 @@ mod fetch_tests {
                 flags: vec![
                     ("bot_enable".to_string(), "L".to_string()),
                     ("sv_hostname".to_string(), "SA".to_string()),
+                ],
+            })
+        );
+    }
+
+    #[test]
+    fn flags_of_neighbouring_slots_are_not_a_name_either() {
+        let mut state = collecting();
+
+        for line in [
+            "  RI     g_botsFile \"\"",
+            "    AL   com_hunkMegs \"384\"",
+            "S   AL   sv_maxclients \"32\"",
+        ] {
+            assert_eq!(state.feed(line), Feed::Hide, "{line}");
+        }
+
+        assert_eq!(
+            state.feed("3 cvar indexes"),
+            Feed::Done(Fetched {
+                names: vec![
+                    "com_hunkMegs".to_string(),
+                    "g_botsFile".to_string(),
+                    "sv_maxclients".to_string()
+                ],
+                maps: Vec::new(),
+                plugin_commands: Vec::new(),
+                flags: vec![
+                    ("com_hunkMegs".to_string(), "AL".to_string()),
+                    ("g_botsFile".to_string(), "RI".to_string()),
+                    ("sv_maxclients".to_string(), "SAL".to_string()),
                 ],
             })
         );
