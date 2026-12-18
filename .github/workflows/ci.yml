@@ -287,13 +287,16 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Install the ALSA headers and a software graphics adapter
+        if: matrix.python-version == '3.14'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev mesa-vulkan-drivers
       - run: cargo build -p shinqlx -Z minimal-versions --verbose
       - run: cargo test -p shinqlx -Z minimal-versions --verbose
         timeout-minutes: 15
-      # once is enough; indirect dependencies of the window toolkit do not build with their minimal versions
+      # once is enough
       - name: Test the tools with minimal versions
         if: matrix.python-version == '3.14'
-        run: cargo test --workspace --exclude shinqlx --exclude ql_deck -Z minimal-versions --verbose
+        run: cargo test --workspace --exclude shinqlx -Z minimal-versions --verbose
         timeout-minutes: 15
 
   ql-deck:
