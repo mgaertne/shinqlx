@@ -29,6 +29,13 @@ eframe = { version = "0.37", default-features = false, features = ["accesskit", 
 # rodio changes its interface with every minor version
 rodio = { version = "0.23", default-features = false, features = ["playback", "vorbis", "wav"] }
 rfd = { version = "0.18", default-features = false, features = ["wayland", "xdg-portal"] }
+# lower bounds of indirect dependencies that do not build with the versions -Z minimal-versions picks
+num-bigint = { version = ">=0.4.4", default-features = false }
+profiling = { version = ">=1.0.16", default-features = false }
+
+[target.'cfg(all(unix, not(target_vendor = "apple")))'.dependencies]
+wayland-cursor = { version = ">=0.31.1", default-features = false }
+wl-clipboard-rs = { version = ">=0.9.1", default-features = false }
 
 [build-dependencies]
 winresource = { version = ">=0.1.20", default-features = false }
