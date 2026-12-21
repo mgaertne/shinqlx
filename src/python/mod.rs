@@ -650,9 +650,9 @@ fn try_get_plugins_version(path: &str) -> Result<String, git2::Error> {
             let desribe_format_options = describe_format_options_binding
                 .abbreviated_size(8)
                 .always_use_long_format(true)
-                .dirty_suffix("-dirty");
+                .dirty_suffix("-dirty")?;
 
-            describe.format(Some(desribe_format_options))
+            describe.format(Some(&*desribe_format_options))
         })?;
 
         repository

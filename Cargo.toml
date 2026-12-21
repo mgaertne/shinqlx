@@ -104,7 +104,7 @@ itertools = { version = ">=0.15", default-features = false, features = ["use_all
 arrayvec = { version = ">=0.7", default-features = false }
 cfg-if = { version = ">=1.0", default-features = false }
 parking_lot = { version = ">=0.13", default-features = false, features = ["nightly"] }
-git2 = { version = ">=0.21", default-features = false }
+git2 = { version = ">=0.22", default-features = false }
 semver = { version = ">=1.0", default-features = false }
 zip = { workspace = true }
 unicode-segmentation = { version = ">=1.13", default-features = false, features = ["no_std"] }
@@ -120,7 +120,7 @@ mimalloc = { version = ">=0.1.52", default-features = false, optional = true }
 
 [build-dependencies]
 pyo3-build-config = { version = ">=0.30, <0.31", default-features = false, features = ["resolve-config"] }
-git2 = { version = ">=0.21", default-features = false }
+git2 = { version = ">=0.22", default-features = false }
 
 [dev-dependencies]
 pretty_assertions = { workspace = true }
