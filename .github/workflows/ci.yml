@@ -308,7 +308,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ windows-latest, macos-latest ]
+        os: [ windows-latest ]
     steps:
       - name: Checkout sources
         uses: actions/checkout@v7
@@ -358,7 +358,7 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
 
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
 
@@ -373,7 +373,6 @@ jobs:
         with:
           toolchain: nightly
           components: rust-src
-          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - name: Cache cargo build
         uses: Swatinem/rust-cache@v2
         with:
@@ -384,36 +383,18 @@ jobs:
       - run: cargo build -p ql_demo --release --verbose
       - run: cargo build -p ql_sigscan --release --verbose
       - name: Build QL Deck
-        if: matrix.os != 'macos-latest'
         run: cargo build -p ql_deck --release
       - name: Pack QL Deck with its desktop entry
         if: matrix.os == 'ubuntu-latest'
         run: >-
           tar -czf ql_deck-linux.tar.gz -C target/release ql_deck
           -C ../../ql_deck/assets ql_deck.desktop ql_deck.svg
-      - name: Build QL Deck for both Mac processors
-        if: matrix.os == 'macos-latest'
-        env:
-          MACOSX_DEPLOYMENT_TARGET: '11.0'
-        run: cargo build -p ql_deck --release --target aarch64-apple-darwin --target x86_64-apple-darwin
-      - name: Bundle QL Deck.app
-        if: matrix.os == 'macos-latest'
-        run: |
-          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "ql_deck") | .version')
-          mkdir -p bundle
-          ql_deck/macos/bundle.sh "$version" bundle
       - name: Provide QL Deck
         if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v7
         with:
           name: ql_deck_${{ matrix.os }}
           path: ql_deck-linux.tar.gz
-      - name: Provide QL Deck
-        if: matrix.os == 'macos-latest'
-        uses: actions/upload-artifact@v7
-        with:
-          name: ql_deck_${{ matrix.os }}
-          path: bundle/QL Deck.zip
       - name: Provide QL Deck
         if: matrix.os == 'windows-latest'
         uses: actions/upload-artifact@v7
@@ -481,6 +462,61 @@ jobs:
           name: ql_sigscan_${{ matrix.os }}
           path: target/release/ql_sigscan.exe
 
+  # Neither PyPI nor the release wait for this job: GitHub often has no macOS runner free, and gives up after 15 minutes.
+  # attach-macos adds the assets to the release afterwards, a rerun of the failed jobs is enough for that.
+  # The Intel runner is a second chance for a runner; it builds the same Apple silicon tools by cross-compiling.
+  build-macos:
+    name: build macOS
+    needs: [ plan ]
+    if: needs.plan.outputs.full == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ macos-latest, macos-15-intel ]
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v7
+      - name: Install toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: nightly
+          components: clippy,rust-src
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo clippy -p ql_deck --all-targets -- -D warnings
+      - run: cargo test -p ql_deck
+        timeout-minutes: 15
+      - name: Build the tools for Apple silicon
+        run: >-
+          cargo build --release --verbose --target aarch64-apple-darwin
+          -p ql_rcon -p ql_stats -p plugin_migration -p ql_demo -p ql_sigscan
+      - name: Build QL Deck for both Mac processors
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: cargo build -p ql_deck --release --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - name: Bundle QL Deck.app
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "ql_deck") | .version')
+          mkdir -p bundle
+          ql_deck/macos/bundle.sh "$version" bundle
+      - name: Collect the macOS assets
+        run: |
+          mkdir macos-assets
+          for tool in ql_rcon ql_stats plugin_migration ql_demo ql_sigscan; do
+            cp "target/aarch64-apple-darwin/release/${tool}" macos-assets/
+          done
+          cp "bundle/QL Deck.zip" macos-assets/
+      - name: Provide the macOS assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-assets-${{ matrix.os }}
+          path: macos-assets
+
   publish-pypi:
     name: Publish to PyPI
     runs-on: ubuntu-latest
@@ -543,14 +579,11 @@ jobs:
         run: |
           mkdir assets
           for tool in ql_rcon ql_stats plugin_migration ql_demo ql_sigscan; do
-            for os in ubuntu-latest macos-latest; do
-              chmod +x "artifacts/${tool}_${os}/${tool}"
-              tar -czf "assets/${tool}-${GITHUB_REF_NAME}-${os}.tar.gz" -C "artifacts/${tool}_${os}" "${tool}"
-            done
+            chmod +x "artifacts/${tool}_ubuntu-latest/${tool}"
+            tar -czf "assets/${tool}-${GITHUB_REF_NAME}-ubuntu-latest.tar.gz" -C "artifacts/${tool}_ubuntu-latest" "${tool}"
             zip -j "assets/${tool}-${GITHUB_REF_NAME}-windows-latest.zip" "artifacts/${tool}_windows-latest/${tool}.exe"
           done
           cp artifacts/ql_deck_ubuntu-latest/ql_deck-linux.tar.gz "assets/ql_deck-${GITHUB_REF_NAME}-ubuntu-latest.tar.gz"
-          cp "artifacts/ql_deck_macos-latest/QL Deck.zip" "assets/ql_deck-${GITHUB_REF_NAME}-macos-latest.zip"
           zip -j "assets/ql_deck-${GITHUB_REF_NAME}-windows-latest.zip" artifacts/ql_deck_windows-latest/ql_deck.exe
           (cd artifacts/html-docs && zip -qr "../../assets/shinqlx-docs-${GITHUB_REF_NAME}.zip" .)
           (cd assets && sha256sum -- * > SHA256SUMS)
@@ -563,3 +596,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" assets/* --title "${GITHUB_REF_NAME}" --notes-file release-notes.md --verify-tag
+
+  # Runs as soon as the release exists and one macOS build succeeded, also in a rerun of the failed jobs days later.
+  attach-macos:
+    name: Attach the macOS assets
+    runs-on: ubuntu-latest
+    if: "!cancelled() && startsWith(github.ref, 'refs/tags/') && needs.publish-github.result == 'success'"
+    needs: [ publish-github, build-macos ]
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the macOS assets
+        uses: actions/download-artifact@v8
+        with:
+          pattern: macos-assets-*
+          path: artifacts
+      - name: Package the macOS assets
+        run: |
+          src=artifacts/macos-assets-macos-latest
+          [[ -d "${src}" ]] || src=$(printf '%s\n' artifacts/macos-assets-* | head -n 1)
+          test -d "${src}"
+          mkdir assets
+          for tool in ql_rcon ql_stats plugin_migration ql_demo ql_sigscan; do
+            chmod +x "${src}/${tool}"
+            tar -czf "assets/${tool}-${GITHUB_REF_NAME}-macos-latest.tar.gz" -C "${src}" "${tool}"
+          done
+          cp "${src}/QL Deck.zip" "assets/ql_deck-${GITHUB_REF_NAME}-macos-latest.zip"
+      - name: Add the checksums
+        run: |
+          gh release download "${GITHUB_REF_NAME}" --pattern SHA256SUMS --dir previous
+          grep -v -- '-macos-latest' previous/SHA256SUMS > SHA256SUMS || true
+          (cd assets && sha256sum -- *) >> SHA256SUMS
+      - name: Upload to the release
+        run: gh release upload "${GITHUB_REF_NAME}" assets/* SHA256SUMS --clobber
