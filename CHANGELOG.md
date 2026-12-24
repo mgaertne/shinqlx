@@ -4,6 +4,17 @@
 
 Changes since 0.9.3.
 
+### shinqlx
+
+* **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
+  distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
+  found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,
+  and the script looked only into package folders. It takes the file that Python reports for the module first now,
+  and looks into package folders as before if that is no library. This affects 0.9.2 and 0.9.3: with a server that no
+  longer starts, copy the fixed script from `share/shinqlx`, or set `SHINQLX_LIBRARY` to the library.
+* The script no longer hides the errors of `python3` while it looks for the library, and its failure message names the
+  `python3` that it used.
+
 ### Internal
 
 * **The CI publishes to PyPI with `uv publish`** instead of `maturin upload`, which maturin has deprecated. Files that
