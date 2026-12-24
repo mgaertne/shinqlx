@@ -3,6 +3,9 @@
 
 extern crate alloc;
 
+// only here so that the lower bound in Cargo.toml for -Z minimal-versions counts as used
+use num_bigint as _;
+
 mod app;
 mod connect;
 mod connections;
