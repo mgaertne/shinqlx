@@ -2,12 +2,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::console::{
-    arguments::{console_arguments, plugin_arguments},
-    guide::{
-        flags_for, help_for, plugin_command_help, plugin_command_names, qlx_cvar_names,
-        shinqlx_command_names, value_labels,
-    },
+use crate::console::arguments::{console_arguments, plugin_arguments};
+use crate::console::guide::{
+    flags_for, help_for, plugin_command_help, plugin_command_names, qlx_cvar_names,
+    shinqlx_command_names, value_labels,
 };
 
 /// Console commands of Quake Live, one per line.
@@ -431,7 +429,8 @@ mod completion_tests {
         Knowledge, LearnedCvar, completions, describe, known_values, setting_note, usage_hint,
         value_label,
     };
-    use crate::console::{guide::help_for, session_files::parse_labels};
+    use crate::console::guide::help_for;
+    use crate::console::session_files::parse_labels;
 
     #[test]
     fn first_word_completes_known_commands_and_cvars() {

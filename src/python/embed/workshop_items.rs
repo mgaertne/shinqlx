@@ -1,6 +1,8 @@
 use pyo3::types::PyTuple;
 
-use crate::{composition, maps::model, python::prelude::*};
+use crate::composition;
+use crate::maps::model;
+use crate::python::prelude::*;
 
 /// The ids of the workshop items that the engine has mounted, in the order of its table.
 #[pyfunction]
@@ -48,16 +50,12 @@ mod workshop_items_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::{
-        python::{
-            embed::{
-                pyshinqlx_mount_workshop_item, pyshinqlx_mounted_workshop_items,
-                pyshinqlx_unmount_workshop_item,
-            },
-            prelude::*,
-        },
-        test_prelude::*,
+    use crate::python::embed::{
+        pyshinqlx_mount_workshop_item, pyshinqlx_mounted_workshop_items,
+        pyshinqlx_unmount_workshop_item,
     };
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

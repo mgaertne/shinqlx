@@ -1,6 +1,7 @@
 //! Runs the binary the way a user does.
 
-use std::{fs, process::Command};
+use std::fs;
+use std::process::Command;
 
 fn plugin_migration() -> Command {
     Command::new(env!("CARGO_BIN_EXE_plugin_migration"))

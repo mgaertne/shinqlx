@@ -4,13 +4,11 @@ use pyo3::types::{PyDict, PyList};
 use rstest::rstest;
 
 use super::Plugin;
-use crate::{
-    engine::types::team_t,
-    python::{
-        PlayerInfo, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
-    },
-    test_prelude::*,
-};
+use crate::engine::types::team_t;
+use crate::python::prelude::*;
+use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+use crate::python::{PlayerInfo, pyshinqlx_test_support};
+use crate::test_prelude::*;
 
 fn player(id: i32, steam_id: i64, name: &str, team: team_t) -> Player {
     Player {

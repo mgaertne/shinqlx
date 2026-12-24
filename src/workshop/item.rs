@@ -1,11 +1,8 @@
 //! The files of the installed workshop items and of the lists that name them.
 
-use std::{
-    fs,
-    fs::File,
-    io,
-    path::{Path, PathBuf},
-};
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use super::manifest;
 
@@ -175,7 +172,8 @@ mod tests {
     use std::io::Write;
 
     use pretty_assertions::assert_eq;
-    use zip::{ZipWriter, write::SimpleFileOptions};
+    use zip::ZipWriter;
+    use zip::write::SimpleFileOptions;
 
     use super::*;
 

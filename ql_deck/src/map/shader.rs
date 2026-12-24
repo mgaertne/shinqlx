@@ -1,21 +1,17 @@
 //! The shader scripts of the game: the stages of each material, and the one picture that stands
 //! for it where only one is shown.
 
-use alloc::{
-    collections::BTreeMap,
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 
-use crate::map::{
-    animation::{TexMod, Wave},
-    deform::{Deform, MOST_DEFORMS},
-    material::{
-        self, AlphaTest, Blend, Coordinates, Cull, Factor, Light, Look, SKY_SIDES, Sky, Stage,
-    },
-    textures::Paint,
+use crate::map::animation::{TexMod, Wave};
+use crate::map::deform::{Deform, MOST_DEFORMS};
+use crate::map::material::{
+    self, AlphaTest, Blend, Coordinates, Cull, Factor, Light, Look, SKY_SIDES, Sky, Stage,
 };
+use crate::map::textures::Paint;
 
 /// The most pictures an `animMap` can show in turn.
 const MOST_FRAMES: usize = 8;

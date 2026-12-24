@@ -2,24 +2,21 @@ use core::hint::cold_path;
 use std::path::Path;
 
 use log::{error, info};
-use pyo3::{
-    exceptions::{PyAttributeError, PyEnvironmentError},
-    intern,
-    types::{PyDict, PyString, PyTuple, PyType},
-};
+use pyo3::exceptions::{PyAttributeError, PyEnvironmentError};
+use pyo3::intern;
+use pyo3::types::{PyDict, PyString, PyTuple, PyType};
 use tap::TapFallible;
 
 use super::{
     COMMANDS, EVENT_DISPATCHERS, MODULES, PluginLoadError, PluginUnloadError, decorators,
     event_dispatcher, log_exception, native_plugins, try_get_plugins_path,
 };
-use crate::{
-    composition,
-    python::{
-        Plugin, commands::CommandInvokerMethods, events::UnloadDispatcherMethods,
-        events_enum::EventName, prelude::*,
-    },
-};
+use crate::composition;
+use crate::python::Plugin;
+use crate::python::commands::CommandInvokerMethods;
+use crate::python::events::UnloadDispatcherMethods;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 pub(crate) static DEFAULT_PLUGINS: [&str; 10] = [
     "plugin_manager",
@@ -564,28 +561,25 @@ mod plugin_load_order_tests {
 #[cfg(test)]
 mod native_plugin_loading_tests {
 
-    use pyo3::{intern, types::PyDict};
+    use pyo3::intern;
+    use pyo3::types::PyDict;
     use rstest::rstest;
 
     use super::{
         EVENT_DISPATCHERS, PluginLoadError, PluginUnloadError, load_plugin, reload_plugin,
         try_load_plugin, unload_plugin,
     };
-    use crate::{
-        engine::types::CS_SERVERINFO,
-        logging::capture,
-        python::{
-            Plugin,
-            events::{
-                ConsolePrintDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                MapDispatcher, UnloadDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::RestoredAttribute,
-        },
-        test_prelude::*,
+    use crate::engine::types::CS_SERVERINFO;
+    use crate::logging::capture;
+    use crate::python::Plugin;
+    use crate::python::events::{
+        ConsolePrintDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        MapDispatcher, UnloadDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::test_prelude::*;
 
     fn with_native_workshop_engine<F>(test: F)
     where
@@ -825,31 +819,27 @@ mod native_plugin_loading_tests {
 #[cfg(test)]
 mod pyshinqlx_plugins_tests {
     use alloc::ffi::CString;
-    use std::{
-        fs::{DirBuilder, File},
-        io::Write,
-        path::PathBuf,
-    };
+    use std::fs::{DirBuilder, File};
+    use std::io::Write;
+    use std::path::PathBuf;
 
-    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyDict};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
+    use pyo3::types::PyDict;
     use rstest::{fixture, rstest};
 
     use super::{
         COMMANDS, DEFAULT_PLUGINS, EVENT_DISPATCHERS, PluginLoadError, PluginUnloadError,
         load_plugin, load_preset_plugins, reload_plugin, unload_plugin,
     };
-    use crate::{
-        logging::capture,
-        python::{
-            CommandInvoker, Plugin,
-            events::{
-                EventDispatcherManager, EventDispatcherManagerMethods, GameEndDispatcher,
-                TeamSwitchAttemptDispatcher, UnloadDispatcher,
-            },
-            prelude::*,
-        },
-        test_prelude::*,
+    use crate::logging::capture;
+    use crate::python::events::{
+        EventDispatcherManager, EventDispatcherManagerMethods, GameEndDispatcher,
+        TeamSwitchAttemptDispatcher, UnloadDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::{CommandInvoker, Plugin};
+    use crate::test_prelude::*;
 
     static TEMP_DIR: std::sync::LazyLock<tempfile::TempDir> = std::sync::LazyLock::new(|| {
         tempfile::Builder::new()

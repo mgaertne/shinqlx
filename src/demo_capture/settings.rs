@@ -4,7 +4,9 @@ use std::path::PathBuf;
 
 use ql_sqx::findings::{Scope, Thresholds};
 
-use super::{lifecycle::Rules, review::ReviewSettings, storage::Limits};
+use super::lifecycle::Rules;
+use super::review::ReviewSettings;
+use super::storage::Limits;
 
 const MEBIBYTE: u64 = 1024 * 1024;
 

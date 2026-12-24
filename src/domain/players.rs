@@ -100,7 +100,8 @@ pub(crate) trait Players: Send + Sync {
 
 #[cfg(test)]
 pub(crate) mod memory {
-    use alloc::{collections::BTreeMap, sync::Arc};
+    use alloc::collections::BTreeMap;
+    use alloc::sync::Arc;
 
     use parking_lot::Mutex;
 
@@ -205,7 +206,8 @@ pub(crate) mod memory {
 mod memory_players_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{CLIENT_FREE, EngineUnavailable, Players, memory::MemoryPlayers};
+    use super::memory::MemoryPlayers;
+    use super::{CLIENT_FREE, EngineUnavailable, Players};
 
     #[test]
     fn without_max_clients_the_engine_is_unavailable() {

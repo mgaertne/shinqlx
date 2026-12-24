@@ -1,23 +1,17 @@
 //! The files of a console session: what the user wrote down and what a server reported.
 
-use std::{
-    collections::HashMap,
-    io,
-    path::{Path, PathBuf},
-};
+use std::collections::HashMap;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use directories::UserDirs;
 
-use crate::{
-    console::{
-        completion::{Knowledge, LearnedCvar},
-        fetch::Fetched,
-        learn::Learned,
-        profile::ServerFile,
-        sorted_unique,
-    },
-    servers::{config_dir, server_file_in},
-};
+use crate::console::completion::{Knowledge, LearnedCvar};
+use crate::console::fetch::Fetched;
+use crate::console::learn::Learned;
+use crate::console::profile::ServerFile;
+use crate::console::sorted_unique;
+use crate::servers::{config_dir, server_file_in};
 
 /// What names the files of a session: the server it talks to, its server file, if it has one, and the config directory
 /// that holds them.
@@ -360,10 +354,8 @@ impl Knowledge {
 
 #[cfg(test)]
 mod session_files_tests {
-    use std::{
-        fs, io,
-        path::{Path, PathBuf},
-    };
+    use std::path::{Path, PathBuf};
+    use std::{fs, io};
 
     use super::*;
     use crate::console::completion::Suggestion;

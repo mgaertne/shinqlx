@@ -4,22 +4,21 @@
     reason = "the variants mirror the names of the C constants of the engine"
 )]
 
-use core::{fmt, fmt::Write as _};
+use core::fmt;
+use core::fmt::Write as _;
 
 use derive_more::Display;
-use pyo3::{
-    IntoPyObjectExt,
-    class::basic::CompareOp,
-    types::{PyInt, PyString},
-};
+use pyo3::IntoPyObjectExt;
+use pyo3::class::basic::CompareOp;
+use pyo3::types::{PyInt, PyString};
 
-use super::{PythonReturnCodes, commands::CommandPriorities, holdable::Holdable};
-use crate::{
-    engine::types::{
-        clientState_t, privileges_t, roundStateState_t, team_t, voteState_t, weapon_t,
-    },
-    python::prelude::*,
+use super::PythonReturnCodes;
+use super::commands::CommandPriorities;
+use super::holdable::Holdable;
+use crate::engine::types::{
+    clientState_t, privileges_t, roundStateState_t, team_t, voteState_t, weapon_t,
 };
+use crate::python::prelude::*;
 
 /// Compares a member that behaves like an integer with another member of the same enumeration or
 /// with an integer, but never with the members of other enumerations.
@@ -523,11 +522,10 @@ mod game_enums_tests {
         ConnectionState, GameState, Priority, Privileges, PythonReturnCodes, ReturnCode, Team,
         VoteState, name_of,
     };
-    use crate::{
-        engine::types::team_t,
-        python::{Weapon, prelude::*},
-        test_prelude::*,
-    };
+    use crate::engine::types::team_t;
+    use crate::python::Weapon;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[case(Team::FREE, team_t::TEAM_FREE.0, "free")]

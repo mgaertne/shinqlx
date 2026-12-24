@@ -2,21 +2,18 @@ use core::ffi::{c_char, c_int};
 
 use detour::TypedDetour;
 use mockall::predicate;
-use pyo3::{Python, ffi::Py_IsInitialized};
+use pyo3::Python;
+use pyo3::ffi::Py_IsInitialized;
 
-use crate::{
-    composition::ENGINE_CALLBACKS,
-    engine::{
-        callbacks::EngineCallbacks,
-        types::{
-            client_t, cvar_t, entity_event_t, gentity_t, gitem_t, msg_t, netadr_t, qboolean,
-            trace_t, usercmd_t, vec3_t,
-        },
-        *,
-    },
-    fixes::scoreboard_trim::Scoreboard,
-    python::pyshinqlx_test_support::drop_pending_frame_tasks,
+use crate::composition::ENGINE_CALLBACKS;
+use crate::engine::callbacks::EngineCallbacks;
+use crate::engine::types::{
+    client_t, cvar_t, entity_event_t, gentity_t, gitem_t, msg_t, netadr_t, qboolean, trace_t,
+    usercmd_t, vec3_t,
 };
+use crate::engine::*;
+use crate::fixes::scoreboard_trim::Scoreboard;
+use crate::python::pyshinqlx_test_support::drop_pending_frame_tasks;
 
 #[cfg(not(tarpaulin_include))]
 mockall::mock! {
@@ -354,10 +351,8 @@ impl Default for MockEngineBuilder {
     reason = "stand-ins for engine symbols that not every test calls"
 )]
 pub(crate) mod quake_functions {
-    use core::{
-        ffi::{c_char, c_float, c_int},
-        ptr,
-    };
+    use core::ffi::{c_char, c_float, c_int};
+    use core::ptr;
 
     use crate::engine::types::{
         cbufExec_t, client_t, cvar_t, entity_event_t, gentity_t, gitem_t, msg_t, netadr_t,

@@ -1,7 +1,5 @@
-use core::{
-    ffi::{c_int, c_void},
-    ptr,
-};
+use core::ffi::{c_int, c_void};
+use core::ptr;
 use std::io;
 
 use log::{debug, error};

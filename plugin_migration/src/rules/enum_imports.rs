@@ -1,11 +1,9 @@
 use tree_sitter::Node;
 
 use super::{Rule, RuleOutput, Warning, enum_constants};
-use crate::{
-    edit::Edit,
-    source::{self, Source},
-    tree,
-};
+use crate::edit::Edit;
+use crate::source::{self, Source};
+use crate::tree;
 
 /// Replaces constants imported with `from minqlx import RET_STOP` by the members of their enum and
 /// imports the enum instead, but only where the member is accepted, see [`super::EnumConstants`].
@@ -207,7 +205,9 @@ mod tests {
     use rstest::rstest;
 
     use super::EnumImports;
-    use crate::{edit, rules::Rule, source::Source};
+    use crate::edit;
+    use crate::rules::Rule;
+    use crate::source::Source;
 
     fn run(text: &str) -> (String, usize) {
         let source = Source::parse(text).expect("the test source is valid python");

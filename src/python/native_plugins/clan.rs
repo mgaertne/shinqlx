@@ -1,13 +1,11 @@
 use super::{register_client_command, register_hook, target, without_excessive_colors};
-use crate::{
-    engine::types::{CS_PLAYERS, MAX_CLIENTS},
-    python,
-    python::{
-        AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
-        commands::CommandPriorities, events_enum::EventName, plugin, plugin::PluginMethods,
-        prelude::*,
-    },
-};
+use crate::engine::types::{CS_PLAYERS, MAX_CLIENTS};
+use crate::python;
+use crate::python::commands::CommandPriorities;
+use crate::python::events_enum::EventName;
+use crate::python::plugin::PluginMethods;
+use crate::python::prelude::*;
+use crate::python::{AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, plugin};
 
 const STOP_EVENT: i32 = PythonReturnCodes::RET_STOP_EVENT as i32;
 const MAX_TAG_LENGTH: usize = 5;
@@ -150,19 +148,15 @@ mod clan_tests {
         Clan, STOP_EVENT, client_id_of, configstring_with_clan_tag, configstring_without_clan_tag,
         tag_key,
     };
-    use crate::{
-        engine::types::CS_PLAYERS,
-        python::{
-            AbstractChannel, Player, Plugin,
-            native_plugins::{test_support, test_support::ServerCommands},
-            plugin::PluginMethods,
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::RestoredAttribute,
-        },
-        test_prelude::*,
-    };
+    use crate::engine::types::CS_PLAYERS;
+    use crate::python::native_plugins::test_support;
+    use crate::python::native_plugins::test_support::ServerCommands;
+    use crate::python::plugin::PluginMethods;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::python::{AbstractChannel, Player, Plugin, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     const STEAM_ID: i64 = 1002;
     const CLIENT_ID: u32 = 2;
@@ -449,20 +443,15 @@ mod clan_creation_tests {
     use rstest::rstest;
 
     use super::create;
-    use crate::{
-        python::{
-            COMMANDS, EVENT_DISPATCHERS, Plugin,
-            commands::CommandInvoker,
-            events::{
-                EventDispatcherManager, EventDispatcherManagerMethods, SetConfigstringDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::RestoredAttribute,
-        },
-        test_prelude::*,
+    use crate::python::commands::CommandInvoker;
+    use crate::python::events::{
+        EventDispatcherManager, EventDispatcherManagerMethods, SetConfigstringDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::python::{COMMANDS, EVENT_DISPATCHERS, Plugin, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

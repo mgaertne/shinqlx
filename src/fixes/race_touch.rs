@@ -12,11 +12,9 @@ use core::ffi::{CStr, c_char, c_int};
 use log::{debug, warn};
 use tap::TapOptional;
 
-use crate::{
-    MAIN_ENGINE,
-    engine::types::{gclient_t, gentity_t, playerState_t, statIndex_t, trace_t, weapon_t},
-    prelude::{CurrentLevel, GameEntity},
-};
+use crate::MAIN_ENGINE;
+use crate::engine::types::{gclient_t, gentity_t, playerState_t, statIndex_t, trace_t, weapon_t};
+use crate::prelude::{CurrentLevel, GameEntity};
 
 const KEEP_ARMOR: c_int = 1;
 const KEEP_HEALTH: c_int = 2;

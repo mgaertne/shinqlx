@@ -3,7 +3,8 @@
 //! The server loads the library through `LD_PRELOAD`, and every child process inherits the variable. Each of them would
 //! load the library and, with it, libpython again, although the library does nothing outside of the server.
 
-use std::{env, path::Path};
+use std::env;
+use std::path::Path;
 
 const PRELOAD: &str = "LD_PRELOAD";
 const LIBRARY_PREFIXES: [&str; 2] = ["shinqlx", "libshinqlx"];

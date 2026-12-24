@@ -11,13 +11,10 @@
 //!   stops in `poll` of the ZMQ library. A send timeout on the socket turns the wait into a failure,
 //!   which the engine treats like any other dead client.
 
-use core::{
-    ffi::{c_int, c_void},
-    fmt,
-    hint::cold_path,
-    ptr,
-    sync::atomic::{AtomicI32, Ordering},
-};
+use core::ffi::{c_int, c_void};
+use core::hint::cold_path;
+use core::sync::atomic::{AtomicI32, Ordering};
+use core::{fmt, ptr};
 use std::sync::OnceLock;
 
 use log::{debug, error, info, warn};
@@ -222,11 +219,9 @@ where
 
 #[cfg(test)]
 mod zmq_rcon_tests {
-    use core::{
-        ffi::{c_int, c_void},
-        ptr,
-        sync::atomic::{AtomicI32, AtomicUsize, Ordering},
-    };
+    use core::ffi::{c_int, c_void};
+    use core::ptr;
+    use core::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -404,10 +399,8 @@ mod zmq_rcon_tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn missing_pattern_is_reported_as_not_found_function() {
-        use crate::engine::{
-            InitError,
-            patterns::{EngineFunction, QuakeLiveFunction},
-        };
+        use crate::engine::InitError;
+        use crate::engine::patterns::{EngineFunction, QuakeLiveFunction};
 
         let region = Region([0x90; 256]);
         let segment = segment_of(&region);

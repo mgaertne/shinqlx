@@ -44,7 +44,8 @@ pub(crate) trait PlayerControl: Send + Sync {
 
 #[cfg(test)]
 pub(crate) mod memory {
-    use alloc::{collections::BTreeSet, sync::Arc};
+    use alloc::collections::BTreeSet;
+    use alloc::sync::Arc;
 
     use parking_lot::Mutex;
 
@@ -92,7 +93,8 @@ pub(crate) mod memory {
 mod memory_player_control_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{PlayerChange, PlayerControl, memory::MemoryPlayerControl};
+    use super::memory::MemoryPlayerControl;
+    use super::{PlayerChange, PlayerControl};
 
     #[test]
     fn changes_of_existing_players_are_remembered_in_order() {

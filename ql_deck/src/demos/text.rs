@@ -1,12 +1,11 @@
 //! How values of recordings are written for the user.
 
-use alloc::{
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use ql_sqx::sidecar::{PlayerEntry, Request, RequestSource, Sidecar};
 
 /// A time in seconds since the Unix epoch, in the time zone of the user.

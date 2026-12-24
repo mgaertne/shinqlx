@@ -1,21 +1,15 @@
-use std::{
-    fs,
-    io::ErrorKind,
-    path::{Path, PathBuf},
-};
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use indicatif::{ParallelProgressIterator, ProgressBar, ProgressStyle};
-use rayon::{
-    ThreadPoolBuilder,
-    iter::{IntoParallelRefIterator, ParallelIterator},
-};
+use rayon::ThreadPoolBuilder;
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 
-use crate::{
-    migration::{self, Migration},
-    rules::{self, Rule, Warning},
-    walk,
-};
+use crate::migration::{self, Migration};
+use crate::rules::{self, Rule, Warning};
+use crate::walk;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {

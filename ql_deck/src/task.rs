@@ -1,9 +1,7 @@
 //! Work beside the user interface.
 
-use std::{
-    sync::mpsc::{self, Receiver, TryRecvError},
-    thread,
-};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::thread;
 
 use eframe::egui;
 

@@ -1,12 +1,11 @@
 //! The commands typed before.
 
-use alloc::{string::String, vec::Vec};
-use std::{
-    collections::HashSet,
-    fs::{self, OpenOptions},
-    io::Write,
-    path::{Path, PathBuf},
-};
+use alloc::string::String;
+use alloc::vec::Vec;
+use std::collections::HashSet;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 /// How many commands of the file are kept, as many as `ql_rcon` keeps.
 const SIZE: usize = 1000;

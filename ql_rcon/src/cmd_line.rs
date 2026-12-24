@@ -1,15 +1,10 @@
-use std::{
-    io::{self, IsTerminal},
-    path::PathBuf,
-};
+use std::io::{self, IsTerminal};
+use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use ql_zmq::{
-    ColorChoice, Timestamp,
-    console::{Completions, Connection, ServerFile},
-    servers,
-};
+use ql_zmq::console::{Completions, Connection, ServerFile};
+use ql_zmq::{ColorChoice, Timestamp, servers};
 
 const DEFAULT_HOST: &str = "tcp://127.0.0.1:27961";
 
@@ -204,7 +199,8 @@ impl CommandLineOptions {
 
 #[cfg(test)]
 mod cmd_line_tests {
-    use std::{env, fs, path::Path, process};
+    use std::path::Path;
+    use std::{env, fs, process};
 
     use super::*;
 

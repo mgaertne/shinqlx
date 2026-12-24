@@ -1,16 +1,12 @@
 //! Running commands on a server.
 
-use alloc::{
-    boxed::Box,
-    format,
-    string::{String, ToString},
-};
-use std::{
-    io::{self, Read, Write},
-    path::PathBuf,
-    process::{Command, Stdio},
-    thread,
-};
+use alloc::boxed::Box;
+use alloc::format;
+use alloc::string::{String, ToString};
+use std::io::{self, Read, Write};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::thread;
 
 use derive_more::Display;
 

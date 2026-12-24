@@ -1,12 +1,11 @@
 //! What players do and what happens to them, as the server sees it between two frames.
 
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 
-use super::{
-    bits::{BitReader, BitWriter},
-    error::DemoError,
-    view::{MeansOfDeath, Weapon},
-};
+use super::bits::{BitReader, BitWriter};
+use super::error::DemoError;
+use super::view::{MeansOfDeath, Weapon};
 
 /// One command of a client: what was pressed and where the view pointed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -201,9 +200,8 @@ fn read_changed(reader: &mut BitReader<'_>, value: &mut i32) -> Result<(), DemoE
 #[cfg(test)]
 mod actions_tests {
     use pretty_assertions::assert_eq;
-    use proptest::{
-        arbitrary, collection, prop_assert_eq, prop_oneof, proptest, strategy::Strategy,
-    };
+    use proptest::strategy::Strategy;
+    use proptest::{arbitrary, collection, prop_assert_eq, prop_oneof, proptest};
 
     use super::*;
 

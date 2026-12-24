@@ -4,10 +4,8 @@ use core::hint::cold_path;
 
 use log::{debug, error};
 
-use crate::engine::{
-    InitError, QuakeLiveEngine,
-    qagame::module::{ModuleLoaderDetours, ModuleLoaderFunctions},
-};
+use crate::engine::qagame::module::{ModuleLoaderDetours, ModuleLoaderFunctions};
+use crate::engine::{InitError, QuakeLiveEngine};
 #[cfg(target_os = "linux")]
 use crate::{QZERODED, engine::modules};
 
@@ -120,10 +118,9 @@ impl QuakeLiveEngine {
 
 #[cfg(test)]
 mod static_table_tests {
-    use crate::{
-        engine::{InitError, patterns::EngineFunction, test_helpers},
-        test_prelude::serial,
-    };
+    use crate::engine::patterns::EngineFunction;
+    use crate::engine::{InitError, test_helpers};
+    use crate::test_prelude::serial;
 
     #[test]
     #[serial]

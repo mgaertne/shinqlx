@@ -1,8 +1,7 @@
 use super::validate_client_id;
-use crate::{
-    composition,
-    python::{PlayerStats, prelude::*},
-};
+use crate::composition;
+use crate::python::PlayerStats;
+use crate::python::prelude::*;
 
 /// Gets the score and some basic stats of a player.
 #[pyfunction]
@@ -27,10 +26,10 @@ mod player_stats_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        python::{PlayerStats, embed::pyshinqlx_player_stats, prelude::*, pyshinqlx_test_support},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_player_stats;
+    use crate::python::prelude::*;
+    use crate::python::{PlayerStats, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

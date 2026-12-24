@@ -1,16 +1,15 @@
 //! What happens in a recording, derived from its frames and configstrings.
 
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 use core::mem;
 
-use super::{
-    actions::{Damage, Shot},
-    archive::Record,
-    capture::Frame,
-    state::EntityState,
-    view::{EntityKind, MeansOfDeath},
-    writer::Event,
-};
+use super::actions::{Damage, Shot};
+use super::archive::Record;
+use super::capture::Frame;
+use super::state::EntityState;
+use super::view::{EntityKind, MeansOfDeath};
+use super::writer::Event;
 
 const WARMUP: u16 = 5;
 const FIRST_SCORE: u16 = 6;
@@ -321,10 +320,8 @@ mod events_tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::{
-        capture::{CapturedEntity, Visibility},
-        fields,
-    };
+    use crate::capture::{CapturedEntity, Visibility};
+    use crate::fields;
 
     fn obituary(number: u16, victim: u32, killer: u32) -> CapturedEntity {
         let mut state = EntityState {

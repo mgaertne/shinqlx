@@ -1,18 +1,16 @@
 use core::hint::cold_path;
 
 use log::{Level, debug, log_enabled, warn};
-use pyo3::{
-    PyTraverseError, PyVisit,
-    exceptions::{PyEnvironmentError, PyKeyError, PyValueError},
-    intern,
-    types::{PyList, PyTuple},
-};
+use pyo3::exceptions::{PyEnvironmentError, PyKeyError, PyValueError};
+use pyo3::types::{PyList, PyTuple};
+use pyo3::{PyTraverseError, PyVisit, intern};
 
 use super::{COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, is_false, owner};
-use crate::{
-    composition, python,
-    python::{Plugin, events::CommandDispatcherMethods, plugin::PluginMethods, prelude::*},
-};
+use crate::python::Plugin;
+use crate::python::events::CommandDispatcherMethods;
+use crate::python::plugin::PluginMethods;
+use crate::python::prelude::*;
+use crate::{composition, python};
 
 /// The names of a command as the plugin API takes them: a text, or a list or tuple of texts, in
 /// lower case. Other objects name nothing, as in minqlx.
@@ -457,22 +455,18 @@ pub(crate) fn plugin_command_entries() -> Vec<PluginCommandEntry> {
 #[cfg(test)]
 mod command_tests {
 
-    use pyo3::{
-        exceptions::{PyKeyError, PyValueError},
-        intern,
-        types::{PyBool, PyList, PyString, PyTuple},
-    };
+    use pyo3::exceptions::{PyKeyError, PyValueError};
+    use pyo3::intern;
+    use pyo3::types::{PyBool, PyList, PyString, PyTuple};
     use rstest::rstest;
 
-    use crate::{
-        python::{
-            ChatChannel, Command, CommandMethods, ConsoleChannel, TeamChatChannel,
-            prelude::*,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::{capturing_hook, test_plugin},
-        },
-        test_prelude::*,
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support::{capturing_hook, test_plugin};
+    use crate::python::{
+        ChatChannel, Command, CommandMethods, ConsoleChannel, TeamChatChannel,
+        pyshinqlx_test_support,
     };
+    use crate::test_prelude::*;
 
     fn test_plugin_with_permission_db(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
         let test_plugin = test_plugin(py);
@@ -1982,26 +1976,23 @@ def remove_command(cmd):
 mod command_invoker_tests {
 
     use pretty_assertions::assert_eq;
-    use pyo3::{
-        exceptions::{PyEnvironmentError, PyValueError},
-        intern,
-        types::PyDict,
-    };
+    use pyo3::exceptions::{PyEnvironmentError, PyValueError};
+    use pyo3::intern;
+    use pyo3::types::PyDict;
     use rstest::rstest;
 
     use super::CommandPriorities;
-    use crate::{
-        domain::client_commands::ClientCall,
-        python::{
-            ChatChannel, ClientCommandChannel, Command, CommandInvoker, CommandInvokerMethods,
-            EVENT_DISPATCHERS, PythonReturnCodes, TeamChatChannel,
-            events::{CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods},
-            prelude::*,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::*,
+    use crate::domain::client_commands::ClientCall;
+    use crate::python::events::{
+        CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::python::{
+        ChatChannel, ClientCommandChannel, Command, CommandInvoker, CommandInvokerMethods,
+        EVENT_DISPATCHERS, PythonReturnCodes, TeamChatChannel, pyshinqlx_test_support,
+    };
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -2634,17 +2625,15 @@ mod command_invoker_tests {
 
 #[cfg(test)]
 mod command_python_interface_tests {
-    use pyo3::{intern, types::PyString};
+    use pyo3::intern;
+    use pyo3::types::PyString;
     use rstest::rstest;
 
     use super::{Command, CommandInvoker, CommandPriorities};
-    use crate::{
-        python::{
-            CommandInvokerMethods, prelude::*, pyshinqlx_test_support,
-            pyshinqlx_test_support::RestoredAttribute,
-        },
-        test_prelude::*,
-    };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::python::{CommandInvokerMethods, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     fn silent_command(py: Python<'_>) -> Bound<'_, Command> {
         Bound::new(

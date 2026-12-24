@@ -1,9 +1,11 @@
 //! Players who hurt their team mates.
 
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 use core::time::Duration;
 
-use super::{Finding, FindingKind, game::Game};
+use super::game::Game;
+use super::{Finding, FindingKind};
 use crate::{Damage, MeansOfDeath, Team};
 
 #[derive(Debug, Default)]
@@ -74,13 +76,9 @@ mod team_damage_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::{
-        MeansOfDeath,
-        findings::{
-            FindingKind, Scope,
-            test_recording::{Script, find_in, kinds},
-        },
-    };
+    use crate::MeansOfDeath;
+    use crate::findings::test_recording::{Script, find_in, kinds};
+    use crate::findings::{FindingKind, Scope};
 
     #[rstest]
     #[case::team_mate(1, MeansOfDeath::Rocket, vec![FindingKind::TeamDamage { damage: 120 }])]

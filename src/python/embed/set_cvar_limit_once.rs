@@ -1,4 +1,5 @@
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// Sets a cvar with minimum and maximum values if no cvar is already set.
 #[pyfunction]
@@ -29,15 +30,16 @@ pub(crate) fn pyshinqlx_set_cvar_limit_once(
 #[cfg(test)]
 mod set_cvar_limit_once_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::{exceptions::PyEnvironmentError, types::PyDict, wrap_pyfunction};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::types::PyDict;
+    use pyo3::wrap_pyfunction;
     use rstest::rstest;
 
-    use crate::{
-        composition,
-        engine::types::cvar_flags,
-        python::{embed::pyshinqlx_set_cvar_limit_once, prelude::*},
-        test_prelude::*,
-    };
+    use crate::composition;
+    use crate::engine::types::cvar_flags;
+    use crate::python::embed::pyshinqlx_set_cvar_limit_once;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

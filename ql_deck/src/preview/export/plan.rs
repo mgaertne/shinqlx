@@ -1,6 +1,7 @@
 //! Which moments of a recording the pictures of a video show, and how large they are.
 
-use alloc::{format, vec::Vec};
+use alloc::format;
+use alloc::vec::Vec;
 use core::time::Duration;
 use std::path::{Path, PathBuf};
 

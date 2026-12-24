@@ -3,17 +3,14 @@ use core::hint::cold_path;
 use rand::RngExt;
 use tap::{TapOptional, TryConv};
 
-use crate::{
-    composition,
-    domain::player_control::{PlayerChange, PlayerEvent},
-    fixes::{
-        reliable_guard, reliable_guard::RELIABLE_GUARD, scoreboard_trim,
-        scoreboard_trim::TRIM_COUNTERS,
-    },
-    prelude::*,
-    python,
-    python::{CUSTOM_COMMAND_HANDLER, PluginCommandEntry, prelude::*},
-};
+use crate::domain::player_control::{PlayerChange, PlayerEvent};
+use crate::fixes::reliable_guard::RELIABLE_GUARD;
+use crate::fixes::scoreboard_trim::TRIM_COUNTERS;
+use crate::fixes::{reliable_guard, scoreboard_trim};
+use crate::prelude::*;
+use crate::python::prelude::*;
+use crate::python::{CUSTOM_COMMAND_HANDLER, PluginCommandEntry};
+use crate::{composition, python};
 
 fn print(text: &str) {
     let _ = composition::console().print(text);
@@ -385,7 +382,8 @@ mod plugin_commands_listing_tests {
 #[cfg(test)]
 mod commands_tests {
     use mockall::predicate;
-    use pyo3::{intern, types::PyBool};
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{
@@ -393,18 +391,14 @@ mod commands_tests {
         cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command,
         cmd_slap, cmd_slay,
     };
-    use crate::{
-        composition::{CommandLineReset, ConsoleReset},
-        domain::{
-            player_control::PlayerEvent,
-            scripting::{PythonInitializationError, memory::ScriptingCall},
-        },
-        python::{
-            COMMANDS, CUSTOM_COMMAND_HANDLER, prelude::*, pyshinqlx_test_support,
-            pyshinqlx_test_support::ReplacedGlobal,
-        },
-        test_prelude::*,
-    };
+    use crate::composition::{CommandLineReset, ConsoleReset};
+    use crate::domain::player_control::PlayerEvent;
+    use crate::domain::scripting::PythonInitializationError;
+    use crate::domain::scripting::memory::ScriptingCall;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support::ReplacedGlobal;
+    use crate::python::{COMMANDS, CUSTOM_COMMAND_HANDLER, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     /// Puts the typed command line and a console that remembers its output in place.
     fn typed(line: &str) -> (MemoryConsole, (ConsoleReset, CommandLineReset)) {

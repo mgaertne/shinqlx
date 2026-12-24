@@ -3,7 +3,8 @@ use core::hint::cold_path;
 use pyo3::exceptions::PyValueError;
 
 use super::validate_client_id;
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// Kicks a player, optionally with a reason.
 #[pyfunction]
@@ -35,14 +36,11 @@ mod kick_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        domain::{
-            client_commands::ClientCall,
-            players::{CLIENT_ACTIVE, CLIENT_FREE, CLIENT_ZOMBIE},
-        },
-        python::{embed::pyshinqlx_kick, prelude::*},
-        test_prelude::*,
-    };
+    use crate::domain::client_commands::ClientCall;
+    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE, CLIENT_ZOMBIE};
+    use crate::python::embed::pyshinqlx_kick;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

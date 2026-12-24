@@ -1,25 +1,19 @@
 use core::hint::cold_path;
 
-use pyo3::{
-    PyTraverseError,
-    exceptions::{PyAttributeError, PyTypeError, PyValueError},
-    gc::PyVisit,
-    intern,
-    types::{
-        PyBool, PyCFunction, PyDict, PyFloat, PyInt, PyList, PySet, PyString, PyTuple, PyType,
-    },
+use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
+use pyo3::gc::PyVisit;
+use pyo3::types::{
+    PyBool, PyCFunction, PyDict, PyFloat, PyInt, PyList, PySet, PyString, PyTuple, PyType,
 };
+use pyo3::{PyTraverseError, intern};
 
-use super::{
-    PythonReturnCodes,
-    commands::CommandPriorities,
-    deferred::{Deferral, DeferredCall},
-    game::{Game, GameMethods},
-    game_enums::GameState,
-    player::Player,
-    plugin,
-    plugin::{CvarType, Plugin, PluginMethods},
-};
+use super::commands::CommandPriorities;
+use super::deferred::{Deferral, DeferredCall};
+use super::game::{Game, GameMethods};
+use super::game_enums::GameState;
+use super::player::Player;
+use super::plugin::{CvarType, Plugin, PluginMethods};
+use super::{PythonReturnCodes, plugin};
 use crate::python::prelude::*;
 
 const HOOKS_MARKER: &str = "_shinqlx_hooks";
@@ -992,27 +986,20 @@ pub(super) fn thread<'py>(func: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny
 #[cfg(test)]
 mod decorators_tests {
 
-    use pyo3::{
-        intern,
-        types::{PyDict, PyList},
-    };
+    use pyo3::intern;
+    use pyo3::types::{PyDict, PyList};
     use rstest::rstest;
 
     use super::register_decorated_handlers;
-    use crate::{
-        engine::types::CS_SERVERINFO,
-        python::{
-            COMMANDS, EVENT_DISPATCHERS,
-            commands::CommandInvoker,
-            events::{
-                EventDispatcherManager, EventDispatcherManagerMethods, TeamSwitchAttemptDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-        },
-        test_prelude::*,
+    use crate::engine::types::CS_SERVERINFO;
+    use crate::python::commands::CommandInvoker;
+    use crate::python::events::{
+        EventDispatcherManager, EventDispatcherManagerMethods, TeamSwitchAttemptDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::{COMMANDS, EVENT_DISPATCHERS, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     fn decorated_plugin<'py>(py: Python<'py>, class_body: &str) -> Bound<'py, PyAny> {
         let code = alloc::ffi::CString::new(format!(
@@ -1509,17 +1496,18 @@ assert hook.__name__ == "on_team_switch_attempt"
 mod decorator_signature_tests {
     use alloc::ffi::CString;
 
-    use pyo3::{exceptions::PyTypeError, intern, types::PyDict};
+    use pyo3::exceptions::PyTypeError;
+    use pyo3::intern;
+    use pyo3::types::PyDict;
     use rstest::rstest;
 
     use super::register_decorated_handlers;
-    use crate::{
-        python::{
-            COMMANDS, commands::CommandInvoker, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support::RestoredAttribute,
-        },
-        test_prelude::*,
-    };
+    use crate::python::COMMANDS;
+    use crate::python::commands::CommandInvoker;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::test_prelude::*;
 
     fn plugin_class<'py>(py: Python<'py>, class_body: &str) -> PyResult<Bound<'py, PyAny>> {
         let code = CString::new(format!(
@@ -1698,13 +1686,14 @@ mod decorator_signature_tests {
 }
 #[cfg(test)]
 mod next_frame_tests {
-    use pyo3::{intern, types::PyBool};
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
-    use crate::{
-        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support},
-        test_prelude::*,
-    };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1800,7 +1789,8 @@ mod later_tests {
 
     use rstest::rstest;
 
-    use crate::{python::prelude::*, test_prelude::*};
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     const RUN_FRAME: &str = r#"
 def run_frame():
@@ -2059,10 +2049,12 @@ assert Sample.remember.__doc__ == "Remembers the value."
 #[cfg(test)]
 mod delay_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::{intern, types::PyBool};
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
-    use crate::{python::prelude::*, test_prelude::*};
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -2208,13 +2200,13 @@ TestClass().test_func()
 
 #[cfg(test)]
 mod thread_tests {
-    use pyo3::{intern, types::PyBool};
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
-    use crate::{
-        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
-        test_prelude::serial,
-    };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::serial;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -2294,18 +2286,15 @@ def threaded_func():
 #[cfg(test)]
 mod cvar_declaration_tests {
 
-    use pyo3::{
-        exceptions::{PyAttributeError, PyValueError},
-        intern,
-    };
+    use pyo3::exceptions::{PyAttributeError, PyValueError};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::register_declared_cvars;
-    use crate::{
-        composition,
-        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
-        test_prelude::*,
-    };
+    use crate::composition;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     fn plugin_module<'py>(py: Python<'py>, source: &str) -> PyResult<Bound<'py, PyModule>> {
         let code = alloc::ffi::CString::new(format!("import shinqlx\n\n{source}\n"))

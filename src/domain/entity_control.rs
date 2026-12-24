@@ -36,7 +36,8 @@ pub(crate) trait EntityControl: Send + Sync {
 
 #[cfg(test)]
 pub(crate) mod memory {
-    use alloc::{collections::BTreeSet, sync::Arc};
+    use alloc::collections::BTreeSet;
+    use alloc::sync::Arc;
 
     use parking_lot::Mutex;
 
@@ -154,10 +155,8 @@ pub(crate) mod memory {
 mod memory_entity_control_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{
-        EntityChange, EntityControl,
-        memory::{EntityCall, MemoryEntityControl},
-    };
+    use super::memory::{EntityCall, MemoryEntityControl};
+    use super::{EntityChange, EntityControl};
 
     #[test]
     fn changes_of_existing_entities_are_remembered_in_order() {

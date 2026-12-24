@@ -1,21 +1,14 @@
-use alloc::{collections::VecDeque, sync::Arc};
-use core::{
-    fmt,
-    sync::atomic::{AtomicU64, Ordering},
-    time::Duration,
-};
-use std::{
-    sync::{
-        mpsc,
-        mpsc::{Receiver, SyncSender, TrySendError},
-    },
-    thread,
-};
+use alloc::collections::VecDeque;
+use alloc::sync::Arc;
+use core::fmt;
+use core::sync::atomic::{AtomicU64, Ordering};
+use core::time::Duration;
+use std::sync::mpsc;
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
+use std::thread;
 
-use log::{
-    Level, Record,
-    kv::{Error as KvError, Key, Value, VisitSource},
-};
+use log::kv::{Error as KvError, Key, Value, VisitSource};
+use log::{Level, Record};
 use log4rs::append::Append;
 
 const QUEUE_CAPACITY: usize = 8192;

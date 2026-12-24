@@ -5,7 +5,8 @@ use core::time::Duration;
 use eframe::egui;
 use ql_sqx::scene::{Message, MessageKind};
 
-use super::{portrait::Taken, talk::Talk};
+use super::portrait::Taken;
+use super::talk::Talk;
 use crate::console::colors;
 
 const MARGIN: f32 = 8.0;

@@ -3,21 +3,16 @@
 //! They only hold plain Rust data, so there are no references to Python objects to take care of for the garbage
 //! collector; the tuples and mappings they return are made on access.
 
-use pyo3::{
-    PyClass, intern,
-    pyclass_init::PyClassInitializer,
-    types::{PyDict, PyString, PyTuple},
-};
+use pyo3::pyclass_init::PyClassInitializer;
+use pyo3::types::{PyDict, PyString, PyTuple};
+use pyo3::{PyClass, intern};
 
-use super::{
-    GameTypes, embed,
-    string_enums::{Factories, MapSourceKind},
-};
-use crate::{
-    composition,
-    maps::{model, model::SourceKind, store},
-    python::prelude::*,
-};
+use super::string_enums::{Factories, MapSourceKind};
+use super::{GameTypes, embed};
+use crate::composition;
+use crate::maps::model::SourceKind;
+use crate::maps::{model, store};
+use crate::python::prelude::*;
 
 /// A value as Python writes it, `None` for a missing one.
 pub(super) fn repr_option<T: core::fmt::Debug>(value: Option<&T>) -> String {
@@ -478,21 +473,18 @@ impl FactoryInfo {
 #[cfg(test)]
 mod map_info_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::{intern, types::PyTuple};
+    use pyo3::intern;
+    use pyo3::types::PyTuple;
     use rstest::rstest;
     use serial_test::serial;
 
     use super::*;
-    use crate::{
-        maps::{
-            block,
-            factory::Factory,
-            model::{ArenaInfo as CoreArena, MapInfo as CoreMap, WorldSpawn},
-        },
-        python::pyshinqlx_setup_fixture::pyshinqlx_setup,
-        test_prelude::{
-            MemoryConsole, MemoryWorkshopMounts, replace_console, replace_workshop_mounts,
-        },
+    use crate::maps::block;
+    use crate::maps::factory::Factory;
+    use crate::maps::model::{ArenaInfo as CoreArena, MapInfo as CoreMap, WorldSpawn};
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::{
+        MemoryConsole, MemoryWorkshopMounts, replace_console, replace_workshop_mounts,
     };
 
     fn source() -> model::MapSource {

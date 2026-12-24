@@ -1,35 +1,31 @@
 //! The row below the time line that marks a section and exports it as a video or as demos.
 
-use alloc::{
-    boxed::Box,
-    format,
-    rc::Rc,
-    string::{String, ToString},
-    sync::Arc,
-    vec::Vec,
-};
+use alloc::boxed::Box;
+use alloc::format;
+use alloc::rc::Rc;
+use alloc::string::{String, ToString};
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::time::Duration;
-use std::{io, path::PathBuf};
+use std::io;
+use std::path::PathBuf;
 
 use derive_more::Display;
-use eframe::{egui, egui_wgpu::RenderState};
-use ql_sqx::{DemoFiles, sidecar::PlayerEntry};
+use eframe::egui;
+use eframe::egui_wgpu::RenderState;
+use ql_sqx::DemoFiles;
+use ql_sqx::sidecar::PlayerEntry;
 
-use super::{
-    export::{Export, ExportError, Finder, Finding, Plan, Quality, Script},
-    export_dialog::{self, Answer, Draft, Format},
-    load::{Loaded, PreviewRequest},
-    playback,
-    talk::Talk,
-    timeline,
-    viewer::Viewer,
-};
-use crate::{
-    demos::{self, Conversion, ConversionError, Recording},
-    dialogs::FolderPicker,
-    shortcuts::{self, Action},
-    task::{Progress, Task},
-};
+use super::export::{Export, ExportError, Finder, Finding, Plan, Quality, Script};
+use super::export_dialog::{self, Answer, Draft, Format};
+use super::load::{Loaded, PreviewRequest};
+use super::talk::Talk;
+use super::viewer::Viewer;
+use super::{playback, timeline};
+use crate::demos::{self, Conversion, ConversionError, Recording};
+use crate::dialogs::FolderPicker;
+use crate::shortcuts::{self, Action};
+use crate::task::{Progress, Task};
 
 /// A search for the program, which is run beside the window.
 enum Search {

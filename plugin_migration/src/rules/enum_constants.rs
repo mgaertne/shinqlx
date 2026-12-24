@@ -1,7 +1,9 @@
 use tree_sitter::Node;
 
 use super::{Rule, RuleOutput};
-use crate::{edit::Edit, source::Source, stub, tree};
+use crate::edit::Edit;
+use crate::source::Source;
+use crate::{stub, tree};
 
 const ENUMS: [(&str, &str); 8] = [
     ("RET_", "ReturnCodes"),
@@ -161,7 +163,9 @@ mod tests {
     use rstest::rstest;
 
     use super::{ENUMS, EnumConstants};
-    use crate::{edit, rules::Rule, source::Source, stub};
+    use crate::rules::Rule;
+    use crate::source::Source;
+    use crate::{edit, stub};
 
     fn run(text: &str) -> String {
         let source = Source::parse(text).expect("the test source is valid python");

@@ -1,11 +1,9 @@
 //! How recordings carry the player fields that change in nearly every frame.
 
-use super::{
-    bits::{BitReader, BitWriter},
-    delta::{self, ValueCoding},
-    error::DemoError,
-    fields::{self, FieldKind},
-};
+use super::bits::{BitReader, BitWriter};
+use super::delta::{self, ValueCoding};
+use super::error::DemoError;
+use super::fields::{self, FieldKind};
 
 const COMMAND_TIME: usize = fields::player_field("commandTime");
 const VIEW_ANGLES: [usize; 3] = [

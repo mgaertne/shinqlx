@@ -1,8 +1,10 @@
 //! How much ammunition of each weapon a player can have in a recorded match.
 
-use alloc::{collections::BTreeMap, string::String};
+use alloc::collections::BTreeMap;
+use alloc::string::String;
 
-use crate::{Weapon, state::ARRAY_LENGTH};
+use crate::Weapon;
+use crate::state::ARRAY_LENGTH;
 
 /// The game types whose players are armed with the starting ammunition: Clan Arena, Domination,
 /// Attack and Defend, and Red Rover.

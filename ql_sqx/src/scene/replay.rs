@@ -1,24 +1,24 @@
 //! A recording in memory and the scenes at its times.
 
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
 use std::io::Read;
 
-use crate::{
-    ArchiveError, ArchiveReader, MeansOfDeath, Team, Trajectory, Weapon,
-    scene::{
-        actors::{
-            ActivePowerup, Animation, Armament, Blast, Hum, HumSource, Item, Missile, Mover,
-            Player, Powerup, RailTrail, Scene, Shot, Spectating,
-        },
-        ammunition::Ammunition,
-        effect::Occurrence,
-        message::Message,
-        reader::{self, Fired, Identities, Identity, Moment, Moving, Rail, Sample, Since, Timed},
-        shotgun::Aim,
-        standing::{Book, Standing},
-    },
+use crate::scene::actors::{
+    ActivePowerup, Animation, Armament, Blast, Hum, HumSource, Item, Missile, Mover, Player,
+    Powerup, RailTrail, Scene, Shot, Spectating,
 };
+use crate::scene::ammunition::Ammunition;
+use crate::scene::effect::Occurrence;
+use crate::scene::message::Message;
+use crate::scene::reader::{
+    self, Fired, Identities, Identity, Moment, Moving, Rail, Sample, Since, Timed,
+};
+use crate::scene::shotgun::Aim;
+use crate::scene::standing::{Book, Standing};
+use crate::{ArchiveError, ArchiveReader, MeansOfDeath, Team, Trajectory, Weapon};
 
 /// How long a shot stays in the scenes, in milliseconds.
 const SHOT_LASTS: u32 = 400;

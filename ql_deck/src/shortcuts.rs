@@ -1,6 +1,7 @@
 //! What the keyboard does.
 
-use alloc::{string::String, vec::Vec};
+use alloc::string::String;
+use alloc::vec::Vec;
 
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 

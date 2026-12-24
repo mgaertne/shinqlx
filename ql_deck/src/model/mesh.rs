@@ -4,7 +4,8 @@ use alloc::vec::Vec;
 
 use glam::{Affine3A, Vec3};
 
-use crate::model::{animation::Blend, md3::Model};
+use crate::model::animation::Blend;
+use crate::model::md3::Model;
 
 /// What a surface of a model shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

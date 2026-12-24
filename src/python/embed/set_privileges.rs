@@ -1,5 +1,7 @@
 use super::validate_client_id;
-use crate::{composition, domain::player_control::PlayerChange, python::prelude::*};
+use crate::composition;
+use crate::domain::player_control::PlayerChange;
+use crate::python::prelude::*;
 
 /// Sets the privileges of a player, which does not persist.
 #[pyfunction]
@@ -23,11 +25,10 @@ mod set_privileges_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        engine::types::privileges_t,
-        python::{embed::pyshinqlx_set_privileges, prelude::*},
-        test_prelude::*,
-    };
+    use crate::engine::types::privileges_t;
+    use crate::python::embed::pyshinqlx_set_privileges;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

@@ -1,5 +1,7 @@
 use super::{Rule, RuleOutput};
-use crate::{edit::Edit, source::Source, tree};
+use crate::edit::Edit;
+use crate::source::Source;
+use crate::tree;
 
 const LEVELS: [&str; 6] = [
     "PLAYER",
@@ -54,7 +56,9 @@ mod tests {
     use rstest::rstest;
 
     use super::PermissionLevels;
-    use crate::{edit, rules::Rule, source::Source};
+    use crate::edit;
+    use crate::rules::Rule;
+    use crate::source::Source;
 
     fn run(text: &str) -> String {
         let source = Source::parse(text).expect("the test source is valid python");

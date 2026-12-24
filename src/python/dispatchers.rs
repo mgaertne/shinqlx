@@ -1,13 +1,14 @@
 use alloc::borrow::Cow;
-use core::{hint::cold_path, sync::atomic::Ordering};
+use core::hint::cold_path;
+use core::sync::atomic::Ordering;
 
 use pyo3::types::{PyBool, PyString};
 
-use super::{events, events_enum::EventName, stats_listener};
-use crate::{
-    python,
-    python::{ALLOW_FREE_CLIENT, handle_frame, prelude::*},
-};
+use super::events_enum::EventName;
+use super::{events, stats_listener};
+use crate::python;
+use crate::python::prelude::*;
+use crate::python::{ALLOW_FREE_CLIENT, handle_frame};
 
 pub(crate) fn client_command_dispatcher(client_id: i32, cmd: &str) -> Option<Cow<'_, str>> {
     if !pyshinqlx_is_initialized() {
@@ -380,14 +381,13 @@ pub(crate) fn damage_dispatcher(
 
 #[cfg(test)]
 mod pyshinqlx_dispatcher_tests {
-    use alloc::{borrow::Cow, ffi::CString};
+    use alloc::borrow::Cow;
+    use alloc::ffi::CString;
     use core::sync::atomic::Ordering;
 
     use pretty_assertions::assert_eq;
-    use pyo3::{
-        PyTypeInfo,
-        types::{PyModule, PyTuple},
-    };
+    use pyo3::PyTypeInfo;
+    use pyo3::types::{PyModule, PyTuple};
     use rstest::rstest;
 
     use super::{
@@ -400,27 +400,22 @@ mod pyshinqlx_dispatcher_tests {
         server_command_dispatcher, set_configstring_dispatcher, stats_feed_dispatcher,
         weapon_fired_dispatcher,
     };
-    use crate::{
-        python::{
-            COMMANDS, EVENT_DISPATCHERS,
-            commands::CommandPriorities,
-            events::{
-                ClientCommandDispatcher, ConsolePrintDispatcher, CvarChangedDispatcher,
-                DamageDispatcher, EventDispatcher, EventDispatcherManager,
-                EventDispatcherManagerMethods, EventDispatcherMethods, FlagStatusDispatcher,
-                FrameEventDispatcher, ItemPickupDispatcher, ItemTouchDispatcher,
-                KamikazeExplodeDispatcher, KamikazeUseDispatcher, MapChangeAttemptDispatcher,
-                MedalDispatcher, NewGameDispatcher, ObjectiveDispatcher,
-                PlayerDisconnectDispatcher, PlayerLoadedDispatcher, PlayerSpawnDispatcher,
-                ServerCommandDispatcher, SetConfigstringDispatcher, WeaponFiredDispatcher,
-            },
-            events_enum::EventName,
-            handlers::IS_FIRST_GAME,
-            prelude::*,
-            pyshinqlx_test_support::{ReplacedGlobal, capturing_hook},
-        },
-        test_prelude::*,
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        ClientCommandDispatcher, ConsolePrintDispatcher, CvarChangedDispatcher, DamageDispatcher,
+        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods, FlagStatusDispatcher, FrameEventDispatcher, ItemPickupDispatcher,
+        ItemTouchDispatcher, KamikazeExplodeDispatcher, KamikazeUseDispatcher,
+        MapChangeAttemptDispatcher, MedalDispatcher, NewGameDispatcher, ObjectiveDispatcher,
+        PlayerDisconnectDispatcher, PlayerLoadedDispatcher, PlayerSpawnDispatcher,
+        ServerCommandDispatcher, SetConfigstringDispatcher, WeaponFiredDispatcher,
     };
+    use crate::python::events_enum::EventName;
+    use crate::python::handlers::IS_FIRST_GAME;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support::{ReplacedGlobal, capturing_hook};
+    use crate::python::{COMMANDS, EVENT_DISPATCHERS};
+    use crate::test_prelude::*;
 
     fn install<'py, D: PyTypeInfo>(
         py: Python<'py>,

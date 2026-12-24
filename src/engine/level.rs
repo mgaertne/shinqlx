@@ -1,4 +1,5 @@
-use crate::{domain::level::Level, engine::CurrentLevel};
+use crate::domain::level::Level;
+use crate::engine::CurrentLevel;
 
 /// Adapter of the level port: the current level of the running engine, looked up on each call.
 #[derive(Debug, Default, Clone, Copy)]
@@ -35,10 +36,9 @@ mod engine_level_tests {
     use pretty_assertions::assert_eq;
 
     use super::{EngineLevel, Level};
-    use crate::{
-        engine::{QuakeLiveEngineError, types::roundStateState_t},
-        test_prelude::*,
-    };
+    use crate::engine::QuakeLiveEngineError;
+    use crate::engine::types::roundStateState_t;
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]

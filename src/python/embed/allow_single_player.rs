@@ -1,4 +1,5 @@
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// Allows or disallows a game with a single player to go on without forfeiting, e.g. for race.
 #[pyfunction]
@@ -14,10 +15,9 @@ mod allow_single_player_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::{
-        python::{embed::pyshinqlx_allow_single_player, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_allow_single_player;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

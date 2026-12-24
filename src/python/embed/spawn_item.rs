@@ -2,7 +2,8 @@ use core::hint::cold_path;
 
 use pyo3::exceptions::PyValueError;
 
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// Spawns an item at the given coordinates.
 #[pyfunction]
@@ -37,10 +38,9 @@ mod spawn_item_tests {
     use pyo3::exceptions::PyValueError;
     use rstest::rstest;
 
-    use crate::{
-        python::{embed::pyshinqlx_spawn_item, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_spawn_item;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

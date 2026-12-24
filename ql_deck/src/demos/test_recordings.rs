@@ -1,7 +1,9 @@
 //! Invented recordings for the tests.
 
-use alloc::{format, vec::Vec};
-use std::{fs, path::Path};
+use alloc::format;
+use alloc::vec::Vec;
+use std::fs;
+use std::path::Path;
 
 use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState};
 

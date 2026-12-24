@@ -1,10 +1,9 @@
 //! The saved sessions of PuTTY, which Windows keeps in its registry.
 
-use alloc::{
-    string::{String, ToString},
-    vec::Vec,
-};
-use std::{path::Path, process::Command};
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use std::path::Path;
+use std::process::Command;
 
 use super::ssh;
 

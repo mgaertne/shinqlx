@@ -16,11 +16,9 @@
     reason = "the names follow the Quake Live headers"
 )]
 
-use core::{
-    ffi::{c_char, c_float, c_int, c_uchar, c_uint, c_ushort, c_void},
-    fmt,
-    ops::Not,
-};
+use core::ffi::{c_char, c_float, c_int, c_uchar, c_uint, c_ushort, c_void};
+use core::fmt;
+use core::ops::Not;
 
 use derive_builder::Builder;
 use derive_more::TryFrom;

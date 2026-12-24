@@ -1,6 +1,8 @@
 use pyo3::types::PyTuple;
 
-use crate::python::{Recording, events_enum::EventName, prelude::*};
+use crate::python::Recording;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// Event that goes off when the file of a match recording is written.
 #[pyclass(module = "_events", name = "DemoFinishedDispatcher", extends = EventDispatcher, frozen)]

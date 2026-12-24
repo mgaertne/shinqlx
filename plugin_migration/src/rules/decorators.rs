@@ -6,11 +6,9 @@ use registration_order::{Kind, Registration};
 use tree_sitter::Node;
 
 use super::{Rule, RuleOutput, Warning};
-use crate::{
-    edit::Edit,
-    source::{self, Source},
-    stub, tree,
-};
+use crate::edit::Edit;
+use crate::source::{self, Source};
+use crate::{stub, tree};
 
 const HOOK_ARGUMENTS: [&str; 3] = ["event", "handler", "priority"];
 const COMMAND_ARGUMENTS: [&str; 10] = [
@@ -401,7 +399,9 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::Decorators;
-    use crate::{edit, rules::Rule, source::Source};
+    use crate::edit;
+    use crate::rules::Rule;
+    use crate::source::Source;
 
     fn run(text: &str) -> (String, usize) {
         let source = Source::parse(text).expect("the test source is valid python");

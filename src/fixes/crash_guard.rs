@@ -13,17 +13,13 @@
 //! command through [`take_terminate_request`] and arms an alarm that ends the process after
 //! [`TERMINATE_GRACE_SECONDS`] if the server is still there, for example while it loads a map.
 
-use core::{
-    ffi::{c_int, c_void},
-    mem,
-    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
-};
+use core::ffi::{c_int, c_void};
+use core::mem;
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::io;
 
-use signal_hook::{
-    consts::{SIGALRM, SIGINT, SIGSEGV, SIGTERM},
-    low_level,
-};
+use signal_hook::consts::{SIGALRM, SIGINT, SIGSEGV, SIGTERM};
+use signal_hook::low_level;
 
 /// How long the handler of the engine may take after a crash before the process is ended.
 const CRASH_GRACE_SECONDS: libc::c_uint = 10;
@@ -171,11 +167,9 @@ pub(crate) fn take_terminate_request() -> bool {
 
 #[cfg(test)]
 mod crash_guard_tests {
-    use core::{
-        ffi::{c_int, c_void},
-        mem,
-        sync::atomic::{AtomicUsize, Ordering},
-    };
+    use core::ffi::{c_int, c_void};
+    use core::mem;
+    use core::sync::atomic::{AtomicUsize, Ordering};
 
     use serial_test::serial;
 

@@ -1,22 +1,18 @@
 //! The recording format `.dm_sqx`: a header followed by records `{u8 kind, u32 length, payload}`.
 
-use alloc::{
-    collections::{BTreeMap, VecDeque},
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::collections::{BTreeMap, VecDeque};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use std::io::{self, Read, Write};
 
 use derive_more::Display;
 
-use super::{
-    actions::{self, Damage, Input, Shot},
-    capture::Frame,
-    error::DemoError,
-    frame_coding::{self, Previous},
-    writer::Event,
-};
+use super::actions::{self, Damage, Input, Shot};
+use super::capture::Frame;
+use super::error::DemoError;
+use super::frame_coding::{self, Previous};
+use super::writer::Event;
 
 const MAGIC: &[u8; 8] = b"dm_sqx\r\n";
 /// The version of the format this library writes. It only rises with changes that readers of the version before cannot
@@ -489,10 +485,8 @@ mod archive_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::{
-        capture::{CapturedEntity, Visibility},
-        state::{EntityState, PlayerState},
-    };
+    use crate::capture::{CapturedEntity, Visibility};
+    use crate::state::{EntityState, PlayerState};
 
     fn entity(number: u16, health: u32, visibility: Visibility) -> CapturedEntity {
         let mut state = EntityState {

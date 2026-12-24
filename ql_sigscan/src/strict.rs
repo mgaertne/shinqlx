@@ -1,11 +1,9 @@
 use derive_more::Display;
 use iced_x86::{Decoder, DecoderOptions, Mnemonic};
 
-use crate::{
-    generate::{Field, constant_fields},
-    image::Image,
-    signature::{EXACT, Signature},
-};
+use crate::generate::{Field, constant_fields};
+use crate::image::Image;
+use crate::signature::{EXACT, Signature};
 
 /// A displacement or immediate that the signature keeps exact, but `generate` would wildcard.
 ///

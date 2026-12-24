@@ -1,34 +1,27 @@
-use core::{
-    hint::cold_path,
-    str::FromStr,
-    sync::atomic::{AtomicBool, Ordering},
-};
+use core::hint::cold_path;
+use core::str::FromStr;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use derive_more::Display;
 use itertools::Itertools;
-use pyo3::{
-    BoundObject, IntoPyObjectExt,
-    basic::CompareOp,
-    create_exception,
-    exceptions::{PyException, PyKeyError, PyNotImplementedError, PyValueError},
-    intern,
-    types::{IntoPyDict, PyBool, PyDict, PyNotImplemented, PyString, PyType},
-};
+use pyo3::basic::CompareOp;
+use pyo3::exceptions::{PyException, PyKeyError, PyNotImplementedError, PyValueError};
+use pyo3::types::{IntoPyDict, PyBool, PyDict, PyNotImplemented, PyString, PyType};
+use pyo3::{BoundObject, IntoPyObjectExt, create_exception, intern};
 
 use super::{
     ConnectionStates, MemberName, PlayerRef, Teams, addadmin, addmod, addscore, ban, demote, mute,
     put, quoted_text, tempban, unmute,
 };
-use crate::{
-    composition,
-    domain::player_control::{PlayerChange, PlayerEvent},
-    engine::types::{CS_PLAYERS, clientState_t, privileges_t, weapon_t},
-    python,
-    python::{
-        Flight, Holdable, PlayerInfo, PlayerState, PlayerStats, Powerups, TellChannel, Vector3,
-        Weapons, channels::AbstractChannelMethods, embed, prelude::*,
-    },
+use crate::domain::player_control::{PlayerChange, PlayerEvent};
+use crate::engine::types::{CS_PLAYERS, clientState_t, privileges_t, weapon_t};
+use crate::python::channels::AbstractChannelMethods;
+use crate::python::prelude::*;
+use crate::python::{
+    Flight, Holdable, PlayerInfo, PlayerState, PlayerStats, Powerups, TellChannel, Vector3,
+    Weapons, embed,
 };
+use crate::{composition, python};
 
 create_exception!(
     pyshinqlx_module,

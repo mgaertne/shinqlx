@@ -1,11 +1,15 @@
 //! Turns a recording of a source into demos of chosen players.
 
-use alloc::{format, string::String, vec::Vec};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
-use std::{fs, io, path::PathBuf};
+use std::path::PathBuf;
+use std::{fs, io};
 
 use derive_more::Display;
-use ql_sqx::{DemoFileError, DemoFiles, PrivateMessages, Stay, sidecar::PlayerEntry};
+use ql_sqx::sidecar::PlayerEntry;
+use ql_sqx::{DemoFileError, DemoFiles, PrivateMessages, Stay};
 
 use super::source::{RecordingSource, SourceError};
 
@@ -128,7 +132,8 @@ mod conversion_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::demos::{source::LocalFolder, test_recordings};
+    use crate::demos::source::LocalFolder;
+    use crate::demos::test_recordings;
 
     fn player(steam_id: u64, name: &str, client_id: u8) -> PlayerEntry {
         PlayerEntry {

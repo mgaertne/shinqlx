@@ -1,6 +1,8 @@
 use pyo3::types::PyTuple;
 
-use crate::python::{Player, events_enum::EventName, prelude::*};
+use crate::python::Player;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// Event that goes off after a player has picked an item up.
 #[pyclass(module = "_events", name = "ItemPickupDispatcher", extends = EventDispatcher, frozen)]
@@ -71,13 +73,11 @@ mod item_pickup_dispatcher_tests {
     use rstest::rstest;
 
     use super::{ItemPickupDispatcher, ItemPickupDispatcherMethods};
-    use crate::{
-        python::{
-            commands::CommandPriorities, events::EventDispatcherMethods, prelude::*,
-            pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::EventDispatcherMethods;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     fn with_zmq_stats_engine(test: impl FnOnce()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));

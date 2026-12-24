@@ -1,32 +1,31 @@
 //! A loaded recording on screen: controls, the list of players and the picture.
 
-use alloc::{boxed::Box, format, string::String, sync::Arc};
+use alloc::boxed::Box;
+use alloc::format;
+use alloc::string::String;
+use alloc::sync::Arc;
 use core::time::Duration;
 
 use eframe::egui;
 use ql_sqx::scene::{Marker, MarkerKind, Scene};
 
-use super::{
-    audio::{Clock, Ears, Heard, Listener, Silent, Speaker, SpeakerOpener},
-    export::Finder,
-    export_bar::ExportBar,
-    load::{Loaded, Noted, PreviewRequest},
-    moments::{self, Kind},
-    panel::Surroundings,
-    playback::SPEEDS,
-    portrait::{self, Portrait},
-    preferences::{Known, Preferences},
-    roster::{self, Entry},
-    screen::Screen,
-    settings::{self, Place},
-    timeline::{self, Bar},
-    viewer::{Camera, Flight, LEAD, Viewer, Way},
-};
-use crate::{
-    console::colors,
-    shortcuts::{self, Action},
-    theme,
-};
+use super::audio::{Clock, Ears, Heard, Listener, Silent, Speaker, SpeakerOpener};
+use super::export::Finder;
+use super::export_bar::ExportBar;
+use super::load::{Loaded, Noted, PreviewRequest};
+use super::moments::{self, Kind};
+use super::panel::Surroundings;
+use super::playback::SPEEDS;
+use super::portrait::{self, Portrait};
+use super::preferences::{Known, Preferences};
+use super::roster::{self, Entry};
+use super::screen::Screen;
+use super::settings::{self, Place};
+use super::timeline::{self, Bar};
+use super::viewer::{Camera, Flight, LEAD, Viewer, Way};
+use crate::console::colors;
+use crate::shortcuts::{self, Action};
+use crate::theme;
 
 /// Degrees the view turns per point the pointer is dragged.
 const TURN: f32 = 0.25;

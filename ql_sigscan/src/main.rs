@@ -1,10 +1,8 @@
 //! Generates and verifies byte pattern signatures for functions of the Quake Live engine.
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    process::ExitCode,
-};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
@@ -22,7 +20,10 @@ mod strict;
 mod verify;
 mod xref;
 
-use crate::{binary::Binary, entry::Entry, generate::Options, image::Image};
+use crate::binary::Binary;
+use crate::entry::Entry;
+use crate::generate::Options;
+use crate::image::Image;
 
 #[derive(Debug, Parser)]
 #[command(version, about)]

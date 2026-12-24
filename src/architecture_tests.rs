@@ -1,10 +1,8 @@
 //! Keeps the cores free of the layers around them: a module that names an adapter in its code breaks
 //! the ports and adapters layout.
 
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 const PYTHON: [&str; 3] = ["pyo3", "crate::python", "super::super::python"];
 const ADAPTERS: [&str; 5] = [

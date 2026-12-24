@@ -7,7 +7,8 @@ use std::path::PathBuf;
 
 use pyo3::types::PyTuple;
 
-use super::{map_info, string_enums::DemoStates};
+use super::map_info;
+use super::string_enums::DemoStates;
 use crate::python::prelude::*;
 
 /// A player of a recording.
@@ -484,34 +485,26 @@ pub(crate) use library::demo_finished_dispatcher;
 
 #[cfg(feature = "demo-recording")]
 mod library {
-    use std::{
-        path::Path,
-        time::{SystemTime, UNIX_EPOCH},
-    };
+    use std::path::Path;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
-    use pyo3::{
-        exceptions::{PyFileExistsError, PyFileNotFoundError, PyOSError, PyRuntimeError},
-        intern,
-    };
-    use ql_sqx::{
-        PrivateMessages,
-        sidecar::{FindingEntry, MatchResult, PlayerEntry, PlayerScore, Request, RequestSource},
+    use pyo3::exceptions::{PyFileExistsError, PyFileNotFoundError, PyOSError, PyRuntimeError};
+    use pyo3::intern;
+    use ql_sqx::PrivateMessages;
+    use ql_sqx::sidecar::{
+        FindingEntry, MatchResult, PlayerEntry, PlayerScore, Request, RequestSource,
     };
 
     use super::{
         DemoFinding, DemoPlayer, DemoRequest, DemoStates, DemoStatus, ExportedDemo, Recording,
     };
-    use crate::{
-        demo_capture::{
-            catalog,
-            catalog::{ExportFailure, RecorderState, RecordingInfo, catalog},
-        },
-        python,
-        python::{
-            DemoResult, DemoScore, events, events::DemoFinishedDispatcherMethods,
-            events_enum::EventName, prelude::*,
-        },
-    };
+    use crate::demo_capture::catalog;
+    use crate::demo_capture::catalog::{ExportFailure, RecorderState, RecordingInfo, catalog};
+    use crate::python;
+    use crate::python::events::DemoFinishedDispatcherMethods;
+    use crate::python::events_enum::EventName;
+    use crate::python::prelude::*;
+    use crate::python::{DemoResult, DemoScore, events};
 
     /// Tells the plugins that the file of a recording is written.
     pub(crate) fn demo_finished_dispatcher(recording: &RecordingInfo) {
@@ -716,11 +709,13 @@ mod library {
 
 #[cfg(test)]
 mod demos_tests {
-    use pyo3::{ffi::c_str, types::PyDict};
+    use pyo3::ffi::c_str;
+    use pyo3::types::PyDict;
     use rstest::rstest;
 
     use super::*;
-    use crate::{python::pyshinqlx_setup_fixture::pyshinqlx_setup, test_prelude::*};
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     fn run(py: Python<'_>, code: &core::ffi::CStr, directory: &str) {
         let globals = PyDict::new(py);
@@ -772,16 +767,12 @@ else:
     fn hooked_plugins_hear_of_finished_recordings(_pyshinqlx_setup: ()) {
         use ql_sqx::sidecar::Sidecar;
 
-        use crate::{
-            demo_capture::catalog::RecordingInfo,
-            python::{
-                EVENT_DISPATCHERS,
-                commands::CommandPriorities,
-                events::{
-                    DemoFinishedDispatcher, EventDispatcher, EventDispatcherManager,
-                    EventDispatcherManagerMethods, EventDispatcherMethods,
-                },
-            },
+        use crate::demo_capture::catalog::RecordingInfo;
+        use crate::python::EVENT_DISPATCHERS;
+        use crate::python::commands::CommandPriorities;
+        use crate::python::events::{
+            DemoFinishedDispatcher, EventDispatcher, EventDispatcherManager,
+            EventDispatcherManagerMethods, EventDispatcherMethods,
         };
 
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
@@ -833,12 +824,10 @@ else:
     )]
     #[serial]
     fn the_running_recording_and_its_people_are_described(_pyshinqlx_setup: ()) {
-        use ql_sqx::{
-            findings::{Scope, Thresholds},
-            sidecar::{
-                FindingEntry, MatchResult, PlayerEntry, PlayerScore, Request, RequestSource,
-                Review, Sidecar,
-            },
+        use ql_sqx::findings::{Scope, Thresholds};
+        use ql_sqx::sidecar::{
+            FindingEntry, MatchResult, PlayerEntry, PlayerScore, Request, RequestSource, Review,
+            Sidecar,
         };
 
         use crate::demo_capture::catalog::{Recording, Space, catalog};

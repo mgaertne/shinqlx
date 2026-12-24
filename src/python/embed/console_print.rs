@@ -1,4 +1,5 @@
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// Prints text on the console.
 #[pyfunction]
@@ -15,10 +16,9 @@ mod console_print_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::{
-        python::{embed::pyshinqlx_console_print, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_console_print;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

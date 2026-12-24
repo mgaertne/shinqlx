@@ -5,7 +5,8 @@ mod line_editor;
 mod zmq_helper;
 
 use anyhow::Result;
-use tokio::{sync::mpsc, try_join};
+use tokio::sync::mpsc;
+use tokio::try_join;
 use tokio_util::sync::CancellationToken;
 
 extern crate alloc;

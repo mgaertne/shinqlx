@@ -1,8 +1,7 @@
 use super::validate_client_id;
-use crate::{
-    composition,
-    python::{PlayerState, prelude::*},
-};
+use crate::composition;
+use crate::python::PlayerState;
+use crate::python::prelude::*;
 
 /// Gets information about the player's state in the game.
 #[pyfunction]
@@ -27,10 +26,10 @@ mod player_state_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        python::{embed::pyshinqlx_player_state, prelude::*, pyshinqlx_test_support},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_player_state;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

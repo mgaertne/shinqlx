@@ -1,13 +1,13 @@
 use core::hint::cold_path;
 
-use pyo3::{exceptions::PyValueError, types::PyDict};
+use pyo3::exceptions::PyValueError;
+use pyo3::types::PyDict;
 
-use crate::{
-    composition,
-    domain::entity_control::EntityChange,
-    engine::types::{MAX_CLIENTS, MAX_GENTITIES},
-    python::{EntityInfo, entity_classes, prelude::*},
-};
+use crate::composition;
+use crate::domain::entity_control::EntityChange;
+use crate::engine::types::{MAX_CLIENTS, MAX_GENTITIES};
+use crate::python::prelude::*;
+use crate::python::{EntityInfo, entity_classes};
 
 /// Snapshots of the entities of the game, in the order of their numbers.
 #[pyfunction]
@@ -142,22 +142,19 @@ pub(crate) fn pyshinqlx_spawn_entity(
 #[cfg(test)]
 mod entities_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::{exceptions::PyValueError, types::PyDict};
+    use pyo3::exceptions::PyValueError;
+    use pyo3::types::PyDict;
     use rstest::rstest;
 
-    use crate::{
-        domain::entity_control::{EntityChange, memory::EntityCall},
-        engine::types::MAX_GENTITIES,
-        python::{
-            EntityInfo, Vector3,
-            embed::{
-                pyshinqlx_entities, pyshinqlx_move_entity, pyshinqlx_remove_entity,
-                pyshinqlx_spawn_entity,
-            },
-            prelude::*,
-        },
-        test_prelude::*,
+    use crate::domain::entity_control::EntityChange;
+    use crate::domain::entity_control::memory::EntityCall;
+    use crate::engine::types::MAX_GENTITIES;
+    use crate::python::embed::{
+        pyshinqlx_entities, pyshinqlx_move_entity, pyshinqlx_remove_entity, pyshinqlx_spawn_entity,
     };
+    use crate::python::prelude::*;
+    use crate::python::{EntityInfo, Vector3};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

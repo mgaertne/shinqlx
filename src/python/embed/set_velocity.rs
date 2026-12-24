@@ -1,9 +1,7 @@
 use super::validate_client_id;
-use crate::{
-    composition,
-    domain::player_control::PlayerChange,
-    python::{PyResult, Python, Vector3, pyfunction},
-};
+use crate::composition;
+use crate::domain::player_control::PlayerChange;
+use crate::python::{PyResult, Python, Vector3, pyfunction};
 
 /// Sets a player's velocity vector.
 #[pyfunction]
@@ -30,10 +28,10 @@ mod set_velocity_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        python::{Vector3, embed::pyshinqlx_set_velocity, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::Vector3;
+    use crate::python::embed::pyshinqlx_set_velocity;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

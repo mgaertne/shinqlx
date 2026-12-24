@@ -1,9 +1,7 @@
 //! Reads the raw bits of the states as what they mean in the game.
 
-use super::{
-    fields,
-    state::{ARRAY_LENGTH, EntityState, PlayerState},
-};
+use super::fields;
+use super::state::{ARRAY_LENGTH, EntityState, PlayerState};
 
 const STAT_HEALTH: usize = 0;
 const STAT_WEAPONS: usize = 3;

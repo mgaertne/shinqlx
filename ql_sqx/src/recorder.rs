@@ -1,14 +1,14 @@
-use alloc::{boxed::Box, vec, vec::Vec};
+use alloc::boxed::Box;
+use alloc::vec;
+use alloc::vec::Vec;
 use std::io::{self, Write};
 
 use derive_more::Display;
 
-use super::{
-    capture::Frame,
-    error::DemoError,
-    file,
-    message::{Encoder, Gamestate, MAX_COMMAND_LENGTH, Message, Operation, Snapshot},
-};
+use super::capture::Frame;
+use super::error::DemoError;
+use super::file;
+use super::message::{Encoder, Gamestate, MAX_COMMAND_LENGTH, Message, Operation, Snapshot};
 
 /// A client remembers 64 commands, so no message may carry more than that.
 const COMMANDS_PER_MESSAGE: usize = 60;
@@ -178,12 +178,10 @@ mod recorder_tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::{
-        capture::{CapturedEntity, Visibility},
-        file,
-        message::Decoder,
-        state::{EntityState, PlayerState},
-    };
+    use crate::capture::{CapturedEntity, Visibility};
+    use crate::file;
+    use crate::message::Decoder;
+    use crate::state::{EntityState, PlayerState};
 
     fn entity(number: u16, visibility: Visibility) -> CapturedEntity {
         CapturedEntity {

@@ -53,10 +53,9 @@ mod flight_tests {
     use pyo3::exceptions::{PyTypeError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        python::{Flight, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::Flight;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

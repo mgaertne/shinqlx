@@ -3,7 +3,9 @@ use core::hint::cold_path;
 use pyo3::exceptions::PyValueError;
 
 use super::validate_client_id;
-use crate::{composition, domain::player_control::PlayerChange, python::prelude::*};
+use crate::composition;
+use crate::domain::player_control::PlayerChange;
+use crate::python::prelude::*;
 
 /// Sets the weapon of a player.
 #[pyfunction]
@@ -30,11 +32,10 @@ mod set_weapon_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        engine::types::weapon_t,
-        python::{embed::pyshinqlx_set_weapon, prelude::*},
-        test_prelude::*,
-    };
+    use crate::engine::types::weapon_t;
+    use crate::python::embed::pyshinqlx_set_weapon;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

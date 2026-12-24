@@ -1,13 +1,14 @@
-use pyo3::{exceptions::PyKeyError, intern, types::PyTuple};
+use pyo3::exceptions::PyKeyError;
+use pyo3::intern;
+use pyo3::types::PyTuple;
 
 use super::{create_cvar, register_command, register_hook};
-use crate::{
-    python,
-    python::{
-        AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
-        commands::CommandPriorities, events_enum::EventName, plugin::PluginMethods, prelude::*,
-    },
-};
+use crate::python;
+use crate::python::commands::CommandPriorities;
+use crate::python::events_enum::EventName;
+use crate::python::plugin::PluginMethods;
+use crate::python::prelude::*;
+use crate::python::{AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes};
 
 const MOTD_SET_KEY: &str = "minqlx:motd";
 const SOUNDS_ENABLED_FLAG: &str = "essentials:sounds_enabled";
@@ -302,18 +303,14 @@ mod motd_tests {
     use rstest::rstest;
 
     use super::{Motd, STOP_EVENT, USAGE};
-    use crate::{
-        python::{
-            AbstractChannel, Player, Plugin,
-            native_plugins::{test_support, test_support::ServerCommands},
-            plugin::PluginMethods,
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::RestoredAttribute,
-        },
-        test_prelude::*,
-    };
+    use crate::python::native_plugins::test_support;
+    use crate::python::native_plugins::test_support::ServerCommands;
+    use crate::python::plugin::PluginMethods;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::python::{AbstractChannel, Player, Plugin, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     const HOME: &str = "/ql";
     const KEY: &str = "minqlx:motd:/ql";
@@ -798,20 +795,15 @@ mod motd_creation_tests {
     use rstest::rstest;
 
     use super::create;
-    use crate::{
-        python::{
-            COMMANDS, EVENT_DISPATCHERS, Plugin,
-            commands::CommandInvoker,
-            events::{
-                EventDispatcherManager, EventDispatcherManagerMethods, PlayerLoadedDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::RestoredAttribute,
-        },
-        test_prelude::*,
+    use crate::python::commands::CommandInvoker;
+    use crate::python::events::{
+        EventDispatcherManager, EventDispatcherManagerMethods, PlayerLoadedDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::python::{COMMANDS, EVENT_DISPATCHERS, Plugin, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

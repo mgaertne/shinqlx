@@ -3,10 +3,8 @@ use core::ops::Range;
 use derive_more::{Display, Error};
 use iced_x86::{ConstantOffsets, Decoder, DecoderOptions, Instruction, Mnemonic};
 
-use crate::{
-    image::Image,
-    signature::{EXACT, Signature, WILDCARD},
-};
+use crate::image::Image;
+use crate::signature::{EXACT, Signature, WILDCARD};
 
 /// Length limits of a generated signature in bytes; it always ends at an instruction boundary.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]

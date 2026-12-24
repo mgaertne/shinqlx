@@ -2,7 +2,8 @@
 
 use alloc::vec::Vec;
 
-use eframe::egui::{Color32, FontId, TextFormat, Theme, text::LayoutJob};
+use eframe::egui::text::LayoutJob;
+use eframe::egui::{Color32, FontId, TextFormat, Theme};
 use ql_zmq::quake_colors;
 
 /// The parts of a line with their color, `None` for the color of ordinary text.

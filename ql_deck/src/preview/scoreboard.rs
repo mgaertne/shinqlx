@@ -1,12 +1,11 @@
 //! The score and the clock at the top of the picture.
 
-use alloc::{format, string::String};
+use alloc::format;
+use alloc::string::String;
 
 use eframe::egui;
-use ql_sqx::{
-    Team,
-    scene::{MatchClock, Standing},
-};
+use ql_sqx::Team;
+use ql_sqx::scene::{MatchClock, Standing};
 
 use super::portrait;
 

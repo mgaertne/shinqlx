@@ -44,37 +44,30 @@ mod text;
 mod vector3;
 mod weapons;
 
-use crate::{engine::types::clientState_t, python::events::NO_DEBUG_EVENTS_CVAR};
+use crate::engine::types::clientState_t;
+use crate::python::events::NO_DEBUG_EVENTS_CVAR;
 
 /// The Python types and traits that most of the crate works with; the pyo3 part follows its prelude.
 pub(crate) mod prelude {
+    pub(crate) use pyo3::types::{
+        PyAny, PyAnyMethods, PyBoolMethods, PyDictMethods, PyListMethods, PyModule,
+        PyModuleMethods, PySequenceMethods, PyStringMethods, PyTupleMethods, PyTypeMethods,
+    };
     pub(crate) use pyo3::{
         Borrowed, Bound, FromPyObject, IntoPyObject, Py, PyClassInitializer, PyErr, PyRef,
-        PyResult, Python, pyclass, pyfunction, pymethods, pymodule,
-        types::{
-            PyAny, PyAnyMethods, PyBoolMethods, PyDictMethods, PyListMethods, PyModule,
-            PyModuleMethods, PySequenceMethods, PyStringMethods, PyTupleMethods, PyTypeMethods,
-        },
-        wrap_pyfunction,
+        PyResult, Python, pyclass, pyfunction, pymethods, pymodule, wrap_pyfunction,
     };
 
-    pub(crate) use super::{
-        EventName, Player, PlayerMethods,
-        events::{EventDispatcher, EventDispatcherMethods},
-        pyshinqlx_is_initialized,
-    };
+    pub(crate) use super::events::{EventDispatcher, EventDispatcherMethods};
+    pub(crate) use super::{EventName, Player, PlayerMethods, pyshinqlx_is_initialized};
 }
 
 use alloc::borrow::Cow;
-use core::{
-    hint::cold_path,
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
-    time::Duration,
-};
-use std::{
-    path::{Path, PathBuf},
-    sync::LazyLock,
-};
+use core::hint::cold_path;
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::time::Duration;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use arc_swap::ArcSwapOption;
 pub(crate) use channels::{
@@ -143,13 +136,10 @@ use plugin_loader::load_preset_plugins;
 pub(crate) use plugin_loader::{DEFAULT_PLUGINS, load_plugin, reload_plugin, unload_plugin};
 pub(crate) use powerups::Powerups;
 use prelude::*;
-use pyo3::{
-    append_to_inittab, create_exception,
-    exceptions::{PyEnvironmentError, PyException, PyValueError},
-    ffi::Py_IsInitialized,
-    intern,
-    types::{PyBool, PyDict, PyString},
-};
+use pyo3::exceptions::{PyEnvironmentError, PyException, PyValueError};
+use pyo3::ffi::Py_IsInitialized;
+use pyo3::types::{PyBool, PyDict, PyString};
+use pyo3::{append_to_inittab, create_exception, intern};
 #[cfg(feature = "zmq-stats")]
 pub(crate) use stats_listener::socket::StatsListener;
 use tap::TapOptional;
@@ -165,7 +155,8 @@ pub(crate) use {
     commands::CommandMethods,
 };
 
-use crate::{_INIT_TIME, composition, engine::types::team_t};
+use crate::engine::types::team_t;
+use crate::{_INIT_TIME, composition};
 
 const SHINQLX_THREADNAME: &str = "shinqlxthread";
 
@@ -274,13 +265,12 @@ impl FromPyObject<'_, '_> for PythonReturnCodes {
 
 #[cfg(test)]
 mod python_return_codes_tests {
-    use pyo3::{
-        exceptions::PyValueError,
-        types::{PyBool, PyString},
-    };
+    use pyo3::exceptions::PyValueError;
+    use pyo3::types::{PyBool, PyString};
     use rstest::rstest;
 
-    use super::{PythonReturnCodes, pyshinqlx_setup_fixture::pyshinqlx_setup};
+    use super::PythonReturnCodes;
+    use super::pyshinqlx_setup_fixture::pyshinqlx_setup;
     use crate::python::prelude::*;
 
     #[rstest]
@@ -518,8 +508,10 @@ mod owner_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use super::{pyshinqlx_owner, pyshinqlx_setup_fixture::pyshinqlx_setup};
-    use crate::{python::prelude::*, test_prelude::*};
+    use super::pyshinqlx_owner;
+    use super::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -592,11 +584,11 @@ mod stats_listener_tests {
     use pyo3::intern;
     use rstest::rstest;
 
-    use super::{
-        get_stats_listener, pyshinqlx_setup_fixture::pyshinqlx_setup,
-        stats_listener::socket::StatsListener,
-    };
-    use crate::{python::prelude::*, test_prelude::*};
+    use super::get_stats_listener;
+    use super::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use super::stats_listener::socket::StatsListener;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -749,10 +741,8 @@ mod python_signature_tests {
     use pyo3::intern;
     use rstest::rstest;
 
-    use crate::{
-        python::prelude::*,
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::prelude::*;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -826,10 +816,8 @@ mod python_stub_tests {
     use pyo3::intern;
     use rstest::rstest;
 
-    use crate::{
-        python::prelude::*,
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::prelude::*;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -900,10 +888,8 @@ mod python_stub_hook_tests {
     use pyo3::intern;
     use rstest::rstest;
 
-    use crate::{
-        python::prelude::*,
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::prelude::*;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1070,14 +1056,13 @@ mod conversion_tests {
 
 #[cfg(test)]
 mod callable_guard_tests {
-    use pyo3::{exceptions::PyValueError, types::PyInt};
+    use pyo3::exceptions::PyValueError;
+    use pyo3::types::PyInt;
     use rstest::rstest;
 
     use super::{next_frame, thread};
-    use crate::{
-        python::prelude::*,
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::prelude::*;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1113,10 +1098,8 @@ mod python_stub_signature_tests {
     use pyo3::intern;
     use rstest::rstest;
 
-    use crate::{
-        python::prelude::*,
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::prelude::*;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1369,7 +1352,9 @@ mod initialize_cvars_tests {
     use rstest::rstest;
 
     use super::initialize_cvars;
-    use crate::{domain::cvar::CvarStore, python::prelude::*, test_prelude::*};
+    use crate::domain::cvar::CvarStore;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[case("qlx_owner", "-1")]
@@ -1526,8 +1511,9 @@ impl Drop for InitializedReset {
 
 #[cfg(feature = "demo-recording")]
 use crate::demo_capture::catalog::RecordingInfo;
+use crate::domain::game_events::GameEvents;
 pub(crate) use crate::domain::scripting::PythonInitializationError;
-use crate::domain::{game_events::GameEvents, scripting::Scripting};
+use crate::domain::scripting::Scripting;
 
 pub(crate) fn pyshinqlx_initialize() -> Result<(), PythonInitializationError> {
     if pyshinqlx_is_initialized() {
@@ -1741,10 +1727,9 @@ mod python_adapter_tests {
     use pretty_assertions::assert_eq;
 
     use super::{PythonGameEvents, PythonInitializationError, PythonScripting};
-    use crate::{
-        domain::{game_events::GameEvents, scripting::Scripting},
-        test_prelude::*,
-    };
+    use crate::domain::game_events::GameEvents;
+    use crate::domain::scripting::Scripting;
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]
@@ -1831,13 +1816,15 @@ mod pyshinqlx_tests {
     use core::sync::atomic::Ordering;
 
     use pretty_assertions::assert_eq;
-    use pyo3::{intern, types::PyDict};
+    use pyo3::intern;
+    use pyo3::types::PyDict;
     use rstest::rstest;
 
     use super::{
         PYSHINQLX_INITIALIZED, PythonInitializationError, pyshinqlx_initialize, pyshinqlx_reload,
     };
-    use crate::{python::prelude::*, test_prelude::*};
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]
@@ -1992,8 +1979,10 @@ def __getattr__(name):
 #[cfg(test)]
 #[cfg(not(tarpaulin_include))]
 pub(crate) mod pyshinqlx_test_support {
-    use alloc::{ffi::CString, sync::Arc};
-    use core::{ffi::CStr, fmt::Debug};
+    use alloc::ffi::CString;
+    use alloc::sync::Arc;
+    use core::ffi::CStr;
+    use core::fmt::Debug;
 
     use arc_swap::ArcSwapOption;
     use pyo3::intern;
@@ -2002,12 +1991,10 @@ pub(crate) mod pyshinqlx_test_support {
         AbstractChannel, Command, CommandNames, Flight, Holdable, MemberName, Player, PlayerInfo,
         PlayerRef, PlayerState, Powerups, Vector3, Weapons,
     };
-    use crate::{
-        domain::players::{CLIENT_ACTIVE, CLIENT_FREE, PlayerStateView, PlayerStatsView},
-        engine::types::{clientState_t, privileges_t, team_t, weapon_t},
-        python::prelude::*,
-        test_prelude::*,
-    };
+    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE, PlayerStateView, PlayerStatsView};
+    use crate::engine::types::{clientState_t, privileges_t, team_t, weapon_t};
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     /// Cvars in memory that know the given `(name, value)` pairs.
     pub(crate) fn memory_cvars(cvars: &[(&'static str, &'static CStr)]) -> MemoryCvars {
@@ -2400,12 +2387,16 @@ def raises_exception(*args, **kwargs):
 #[cfg(test)]
 pub(crate) mod pyshinqlx_setup_fixture {
     use core::time::Duration;
-    use std::{io::Write, thread};
+    use std::io::Write;
+    use std::thread;
 
-    use pyo3::{Python, append_to_inittab, ffi::Py_IsInitialized, types::PyDict};
+    use pyo3::ffi::Py_IsInitialized;
+    use pyo3::types::PyDict;
+    use pyo3::{Python, append_to_inittab};
     use rstest::fixture;
 
-    use super::{pyshinqlx_module, pyshinqlx_test_support::drop_pending_frame_tasks};
+    use super::pyshinqlx_module;
+    use super::pyshinqlx_test_support::drop_pending_frame_tasks;
     use crate::python::prelude::*;
 
     const WATCHDOG_INTERVAL: Duration = Duration::from_secs(15);

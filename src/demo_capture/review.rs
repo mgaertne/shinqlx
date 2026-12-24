@@ -1,14 +1,16 @@
 //! Looks through a finished recording for moments worth a review by the admins, notes them next to
 //! it and asks to keep it when a finding is suspicious. Runs on the thread that wrote the file.
 
-use alloc::{format, string::String, vec::Vec};
-use std::{fs::File, io::BufReader, path::Path};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use std::fs::File;
+use std::io::BufReader;
+use std::path::Path;
 
-use ql_sqx::{
-    ArchiveReader,
-    findings::{self, Finding, Scope, Thresholds},
-    sidecar::{FindingEntry, Request, RequestSource, Review, Sidecar},
-};
+use ql_sqx::ArchiveReader;
+use ql_sqx::findings::{self, Finding, Scope, Thresholds};
+use ql_sqx::sidecar::{FindingEntry, Request, RequestSource, Review, Sidecar};
 
 use super::catalog;
 
@@ -128,7 +130,8 @@ mod review_tests {
     use core::time::Duration;
 
     use pretty_assertions::assert_eq;
-    use ql_sqx::{Stay, findings::FindingKind};
+    use ql_sqx::Stay;
+    use ql_sqx::findings::FindingKind;
     use rstest::rstest;
 
     use super::*;

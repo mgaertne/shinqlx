@@ -1,6 +1,7 @@
 //! Puts pictures on the graphics card.
 
-use alloc::{borrow::Cow, vec::Vec};
+use alloc::borrow::Cow;
+use alloc::vec::Vec;
 
 use eframe::wgpu;
 

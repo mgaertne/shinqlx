@@ -1,12 +1,12 @@
 //! Which sound files of the game belong to an effect.
 
-use alloc::{format, string::String, vec::Vec};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
 
-use ql_sqx::{
-    Weapon,
-    scene::{Effect, Fall, Ground, Occurrence, Surface},
-};
+use ql_sqx::Weapon;
+use ql_sqx::scene::{Effect, Fall, Ground, Occurrence, Surface};
 
 /// The player model whose voice speaks for those without their own.
 const SUBSTITUTE: &str = "sarge";
@@ -221,7 +221,8 @@ pub(super) fn cue(occurrence: &Occurrence, model: &str) -> Option<Cue> {
 
 #[cfg(test)]
 mod cues_tests {
-    use alloc::{collections::BTreeSet, vec};
+    use alloc::collections::BTreeSet;
+    use alloc::vec;
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;

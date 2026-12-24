@@ -1,10 +1,8 @@
 //! Who is in a recording: a client number is taken by one player after another.
 
-use alloc::{
-    collections::{BTreeMap, BTreeSet},
-    string::String,
-    vec::Vec,
-};
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::string::String;
+use alloc::vec::Vec;
 
 const CS_PLAYERS: u16 = 529;
 

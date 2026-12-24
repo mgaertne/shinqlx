@@ -9,14 +9,10 @@ use alloc::collections::VecDeque;
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use crate::{
-    composition,
-    engine::{
-        SendServerCommand,
-        types::{MAX_CLIENTS, clientState_t},
-    },
-    prelude::*,
-};
+use crate::composition;
+use crate::engine::SendServerCommand;
+use crate::engine::types::{MAX_CLIENTS, clientState_t};
+use crate::prelude::*;
 
 /// The most commands that wait for one client; further commands are sent straight through.
 const MAX_QUEUED_PER_CLIENT: usize = 128;

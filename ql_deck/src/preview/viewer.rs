@@ -1,23 +1,22 @@
 //! What the user looks at: the time, the camera and what is followed.
 
-use alloc::{borrow::Cow, vec::Vec};
+use alloc::borrow::Cow;
+use alloc::vec::Vec;
 use core::time::Duration;
 
 use glam::Vec3;
 use ql_sqx::scene::{Marker, MarkerKind, Player, Replay, Scene};
 
-use super::{
-    audio::Announcer,
-    camera::View,
-    follow,
-    hud::Hud,
-    moments::{self, Choice},
-    playback::Playback,
-    renderer::Look,
-    roster::{self, Order},
-    section::Section,
-    talk::Talk,
-};
+use super::audio::Announcer;
+use super::camera::View;
+use super::follow;
+use super::hud::Hud;
+use super::moments::{self, Choice};
+use super::playback::Playback;
+use super::renderer::Look;
+use super::roster::{self, Order};
+use super::section::Section;
+use super::talk::Talk;
 
 /// A jump goes this long before what it aims at.
 pub(super) const LEAD: Duration = Duration::from_secs(2);

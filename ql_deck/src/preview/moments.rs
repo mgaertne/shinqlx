@@ -1,18 +1,17 @@
 //! The moments of a recording worth jumping to, as the time line and the list beside the picture show them.
 
-use alloc::{borrow::Cow, format, string::String, vec::Vec};
+use alloc::borrow::Cow;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
 
 use eframe::egui::Color32;
-use ql_sqx::{
-    MeansOfDeath,
-    scene::{Marker, MarkerKind},
-};
+use ql_sqx::MeansOfDeath;
+use ql_sqx::scene::{Marker, MarkerKind};
 
-use super::{
-    load::{Note, Noted},
-    viewer::LEAD,
-};
+use super::load::{Note, Noted};
+use super::viewer::LEAD;
 
 /// Which moments are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -329,7 +328,8 @@ pub(super) fn current(moments: &[Moment<'_>], time: Duration) -> Option<usize> {
 
 #[cfg(test)]
 mod moments_tests {
-    use alloc::{vec, vec::Vec};
+    use alloc::vec;
+    use alloc::vec::Vec;
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;

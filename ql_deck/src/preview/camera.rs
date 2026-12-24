@@ -2,10 +2,8 @@
 //! from the `x` axis and a positive pitch looks down.
 
 use eframe::egui;
-use glam::{
-    Mat4, Vec3,
-    camera::rh::{proj, view},
-};
+use glam::camera::rh::{proj, view};
+use glam::{Mat4, Vec3};
 
 /// The horizontal field of view in degrees.
 const FIELD_OF_VIEW: f32 = 100.0;

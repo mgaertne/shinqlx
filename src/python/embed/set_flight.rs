@@ -1,9 +1,8 @@
 use super::validate_client_id;
-use crate::{
-    composition,
-    domain::player_control::PlayerChange,
-    python::{Flight, prelude::*},
-};
+use crate::composition;
+use crate::domain::player_control::PlayerChange;
+use crate::python::Flight;
+use crate::python::prelude::*;
 
 /// Sets a player's flight parameters, such as current fuel, max fuel and so on.
 #[pyfunction]
@@ -27,10 +26,10 @@ mod set_flight_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        python::{Flight, embed::pyshinqlx_set_flight, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::Flight;
+    use crate::python::embed::pyshinqlx_set_flight;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

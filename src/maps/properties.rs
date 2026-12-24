@@ -1,7 +1,8 @@
 //! Property tests for the parsers: whatever a map or a file contains, they must not panic, and what they return
 //! must keep the promises of their documentation.
 
-use proptest::{arbitrary::any, prop_assert, prop_assert_eq, proptest};
+use proptest::arbitrary::any;
+use proptest::{prop_assert, prop_assert_eq, proptest};
 
 use super::{block, bsp, factory, gametype, name};
 

@@ -1,9 +1,7 @@
 use alloc::ffi::CString;
-use core::{
-    ffi::{CStr, c_char, c_int},
-    hint::cold_path,
-    mem, ptr,
-};
+use core::ffi::{CStr, c_char, c_int};
+use core::hint::cold_path;
+use core::{mem, ptr};
 
 use detour::{RawDetour, TypedDetour};
 use log::debug;
@@ -14,23 +12,21 @@ use {
     crate::engine::symbols::{function_at, try_find_static_function},
 };
 
+use crate::MAIN_ENGINE;
+use crate::commands::cmd_py_command;
+use crate::domain::EngineUnavailable;
+use crate::domain::command_line::CommandLine;
+use crate::domain::console::Console;
+use crate::engine::patterns::{EngineFunction, QuakeLiveSymbol};
+use crate::engine::types::cbufExec_t;
+use crate::engine::{Client, InitError, QuakeLiveEngine, SendServerCommand};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
 #[cfg(test)]
 use crate::hooks::mock_hooks::shinqlx_com_printf;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_com_printf;
-use crate::{
-    MAIN_ENGINE,
-    commands::cmd_py_command,
-    domain::{EngineUnavailable, command_line::CommandLine, console::Console},
-    engine::{
-        Client, InitError, QuakeLiveEngine, SendServerCommand,
-        patterns::{EngineFunction, QuakeLiveSymbol},
-        types::cbufExec_t,
-    },
-    prelude::QuakeLiveEngine as MainEngine,
-};
+use crate::prelude::QuakeLiveEngine as MainEngine;
 
 pub(crate) trait AddCommand<T: AsRef<str>> {
     fn add_command(&self, cmd: T, func: unsafe extern "C" fn());
@@ -48,10 +44,9 @@ impl<T: AsRef<str>> AddCommand<T> for QuakeLiveEngine {
 mod add_command_quake_live_engine_tests {
     use core::ffi::CStr;
 
-    use super::{
-        AddCommand, QuakeLiveEngine, mock_quake_functions::Cmd_AddCommand_context, test_helpers,
-        test_helpers::test_func,
-    };
+    use super::mock_quake_functions::Cmd_AddCommand_context;
+    use super::test_helpers::test_func;
+    use super::{AddCommand, QuakeLiveEngine, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -108,9 +103,8 @@ impl ComPrintf for QuakeLiveEngine {
 mod com_printf_quake_live_engine_tests {
     use core::ffi::CStr;
 
-    use super::{
-        ComPrintf, QuakeLiveEngine, mock_quake_functions::Com_Printf_context, test_helpers,
-    };
+    use super::mock_quake_functions::Com_Printf_context;
+    use super::{ComPrintf, QuakeLiveEngine, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -160,7 +154,8 @@ impl CmdArgs for QuakeLiveEngine {
 mod cmd_args_quake_live_engine_tests {
     use core::ptr;
 
-    use super::{CmdArgs, QuakeLiveEngine, mock_quake_functions::Cmd_Args_context, test_helpers};
+    use super::mock_quake_functions::Cmd_Args_context;
+    use super::{CmdArgs, QuakeLiveEngine, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -226,7 +221,8 @@ impl CmdArgc for QuakeLiveEngine {
 mod cmd_argc_quake_live_engine_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{CmdArgc, QuakeLiveEngine, mock_quake_functions::Cmd_Argc_context, test_helpers};
+    use super::mock_quake_functions::Cmd_Argc_context;
+    use super::{CmdArgc, QuakeLiveEngine, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -280,7 +276,8 @@ mod cmd_argv_quake_live_engine_tests {
 
     use mockall::predicate;
 
-    use super::{CmdArgv, QuakeLiveEngine, mock_quake_functions::Cmd_Argv_context, test_helpers};
+    use super::mock_quake_functions::Cmd_Argv_context;
+    use super::{CmdArgv, QuakeLiveEngine, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -374,10 +371,8 @@ mod cmd_tokenizestring_quake_live_engine_tests {
 
     use mockall::predicate;
 
-    use super::{
-        CmdTokenizeString, QuakeLiveEngine, mock_quake_functions::Cmd_Tokenizestring_context,
-        test_helpers,
-    };
+    use super::mock_quake_functions::Cmd_Tokenizestring_context;
+    use super::{CmdTokenizeString, QuakeLiveEngine, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -544,7 +539,8 @@ mod engine_console_tests {
     use pretty_assertions::assert_eq;
 
     use super::{Console, EngineConsole, EngineUnavailable, cmd_py_command};
-    use crate::{hooks::mock_hooks, test_prelude::*};
+    use crate::hooks::mock_hooks;
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]
@@ -628,10 +624,8 @@ mod engine_console_tests {
 mod console_command_quake_live_engine_tests {
     use core::ffi::CStr;
 
-    use super::{
-        ConsoleCommand, QuakeLiveEngine, mock_quake_functions::Cmd_ExecuteString_context,
-        test_helpers,
-    };
+    use super::mock_quake_functions::Cmd_ExecuteString_context;
+    use super::{ConsoleCommand, QuakeLiveEngine, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -940,24 +934,17 @@ impl QuakeLiveEngine {
 
 #[cfg(test)]
 mod table_accessor_tests {
-    use core::{
-        ffi::{c_char, c_int},
-        ptr,
-    };
+    use core::ffi::{c_char, c_int};
+    use core::ptr;
 
-    use crate::{
-        engine::{
-            QuakeLiveEngine,
-            mock_quake_functions::{
-                Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_Argv, Cmd_ExecuteString,
-                Cmd_Tokenizestring, Com_Printf,
-            },
-            patterns::EngineFunction,
-            test_helpers,
-            types::cbufExec_t,
-        },
-        prelude::InitError,
+    use crate::engine::mock_quake_functions::{
+        Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_Argv, Cmd_ExecuteString,
+        Cmd_Tokenizestring, Com_Printf,
     };
+    use crate::engine::patterns::EngineFunction;
+    use crate::engine::types::cbufExec_t;
+    use crate::engine::{QuakeLiveEngine, test_helpers};
+    use crate::prelude::InitError;
 
     #[test]
     fn com_printf_orig_when_no_function_set() {

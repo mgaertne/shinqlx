@@ -1,19 +1,18 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
 
-use pyo3::{
-    exceptions::PyIOError,
-    intern,
-    types::{PyBool, PyCFunction, PyDict, PyList, PyString, PyTuple},
-};
+use pyo3::exceptions::PyIOError;
+use pyo3::intern;
+use pyo3::types::{PyBool, PyCFunction, PyDict, PyList, PyString, PyTuple};
 use serde_json::{Value, from_str};
 use tap::TapFallible;
 
-use super::{
-    EVENT_DISPATCHERS, defer_next_frame, event_dispatcher, events_enum::EventName, is_false,
-    log_exception, string_enums::StatsType,
-};
-use crate::python::{PlayerInfo, embed, events::EventDispatcher, prelude::*};
+use super::events_enum::EventName;
+use super::string_enums::StatsType;
+use super::{EVENT_DISPATCHERS, defer_next_frame, event_dispatcher, is_false, log_exception};
+use crate::python::events::EventDispatcher;
+use crate::python::prelude::*;
+use crate::python::{PlayerInfo, embed};
 fn to_py_json_data<'py>(py: Python<'py>, json_str: &str) -> PyResult<Bound<'py, PyAny>> {
     py.import(intern!(py, "json"))
         .and_then(|json_module| json_module.call_method1(intern!(py, "loads"), (json_str,)))
@@ -59,10 +58,9 @@ mod json_to_py_tests {
     use serde_json::{Value, from_str};
 
     use super::{json_to_py, to_py_json_data};
-    use crate::{
-        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
-        test_prelude::*,
-    };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     fn dumped(py: Python<'_>, object: &Bound<'_, PyAny>) -> String {
         let options = PyDict::new(py);
@@ -458,23 +456,22 @@ static IN_PROGRESS: LazyLock<AtomicBool> = LazyLock::new(AtomicBool::default);
 /// The stats listener, which reads the stats from the ZMQ socket of the server instead of the hook of the engine.
 #[cfg(feature = "zmq-stats")]
 pub(crate) mod socket {
-    use core::{
-        pin::pin,
-        sync::atomic::{AtomicBool, Ordering},
-        task::Poll,
-    };
+    use core::pin::pin;
+    use core::sync::atomic::{AtomicBool, Ordering};
+    use core::task::Poll;
 
-    use arzmq::{
-        prelude::{
-            ContextBuilder, Receiver, SocketBuilder, SubscribeBuilder, SubscribeSocket, ZmqResult,
-        },
-        security::SecurityMechanism,
+    use arzmq::prelude::{
+        ContextBuilder, Receiver, SocketBuilder, SubscribeBuilder, SubscribeSocket, ZmqResult,
     };
-    use futures::{future, future::Either, task::AtomicWaker};
+    use arzmq::security::SecurityMechanism;
+    use futures::future;
+    use futures::future::Either;
+    use futures::task::AtomicWaker;
     use pyo3::exceptions::PyIOError;
 
     use super::{handle_zmq_msg, log_exception};
-    use crate::{composition, python::prelude::*};
+    use crate::composition;
+    use crate::python::prelude::*;
 
     /// Subscribes to the ZMQ stats protocol and calls the stats event dispatcher when
     /// we get stats from it.
@@ -670,10 +667,9 @@ pub(crate) mod socket {
             Ordering, StatsListener, StatsListenerMethods, get_zmq_socket, receive_stats,
             spawn_receiver,
         };
-        use crate::{
-            python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
-            test_prelude::*,
-        };
+        use crate::python::prelude::*;
+        use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+        use crate::test_prelude::*;
 
         #[rstest]
         #[case::without_password("")]
@@ -902,31 +898,24 @@ pub(crate) fn handle_zmq_msg(py: Python<'_>, zmq_msg: &str) {
 mod handle_zmq_msg_tests {
     use core::sync::atomic::Ordering;
 
-    use pyo3::{
-        exceptions::{PyAssertionError, PyEnvironmentError, PyIOError},
-        intern,
-    };
+    use pyo3::exceptions::{PyAssertionError, PyEnvironmentError, PyIOError};
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::{IN_PROGRESS, handle_zmq_msg, to_py_json_data, try_handle_zmq_msg};
-    use crate::{
-        engine::types::team_t,
-        python::{
-            EVENT_DISPATCHERS,
-            PythonReturnCodes::RET_STOP_EVENT,
-            commands::CommandPriorities,
-            events::{
-                DeathDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                GameEndDispatcher, GameStartDispatcher, KillDispatcher, RoundEndDispatcher,
-                StatsDispatcher, TeamSwitchDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::*,
-        },
-        test_prelude::*,
+    use crate::engine::types::team_t;
+    use crate::python::PythonReturnCodes::RET_STOP_EVENT;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        DeathDispatcher, EventDispatcherManager, EventDispatcherManagerMethods, GameEndDispatcher,
+        GameStartDispatcher, KillDispatcher, RoundEndDispatcher, StatsDispatcher,
+        TeamSwitchDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::*;
+    use crate::python::{EVENT_DISPATCHERS, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     fn players_around(specials: &[(i32, &str, u64, team_t)], other_team: team_t) -> MemoryPlayers {
         (0..16).fold(

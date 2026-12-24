@@ -1,8 +1,6 @@
 use super::{Rule, RuleOutput, Warning};
-use crate::{
-    source::{self, Source},
-    tree,
-};
+use crate::source::{self, Source};
+use crate::tree;
 
 /// A default plugin that shinqlx provides in Rust, with the public members besides the
 /// `cmd_*` and `handle_*` ones that other plugins can call.
@@ -181,7 +179,8 @@ mod tests {
     use rstest::rstest;
 
     use super::{DefaultPluginAccess, NATIVE_PLUGINS};
-    use crate::{rules::Rule, source::Source};
+    use crate::rules::Rule;
+    use crate::source::Source;
 
     fn warnings(text: &str) -> usize {
         let source = Source::parse(text).expect("the test source is valid python");

@@ -2,10 +2,8 @@
 
 use core::time::Duration;
 
-use ql_sqx::{
-    Team, Weapon,
-    scene::{Animation, Marker, MarkerKind, Player, Scene},
-};
+use ql_sqx::scene::{Animation, Marker, MarkerKind, Player, Scene};
+use ql_sqx::{Team, Weapon};
 
 use super::viewer::Viewer;
 

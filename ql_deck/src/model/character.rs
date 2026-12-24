@@ -5,10 +5,8 @@ use core::time::Duration;
 
 use glam::{Affine3A, Mat3, Vec3};
 
-use crate::model::{
-    animation::{Animations, Blend},
-    mesh::{Mesh, Part},
-};
+use crate::model::animation::{Animations, Blend};
+use crate::model::mesh::{Mesh, Part};
 
 /// How far legs turn away from the view, by the direction the player moves in.
 const LEG_TURNS: [f32; 8] = [0.0, 22.0, 45.0, -22.0, 0.0, 22.0, -45.0, -22.0];
@@ -177,7 +175,9 @@ mod character_tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::model::{md3::Model, mesh::Cover, test_models};
+    use crate::model::md3::Model;
+    use crate::model::mesh::Cover;
+    use crate::model::test_models;
 
     fn mesh(tags: &[(&str, [f32; 3])]) -> Mesh {
         Mesh {

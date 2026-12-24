@@ -142,7 +142,8 @@ pub(crate) mod memory {
 mod memory_cvars_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{CvarStore, memory::MemoryCvars};
+    use super::CvarStore;
+    use super::memory::MemoryCvars;
 
     #[test]
     fn missing_cvar_is_none() {

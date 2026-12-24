@@ -5,10 +5,8 @@ mod zmq_helper;
 use std::io::{self, Write};
 
 use anyhow::Result;
-use tokio::{
-    sync::mpsc::{self, UnboundedReceiver},
-    try_join,
-};
+use tokio::sync::mpsc::{self, UnboundedReceiver};
+use tokio::try_join;
 use tokio_util::sync::CancellationToken;
 
 #[tokio::main(flavor = "current_thread")]

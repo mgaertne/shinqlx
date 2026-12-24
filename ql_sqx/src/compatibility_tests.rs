@@ -1,28 +1,22 @@
 //! Recordings of every released version of the format have to be read as before. The files in `testdata` are never
 //! rewritten: a new version of the format gets files of its own.
 
-use alloc::{
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use core::fmt::Write as _;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use pretty_assertions::assert_eq;
 
-use super::{
-    actions::{Damage, Input, Shot},
-    archive::{ArchiveReader, ArchiveWriter, FORMAT_VERSION, Record},
-    capture::{CapturedEntity, Frame, Visibility},
-    fields::{self, ENTITY_FIELDS, Field, FieldKind, PLAYER_FIELDS},
-    prediction,
-    state::{self, EntityState, PlayerState},
-    writer::Event,
-};
+use super::actions::{Damage, Input, Shot};
+use super::archive::{ArchiveReader, ArchiveWriter, FORMAT_VERSION, Record};
+use super::capture::{CapturedEntity, Frame, Visibility};
+use super::fields::{self, ENTITY_FIELDS, Field, FieldKind, PLAYER_FIELDS};
+use super::prediction;
+use super::state::{self, EntityState, PlayerState};
+use super::writer::Event;
 
 const FIRST_RELEASED_VERSION: u16 = 2;
 

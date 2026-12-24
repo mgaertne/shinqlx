@@ -1,9 +1,6 @@
-use pyo3::{
-    PyTraverseError,
-    gc::PyVisit,
-    intern,
-    types::{PyDict, PyTuple},
-};
+use pyo3::gc::PyVisit;
+use pyo3::types::{PyDict, PyTuple};
+use pyo3::{PyTraverseError, intern};
 
 use crate::python::prelude::*;
 
@@ -231,13 +228,15 @@ impl DeferredCall {
 mod deferred_call_tests {
     use alloc::ffi::CString;
 
-    use pyo3::{exceptions::PyTypeError, intern, types::IntoPyDict};
+    use pyo3::exceptions::PyTypeError;
+    use pyo3::intern;
+    use pyo3::types::IntoPyDict;
     use rstest::rstest;
 
-    use crate::{
-        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support},
-        test_prelude::*,
-    };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support;
+    use crate::test_prelude::*;
 
     fn plugin_module<'py>(py: Python<'py>, decorator: &str) -> Bound<'py, PyModule> {
         let code = CString::new(format!(

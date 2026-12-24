@@ -1,16 +1,12 @@
 //! What a console shows.
 
-use alloc::{
-    borrow::Cow,
-    collections::VecDeque,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::borrow::Cow;
+use alloc::collections::VecDeque;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 
-use ql_zmq::{
-    Timestamp,
-    stats_format::{Coloring, OutputFormat, Renderer},
-};
+use ql_zmq::Timestamp;
+use ql_zmq::stats_format::{Coloring, OutputFormat, Renderer};
 
 /// Older events are forgotten, so that a console that runs for days stays small.
 const MOST_EVENTS: usize = 5_000;

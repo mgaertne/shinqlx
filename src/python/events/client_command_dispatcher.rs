@@ -1,18 +1,15 @@
 use core::hint::cold_path;
 
-use pyo3::{
-    exceptions::PyEnvironmentError,
-    types::{PyBool, PyString},
-};
+use pyo3::exceptions::PyEnvironmentError;
+use pyo3::types::{PyBool, PyString};
 
-use super::{
-    super::{COMMANDS, CommandInvokerMethods, Player, channels::ClientCommandChannel, is_false},
-    dispatcher_debug_log, log_unexpected_return_value,
-};
-use crate::{
-    python,
-    python::{PythonReturnCodes, events_enum::EventName, prelude::*},
-};
+use super::super::channels::ClientCommandChannel;
+use super::super::{COMMANDS, CommandInvokerMethods, Player, is_false};
+use super::{dispatcher_debug_log, log_unexpected_return_value};
+use crate::python;
+use crate::python::PythonReturnCodes;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// Event that triggers with any client command.
 #[pyclass(module = "_events", name = "ClientCommandDispatcher", extends = EventDispatcher, frozen)]
@@ -150,26 +147,21 @@ fn try_handle_input(py: Python<'_>, player: &Bound<'_, Player>, cmd: &str) -> Py
 #[cfg(test)]
 mod client_command_dispatcher_tests {
 
-    use pyo3::{
-        intern,
-        types::{PyBool, PyString},
-    };
+    use pyo3::intern;
+    use pyo3::types::{PyBool, PyString};
     use rstest::rstest;
 
     use super::{ClientCommandDispatcher, ClientCommandDispatcherMethods};
-    use crate::{
-        python::{
-            COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes,
-            commands::{Command, CommandInvoker, CommandInvokerMethods, CommandPriorities},
-            events::{
-                CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                EventDispatcherMethods,
-            },
-            prelude::*,
-            pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
+    use crate::python::commands::{
+        Command, CommandInvoker, CommandInvokerMethods, CommandPriorities,
     };
+    use crate::python::events::{
+        CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods,
+    };
+    use crate::python::prelude::*;
+    use crate::python::{COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, pyshinqlx_test_support};
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

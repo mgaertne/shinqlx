@@ -6,27 +6,27 @@ mod finder;
 mod mix;
 mod plan;
 
-use alloc::{string::String, sync::Arc};
+use alloc::string::String;
+use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU32, Ordering};
-use std::{
-    io::{self, BufWriter},
-    path::{Path, PathBuf},
-};
+use std::io::{self, BufWriter};
+use std::path::{Path, PathBuf};
 
 use derive_more::Display;
-use eframe::{egui, egui_wgpu::RenderState};
+use eframe::egui;
+use eframe::egui_wgpu::RenderState;
 pub(super) use finder::{Finder, Finding, instructions};
 pub(super) use plan::{Plan, Quality};
 use tempfile::{NamedTempFile, TempPath};
 use tokio_util::sync::CancellationToken;
 
-use self::{camera_crew::CameraCrew, ffmpeg::Encoder, mix::Mixer};
-use super::{
-    audio::{Clock, Ears, Heard, Listener},
-    load::Loaded,
-    talk::Talk,
-    viewer::Viewer,
-};
+use self::camera_crew::CameraCrew;
+use self::ffmpeg::Encoder;
+use self::mix::Mixer;
+use super::audio::{Clock, Ears, Heard, Listener};
+use super::load::Loaded;
+use super::talk::Talk;
+use super::viewer::Viewer;
 use crate::task::{Progress, Task};
 
 #[derive(Debug, Display)]
@@ -50,7 +50,8 @@ impl core::error::Error for ExportError {}
 /// Temporary files are private, but a video is to get the usual permissions.
 #[cfg(unix)]
 fn readable<'a, 'b>(file: &'a mut tempfile::Builder<'b, 'b>) -> &'a mut tempfile::Builder<'b, 'b> {
-    use std::{fs::Permissions, os::unix::fs::PermissionsExt};
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
     file.permissions(Permissions::from_mode(0o666))
 }
 

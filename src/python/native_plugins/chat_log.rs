@@ -1,5 +1,6 @@
 use core::hint::cold_path;
-use std::{fs, path::Path};
+use std::fs;
+use std::path::Path;
 
 use jiff::ZonedDateTime;
 use log::{Level, Record};
@@ -7,15 +8,15 @@ use log4rs::append::Append;
 use pyo3::exceptions::PyEnvironmentError;
 
 use super::{create_cvar, cvar_int, register_hook};
-use crate::{
-    logging,
-    logging::RotationDefaults,
-    python,
-    python::{
-        AbstractChannel, AbstractChannelMethods, Command, Player, PlayerMethods, Plugin,
-        commands::CommandPriorities, events_enum::EventName, prelude::*, string_enums::ChatChannel,
-    },
+use crate::logging::RotationDefaults;
+use crate::python::commands::CommandPriorities;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
+use crate::python::string_enums::ChatChannel;
+use crate::python::{
+    AbstractChannel, AbstractChannelMethods, Command, Player, PlayerMethods, Plugin,
 };
+use crate::{logging, python};
 
 const CHATLOG_COUNT_CVAR: &str = "qlx_chatlogs";
 const CHATLOG_SIZE_CVAR: &str = "qlx_chatlogsSize";
@@ -167,19 +168,15 @@ mod chat_log_tests {
     use rstest::rstest;
 
     use super::{ChatLog, create};
-    use crate::{
-        python::{
-            Command, CommandNames, EVENT_DISPATCHERS, Player, Plugin,
-            events::{
-                ChatEventDispatcher, CommandDispatcher, EventDispatcherManager,
-                EventDispatcherManagerMethods, PlayerConnectDispatcher, PlayerDisconnectDispatcher,
-            },
-            native_plugins::test_support,
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
-        test_prelude::*,
+    use crate::python::events::{
+        ChatEventDispatcher, CommandDispatcher, EventDispatcherManager,
+        EventDispatcherManagerMethods, PlayerConnectDispatcher, PlayerDisconnectDispatcher,
     };
+    use crate::python::native_plugins::test_support;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::{Command, CommandNames, EVENT_DISPATCHERS, Player, Plugin};
+    use crate::test_prelude::*;
 
     #[derive(Debug, Clone, Default)]
     struct Recorder(Arc<Mutex<Vec<String>>>);

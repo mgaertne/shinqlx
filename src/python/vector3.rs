@@ -1,8 +1,10 @@
-use core::{array, hint::cold_path};
+use core::array;
+use core::hint::cold_path;
 
 use arrayvec::ArrayVec;
 use derive_more::Display;
-use pyo3::{exceptions::PyValueError, types::PyTuple};
+use pyo3::exceptions::PyValueError;
+use pyo3::types::PyTuple;
 
 use crate::python::prelude::*;
 
@@ -94,16 +96,13 @@ impl Vector3 {
 #[cfg(test)]
 mod vector3_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::{
-        exceptions::{PyTypeError, PyValueError},
-        intern,
-    };
+    use pyo3::exceptions::{PyTypeError, PyValueError};
+    use pyo3::intern;
     use rstest::rstest;
 
-    use crate::{
-        python::{Vector3, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::Vector3;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

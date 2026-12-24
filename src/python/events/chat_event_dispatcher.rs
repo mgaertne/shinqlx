@@ -1,15 +1,12 @@
 use core::hint::cold_path;
 
-use pyo3::{
-    exceptions::PyEnvironmentError,
-    types::{PyBool, PyString, PyTuple},
-};
+use pyo3::exceptions::PyEnvironmentError;
+use pyo3::types::{PyBool, PyString, PyTuple};
 
 use super::super::{COMMANDS, CommandInvokerMethods, Player};
-use crate::{
-    python,
-    python::{events_enum::EventName, prelude::*},
-};
+use crate::python;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// Event that triggers with the "say" command.
 #[pyclass(module = "_events", name = "ChatEventDispatcher", extends = EventDispatcher, frozen)]
@@ -113,20 +110,17 @@ mod chat_event_dispatcher_tests {
     use rstest::rstest;
 
     use super::{ChatEventDispatcher, ChatEventDispatcherMethods};
-    use crate::{
-        python::{
-            COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes,
-            channels::TeamChatChannel,
-            commands::{Command, CommandInvoker, CommandInvokerMethods, CommandPriorities},
-            events::{
-                CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                EventDispatcherMethods,
-            },
-            prelude::*,
-            pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
+    use crate::python::channels::TeamChatChannel;
+    use crate::python::commands::{
+        Command, CommandInvoker, CommandInvokerMethods, CommandPriorities,
     };
+    use crate::python::events::{
+        CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods,
+    };
+    use crate::python::prelude::*;
+    use crate::python::{COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, pyshinqlx_test_support};
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     fn default_channel(py: Python<'_>) -> Bound<'_, PyAny> {
         let channel = Bound::new(

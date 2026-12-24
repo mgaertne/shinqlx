@@ -1,8 +1,6 @@
-use crate::{
-    edit,
-    rules::{Rule, Warning},
-    source::Source,
-};
+use crate::edit;
+use crate::rules::{Rule, Warning};
+use crate::source::Source;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Migration {
@@ -84,11 +82,9 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::{Migration, migrate};
-    use crate::{
-        edit::Edit,
-        rules::{self, Rule, RuleOutput},
-        source::Source,
-    };
+    use crate::edit::Edit;
+    use crate::rules::{self, Rule, RuleOutput};
+    use crate::source::Source;
 
     struct FixedEdits(Vec<Edit>);
 

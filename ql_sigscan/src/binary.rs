@@ -1,6 +1,7 @@
 use alloc::collections::BTreeMap;
 use core::ops::Range;
-use std::{fs, path::Path};
+use std::fs;
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use gimli::{BaseAddresses, CieOrFde, EhFrame, LittleEndian, UnwindSection};

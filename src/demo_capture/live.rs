@@ -1,23 +1,21 @@
 //! Records the matches of the running server as its cvars ask.
 
-use core::{
-    sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
-};
-use std::{sync::LazyLock, time::Instant};
+use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
+use std::sync::LazyLock;
+use std::time::Instant;
 
 use parking_lot::Mutex;
 use ql_sqx::{Damage, Event, Input};
 
-use super::{
-    catalog, convert,
-    convert::Vitals,
-    disk, engine_state,
-    lifecycle::{GameState, Lifecycle, Step},
-    session::{Closing, Session},
-    settings::Settings,
-};
-use crate::{QuakeLiveEngine, composition, engine::types::gentity_t, prelude::GameEntity};
+use super::convert::Vitals;
+use super::lifecycle::{GameState, Lifecycle, Step};
+use super::session::{Closing, Session};
+use super::settings::Settings;
+use super::{catalog, convert, disk, engine_state};
+use crate::engine::types::gentity_t;
+use crate::prelude::GameEntity;
+use crate::{QuakeLiveEngine, composition};
 
 const SETTINGS_INTERVAL: Duration = Duration::from_secs(1);
 const SWEEP_INTERVAL: Duration = Duration::from_secs(60);

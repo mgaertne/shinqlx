@@ -1,29 +1,24 @@
 //! Reads a recording once and keeps what scenes are made of.
 
-use alloc::{
-    collections::BTreeMap,
-    string::{String, ToString},
-    sync::Arc,
-    vec::Vec,
-};
+use alloc::collections::BTreeMap;
+use alloc::string::{String, ToString};
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::time::Duration;
 use std::io::Read;
 
+use crate::clock::Clock;
+use crate::scene::actors::Powerup;
+use crate::scene::effect::Effects;
+use crate::scene::message::Messages;
+use crate::scene::passing::Passing;
+use crate::scene::replay::{Marker, MarkerKind, Pause, Replay};
+use crate::scene::shotgun::{Aim, EVENT_SHOTGUN};
+use crate::scene::standing::Book;
+use crate::state::ARRAY_LENGTH;
 use crate::{
     ArchiveError, ArchiveReader, EntityKind, EntityState, Event, Frame, GameEvent, Happening,
-    PlayerState, Record, Team, Timeline, Trajectory, Warmup, Weapon,
-    clock::Clock,
-    events,
-    scene::{
-        actors::Powerup,
-        effect::Effects,
-        message::Messages,
-        passing::Passing,
-        replay::{Marker, MarkerKind, Pause, Replay},
-        shotgun::{Aim, EVENT_SHOTGUN},
-        standing::Book,
-    },
-    state::ARRAY_LENGTH,
+    PlayerState, Record, Team, Timeline, Trajectory, Warmup, Weapon, events,
 };
 
 const CS_SERVERINFO: u16 = 0;

@@ -1,9 +1,7 @@
-use super::super::{
-    target,
-    target::{Resolution, Target},
-    tell,
-};
-use crate::python::{AbstractChannel, Player, prelude::*};
+use super::super::target::{Resolution, Target};
+use super::super::{target, tell};
+use crate::python::prelude::*;
+use crate::python::{AbstractChannel, Player};
 
 pub(super) enum Lookup<'py> {
     Found(Bound<'py, Player>),

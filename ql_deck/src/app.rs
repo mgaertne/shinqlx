@@ -4,27 +4,27 @@ mod start;
 mod tab_bar;
 mod tabs;
 
-use alloc::{boxed::Box, rc::Rc, sync::Arc, vec::Vec};
+use alloc::boxed::Box;
+use alloc::rc::Rc;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 
-use eframe::{egui, egui_wgpu::RenderState};
+use eframe::egui;
+use eframe::egui_wgpu::RenderState;
 use ql_zmq::servers::Interface;
 
-use self::{
-    tab_bar::Choice,
-    tabs::{Content, Tabs},
+use self::tab_bar::Choice;
+use self::tabs::{Content, Tabs};
+use super::connect::{ConnectWindow, Request};
+use super::connections::{Connections, Kind, Target, ZmqTarget};
+use super::console::ConsolePanel;
+use super::demos::{DemosPanel, RecordingSource};
+use super::dialogs::FolderPicker;
+use super::preview::{
+    MapPlaces, Preferences, PreviewPanel, PreviewRequest, Surroundings, loudspeaker, silent,
 };
-use super::{
-    connect::{ConnectWindow, Request},
-    connections::{Connections, Kind, Target, ZmqTarget},
-    console::ConsolePanel,
-    demos::{DemosPanel, RecordingSource},
-    dialogs::FolderPicker,
-    preview::{
-        MapPlaces, Preferences, PreviewPanel, PreviewRequest, Surroundings, loudspeaker, silent,
-    },
-    shortcuts::{self, Action, Scope},
-    theme,
-};
+use super::shortcuts::{self, Action, Scope};
+use super::theme;
 
 /// The window of QL Deck.
 pub struct App {
@@ -378,18 +378,19 @@ impl eframe::App for App {
 
 #[cfg(test)]
 mod app_tests {
-    use alloc::{format, string::String, vec::Vec};
+    use alloc::format;
+    use alloc::string::String;
+    use alloc::vec::Vec;
     use std::path::{Path, PathBuf};
 
-    use egui_kittest::{Harness, kittest::Queryable};
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use super::*;
-    use crate::{
-        connections::SshTarget,
-        demos::{Description, LocalFolder, Recording},
-    };
+    use crate::connections::SshTarget;
+    use crate::demos::{Description, LocalFolder, Recording};
 
     struct Nothing;
 

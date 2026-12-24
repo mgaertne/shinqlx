@@ -1,11 +1,10 @@
 //! The recordings in a directory of a server.
 
-use alloc::{
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
-use std::{fs, io, path::PathBuf};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use std::path::PathBuf;
+use std::{fs, io};
 
 use tempfile::{NamedTempFile, TempDir};
 
@@ -157,16 +156,17 @@ fn description(field: &[u8]) -> Description {
 
 #[cfg(all(test, unix))]
 mod server_tests {
-    use std::{path::Path, process::Command, sync::Barrier, thread};
+    use std::path::Path;
+    use std::process::Command;
+    use std::sync::Barrier;
+    use std::thread;
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use super::*;
-    use crate::{
-        demos::LocalFolder,
-        ssh::{RemoteError, run},
-    };
+    use crate::demos::LocalFolder;
+    use crate::ssh::{RemoteError, run};
 
     /// Runs the commands in a shell of this machine, starting in the given home directory.
     struct Here(PathBuf);

@@ -3,9 +3,11 @@
 use alloc::borrow::Cow;
 use core::hint::cold_path;
 
-use pyo3::{exceptions::PyValueError, types::PyString};
+use pyo3::exceptions::PyValueError;
+use pyo3::types::PyString;
 
-use super::{clean_text, prelude::*};
+use super::clean_text;
+use super::prelude::*;
 
 /// A player as the plugin API of minqlx names one: as `Player`, client ID, Steam ID or name.
 ///

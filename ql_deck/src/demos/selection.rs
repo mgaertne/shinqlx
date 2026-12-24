@@ -1,6 +1,9 @@
 //! Which of the players a recording lists are to get demos.
 
-use alloc::{collections::BTreeSet, format, string::String, vec::Vec};
+use alloc::collections::BTreeSet;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 
 use eframe::egui;
 use ql_sqx::sidecar::PlayerEntry;

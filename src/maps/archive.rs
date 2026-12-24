@@ -3,16 +3,17 @@
 //! It needs nothing from the engine, so it can run in a thread of its own while the engine goes on.
 
 use alloc::collections::BTreeMap;
-use std::{fs::File, io::Read, path::Path};
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
 
 use parking_lot::Mutex;
-use zip::{ZipArchive, result::ZipError};
+use zip::ZipArchive;
+use zip::result::ZipError;
 
-use super::{
-    filesystem,
-    filesystem::{FsError, MapFileSystem},
-    sources::{Located, SourceIndex},
-};
+use super::filesystem;
+use super::filesystem::{FsError, MapFileSystem};
+use super::sources::{Located, SourceIndex};
 
 /// An opened archive with its entry names by lowercase name: the engine keeps the names of an archive in lowercase,
 /// the archive itself may spell them otherwise.
@@ -135,7 +136,8 @@ mod tests {
     use std::io::Write;
 
     use pretty_assertions::assert_eq;
-    use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+    use zip::write::SimpleFileOptions;
+    use zip::{CompressionMethod, ZipWriter};
 
     use super::*;
     use crate::maps::sources::SearchEntry;

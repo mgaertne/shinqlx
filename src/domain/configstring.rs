@@ -62,7 +62,8 @@ pub(crate) mod memory {
 mod memory_configstrings_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{ConfigstringStore, memory::MemoryConfigstrings};
+    use super::ConfigstringStore;
+    use super::memory::MemoryConfigstrings;
 
     #[test]
     fn unset_configstring_is_empty() {

@@ -1,13 +1,11 @@
 //! The monitored sockets of the rcon and the stats interface of a server.
 
-use arzmq::{
-    ZmqResult,
-    prelude::{
-        DealerBuilder, DealerSocket, Message, MonitorReceiver, MonitorSocket, Receiver, RecvFlags,
-        SendFlags, Sender, Socket, SocketBuilder, SubscribeBuilder, SubscribeSocket,
-    },
-    security::SecurityMechanism,
+use arzmq::ZmqResult;
+use arzmq::prelude::{
+    DealerBuilder, DealerSocket, Message, MonitorReceiver, MonitorSocket, Receiver, RecvFlags,
+    SendFlags, Sender, Socket, SocketBuilder, SubscribeBuilder, SubscribeSocket,
 };
+use arzmq::security::SecurityMechanism;
 use uuid::Uuid;
 
 use crate::{LinkEvent, Reconnect, context, monitor_flags};

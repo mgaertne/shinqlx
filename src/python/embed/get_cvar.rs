@@ -1,4 +1,5 @@
-use crate::{python, python::prelude::*};
+use crate::python;
+use crate::python::prelude::*;
 
 /// Gets a cvar.
 #[pyfunction]
@@ -12,10 +13,9 @@ mod get_cvar_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use crate::{
-        python::{embed::pyshinqlx_get_cvar, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_get_cvar;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

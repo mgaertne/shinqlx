@@ -1,12 +1,13 @@
 //! The hook scenarios that every event dispatcher has to survive, shared by their tests.
 
-use pyo3::{PyClass, types::PyBool};
+use pyo3::PyClass;
+use pyo3::types::PyBool;
 
 use super::{EventDispatcher, EventDispatcherMethods};
-use crate::{
-    python::{PythonReturnCodes, commands::CommandPriorities, prelude::*, pyshinqlx_test_support},
-    test_prelude::*,
-};
+use crate::python::commands::CommandPriorities;
+use crate::python::prelude::*;
+use crate::python::{PythonReturnCodes, pyshinqlx_test_support};
+use crate::test_prelude::*;
 
 /// What the only hook of a dispatcher does when the event goes off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

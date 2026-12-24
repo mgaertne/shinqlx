@@ -1,24 +1,19 @@
 //! The view options of previews: all of them share these, and they are remembered for the next start.
 
-use alloc::{
-    rc::Rc,
-    string::{String, ToString},
-};
-use core::{cell::RefCell, time::Duration};
-use std::{
-    io,
-    path::{Path, PathBuf},
-};
+use alloc::rc::Rc;
+use alloc::string::{String, ToString};
+use core::cell::RefCell;
+use core::time::Duration;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use ql_zmq::servers;
 use toml_edit::{Item, Table};
 
-use super::{
-    audio::Announcer,
-    follow,
-    hud::{Hud, Style, WeaponBar},
-    viewer::{Camera, Viewer},
-};
+use super::audio::Announcer;
+use super::follow;
+use super::hud::{Hud, Style, WeaponBar};
+use super::viewer::{Camera, Viewer};
 
 const SECTION: &str = "preview";
 

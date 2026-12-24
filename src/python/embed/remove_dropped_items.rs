@@ -1,4 +1,5 @@
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// Removes all dropped items.
 #[pyfunction]
@@ -14,10 +15,9 @@ mod remove_dropped_items_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::{
-        python::{embed::pyshinqlx_remove_dropped_items, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_remove_dropped_items;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

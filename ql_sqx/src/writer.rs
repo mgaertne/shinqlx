@@ -1,15 +1,13 @@
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
-use std::{
-    io::{self, Write},
-    sync::mpsc::{self, Receiver, SyncSender},
-    thread::{self, JoinHandle},
-};
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use alloc::vec::Vec;
+use std::io::{self, Write};
+use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::thread::{self, JoinHandle};
 
-use super::{
-    actions::{Damage, Input, Shot},
-    archive::{ArchiveError, ArchiveWriter},
-    capture::Frame,
-};
+use super::actions::{Damage, Input, Shot};
+use super::archive::{ArchiveError, ArchiveWriter};
+use super::capture::Frame;
 
 /// Events the game thread may be ahead of the writer, a few seconds of a match.
 const QUEUE_LENGTH: usize = 4096;

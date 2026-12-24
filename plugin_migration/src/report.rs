@@ -52,10 +52,8 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::render;
-    use crate::{
-        rules::Warning,
-        run::{FileReport, Mode, Outcome},
-    };
+    use crate::rules::Warning;
+    use crate::run::{FileReport, Mode, Outcome};
 
     fn reports() -> Vec<FileReport> {
         vec![

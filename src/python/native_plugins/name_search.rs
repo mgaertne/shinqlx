@@ -3,20 +3,14 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
-use pyo3::{
-    intern,
-    types::{PyCFunction, PyTuple},
-};
+use pyo3::intern;
+use pyo3::types::{PyCFunction, PyTuple};
 
-use super::{
-    target,
-    target::{Candidate, INVALID_CLIENT_ID, Resolution, Target},
-    tell, without_trailing_color_reset,
-};
-use crate::{
-    python,
-    python::{AbstractChannel, Player, prelude::*},
-};
+use super::target::{Candidate, INVALID_CLIENT_ID, Resolution, Target};
+use super::{target, tell, without_trailing_color_reset};
+use crate::python;
+use crate::python::prelude::*;
+use crate::python::{AbstractChannel, Player};
 
 const PLAYERS_PER_REQUEST: usize = 500;
 const SEARCH_RUNNING: &str = "Another search for a name is still running, please try again.";
@@ -207,16 +201,12 @@ mod name_search_tests {
     use rstest::rstest;
 
     use super::{SEARCH_FAILED, SEARCH_RUNNING, Searching, with_known_player};
-    use crate::{
-        python::{
-            PythonReturnCodes,
-            native_plugins::{test_support, test_support::ServerCommands},
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-        },
-        test_prelude::*,
-    };
+    use crate::python::native_plugins::test_support;
+    use crate::python::native_plugins::test_support::ServerCommands;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::{PythonReturnCodes, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     fn search(database_is_broken: bool) -> (Option<Option<i32>>, Vec<String>) {
         let mut outcome = None;

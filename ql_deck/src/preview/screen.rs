@@ -1,17 +1,14 @@
 //! The picture of a preview inside the window.
 
-use eframe::{egui, egui_wgpu::RenderState, wgpu};
+use eframe::egui_wgpu::RenderState;
+use eframe::{egui, wgpu};
 use ql_sqx::scene::Scene;
 
-use super::{
-    camera::View,
-    mesh::Shapes,
-    renderer::{Canvas, Look, Picture, Renderer, World},
-};
-use crate::{
-    map::{Geometry, Texture},
-    model::Library,
-};
+use super::camera::View;
+use super::mesh::Shapes;
+use super::renderer::{Canvas, Look, Picture, Renderer, World};
+use crate::map::{Geometry, Texture};
+use crate::model::Library;
 
 struct Shown {
     canvas: Canvas,

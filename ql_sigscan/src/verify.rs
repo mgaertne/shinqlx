@@ -1,6 +1,7 @@
 use derive_more::Display;
 
-use crate::{entry::Entry, image::Image};
+use crate::entry::Entry;
+use crate::image::Image;
 
 /// The result of looking a signature up in an engine binary.
 #[derive(Debug, Clone, Eq, PartialEq, Display)]
@@ -63,7 +64,8 @@ pub(crate) fn verify(image: &Image, entry: &Entry) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{image::Region, signature::Signature};
+    use crate::image::Region;
+    use crate::signature::Signature;
 
     fn image() -> Image {
         Image {

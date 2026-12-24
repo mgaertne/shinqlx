@@ -1,15 +1,10 @@
 use super::{create_cvar, register_command, target};
-use crate::{
-    python,
-    python::{
-        AbstractChannel, Player, PlayerMethods, demos,
-        demos::{DemoRequest, Recording},
-        plugin,
-        plugin::Plugin,
-        prelude::*,
-        string_enums::DemoStates,
-    },
-};
+use crate::python;
+use crate::python::demos::{DemoRequest, Recording};
+use crate::python::plugin::Plugin;
+use crate::python::prelude::*;
+use crate::python::string_enums::DemoStates;
+use crate::python::{AbstractChannel, Player, PlayerMethods, demos, plugin};
 
 const LISTED_BY_DEFAULT: usize = 10;
 const MOST_LISTED: usize = 30;
@@ -380,7 +375,8 @@ mod demos_command_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::{python::pyshinqlx_setup_fixture::pyshinqlx_setup, test_prelude::*};
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     const CALLER: &core::ffi::CStr = cr#"
 import shinqlx
@@ -460,10 +456,8 @@ caller = Caller()
     fn the_running_recording_is_shown_and_kept(_pyshinqlx_setup: ()) {
         use ql_sqx::sidecar::Sidecar;
 
-        use crate::demo_capture::{
-            catalog,
-            catalog::{Recording, Space},
-        };
+        use crate::demo_capture::catalog;
+        use crate::demo_capture::catalog::{Recording, Space};
 
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("20260101_100000_aerowalk.dm_sqx");
@@ -505,10 +499,8 @@ caller = Caller()
     )]
     #[serial]
     fn recordings_are_requested_and_listed(_pyshinqlx_setup: ()) {
-        use crate::demo_capture::{
-            catalog,
-            catalog::{Recording, Space},
-        };
+        use crate::demo_capture::catalog;
+        use crate::demo_capture::catalog::{Recording, Space};
 
         let directory = tempfile::tempdir().expect("a directory");
         catalog::catalog().configure(directory.path(), Recording::Disabled, Space::Available);

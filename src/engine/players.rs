@@ -3,13 +3,9 @@ use core::hint::cold_path;
 use tap::TryConv;
 
 use super::{Client, GameEntity};
-use crate::{
-    MAIN_ENGINE,
-    domain::{
-        EngineUnavailable,
-        players::{ClientView, EntityView, PlayerStateView, PlayerStatsView, Players},
-    },
-};
+use crate::MAIN_ENGINE;
+use crate::domain::EngineUnavailable;
+use crate::domain::players::{ClientView, EntityView, PlayerStateView, PlayerStatsView, Players};
 
 /// Adapter of the players port: the clients and entities of the running engine, looked up on each
 /// call.
@@ -98,13 +94,11 @@ mod engine_players_tests {
     use pretty_assertions::assert_eq;
 
     use super::{EnginePlayers, EngineUnavailable, Players};
-    use crate::{
-        domain::players::{CLIENT_ACTIVE, CLIENT_FREE, ClientView, EntityView},
-        engine::types::{clientState_t, privileges_t, team_t, weapon_t},
-        prelude::*,
-        python::{Holdable, pyshinqlx_test_support},
-        test_prelude::*,
-    };
+    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE, ClientView, EntityView};
+    use crate::engine::types::{clientState_t, privileges_t, team_t, weapon_t};
+    use crate::prelude::*;
+    use crate::python::{Holdable, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]

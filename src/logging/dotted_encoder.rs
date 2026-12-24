@@ -1,5 +1,6 @@
 use log::{Level, Record};
-use log4rs::encode::{Encode, Write, pattern::PatternEncoder};
+use log4rs::encode::pattern::PatternEncoder;
+use log4rs::encode::{Encode, Write};
 
 /// A pattern encoder that prints the `::` of Rust targets as `.` and the level `WARN` as `WARNING`,
 /// so that the records of Rust and the loggers of Python look the same in the log.

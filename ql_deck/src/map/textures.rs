@@ -1,20 +1,16 @@
 //! The pictures of the materials of a map.
 
-use alloc::{
-    collections::{BTreeMap, BTreeSet},
-    format,
-    string::String,
-    vec::Vec,
-};
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 use std::io::Cursor;
 
 use image::{ImageFormat, ImageReader, Limits};
 
-use crate::map::{
-    material::{Look, Sky},
-    shader::{self, Choice, Script},
-    source::MapError,
-};
+use crate::map::material::{Look, Sky};
+use crate::map::shader::{self, Choice, Script};
+use crate::map::source::MapError;
 
 /// The widest and highest picture that is taken, far more than the game has.
 const LARGEST_SIDE: u32 = 4096;

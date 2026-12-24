@@ -4,22 +4,18 @@
     reason = "the members mirror the names of the C constants of the engine"
 )]
 
-use pyo3::{
-    class::basic::CompareOp,
-    types::{PyIterator, PyList},
-};
+use pyo3::class::basic::CompareOp;
+use pyo3::types::{PyIterator, PyList};
 
 use super::game_enums;
-use crate::{
-    engine::types::{
-        DAMAGE_NO_ARMOR, DAMAGE_NO_KNOCKBACK, DAMAGE_NO_PROTECTION, DAMAGE_NO_TEAM_PROTECTION,
-        DAMAGE_RADIUS, VOTE_FLAG_AMMO, VOTE_FLAG_COINTOSS, VOTE_FLAG_ENDMAP_VOTING,
-        VOTE_FLAG_FRAGLIMIT, VOTE_FLAG_GAMETYPE, VOTE_FLAG_KICK, VOTE_FLAG_LOADOUTS, VOTE_FLAG_MAP,
-        VOTE_FLAG_MAP_RESTART, VOTE_FLAG_NEXTMAP, VOTE_FLAG_SHUFFLE, VOTE_FLAG_TEAMSIZE,
-        VOTE_FLAG_TIMELIMIT, VOTE_FLAG_TIMERS, VOTE_FLAG_WEAPRESPAWN, cvar_flags,
-    },
-    python::prelude::*,
+use crate::engine::types::{
+    DAMAGE_NO_ARMOR, DAMAGE_NO_KNOCKBACK, DAMAGE_NO_PROTECTION, DAMAGE_NO_TEAM_PROTECTION,
+    DAMAGE_RADIUS, VOTE_FLAG_AMMO, VOTE_FLAG_COINTOSS, VOTE_FLAG_ENDMAP_VOTING,
+    VOTE_FLAG_FRAGLIMIT, VOTE_FLAG_GAMETYPE, VOTE_FLAG_KICK, VOTE_FLAG_LOADOUTS, VOTE_FLAG_MAP,
+    VOTE_FLAG_MAP_RESTART, VOTE_FLAG_NEXTMAP, VOTE_FLAG_SHUFFLE, VOTE_FLAG_TEAMSIZE,
+    VOTE_FLAG_TIMELIMIT, VOTE_FLAG_TIMERS, VOTE_FLAG_WEAPRESPAWN, cvar_flags,
 };
+use crate::python::prelude::*;
 
 /// A Python class for a set of flags: `$set` is the `bitflags` type with the members, `$flags` the class around it.
 ///
@@ -210,7 +206,8 @@ mod flag_enums_tests {
     use rstest::rstest;
 
     use super::{CvarFlags, DamageFlags, VoteFlags};
-    use crate::{python::prelude::*, test_prelude::*};
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[case(CvarFlags::ARCHIVE, 1)]

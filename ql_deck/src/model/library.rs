@@ -1,21 +1,15 @@
 //! The models a recording needs, read from the files of the game.
 
-use alloc::{
-    collections::{BTreeMap, BTreeSet},
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 
-use crate::{
-    map::{AssetSource, MapError, Texture, textures},
-    model::{
-        animation::Animations,
-        character::{Character, Gun},
-        md3::Model,
-        mesh::{Cover, Mesh},
-    },
-};
+use crate::map::{AssetSource, MapError, Texture, textures};
+use crate::model::animation::Animations;
+use crate::model::character::{Character, Gun};
+use crate::model::md3::Model;
+use crate::model::mesh::{Cover, Mesh};
 
 /// The player model for those whose own one is not there.
 const SUBSTITUTE: &str = "sarge";

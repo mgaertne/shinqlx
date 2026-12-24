@@ -1,35 +1,28 @@
 //! The area for the recordings.
 
-use alloc::{
-    collections::BTreeSet,
-    format,
-    rc::Rc,
-    string::{String, ToString},
-    sync::Arc,
-    vec::Vec,
-};
+use alloc::collections::BTreeSet;
+use alloc::format;
+use alloc::rc::Rc;
+use alloc::string::{String, ToString};
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 use std::path::PathBuf;
 
 use eframe::egui;
 use ql_sqx::{DemoFiles, PrivateMessages};
 
-use super::{
-    browser::{Browser, Step},
-    conversion::{self, Conversion, ConversionError},
-    order::{self, Column, Direction, Order},
-    selection,
-    server::ServerFolder,
-    source::{Description, LocalFolder, Recording, RecordingSource, SourceError},
-    text,
-};
-use crate::{
-    connections::SshTarget,
-    dialogs::FolderPicker,
-    preview::PreviewRequest,
-    shortcuts::{self, Action},
-    ssh,
-    task::{Progress, Task},
-};
+use super::browser::{Browser, Step};
+use super::conversion::{self, Conversion, ConversionError};
+use super::order::{self, Column, Direction, Order};
+use super::server::ServerFolder;
+use super::source::{Description, LocalFolder, Recording, RecordingSource, SourceError};
+use super::{selection, text};
+use crate::connections::SshTarget;
+use crate::dialogs::FolderPicker;
+use crate::preview::PreviewRequest;
+use crate::shortcuts::{self, Action};
+use crate::ssh;
+use crate::task::{Progress, Task};
 
 const DETAILS_WIDTH: f32 = 340.0;
 
@@ -626,15 +619,14 @@ fn describe(ui: &mut egui::Ui, recording: &Recording) {
 #[cfg(test)]
 mod panel_tests {
     use alloc::rc::Rc;
-    use core::{cell::RefCell, time::Duration};
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-        thread,
-        time::Instant,
-    };
+    use core::cell::RefCell;
+    use core::time::Duration;
+    use std::path::{Path, PathBuf};
+    use std::time::Instant;
+    use std::{fs, thread};
 
-    use egui_kittest::{Harness, kittest::Queryable};
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
     use ql_sqx::sidecar::{self, PlayerEntry, Request, RequestSource, Sidecar};
     use rstest::rstest;
     use tempfile::TempDir;

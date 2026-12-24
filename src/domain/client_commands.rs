@@ -34,7 +34,8 @@ pub(crate) enum ClientCall {
 
 #[cfg(test)]
 pub(crate) mod memory {
-    use alloc::{collections::BTreeSet, sync::Arc};
+    use alloc::collections::BTreeSet;
+    use alloc::sync::Arc;
 
     use parking_lot::Mutex;
 

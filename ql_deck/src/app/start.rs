@@ -1,13 +1,13 @@
 //! What an empty demos tab offers: a folder, the known servers and a new connection.
 
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use alloc::vec::Vec;
 
 use eframe::egui;
 
-use crate::{
-    connect::Request,
-    connections::{Connections, Kind, Origin},
-};
+use crate::connect::Request;
+use crate::connections::{Connections, Kind, Origin};
 
 const BUTTON: egui::Vec2 = egui::vec2(110.0, 30.0);
 

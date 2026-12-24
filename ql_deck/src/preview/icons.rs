@@ -1,17 +1,16 @@
 //! The little pictures of the game, for the head-up display and the team status.
 
-use alloc::{
-    collections::{BTreeMap, BTreeSet},
-    format,
-    string::String,
-    sync::Arc,
-    vec::Vec,
-};
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::format;
+use alloc::string::String;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 use std::io::Cursor;
 
 use eframe::egui;
 use image::{ImageFormat, ImageReader, Limits};
-use ql_sqx::{Weapon, scene::Powerup};
+use ql_sqx::Weapon;
+use ql_sqx::scene::Powerup;
 
 use super::pickups;
 use crate::map::AssetSource;

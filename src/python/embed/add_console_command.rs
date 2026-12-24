@@ -1,4 +1,5 @@
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// Adds a console command that will be handled by Python code.
 #[pyfunction]
@@ -12,10 +13,9 @@ mod add_console_command_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use crate::{
-        python::{embed::pyshinqlx_add_console_command, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_add_console_command;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

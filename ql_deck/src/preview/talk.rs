@@ -1,6 +1,7 @@
 //! What the server told the players, up to the time shown.
 
-use alloc::{format, vec::Vec};
+use alloc::format;
+use alloc::vec::Vec;
 use core::time::Duration;
 
 use eframe::egui;
@@ -146,7 +147,8 @@ impl Talk {
 
 #[cfg(test)]
 mod talk_tests {
-    use alloc::{string::String, vec::Vec};
+    use alloc::string::String;
+    use alloc::vec::Vec;
 
     use pretty_assertions::assert_eq;
     use ql_sqx::scene::Recipients;

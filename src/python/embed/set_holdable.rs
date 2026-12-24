@@ -1,9 +1,8 @@
 use super::validate_client_id;
-use crate::{
-    composition,
-    domain::player_control::PlayerChange,
-    python::{Holdable, prelude::*},
-};
+use crate::composition;
+use crate::domain::player_control::PlayerChange;
+use crate::python::Holdable;
+use crate::python::prelude::*;
 
 /// Sets a player's holdable item.
 #[pyfunction]
@@ -30,10 +29,10 @@ mod set_holdable_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        python::{Holdable, embed::pyshinqlx_set_holdable, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::Holdable;
+    use crate::python::embed::pyshinqlx_set_holdable;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

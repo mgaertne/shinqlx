@@ -5,11 +5,13 @@
 //! that.
 
 use alloc::collections::BTreeMap;
-use std::{fs::File, path::Path};
+use std::fs::File;
+use std::path::Path;
 
 use zip::ZipArchive;
 
-use super::{filesystem, sources::SearchEntry};
+use super::filesystem;
+use super::sources::SearchEntry;
 
 /// The Steam app id of Quake Live, which names the directory of the workshop items.
 pub(crate) const WORKSHOP_APP_ID: &str = "282440";
@@ -91,7 +93,8 @@ mod tests {
     use std::io::Write;
 
     use pretty_assertions::assert_eq;
-    use zip::{ZipWriter, write::SimpleFileOptions};
+    use zip::ZipWriter;
+    use zip::write::SimpleFileOptions;
 
     use super::*;
 

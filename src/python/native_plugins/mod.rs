@@ -23,12 +23,11 @@ use std::sync::LazyLock;
 use pyo3::intern;
 use regex_lite::Regex;
 
-use super::{
-    Player, PlayerMethods,
-    commands::{CommandNames, CommandPriorities},
-    plugin::{Plugin, PluginMethods, cvar_flag, cvar_float, cvar_int},
-};
-use crate::python::{embed, prelude::*};
+use super::commands::{CommandNames, CommandPriorities};
+use super::plugin::{Plugin, PluginMethods, cvar_flag, cvar_float, cvar_int};
+use super::{Player, PlayerMethods};
+use crate::python::embed;
+use crate::python::prelude::*;
 
 type Constructor = for<'py> fn(Python<'py>) -> PyResult<Bound<'py, Plugin>>;
 
@@ -165,7 +164,8 @@ mod native_plugins_tests {
         create_native_plugin, has_native_plugin, without_excessive_colors,
         without_trailing_color_reset,
     };
-    use crate::python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
 
     #[rstest]
     #[case("Ada^7", "Ada")]

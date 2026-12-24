@@ -1,6 +1,8 @@
 use pyo3::types::{PyString, PyTuple};
 
-use crate::python::{Player, events_enum::EventName, prelude::*};
+use crate::python::Player;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// Event that triggers whenever a player tries to connect. If the event
 /// is not stopped, it will let the player connect as usual. If it is stopped
@@ -82,13 +84,11 @@ mod player_connect_dispatcher_tests {
     use rstest::rstest;
 
     use super::{PlayerConnectDispatcher, PlayerConnectDispatcherMethods};
-    use crate::{
-        python::{
-            PythonReturnCodes, commands::CommandPriorities, events::EventDispatcherMethods,
-            prelude::*, pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::EventDispatcherMethods;
+    use crate::python::prelude::*;
+    use crate::python::{PythonReturnCodes, pyshinqlx_test_support};
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

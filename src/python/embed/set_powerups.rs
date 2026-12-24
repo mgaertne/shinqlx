@@ -1,9 +1,8 @@
 use super::validate_client_id;
-use crate::{
-    composition,
-    domain::player_control::PlayerChange,
-    python::{Powerups, prelude::*},
-};
+use crate::composition;
+use crate::domain::player_control::PlayerChange;
+use crate::python::Powerups;
+use crate::python::prelude::*;
 
 /// Sets a player's powerups.
 #[pyfunction]
@@ -28,10 +27,10 @@ mod set_powerups_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        python::{Powerups, embed::pyshinqlx_set_powerups, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::Powerups;
+    use crate::python::embed::pyshinqlx_set_powerups;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

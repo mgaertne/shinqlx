@@ -1,15 +1,15 @@
 //! What the user looks at and has chosen, without any user interface.
 
-use alloc::{string::String, vec::Vec};
+use alloc::string::String;
+use alloc::vec::Vec;
 
-use ql_sqx::{PrivateMessages, sidecar::PlayerEntry};
+use ql_sqx::PrivateMessages;
+use ql_sqx::sidecar::PlayerEntry;
 
-use super::{
-    conversion::Choice,
-    order::{Column, Order},
-    selection::PlayerSelection,
-    source::Recording,
-};
+use super::conversion::Choice;
+use super::order::{Column, Order};
+use super::selection::PlayerSelection;
+use super::source::Recording;
 
 /// Where the selection goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

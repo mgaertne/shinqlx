@@ -1,16 +1,14 @@
 //! A connection to the rcon or the stats interface on a thread of its own.
 
-use alloc::{boxed::Box, format, string::String};
-use std::{
-    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
-    thread::{self, JoinHandle},
-};
+use alloc::boxed::Box;
+use alloc::format;
+use alloc::string::String;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread::{self, JoinHandle};
 
 use anyhow::Result;
-use ql_zmq::{
-    LinkEvent, LinkState, POLL_INTERVAL, Reconnect,
-    sockets::{MonitoredDealer, MonitoredSubscriber},
-};
+use ql_zmq::sockets::{MonitoredDealer, MonitoredSubscriber};
+use ql_zmq::{LinkEvent, LinkState, POLL_INTERVAL, Reconnect};
 use tokio_util::sync::CancellationToken;
 
 use super::talk::{Console, Listening, Outcome, Request, Talk};

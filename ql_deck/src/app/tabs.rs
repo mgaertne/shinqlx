@@ -1,12 +1,13 @@
 //! The tabs of the window and their order.
 
-use alloc::{boxed::Box, format, string::String, vec::Vec};
+use alloc::boxed::Box;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 
-use crate::{
-    console::{ConsolePanel, Status},
-    demos::DemosPanel,
-    preview::PreviewPanel,
-};
+use crate::console::{ConsolePanel, Status};
+use crate::demos::DemosPanel;
+use crate::preview::PreviewPanel;
 
 /// What a tab tells beside its title.
 #[derive(Debug, Clone, Copy)]

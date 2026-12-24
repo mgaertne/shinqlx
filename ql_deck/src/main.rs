@@ -5,12 +5,14 @@
 
 extern crate alloc;
 
-use alloc::{boxed::Box, sync::Arc};
+use alloc::boxed::Box;
+use alloc::sync::Arc;
 use std::path::{Path, PathBuf};
 
 use clap::Parser;
 use eframe::egui;
-use ql_deck::{App, Connections, FolderPicker, MapPlaces, demos::LocalFolder};
+use ql_deck::demos::LocalFolder;
+use ql_deck::{App, Connections, FolderPicker, MapPlaces};
 
 /// QL Deck: browses the recordings (`.dm_sqx`) of shinqlx and converts them to demos.
 #[derive(Debug, Parser)]

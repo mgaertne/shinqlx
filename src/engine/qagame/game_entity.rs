@@ -1,30 +1,27 @@
-use alloc::{borrow::Cow, vec};
-use core::{
-    borrow::BorrowMut,
-    f32::consts::PI,
-    ffi::{CStr, c_char, c_float, c_int},
-    hint::cold_path,
-    ptr,
-    ptr::NonNull,
-};
+use alloc::borrow::Cow;
+use alloc::vec;
+use core::borrow::BorrowMut;
+use core::f32::consts::PI;
+use core::ffi::{CStr, c_char, c_float, c_int};
+use core::hint::cold_path;
+use core::ptr;
+use core::ptr::NonNull;
 
 use tap::{TapOptional, TryConv};
 
+use crate::MAIN_ENGINE;
+use crate::engine::types::{
+    CS_ITEMS, DAMAGE_NO_PROTECTION, EF_NODRAW, FL_DROPPED_ITEM, MAX_GENTITIES, clientConnected_t,
+    entityType_t, gentity_t, itemType_t, meansOfDeath_t, privileges_t, team_t, trType_t, trace_t,
+    vec3_t,
+};
+use crate::engine::{
+    ComPrintf, FreeEntity, GetConfigstring, LinkEntity, RegisterDamage, SpawnEntityFromVars,
+    StartKamikaze, TryLaunchItem, UnlinkEntity,
+};
+use crate::prelude::*;
 #[cfg(test)]
 use crate::test_prelude::*;
-use crate::{
-    MAIN_ENGINE,
-    engine::{
-        ComPrintf, FreeEntity, GetConfigstring, LinkEntity, RegisterDamage, SpawnEntityFromVars,
-        StartKamikaze, TryLaunchItem, UnlinkEntity,
-        types::{
-            CS_ITEMS, DAMAGE_NO_PROTECTION, EF_NODRAW, FL_DROPPED_ITEM, MAX_GENTITIES,
-            clientConnected_t, entityType_t, gentity_t, itemType_t, meansOfDeath_t, privileges_t,
-            team_t, trType_t, trace_t, vec3_t,
-        },
-    },
-    prelude::*,
-};
 
 /// Handle to an entity in the memory of the game module. Several handles may name the same entity, so references
 /// into it are only borrowed for a single access.
@@ -668,11 +665,9 @@ mockall::mock! {
 
 #[cfg(test)]
 mod game_entity_tests {
-    use core::{
-        borrow::BorrowMut,
-        ffi::{CStr, c_int},
-        mem, ptr,
-    };
+    use core::borrow::BorrowMut;
+    use core::ffi::{CStr, c_int};
+    use core::{mem, ptr};
 
     use mockall::predicate;
     use pretty_assertions::assert_eq;
@@ -682,18 +677,16 @@ mod game_entity_tests {
         GameEntity, MockStaticFunc, ShiNQlx_Switch_Touch_Item, ShiNQlx_Touch_Item,
         clamp_entity_count,
     };
-    use crate::{
-        engine::types::{
-            CS_ITEMS, DAMAGE_NO_PROTECTION, EF_NODRAW, EntitySharedBuilder, EntityStateBuilder,
-            FL_DROPPED_ITEM, FL_FORCE_GESTURE, GClientBuilder, GEntityBuilder, GItemBuilder,
-            MAX_GENTITIES, TraceBuilder, TrajectoryBuilder, clientConnected_t, entityType_t,
-            gclient_t, gentity_t, gitem_t, itemType_t, meansOfDeath_t, privileges_t, qboolean,
-            team_t, trType_t, trace_t,
-        },
-        hooks::mock_hooks,
-        prelude::*,
-        test_prelude::*,
+    use crate::engine::types::{
+        CS_ITEMS, DAMAGE_NO_PROTECTION, EF_NODRAW, EntitySharedBuilder, EntityStateBuilder,
+        FL_DROPPED_ITEM, FL_FORCE_GESTURE, GClientBuilder, GEntityBuilder, GItemBuilder,
+        MAX_GENTITIES, TraceBuilder, TrajectoryBuilder, clientConnected_t, entityType_t, gclient_t,
+        gentity_t, gitem_t, itemType_t, meansOfDeath_t, privileges_t, qboolean, team_t, trType_t,
+        trace_t,
     };
+    use crate::hooks::mock_hooks;
+    use crate::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest::rstest]
     #[case(0, 0)]

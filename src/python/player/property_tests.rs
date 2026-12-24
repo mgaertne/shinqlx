@@ -1,14 +1,12 @@
-use pyo3::{
-    exceptions::{PyEnvironmentError, PyKeyError, PyValueError},
-    types::{PyBool, PyDict, PyInt, PyString, PyTuple},
-};
+use pyo3::exceptions::{PyEnvironmentError, PyKeyError, PyValueError};
+use pyo3::types::{PyBool, PyDict, PyInt, PyString, PyTuple};
 use rstest::rstest;
 
-use super::{super::pyshinqlx_test_support, NonexistentPlayerError, Player};
-use crate::{
-    python::{Flight, Powerups, Vector3, Weapons, prelude::*},
-    test_prelude::{pyshinqlx_setup, *},
-};
+use super::super::pyshinqlx_test_support;
+use super::{NonexistentPlayerError, Player};
+use crate::python::prelude::*;
+use crate::python::{Flight, Powerups, Vector3, Weapons};
+use crate::test_prelude::{pyshinqlx_setup, *};
 
 fn player(py: Python<'_>) -> Bound<'_, Player> {
     Bound::new(py, pyshinqlx_test_support::default_test_player()).expect("this should not happen")

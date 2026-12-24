@@ -1,19 +1,18 @@
 //! The server files `servers/<name>.toml` of the config directory: how to connect to a server and what the server has
 //! reported so far.
-use std::{
-    io,
-    path::{Path, PathBuf},
-};
+use std::io;
+use std::path::{Path, PathBuf};
 
 use toml_edit::{Array, DocumentMut, Item, Table, TableLike, value};
 
-use crate::{
-    ColorChoice,
-    console::{completion::LearnedCvar, fetch::Fetched, learn::Learned, sorted_unique},
-    servers::{
-        Endpoint, Interface, choice, endpoint, exposure_warning, flag, read_document,
-        save_settings, text, write_private,
-    },
+use crate::ColorChoice;
+use crate::console::completion::LearnedCvar;
+use crate::console::fetch::Fetched;
+use crate::console::learn::Learned;
+use crate::console::sorted_unique;
+use crate::servers::{
+    Endpoint, Interface, choice, endpoint, exposure_warning, flag, read_document, save_settings,
+    text, write_private,
 };
 
 /// The settings for the connection; every value that is not in the file stays `None`.
@@ -319,14 +318,14 @@ impl ServerFile {
 #[cfg(test)]
 mod profile_tests {
     use core::sync::atomic::{AtomicUsize, Ordering};
-    use std::{fs, path::PathBuf};
+    use std::fs;
+    use std::path::PathBuf;
 
     use super::{Connection, LearnedCvar, ServerFile};
-    use crate::{
-        ColorChoice,
-        console::{fetch::Fetched, learn::Learned},
-        servers::is_server_name,
-    };
+    use crate::ColorChoice;
+    use crate::console::fetch::Fetched;
+    use crate::console::learn::Learned;
+    use crate::servers::is_server_name;
 
     fn scratch_file() -> PathBuf {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);

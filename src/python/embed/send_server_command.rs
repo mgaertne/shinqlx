@@ -1,7 +1,8 @@
 use alloc::borrow::Cow;
 
 use super::validate_client_id;
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 const FULL_WIDTH_PERCENT: char = '\u{ff05}';
 const DISPLAYED_COMMANDS: [&str; 4] = ["print", "chat", "tchat", "cp"];
@@ -77,14 +78,11 @@ mod send_server_command_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        domain::{
-            client_commands::ClientCall,
-            players::{CLIENT_ACTIVE, CLIENT_FREE, CLIENT_ZOMBIE},
-        },
-        python::{embed::pyshinqlx_send_server_command, prelude::*},
-        test_prelude::*,
-    };
+    use crate::domain::client_commands::ClientCall;
+    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE, CLIENT_ZOMBIE};
+    use crate::python::embed::pyshinqlx_send_server_command;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

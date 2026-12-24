@@ -97,7 +97,8 @@ pub(crate) trait GameEvents: Send + Sync {
 
 #[cfg(test)]
 pub(crate) mod memory {
-    use alloc::{borrow::Cow, sync::Arc};
+    use alloc::borrow::Cow;
+    use alloc::sync::Arc;
 
     use parking_lot::Mutex;
 
@@ -493,10 +494,8 @@ mod memory_game_events_tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::{
-        GameEvents,
-        memory::{GameEvent, MemoryGameEvents},
-    };
+    use super::GameEvents;
+    use super::memory::{GameEvent, MemoryGameEvents};
 
     #[test]
     fn events_are_remembered_in_order() {

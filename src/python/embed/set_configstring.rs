@@ -1,4 +1,5 @@
-use crate::{python, python::prelude::*};
+use crate::python;
+use crate::python::prelude::*;
 
 /// Sets a configstring and sends it to all the players on the server.
 #[pyfunction]
@@ -16,10 +17,9 @@ mod set_configstring_tests {
     use pyo3::exceptions::PyValueError;
     use rstest::rstest;
 
-    use crate::{
-        python::{embed::pyshinqlx_set_configstring, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_set_configstring;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

@@ -1,9 +1,8 @@
 use super::validate_client_id;
-use crate::{
-    composition,
-    domain::player_control::PlayerChange,
-    python::{Weapons, prelude::*},
-};
+use crate::composition;
+use crate::domain::player_control::PlayerChange;
+use crate::python::Weapons;
+use crate::python::prelude::*;
 
 /// Sets a player's ammo.
 #[pyfunction]
@@ -27,10 +26,10 @@ mod set_ammo_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        python::{Weapons, embed::pyshinqlx_set_ammo, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::Weapons;
+    use crate::python::embed::pyshinqlx_set_ammo;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

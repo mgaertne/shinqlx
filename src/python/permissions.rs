@@ -4,7 +4,9 @@
     reason = "the variants are written like the other enumerations of the module"
 )]
 
-use pyo3::{IntoPyObjectExt, class::basic::CompareOp, types::PyInt};
+use pyo3::IntoPyObjectExt;
+use pyo3::class::basic::CompareOp;
+use pyo3::types::PyInt;
 
 use crate::python::prelude::*;
 
@@ -65,7 +67,8 @@ mod permissions_tests {
     use rstest::rstest;
 
     use super::Permission;
-    use crate::{python::prelude::*, test_prelude::*};
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[case(Permission::PLAYER, 0)]

@@ -1,6 +1,7 @@
 //! Finds the events of the game that begin in a frame, among those that last for several.
 
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 
 use crate::{EntityKind, EntityState, Frame};
 

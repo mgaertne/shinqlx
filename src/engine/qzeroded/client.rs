@@ -1,17 +1,14 @@
-use alloc::{borrow::Cow, ffi::CString};
-use core::{
-    ffi::{CStr, c_char},
-    hint::cold_path,
-    ptr::NonNull,
-};
+use alloc::borrow::Cow;
+use alloc::ffi::CString;
+use core::ffi::{CStr, c_char};
+use core::hint::cold_path;
+use core::ptr::NonNull;
 
 use tap::TapOptional;
 
-use crate::{
-    MAIN_ENGINE,
-    engine::types::{client_t, clientState_t},
-    prelude::*,
-};
+use crate::MAIN_ENGINE;
+use crate::engine::types::{client_t, clientState_t};
+use crate::prelude::*;
 
 /// Handle to a client slot of the engine. Several handles may name the same client.
 #[derive(Debug, PartialEq)]
@@ -170,28 +167,22 @@ mod client_mock {
 
 #[cfg(test)]
 mod client_tests {
-    use core::{
-        borrow::BorrowMut,
-        ffi::{CStr, c_char},
-        ptr,
-    };
+    use core::borrow::BorrowMut;
+    use core::ffi::{CStr, c_char};
+    use core::ptr;
     use std::sync::OnceLock;
 
     use detour::TypedDetour;
     use pretty_assertions::assert_eq;
 
     use super::Client;
-    use crate::{
-        engine::{
-            patterns::EngineFunction,
-            types::{
-                ClientBuilder, MAX_INFO_STRING, MAX_NAME_LENGTH, SharedEntityBuilder, client_t,
-                clientState_t, sharedEntity_t,
-            },
-        },
-        prelude::*,
-        test_prelude::*,
+    use crate::engine::patterns::EngineFunction;
+    use crate::engine::types::{
+        ClientBuilder, MAX_INFO_STRING, MAX_NAME_LENGTH, SharedEntityBuilder, client_t,
+        clientState_t, sharedEntity_t,
     };
+    use crate::prelude::*;
+    use crate::test_prelude::*;
 
     #[test]
     fn client_try_from_null_results_in_error() {

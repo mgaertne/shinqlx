@@ -2,35 +2,30 @@ use alloc::borrow::Cow;
 use core::hint::cold_path;
 
 use itertools::Itertools;
-use pyo3::{
-    PyTraverseError,
-    exceptions::{PyEnvironmentError, PyRuntimeError, PyTypeError, PyValueError},
-    gc::PyVisit,
-    intern,
-    types::{PyBool, PyDict, PyFloat, PyInt, PyList, PySet, PyString, PyTuple, PyType},
-};
+use pyo3::exceptions::{PyEnvironmentError, PyRuntimeError, PyTypeError, PyValueError};
+use pyo3::gc::PyVisit;
+use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PySet, PyString, PyTuple, PyType};
+use pyo3::{PyTraverseError, intern};
 
-use crate::{
-    composition, python,
-    python::{
-        AbstractChannel, Command, CommandNames, Game, MemberName, PlayerList, PlayerRef,
-        TellChannel,
-        channels::AbstractChannelMethods,
-        embed,
-        events::{VoteStartedDispatcher, VoteStartedDispatcherMethods},
-        player_ref::find_by_clean_name,
-        prelude::*,
-    },
+use crate::python::channels::AbstractChannelMethods;
+use crate::python::events::{VoteStartedDispatcher, VoteStartedDispatcherMethods};
+use crate::python::player_ref::find_by_clean_name;
+use crate::python::prelude::*;
+use crate::python::{
+    AbstractChannel, Command, CommandNames, Game, MemberName, PlayerList, PlayerRef, TellChannel,
+    embed,
 };
+use crate::{composition, python};
 
 mod lookup;
 pub(super) use self::lookup::{TargetLookup, lookup_target};
+use super::commands::CommandPriorities;
 use super::{
     BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvokerMethods,
     EVENT_DISPATCHERS, RED_TEAM_CHAT_CHANNEL, Teams, abort, addadmin, addmod, addscore,
-    addteamscore, allready, ban, change_map, commands::CommandPriorities, console_word, demote,
-    event_dispatcher, is_vote_active, lock, mute, opsay, pause, put, pyshinqlx_get_logger,
-    quoted_text, set_teamsize, shuffle, tempban, unban, unlock, unmute, unpause,
+    addteamscore, allready, ban, change_map, console_word, demote, event_dispatcher,
+    is_vote_active, lock, mute, opsay, pause, put, pyshinqlx_get_logger, quoted_text, set_teamsize,
+    shuffle, tempban, unban, unlock, unmute, unpause,
 };
 use crate::engine::types::{CS_VOTE_NO, CS_VOTE_YES};
 

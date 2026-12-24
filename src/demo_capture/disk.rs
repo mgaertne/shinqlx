@@ -1,18 +1,17 @@
 //! Enforces the limits of the recordings away from the game thread.
 
 use alloc::ffi::CString;
-use core::{
-    mem::MaybeUninit,
-    sync::atomic::{AtomicBool, Ordering},
-};
-use std::{io, os::unix::ffi::OsStrExt, path::Path, thread, time::SystemTime};
+use core::mem::MaybeUninit;
+use core::sync::atomic::{AtomicBool, Ordering};
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
+use std::time::SystemTime;
+use std::{io, thread};
 
-use super::{
-    catalog::Space,
-    settings::Settings,
-    storage,
-    storage::{Deleted, DeletionCause, Limits},
-};
+use super::catalog::Space;
+use super::settings::Settings;
+use super::storage;
+use super::storage::{Deleted, DeletionCause, Limits};
 
 static SWEEPING: AtomicBool = AtomicBool::new(false);
 static SWEEP_DUE: AtomicBool = AtomicBool::new(false);

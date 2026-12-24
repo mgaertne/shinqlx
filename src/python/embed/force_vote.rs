@@ -1,4 +1,6 @@
-use crate::{composition, domain::player_control::PlayerChange, python::prelude::*};
+use crate::composition;
+use crate::domain::player_control::PlayerChange;
+use crate::python::prelude::*;
 
 /// Forces the current vote to either fail or pass.
 #[pyfunction]
@@ -30,11 +32,10 @@ mod force_vote_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use crate::{
-        domain::players::CLIENT_ACTIVE,
-        python::{embed::pyshinqlx_force_vote, prelude::*},
-        test_prelude::*,
-    };
+    use crate::domain::players::CLIENT_ACTIVE;
+    use crate::python::embed::pyshinqlx_force_vote;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

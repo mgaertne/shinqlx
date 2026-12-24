@@ -126,41 +126,41 @@ pub(crate) mod prelude {
 pub(crate) mod test_prelude {
     pub(crate) use serial_test::serial;
 
-    pub(crate) use crate::{
-        composition::{
-            replace_client_commands, replace_command_line, replace_configstrings, replace_console,
-            replace_cvars, replace_entities, replace_entity_control, replace_game_events,
-            replace_level, replace_player_control, replace_players, replace_scripting,
-            replace_workshop_mounts,
-        },
-        domain::{
-            client_commands::memory::MemoryClientCommands,
-            command_line::memory::MemoryCommandLine,
-            configstring::{ConfigstringStore, memory::MemoryConfigstrings},
-            console::memory::MemoryConsole,
-            cvar::memory::MemoryCvars,
-            entities::memory::MemoryEntities,
-            entity_control::{
-                EntityChange,
-                memory::{EntityCall, MemoryEntityControl},
-            },
-            game_events::memory::{GameEvent, MemoryGameEvents},
-            level::{LevelCall, memory::MemoryLevel},
-            player_control::{PlayerChange, PlayerEvent, memory::MemoryPlayerControl},
-            players::memory::MemoryPlayers,
-            scripting::memory::MemoryScripting,
-            workshop_mounts::memory::MemoryWorkshopMounts,
-        },
-        engine::{
-            MockActivator, MockClient, MockCurrentLevel, MockEngineBuilder, MockGameClient,
-            MockGameEntity, MockGameEntityBuilder, MockGameItem, MockServerStatic,
-        },
-        python::{pyshinqlx_setup_fixture::pyshinqlx_setup, python_initialized},
+    pub(crate) use crate::composition::{
+        replace_client_commands, replace_command_line, replace_configstrings, replace_console,
+        replace_cvars, replace_entities, replace_entity_control, replace_game_events,
+        replace_level, replace_player_control, replace_players, replace_scripting,
+        replace_workshop_mounts,
     };
+    pub(crate) use crate::domain::client_commands::memory::MemoryClientCommands;
+    pub(crate) use crate::domain::command_line::memory::MemoryCommandLine;
+    pub(crate) use crate::domain::configstring::ConfigstringStore;
+    pub(crate) use crate::domain::configstring::memory::MemoryConfigstrings;
+    pub(crate) use crate::domain::console::memory::MemoryConsole;
+    pub(crate) use crate::domain::cvar::memory::MemoryCvars;
+    pub(crate) use crate::domain::entities::memory::MemoryEntities;
+    pub(crate) use crate::domain::entity_control::EntityChange;
+    pub(crate) use crate::domain::entity_control::memory::{EntityCall, MemoryEntityControl};
+    pub(crate) use crate::domain::game_events::memory::{GameEvent, MemoryGameEvents};
+    pub(crate) use crate::domain::level::LevelCall;
+    pub(crate) use crate::domain::level::memory::MemoryLevel;
+    pub(crate) use crate::domain::player_control::memory::MemoryPlayerControl;
+    pub(crate) use crate::domain::player_control::{PlayerChange, PlayerEvent};
+    pub(crate) use crate::domain::players::memory::MemoryPlayers;
+    pub(crate) use crate::domain::scripting::memory::MemoryScripting;
+    pub(crate) use crate::domain::workshop_mounts::memory::MemoryWorkshopMounts;
+    pub(crate) use crate::engine::{
+        MockActivator, MockClient, MockCurrentLevel, MockEngineBuilder, MockGameClient,
+        MockGameEntity, MockGameEntityBuilder, MockGameItem, MockServerStatic,
+    };
+    pub(crate) use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    pub(crate) use crate::python::python_initialized;
 }
 
 use core::hint::cold_path;
-use std::{env, sync::LazyLock, time::Instant};
+use std::env;
+use std::sync::LazyLock;
+use std::time::Instant;
 
 use arc_swap::ArcSwapOption;
 

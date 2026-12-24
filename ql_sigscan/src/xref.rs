@@ -2,7 +2,8 @@ use alloc::collections::BTreeMap;
 
 use iced_x86::{Decoder, DecoderOptions, Instruction, OpKind};
 
-use crate::{binary::Binary, image::Region};
+use crate::binary::Binary;
+use crate::image::Region;
 
 /// Which occurrences of a text in the data count as the string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

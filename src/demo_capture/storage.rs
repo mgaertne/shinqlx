@@ -1,18 +1,18 @@
 //! The directory of the recordings: `YYYYMMDD_HHmmSS_mapname.dm_sqx` in UTC, so that names sort by
 //! age, each with its sidecar. Only files named like this are ever deleted.
 
-use alloc::{format, string::String, vec::Vec};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
-use std::{
-    fs,
-    fs::{File, Metadata},
-    io,
-    path::{Path, PathBuf},
-    time::SystemTime,
-};
+use std::fs::{File, Metadata};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+use std::{fs, io};
 
 use derive_more::Display;
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use ql_sqx::sidecar;
 
 const EXTENSION: &str = ".dm_sqx";

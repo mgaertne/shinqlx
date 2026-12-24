@@ -1,15 +1,16 @@
 //! The pictures of the models on the graphics card, and the drawing of what wears them.
 
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 
 use bytemuck::{Pod, Zeroable};
-use eframe::wgpu::{self, util::DeviceExt};
+use eframe::wgpu::util::DeviceExt;
+use eframe::wgpu::{self};
 
-use super::{
-    renderer::{self, Layer, Mix, PipelineKind},
-    upload::{self, Uploader},
-};
-use crate::{map::Paint, model::Library};
+use super::renderer::{self, Layer, Mix, PipelineKind};
+use super::upload::{self, Uploader};
+use crate::map::Paint;
+use crate::model::Library;
 
 /// What a surface without a picture shows.
 const PLAIN: [u8; 4] = [160, 160, 160, 255];

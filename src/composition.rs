@@ -5,10 +5,39 @@ use std::sync::LazyLock;
 
 use arc_swap::ArcSwap;
 
+use crate::commands::{
+    cmd_center_print, cmd_plugin_commands, cmd_py_command, cmd_py_rcon, cmd_regular_print,
+    cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command, cmd_slap,
+    cmd_slay,
+};
+use crate::domain::client_commands::ClientCommands;
+use crate::domain::command_line::CommandLine;
+use crate::domain::configstring::ConfigstringStore;
+use crate::domain::console::Console;
+use crate::domain::cvar::CvarStore;
+use crate::domain::entities::Entities;
+use crate::domain::entity_control::EntityControl;
+use crate::domain::game_events::GameEvents;
+use crate::domain::level::Level;
+use crate::domain::player_control::PlayerControl;
+use crate::domain::players::Players;
+use crate::domain::scripting::{PythonInitializationError, Scripting};
+use crate::domain::workshop_mounts::WorkshopMounts;
 #[cfg(test)]
 use crate::domain::{command_line::memory::MemoryCommandLine, console::memory::MemoryConsole};
+use crate::engine::callbacks::{
+    ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
+    ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
+};
+use crate::engine::{
+    EngineClientCommands, EngineCommandLine, EngineConfigstrings, EngineConsole, EngineCvars,
+    EngineEntities, EngineEntityControl, EngineLevel, EnginePlayerControl, EnginePlayers,
+    EngineWorkshopMounts,
+};
 #[cfg(target_os = "linux")]
 use crate::fixes::engine_functions_found;
+use crate::fixes::game_module_hooked;
+use crate::fixes::scoreboard_trim::Scoreboard;
 #[cfg(test)]
 use crate::hooks::mock_hooks::shinqlx_set_configstring;
 #[cfg(any(all(target_os = "linux", feature = "fps-patch"), test))]
@@ -23,48 +52,16 @@ use crate::hooks::shinqlx_g_sound;
 use crate::hooks::shinqlx_set_configstring;
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
 use crate::hooks::shinqlx_sv_handlesteampacket;
-use crate::{
-    commands::{
-        cmd_center_print, cmd_plugin_commands, cmd_py_command, cmd_py_rcon, cmd_regular_print,
-        cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command,
-        cmd_slap, cmd_slay,
-    },
-    domain::{
-        client_commands::ClientCommands,
-        command_line::CommandLine,
-        configstring::ConfigstringStore,
-        console::Console,
-        cvar::CvarStore,
-        entities::Entities,
-        entity_control::EntityControl,
-        game_events::GameEvents,
-        level::Level,
-        player_control::PlayerControl,
-        players::Players,
-        scripting::{PythonInitializationError, Scripting},
-        workshop_mounts::WorkshopMounts,
-    },
-    engine::{
-        EngineClientCommands, EngineCommandLine, EngineConfigstrings, EngineConsole, EngineCvars,
-        EngineEntities, EngineEntityControl, EngineLevel, EnginePlayerControl, EnginePlayers,
-        EngineWorkshopMounts,
-        callbacks::{
-            ConsoleCallbacks, CvarCallbacks, EngineCallbacks, EntityCallbacks, GameCallbacks,
-            ItemCallbacks, LookupCallbacks, ModuleLoaderCallbacks, ServerCallbacks, VmCallbacks,
-        },
-    },
-    fixes::{game_module_hooked, scoreboard_trim::Scoreboard},
-    hooks::{
-        ShiNQlx_Com_Printf, ShiNQlx_SV_SendServerCommand, shinqlx_client_connect,
-        shinqlx_clientspawn, shinqlx_cmd_addcommand, shinqlx_cvar_set2, shinqlx_fire_weapon,
-        shinqlx_g_damage, shinqlx_g_initgame, shinqlx_g_runframe, shinqlx_g_shutdowngame,
-        shinqlx_g_startkamikaze, shinqlx_scoreboard, shinqlx_stats_flag_status,
-        shinqlx_stats_medal, shinqlx_sv_cliententerworld, shinqlx_sv_dropclient,
-        shinqlx_sv_executeclientcommand, shinqlx_sv_map_f, shinqlx_sv_setconfigstring,
-        shinqlx_sv_spawnserver, shinqlx_sys_setmoduleoffset, shinqlx_touch_item,
-    },
-    python::{PythonGameEvents, PythonScripting},
+use crate::hooks::{
+    ShiNQlx_Com_Printf, ShiNQlx_SV_SendServerCommand, shinqlx_client_connect, shinqlx_clientspawn,
+    shinqlx_cmd_addcommand, shinqlx_cvar_set2, shinqlx_fire_weapon, shinqlx_g_damage,
+    shinqlx_g_initgame, shinqlx_g_runframe, shinqlx_g_shutdowngame, shinqlx_g_startkamikaze,
+    shinqlx_scoreboard, shinqlx_stats_flag_status, shinqlx_stats_medal,
+    shinqlx_sv_cliententerworld, shinqlx_sv_dropclient, shinqlx_sv_executeclientcommand,
+    shinqlx_sv_map_f, shinqlx_sv_setconfigstring, shinqlx_sv_spawnserver,
+    shinqlx_sys_setmoduleoffset, shinqlx_touch_item,
 };
+use crate::python::{PythonGameEvents, PythonScripting};
 
 pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
     console: ConsoleCallbacks {

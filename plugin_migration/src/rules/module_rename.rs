@@ -1,10 +1,8 @@
 use tree_sitter::Node;
 
 use super::{Rule, RuleOutput, Warning};
-use crate::{
-    edit::Edit,
-    source::{self, Source},
-};
+use crate::edit::Edit;
+use crate::source::{self, Source};
 
 const OLD_NAME: &str = "minqlx";
 const NEW_NAME: &str = "shinqlx";
@@ -110,11 +108,9 @@ mod tests {
     use rstest::rstest;
 
     use super::ModuleRename;
-    use crate::{
-        edit,
-        rules::{Rule, RuleOutput},
-        source::Source,
-    };
+    use crate::edit;
+    use crate::rules::{Rule, RuleOutput};
+    use crate::source::Source;
 
     fn run(text: &str) -> (String, RuleOutput) {
         let source = Source::parse(text).expect("the test source is valid python");

@@ -1,5 +1,7 @@
 use tap::TryConv;
 
+use crate::domain::client_commands::ClientCommands;
+use crate::engine::Client;
 #[cfg(test)]
 use crate::hooks::mock_hooks::{
     shinqlx_drop_client, shinqlx_execute_client_command, shinqlx_send_server_command,
@@ -8,7 +10,6 @@ use crate::hooks::mock_hooks::{
 use crate::hooks::{
     shinqlx_drop_client, shinqlx_execute_client_command, shinqlx_send_server_command,
 };
-use crate::{domain::client_commands::ClientCommands, engine::Client};
 
 /// Adapter of the client commands port: goes through the hooks, so plugins see the commands, with
 /// the client of the running engine looked up on each call.
@@ -48,7 +49,8 @@ mod engine_client_commands_tests {
     use mockall::predicate;
 
     use super::{ClientCommands, EngineClientCommands};
-    use crate::{hooks::mock_hooks, test_prelude::*};
+    use crate::hooks::mock_hooks;
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]

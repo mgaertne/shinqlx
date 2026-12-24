@@ -114,7 +114,8 @@ pub(crate) mod memory {
 mod memory_console_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Console, memory::MemoryConsole};
+    use super::Console;
+    use super::memory::MemoryConsole;
 
     #[test]
     fn commands_are_remembered_in_order() {

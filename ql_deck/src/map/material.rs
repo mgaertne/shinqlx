@@ -2,7 +2,8 @@
 
 use alloc::vec::Vec;
 
-use crate::map::{animation::Animation, deform::Deform};
+use crate::map::animation::Animation;
+use crate::map::deform::Deform;
 
 /// What a colour is multiplied with before it is added to the other one, `GL_*` in the scripts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

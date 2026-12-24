@@ -2,10 +2,10 @@ use core::hint::cold_path;
 
 use pyo3::exceptions::PyValueError;
 
-use crate::{
-    composition, domain::entity_control::EntityChange, engine::types::MAX_GENTITIES,
-    python::prelude::*,
-};
+use crate::composition;
+use crate::domain::entity_control::EntityChange;
+use crate::engine::types::MAX_GENTITIES;
+use crate::python::prelude::*;
 
 fn determine_item_id(item: &Bound<PyAny>) -> PyResult<i32> {
     match item.extract::<i32>() {
@@ -98,18 +98,15 @@ pub(crate) fn pyshinqlx_replace_items(
 #[cfg(test)]
 mod replace_items_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::{
-        exceptions::PyValueError,
-        types::{PyInt, PyString, PyTuple},
-    };
+    use pyo3::exceptions::PyValueError;
+    use pyo3::types::{PyInt, PyString, PyTuple};
     use rstest::rstest;
 
-    use crate::{
-        domain::entities::ENTITY_TYPE_ITEM,
-        engine::types::MAX_GENTITIES,
-        python::{embed::pyshinqlx_replace_items, prelude::*},
-        test_prelude::*,
-    };
+    use crate::domain::entities::ENTITY_TYPE_ITEM;
+    use crate::engine::types::MAX_GENTITIES;
+    use crate::python::embed::pyshinqlx_replace_items;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     fn item_names() -> Vec<&'static str> {
         let mut names = vec!["available_classname"; 42];

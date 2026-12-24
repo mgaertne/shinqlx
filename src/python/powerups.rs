@@ -61,10 +61,9 @@ mod powerups_tests {
     use rstest::rstest;
     use tap::Conv;
 
-    use crate::{
-        python::{Powerups, prelude::*},
-        test_prelude::{serial, *},
-    };
+    use crate::python::Powerups;
+    use crate::python::prelude::*;
+    use crate::test_prelude::{serial, *};
 
     #[test]
     fn powerups_from_integer_array() {

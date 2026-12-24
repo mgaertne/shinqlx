@@ -1,22 +1,16 @@
 use alloc::borrow::Cow;
-use core::{
-    borrow::BorrowMut,
-    ffi::{CStr, c_float},
-    hint::cold_path,
-    ptr,
-    ptr::NonNull,
-};
+use core::borrow::BorrowMut;
+use core::ffi::{CStr, c_float};
+use core::hint::cold_path;
+use core::ptr;
+use core::ptr::NonNull;
 
 use tap::TapOptional;
 
-use crate::{
-    MAIN_ENGINE,
-    engine::{
-        GameAddEvent, TryLaunchItem,
-        types::{entity_event_t, gitem_t},
-    },
-    prelude::*,
-};
+use crate::MAIN_ENGINE;
+use crate::engine::types::{entity_event_t, gitem_t};
+use crate::engine::{GameAddEvent, TryLaunchItem};
+use crate::prelude::*;
 
 /// Handle to an entry of the item list of the game module. Several handles may name the same item, so references
 /// into it are only borrowed for a single access.
@@ -184,17 +178,16 @@ mockall::mock! {
 
 #[cfg(test)]
 mod game_item_tests {
-    use core::{borrow::BorrowMut, mem, ptr};
+    use core::borrow::BorrowMut;
+    use core::{mem, ptr};
 
     use mockall::predicate;
     use pretty_assertions::assert_eq;
 
     use super::GameItem;
-    use crate::{
-        engine::types::{GItemBuilder, entity_event_t, gentity_t, gitem_t, vec3_t},
-        prelude::*,
-        test_prelude::*,
-    };
+    use crate::engine::types::{GItemBuilder, entity_event_t, gentity_t, gitem_t, vec3_t};
+    use crate::prelude::*;
+    use crate::test_prelude::*;
 
     #[test]
     fn game_item_from_null_pointer() {

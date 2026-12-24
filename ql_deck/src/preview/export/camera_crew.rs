@@ -1,19 +1,19 @@
 //! Draws the pictures of a video beside the window and reads them back.
 
-use alloc::{format, vec::Vec};
+use alloc::format;
+use alloc::vec::Vec;
 use std::sync::mpsc;
 
-use eframe::{egui, egui_wgpu, egui_wgpu::RenderState, wgpu};
+use eframe::egui_wgpu::RenderState;
+use eframe::{egui, egui_wgpu, wgpu};
 
 use super::ExportError;
-use crate::preview::{
-    captions,
-    load::Loaded,
-    portrait::Portrait,
-    renderer::{COLOR, Canvas, Picture, Renderer, World},
-    talk::Talk,
-    viewer::Viewer,
-};
+use crate::preview::captions;
+use crate::preview::load::Loaded;
+use crate::preview::portrait::Portrait;
+use crate::preview::renderer::{COLOR, Canvas, Picture, Renderer, World};
+use crate::preview::talk::Talk;
+use crate::preview::viewer::Viewer;
 
 /// The height the names and numbers are laid out for.
 const LAID_OUT: f32 = 720.0;

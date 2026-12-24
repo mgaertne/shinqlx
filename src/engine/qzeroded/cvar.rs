@@ -1,27 +1,22 @@
 use alloc::ffi::CString;
-use core::{
-    ffi::{CStr, c_char, c_int},
-    hint::cold_path,
-    ptr,
-    ptr::NonNull,
-};
+use core::ffi::{CStr, c_char, c_int};
+use core::hint::cold_path;
+use core::ptr;
+use core::ptr::NonNull;
 
 use detour::TypedDetour;
 #[cfg(target_os = "linux")]
 use {crate::engine::modules::CodeSegment, crate::engine::symbols::try_find_static_function};
 
+use crate::MAIN_ENGINE;
+use crate::domain::EngineUnavailable;
+use crate::domain::cvar::CvarStore;
+use crate::engine::patterns::{EngineFunction, QuakeLiveSymbol};
+use crate::engine::types::{cvar_t, qboolean};
+use crate::engine::{InitError, QuakeLiveEngine, QuakeLiveEngineError};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
-use crate::{
-    MAIN_ENGINE,
-    domain::{EngineUnavailable, cvar::CvarStore},
-    engine::{
-        InitError, QuakeLiveEngine, QuakeLiveEngineError,
-        patterns::{EngineFunction, QuakeLiveSymbol},
-        types::{cvar_t, qboolean},
-    },
-    prelude::QuakeLiveEngine as MainEngine,
-};
+use crate::prelude::QuakeLiveEngine as MainEngine;
 
 /// Handle to a cvar of the engine.
 #[derive(Debug, PartialEq)]
@@ -148,10 +143,8 @@ mod engine_cvars_tests {
     use pretty_assertions::assert_eq;
 
     use super::{CVar, CvarStore, EngineCvars, EngineUnavailable};
-    use crate::{
-        engine::types::{CVarBuilder, cvar_flags, cvar_t},
-        test_prelude::*,
-    };
+    use crate::engine::types::{CVarBuilder, cvar_flags, cvar_t};
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]
@@ -270,12 +263,14 @@ mod engine_cvars_tests {
 
 #[cfg(test)]
 mod find_cvar_quake_live_engine_tests {
-    use core::{borrow::BorrowMut, ffi::CStr, ptr};
+    use core::borrow::BorrowMut;
+    use core::ffi::CStr;
+    use core::ptr;
 
-    use super::{
-        FindCVar, QuakeLiveEngine, mock_quake_functions::Cvar_FindVar_context, test_helpers,
-    };
-    use crate::{engine::types::CVarBuilder, test_prelude::serial};
+    use super::mock_quake_functions::Cvar_FindVar_context;
+    use super::{FindCVar, QuakeLiveEngine, test_helpers};
+    use crate::engine::types::CVarBuilder;
+    use crate::test_prelude::serial;
 
     #[test]
     fn find_cvar_with_no_original_func() {
@@ -359,16 +354,14 @@ impl<T: AsRef<str>, U: AsRef<str>, V: Into<c_int>> GetCVar<T, U, V> for QuakeLiv
 
 #[cfg(test)]
 mod get_cvar_quake_live_engine_tests {
-    use core::{
-        borrow::BorrowMut,
-        ffi::{CStr, c_int},
-    };
+    use core::borrow::BorrowMut;
+    use core::ffi::{CStr, c_int};
 
-    use super::{GetCVar, QuakeLiveEngine, mock_quake_functions::Cvar_Get_context, test_helpers};
-    use crate::{
-        engine::types::{CVarBuilder, cvar_flags::CVAR_CHEAT},
-        test_prelude::serial,
-    };
+    use super::mock_quake_functions::Cvar_Get_context;
+    use super::{GetCVar, QuakeLiveEngine, test_helpers};
+    use crate::engine::types::CVarBuilder;
+    use crate::engine::types::cvar_flags::CVAR_CHEAT;
+    use crate::test_prelude::serial;
 
     #[test]
     fn get_cvar_with_no_original_function_set() {
@@ -531,12 +524,13 @@ impl<T: AsRef<str>, U: AsRef<str>, V: Into<qboolean>> SetCVarForced<T, U, V> for
 
 #[cfg(test)]
 mod set_cvar_forced_quake_live_engine_tests {
-    use core::{borrow::BorrowMut, ffi::CStr};
+    use core::borrow::BorrowMut;
+    use core::ffi::CStr;
 
-    use super::{
-        QuakeLiveEngine, SetCVarForced, mock_quake_functions::Cvar_Set2_context, test_helpers,
-    };
-    use crate::{engine::types::CVarBuilder, test_prelude::serial};
+    use super::mock_quake_functions::Cvar_Set2_context;
+    use super::{QuakeLiveEngine, SetCVarForced, test_helpers};
+    use crate::engine::types::CVarBuilder;
+    use crate::test_prelude::serial;
 
     #[test]
     fn set_cvar_forced_with_no_original_function_set() {
@@ -625,18 +619,14 @@ impl<T: AsRef<str>, U: AsRef<str>, V: AsRef<str>, W: AsRef<str>, X: Into<c_int>>
 
 #[cfg(test)]
 mod set_cvar_limit_quake_live_engine_tests {
-    use core::{
-        borrow::BorrowMut,
-        ffi::{CStr, c_int},
-    };
+    use core::borrow::BorrowMut;
+    use core::ffi::{CStr, c_int};
 
-    use super::{
-        QuakeLiveEngine, SetCVarLimit, mock_quake_functions::Cvar_GetLimit_context, test_helpers,
-    };
-    use crate::{
-        engine::types::{CVarBuilder, cvar_flags::CVAR_CHEAT},
-        test_prelude::serial,
-    };
+    use super::mock_quake_functions::Cvar_GetLimit_context;
+    use super::{QuakeLiveEngine, SetCVarLimit, test_helpers};
+    use crate::engine::types::CVarBuilder;
+    use crate::engine::types::cvar_flags::CVAR_CHEAT;
+    use crate::test_prelude::serial;
 
     #[test]
     fn set_cvar_limit_with_no_original_function_set() {
@@ -903,21 +893,14 @@ impl QuakeLiveEngine {
 
 #[cfg(test)]
 mod table_accessor_tests {
-    use core::{
-        ffi::{c_char, c_int},
-        ptr,
-    };
+    use core::ffi::{c_char, c_int};
+    use core::ptr;
 
-    use crate::{
-        engine::{
-            QuakeLiveEngine,
-            mock_quake_functions::{Cvar_FindVar, Cvar_Get, Cvar_GetLimit, Cvar_Set2},
-            patterns::EngineFunction,
-            test_helpers,
-            types::{cvar_t, qboolean},
-        },
-        prelude::InitError,
-    };
+    use crate::engine::mock_quake_functions::{Cvar_FindVar, Cvar_Get, Cvar_GetLimit, Cvar_Set2};
+    use crate::engine::patterns::EngineFunction;
+    use crate::engine::types::{cvar_t, qboolean};
+    use crate::engine::{QuakeLiveEngine, test_helpers};
+    use crate::prelude::InitError;
 
     #[test]
     fn cvar_findvar_orig_when_no_function_set() {
@@ -1034,17 +1017,14 @@ mod table_accessor_tests {
 
 #[cfg(test)]
 mod cvar_tests {
-    use core::{borrow::BorrowMut, ptr};
+    use core::borrow::BorrowMut;
+    use core::ptr;
 
     use pretty_assertions::assert_eq;
 
-    use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, cvar_t},
-        },
-        prelude::*,
-    };
+    use crate::engine::CVar;
+    use crate::engine::types::{CVarBuilder, cvar_t};
+    use crate::prelude::*;
 
     #[test]
     fn cvar_try_from_null_results_in_error() {

@@ -4,20 +4,14 @@ use alloc::vec::Vec;
 
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
-use ql_sqx::{
-    Team, Weapon,
-    scene::{Blast, Player, RailTrail, Scene, Shot},
-};
+use ql_sqx::scene::{Blast, Player, RailTrail, Scene, Shot};
+use ql_sqx::{Team, Weapon};
 
-use super::{
-    camera::{self, View},
-    figures::Dresser,
-    wardrobe::Figures,
-};
-use crate::{
-    map::{Geometry, Walls},
-    model::Library,
-};
+use super::camera::{self, View};
+use super::figures::Dresser;
+use super::wardrobe::Figures;
+use crate::map::{Geometry, Walls};
+use crate::model::Library;
 
 /// A corner as the graphics card takes it. Without a normal it is not shaded.
 #[repr(C)]

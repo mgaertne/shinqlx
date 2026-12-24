@@ -1,39 +1,38 @@
 //! The whole preview and its videos with an invented recording and an invented game. The tests that
 //! draw with a graphics card are left out where there is none.
 
-use alloc::{collections::BTreeMap, rc::Rc, string::String, sync::Arc, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::rc::Rc;
+use alloc::string::String;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::time::Duration;
-use std::{
-    fs,
-    io::Cursor,
-    path::{Path, PathBuf},
-    thread,
-};
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+use std::{fs, thread};
 
-use eframe::{egui, egui_wgpu::RenderState};
+use eframe::egui;
+use eframe::egui_wgpu::RenderState;
+use egui_kittest::Harness;
 #[cfg(unix)]
 use egui_kittest::kittest::NodeT;
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::kittest::Queryable;
 use pretty_assertions::assert_eq;
 use tempfile::TempDir;
 
-use super::{
-    Preferences,
-    export::camera_crew::CameraCrew,
-    hud::Style,
-    load::{self, Loaded, Note, Noted, PreviewRequest},
-    panel::Surroundings,
-    places::MapPlaces,
-    screen::Screen,
-    stage::Stage,
-    viewer::Camera,
-};
-use crate::{
-    demos::{LocalFolder, RecordingSource},
-    dialogs::FolderPicker,
-    map::{self, AssetSource, MapError, MapName, MapSource},
-    model,
-};
+use super::Preferences;
+use super::export::camera_crew::CameraCrew;
+use super::hud::Style;
+use super::load::{self, Loaded, Note, Noted, PreviewRequest};
+use super::panel::Surroundings;
+use super::places::MapPlaces;
+use super::screen::Screen;
+use super::stage::Stage;
+use super::viewer::Camera;
+use crate::demos::{LocalFolder, RecordingSource};
+use crate::dialogs::FolderPicker;
+use crate::map::{self, AssetSource, MapError, MapName, MapSource};
+use crate::model;
 
 const RECORDING: &[u8] = include_bytes!("../../../ql_sqx/testdata/arena.dm_sqx");
 const SIDECAR: &str = r#"{

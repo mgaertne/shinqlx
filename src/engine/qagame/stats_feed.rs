@@ -114,10 +114,8 @@ pub(crate) use linux::{forget_writer, install};
 #[cfg(all(target_os = "linux", not(test)))]
 mod linux {
     use alloc::ffi::CString;
-    use core::{
-        ffi::{CStr, c_char, c_int, c_void},
-        hint::cold_path,
-    };
+    use core::ffi::{CStr, c_char, c_int, c_void};
+    use core::hint::cold_path;
     use std::sync::OnceLock;
 
     use arc_swap::ArcSwapOption;
@@ -353,7 +351,8 @@ mod stats_feed_tests {
     use pretty_assertions::assert_eq;
 
     use super::{MATCH_REPORT, locate_import, queue_message, socket_message, take_pending};
-    use crate::{python::string_enums::StatsType, test_prelude::*};
+    use crate::python::string_enums::StatsType;
+    use crate::test_prelude::*;
 
     #[test]
     fn the_match_report_is_named_like_its_stats_type() {

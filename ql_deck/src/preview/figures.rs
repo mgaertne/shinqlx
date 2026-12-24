@@ -3,16 +3,12 @@
 use core::time::Duration;
 
 use glam::{Affine3A, Mat3, Vec3};
-use ql_sqx::{
-    Team, Weapon,
-    scene::{Animation, Effect, Item, Missile, Player, Scene},
-};
+use ql_sqx::scene::{Animation, Effect, Item, Missile, Player, Scene};
+use ql_sqx::{Team, Weapon};
 
-use super::{
-    camera::{self, View},
-    mesh::{self, Corner, Shapes},
-    wardrobe::{Figures, Picture, Textured},
-};
+use super::camera::{self, View};
+use super::mesh::{self, Corner, Shapes};
+use super::wardrobe::{Figures, Picture, Textured};
 use crate::model::{
     Appearance, Corner as ModelCorner, Cover, Library, Motion, Muzzle, Part, Projectile, Stance,
 };
@@ -243,21 +239,17 @@ impl Dresser<'_> {
 
 #[cfg(test)]
 mod figures_tests {
-    use alloc::{
-        collections::{BTreeMap, BTreeSet},
-        string::String,
-        vec::Vec,
-    };
+    use alloc::collections::{BTreeMap, BTreeSet};
+    use alloc::string::String;
+    use alloc::vec::Vec;
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use super::*;
-    use crate::{
-        map::{AssetSource, MapError},
-        model,
-        preview::test_scenes,
-    };
+    use crate::map::{AssetSource, MapError};
+    use crate::model;
+    use crate::preview::test_scenes;
 
     /// A game whose only player model is made of one triangle for each half.
     struct Invented;

@@ -1,4 +1,5 @@
-use crate::{python, python::prelude::*};
+use crate::python;
+use crate::python::prelude::*;
 
 /// Gets a configstring.
 #[pyfunction]
@@ -13,11 +14,10 @@ mod get_configstring_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        engine::types::MAX_CONFIGSTRINGS,
-        python::{embed::pyshinqlx_get_configstring, prelude::*},
-        test_prelude::*,
-    };
+    use crate::engine::types::MAX_CONFIGSTRINGS;
+    use crate::python::embed::pyshinqlx_get_configstring;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

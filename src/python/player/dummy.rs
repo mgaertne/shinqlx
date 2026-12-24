@@ -1,18 +1,14 @@
 use core::hint::cold_path;
 
-use pyo3::{
-    exceptions::{PyAttributeError, PyEnvironmentError, PyNotImplementedError},
-    types::PyDict,
-};
+use pyo3::exceptions::{PyAttributeError, PyEnvironmentError, PyNotImplementedError};
+use pyo3::types::PyDict;
 
-use super::{
-    super::{CONSOLE_CHANNEL, owner},
-    Player,
-};
-use crate::{
-    engine::types::{clientState_t, privileges_t, team_t},
-    python::{ConsoleChannel, PlayerInfo, channels::AbstractChannelMethods, prelude::*},
-};
+use super::super::{CONSOLE_CHANNEL, owner};
+use super::Player;
+use crate::engine::types::{clientState_t, privileges_t, team_t};
+use crate::python::channels::AbstractChannelMethods;
+use crate::python::prelude::*;
+use crate::python::{ConsoleChannel, PlayerInfo};
 
 static _DUMMY_USERINFO: &str = r#"
 \ui_singlePlayerActive\0
@@ -156,10 +152,8 @@ mod pyshinqlx_abstract_dummy_player_tests {
     use rstest::rstest;
 
     use super::{AbstractDummyPlayer, AbstractDummyPlayerMethods};
-    use crate::{
-        python::prelude::*,
-        test_prelude::{serial, *},
-    };
+    use crate::python::prelude::*;
+    use crate::test_prelude::{serial, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -431,10 +425,9 @@ mod pyshinqlx_rcon_dummy_player_tests {
     use rstest::rstest;
 
     use super::{RconDummyPlayer, RconDummyPlayerMethods};
-    use crate::{
-        python::{CONSOLE_CHANNEL, ConsoleChannel, PlayerMethods, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::prelude::*;
+    use crate::python::{CONSOLE_CHANNEL, ConsoleChannel, PlayerMethods};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

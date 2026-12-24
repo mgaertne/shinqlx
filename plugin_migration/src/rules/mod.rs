@@ -22,7 +22,8 @@ pub(crate) use redis_keywords::RedisKeywords;
 pub(crate) use slay_with_mod::SlayWithMod;
 pub(crate) use team_chat_channels::TeamChatChannels;
 
-use crate::{edit::Edit, source::Source};
+use crate::edit::Edit;
+use crate::source::Source;
 
 /// A remark about a place in a plugin that a rule could not migrate on its own.
 #[derive(Debug, Clone, PartialEq, Eq)]

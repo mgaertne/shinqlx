@@ -10,14 +10,13 @@ pub mod stats_format;
 use core::time::Duration;
 use std::io::{IsTerminal, stdout};
 
+use arzmq::context::Context;
+use arzmq::prelude::{ContextBuilder, MonitorFlags, MonitorSocketEvent};
 pub use arzmq::{ZmqError, ZmqResult};
-use arzmq::{
-    context::Context,
-    prelude::{ContextBuilder, MonitorFlags, MonitorSocketEvent},
-};
 use clap::ValueEnum;
 use jiff::ZonedDateTime;
-use tokio::sync::mpsc::{UnboundedSender, error::SendError};
+use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::error::SendError;
 use tokio_util::sync::CancellationToken;
 
 /// One poll per server frame at 40 frames per second keeps the output close to real time without a busy loop.

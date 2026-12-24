@@ -1,9 +1,8 @@
 use pyo3::intern;
 
-use crate::{
-    python,
-    python::{Player, PlayerMethods, prelude::*},
-};
+use crate::python;
+use crate::python::prelude::*;
+use crate::python::{Player, PlayerMethods};
 
 pub(super) fn update_player(
     database: &Bound<'_, PyAny>,

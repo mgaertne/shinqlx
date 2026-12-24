@@ -1,4 +1,5 @@
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// Sets a cvar if no cvar is already set.
 #[pyfunction]
@@ -29,19 +30,16 @@ pub(crate) fn set_cvar_once(py: Python<'_>, name: &str, value: &str, flags: i32)
 #[cfg(test)]
 mod set_cvar_once_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::{
-        exceptions::PyEnvironmentError,
-        types::{PyDict, PyInt, PyString},
-        wrap_pyfunction,
-    };
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::types::{PyDict, PyInt, PyString};
+    use pyo3::wrap_pyfunction;
     use rstest::rstest;
 
-    use crate::{
-        composition,
-        engine::types::cvar_flags,
-        python::{embed::pyshinqlx_set_cvar_once, prelude::*},
-        test_prelude::*,
-    };
+    use crate::composition;
+    use crate::engine::types::cvar_flags;
+    use crate::python::embed::pyshinqlx_set_cvar_once;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

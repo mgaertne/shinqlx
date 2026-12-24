@@ -1,6 +1,8 @@
 //! The visible surfaces of a BSP file of the Quake 3 family (`IBSP`, version 46 or 47).
 
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::ops::Range;
 
 use derive_more::Display;

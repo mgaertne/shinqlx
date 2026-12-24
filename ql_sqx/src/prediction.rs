@@ -1,10 +1,8 @@
 //! The game derives the entity of a player from the player state, so recordings only carry where the
 //! entity differs from that derivation.
 
-use super::{
-    fields,
-    state::{self, EntityState, PlayerState},
-};
+use super::fields;
+use super::state::{self, EntityState, PlayerState};
 
 /// Float fields the game truncates to whole numbers, as entity and player field.
 const TRUNCATED: [(usize, usize); 8] = [

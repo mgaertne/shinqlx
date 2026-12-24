@@ -40,7 +40,8 @@ pub(crate) trait Entities: Send + Sync {
 
 #[cfg(test)]
 pub(crate) mod memory {
-    use alloc::{collections::BTreeMap, sync::Arc};
+    use alloc::collections::BTreeMap;
+    use alloc::sync::Arc;
 
     use parking_lot::Mutex;
 
@@ -139,7 +140,8 @@ pub(crate) mod memory {
 mod memory_entities_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{ENTITY_TYPE_ITEM, Entities, memory::MemoryEntities};
+    use super::memory::MemoryEntities;
+    use super::{ENTITY_TYPE_ITEM, Entities};
 
     #[test]
     fn the_limit_is_one_above_the_highest_entity() {

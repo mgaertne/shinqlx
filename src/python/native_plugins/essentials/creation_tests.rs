@@ -5,20 +5,15 @@ use pyo3::intern;
 use rstest::rstest;
 
 use super::{Essentials, create};
-use crate::{
-    python::{
-        COMMANDS, EVENT_DISPATCHERS,
-        commands::CommandInvoker,
-        events::{
-            CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-            PlayerConnectDispatcher, PlayerDisconnectDispatcher, VoteCalledDispatcher,
-        },
-        prelude::*,
-        pyshinqlx_setup_fixture::pyshinqlx_setup,
-        pyshinqlx_test_support,
-    },
-    test_prelude::*,
+use crate::python::commands::CommandInvoker;
+use crate::python::events::{
+    CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+    PlayerConnectDispatcher, PlayerDisconnectDispatcher, VoteCalledDispatcher,
 };
+use crate::python::prelude::*;
+use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+use crate::python::{COMMANDS, EVENT_DISPATCHERS, pyshinqlx_test_support};
+use crate::test_prelude::*;
 
 const KNOWN_CVARS: [(&str, &CStr); 6] = [
     ("zmq_stats_enable", c"0"),

@@ -1,27 +1,27 @@
 //! Reads what a preview shows.
 
-use alloc::{format, string::String, sync::Arc, vec::Vec};
+use alloc::format;
+use alloc::string::String;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::time::Duration;
-use std::{fs::File, io, io::BufReader, path::PathBuf};
+use std::fs::File;
+use std::io;
+use std::io::BufReader;
+use std::path::PathBuf;
 
 use derive_more::Display;
-use ql_sqx::{
-    ArchiveError, ArchiveReader, Team,
-    scene::{Occurrence, Replay},
-};
+use ql_sqx::scene::{Occurrence, Replay};
+use ql_sqx::{ArchiveError, ArchiveReader, Team};
 
-use super::{
-    audio::{self, Announcer, Bank, Score},
-    figures,
-    icons::Icons,
-    maps::Place,
-};
-use crate::{
-    connections::SshTarget,
-    demos::{Recording, RecordingSource, SourceError},
-    map::{self, BspError, Geometry, MapError, MapName, Texture, Walls},
-    model::Library,
-};
+use super::audio::{self, Announcer, Bank, Score};
+use super::figures;
+use super::icons::Icons;
+use super::maps::Place;
+use crate::connections::SshTarget;
+use crate::demos::{Recording, RecordingSource, SourceError};
+use crate::map::{self, BspError, Geometry, MapError, MapName, Texture, Walls};
+use crate::model::Library;
 
 /// The recording a preview is asked for.
 #[derive(Clone)]

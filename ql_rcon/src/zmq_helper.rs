@@ -1,17 +1,14 @@
 use anyhow::Result;
-use ql_zmq::{
-    LinkEvent, LinkState, POLL_INTERVAL, Reconnect,
-    console::{CompletionStore, Completions, Dialogue, Typed},
-    sockets::MonitoredDealer,
-};
-use tokio::{
-    select,
-    sync::mpsc::{UnboundedReceiver, UnboundedSender},
-    time::{self, MissedTickBehavior},
-};
+use ql_zmq::console::{CompletionStore, Completions, Dialogue, Typed};
+use ql_zmq::sockets::MonitoredDealer;
+use ql_zmq::{LinkEvent, LinkState, POLL_INTERVAL, Reconnect};
+use tokio::select;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::time::{self, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
-use crate::{cmd_line::CommandLineOptions, line_editor};
+use crate::cmd_line::CommandLineOptions;
+use crate::line_editor;
 
 /// What the console needs from the connection to the server, so that the loop does not depend on ZMQ.
 trait Transport: Reconnect {
@@ -152,17 +149,13 @@ pub(crate) async fn run_zmq(
 mod zmq_helper_tests {
     use alloc::collections::VecDeque;
     use core::time::Duration;
-    use std::{
-        io,
-        path::PathBuf,
-        sync::{Mutex, MutexGuard},
-    };
+    use std::io;
+    use std::path::PathBuf;
+    use std::sync::{Mutex, MutexGuard};
 
     use arzmq::prelude::{ContextBuilder, RouterSocket, Socket};
-    use ql_zmq::{
-        ColorChoice, Timestamp, ZmqResult,
-        console::{Fetched, Learned},
-    };
+    use ql_zmq::console::{Fetched, Learned};
+    use ql_zmq::{ColorChoice, Timestamp, ZmqResult};
     use tokio::sync::mpsc;
 
     use super::*;

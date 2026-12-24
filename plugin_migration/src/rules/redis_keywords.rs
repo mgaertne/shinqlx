@@ -1,11 +1,9 @@
 use tree_sitter::Node;
 
 use super::{Rule, RuleOutput, Warning};
-use crate::{
-    edit::Edit,
-    source::{self, Source},
-    tree,
-};
+use crate::edit::Edit;
+use crate::source::{self, Source};
+use crate::tree;
 
 /// The redis wrapper of shinqlx takes `value`, `time`, `amount` and `count` by keyword only.
 pub(crate) struct RedisKeywords;
@@ -77,7 +75,9 @@ mod tests {
     use rstest::rstest;
 
     use super::RedisKeywords;
-    use crate::{edit, rules::Rule, source::Source};
+    use crate::edit;
+    use crate::rules::Rule;
+    use crate::source::Source;
 
     fn run(text: &str) -> (String, usize) {
         let source = Source::parse(text).expect("the test source is valid python");

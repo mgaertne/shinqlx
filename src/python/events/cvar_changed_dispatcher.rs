@@ -1,6 +1,7 @@
 use pyo3::types::PyTuple;
 
-use crate::python::{events_enum::EventName, prelude::*};
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// Event that goes off after the value of a cvar changed.
 #[pyclass(module = "_events", name = "CvarChangedDispatcher", extends = EventDispatcher, frozen)]
@@ -64,10 +65,10 @@ mod cvar_changed_dispatcher_tests {
     use rstest::rstest;
 
     use super::{CvarChangedDispatcher, CvarChangedDispatcherMethods};
-    use crate::{
-        python::{commands::CommandPriorities, events::EventDispatcherMethods, prelude::*},
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::EventDispatcherMethods;
+    use crate::python::prelude::*;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     fn with_zmq_stats_engine(test: impl FnOnce()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));

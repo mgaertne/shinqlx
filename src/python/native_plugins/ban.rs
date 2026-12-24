@@ -1,29 +1,26 @@
 use std::collections::HashMap;
 
 use parking_lot::Mutex;
-use pyo3::{
-    PyTraverseError,
-    exceptions::{PyKeyError, PyValueError},
-    gc::PyVisit,
-    intern,
-    types::PyDict,
-};
+use pyo3::exceptions::{PyKeyError, PyValueError};
+use pyo3::gc::PyVisit;
+use pyo3::types::PyDict;
+use pyo3::{PyTraverseError, intern};
 
+use super::departures::RecentDepartures;
+use super::target::{INVALID_CLIENT_ID, Resolution, Target};
+use super::timed_entries::Entry;
 use super::{
-    create_cvar, create_cvar_limit, cvar_flag, cvar_float, cvar_int,
-    departures::RecentDepartures,
-    name_search, register_command, register_hook, target,
-    target::{INVALID_CLIENT_ID, Resolution, Target},
-    timed_entries,
-    timed_entries::Entry,
+    create_cvar, create_cvar_limit, cvar_flag, cvar_float, cvar_int, name_search, register_command,
+    register_hook, target, timed_entries,
 };
-use crate::{
-    python,
-    python::{
-        AbstractChannel, GameMethods, NonexistentPlayerError, Player, PlayerMethods, Plugin,
-        commands::CommandPriorities, events_enum::EventName, player_key, plugin,
-        plugin::PluginMethods, prelude::*,
-    },
+use crate::python;
+use crate::python::commands::CommandPriorities;
+use crate::python::events_enum::EventName;
+use crate::python::plugin::PluginMethods;
+use crate::python::prelude::*;
+use crate::python::{
+    AbstractChannel, GameMethods, NonexistentPlayerError, Player, PlayerMethods, Plugin,
+    player_key, plugin,
 };
 
 const LEAVER_BAN_CVAR: &str = "qlx_leaverBan";
@@ -668,24 +665,20 @@ mod ban_tests {
     use super::{
         Ban, LeaveAction, ban_notice, bans_key, count_of, counter_key, leave_action, player_key,
     };
-    use crate::{
-        engine::types::{CS_SERVERINFO, team_t},
-        python::{
-            AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes,
-            native_plugins::{
-                test_support,
-                test_support::{FakeRedis, REDIS_2, REDIS_5, ServerCommands},
-                timed_entries,
-                timed_entries::Entry,
-            },
-            plugin::PluginMethods,
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::RestoredAttribute,
-        },
-        test_prelude::*,
+    use crate::engine::types::{CS_SERVERINFO, team_t};
+    use crate::python::native_plugins::test_support::{
+        FakeRedis, REDIS_2, REDIS_5, ServerCommands,
     };
+    use crate::python::native_plugins::timed_entries::Entry;
+    use crate::python::native_plugins::{test_support, timed_entries};
+    use crate::python::plugin::PluginMethods;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::python::{
+        AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, pyshinqlx_test_support,
+    };
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -2095,22 +2088,17 @@ mod ban_creation_tests {
     use rstest::rstest;
 
     use super::create;
-    use crate::{
-        python::{
-            COMMANDS, EVENT_DISPATCHERS, Plugin,
-            commands::CommandInvoker,
-            events::{
-                EventDispatcherManager, EventDispatcherManagerMethods, GameCountdownDispatcher,
-                GameEndDispatcher, GameStartDispatcher, PlayerConnectDispatcher,
-                PlayerDisconnectDispatcher, PlayerLoadedDispatcher, TeamSwitchDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::RestoredAttribute,
-        },
-        test_prelude::*,
+    use crate::python::commands::CommandInvoker;
+    use crate::python::events::{
+        EventDispatcherManager, EventDispatcherManagerMethods, GameCountdownDispatcher,
+        GameEndDispatcher, GameStartDispatcher, PlayerConnectDispatcher,
+        PlayerDisconnectDispatcher, PlayerLoadedDispatcher, TeamSwitchDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::python::{COMMANDS, EVENT_DISPATCHERS, Plugin, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

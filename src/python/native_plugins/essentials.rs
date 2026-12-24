@@ -2,20 +2,23 @@ use alloc::collections::VecDeque;
 use core::sync::atomic::AtomicI64;
 
 use parking_lot::Mutex;
-use pyo3::{PyTraverseError, gc::PyVisit, intern};
+use pyo3::gc::PyVisit;
+use pyo3::{PyTraverseError, intern};
 use rand::RngExt;
 
 use super::{
     create_cvar, create_cvar_limit, cvar_flag, register_client_command, register_command,
     register_hook, target, tell, timed_entries,
 };
-use crate::{
-    python,
-    python::{
-        AbstractChannel, Game, GameMethods, Player, PlayerMethods, Plugin,
-        commands::CommandPriorities, events_enum::EventName, handlers,
-        handlers::PrintRedirectorMethods, lock, plugin, plugin::PluginMethods, prelude::*, unlock,
-    },
+use crate::python;
+use crate::python::commands::CommandPriorities;
+use crate::python::events_enum::EventName;
+use crate::python::handlers::PrintRedirectorMethods;
+use crate::python::plugin::PluginMethods;
+use crate::python::prelude::*;
+use crate::python::{
+    AbstractChannel, Game, GameMethods, Player, PlayerMethods, Plugin, handlers, lock, plugin,
+    unlock,
 };
 
 mod bookkeeping;
@@ -25,11 +28,9 @@ mod reports;
 mod sounds;
 mod votes;
 
-use self::{
-    lookup::{Lookup, ReportTo},
-    mappool::Mappool,
-    sounds::SOUNDS_FLAG,
-};
+use self::lookup::{Lookup, ReportTo};
+use self::mappool::Mappool;
+use self::sounds::SOUNDS_FLAG;
 
 type PlaySound =
     fn(&Bound<'_, pyo3::types::PyType>, &str, Option<Bound<'_, Player>>) -> PyResult<bool>;

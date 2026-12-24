@@ -6,12 +6,10 @@ use core::ffi::{c_char, c_int};
 use super::PythonInitializationError;
 #[cfg(target_os = "linux")]
 use crate::engine::modules::CodeSegment;
+use crate::engine::types::{client_t, cvar_t, gentity_t, qboolean, trace_t, usercmd_t, vec3_t};
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
 use crate::engine::types::{msg_t, netadr_t};
-use crate::{
-    engine::types::{client_t, cvar_t, gentity_t, qboolean, trace_t, usercmd_t, vec3_t},
-    fixes::scoreboard_trim::Scoreboard,
-};
+use crate::fixes::scoreboard_trim::Scoreboard;
 
 /// Replacements and notifications for the engine, grouped like its function tables.
 pub(crate) struct EngineCallbacks {

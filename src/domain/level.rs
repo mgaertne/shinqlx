@@ -110,7 +110,8 @@ pub(crate) mod memory {
 mod memory_level_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Level, LevelCall, memory::MemoryLevel};
+    use super::memory::MemoryLevel;
+    use super::{Level, LevelCall};
 
     #[test]
     fn without_a_level_reads_are_empty_and_changes_do_nothing() {

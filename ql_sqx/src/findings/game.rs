@@ -1,16 +1,13 @@
 //! What the detectors need to know about the game while a recording is read.
 
-use alloc::{
-    collections::{BTreeMap, VecDeque},
-    vec::Vec,
-};
+use alloc::collections::{BTreeMap, VecDeque};
+use alloc::vec::Vec;
 use core::time::Duration;
 
 use super::Scope;
-use crate::{
-    Frame, Happening, PlayerState, Record, Stay, Team, Timeline, Warmup, fields, players::Presence,
-    writer::Event,
-};
+use crate::players::Presence;
+use crate::writer::Event;
+use crate::{Frame, Happening, PlayerState, Record, Stay, Team, Timeline, Warmup, fields};
 
 /// Frames kept to look back at where players were.
 const FRAMES_KEPT: usize = 16;

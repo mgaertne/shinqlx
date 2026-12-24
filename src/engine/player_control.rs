@@ -1,17 +1,13 @@
 use tap::{TapOptional, TryConv};
 
+use crate::MAIN_ENGINE;
+use crate::domain::player_control::{PlayerChange, PlayerControl, PlayerEvent};
+use crate::engine::types::{entity_event_t, voteState_t};
+use crate::engine::{GameAddEvent, GameClient, GameEntity};
 #[cfg(test)]
 use crate::hooks::mock_hooks::shinqlx_client_spawn;
 #[cfg(not(test))]
 use crate::hooks::shinqlx_client_spawn;
-use crate::{
-    MAIN_ENGINE,
-    domain::player_control::{PlayerChange, PlayerControl, PlayerEvent},
-    engine::{
-        GameAddEvent, GameClient, GameEntity,
-        types::{entity_event_t, voteState_t},
-    },
-};
 
 /// Adapter of the player control port: changes the entities and game clients of the running
 /// engine, looked up on each call.
@@ -153,11 +149,10 @@ mod engine_player_control_tests {
     use rstest::rstest;
 
     use super::{EnginePlayerControl, PlayerChange, PlayerControl, PlayerEvent};
-    use crate::{
-        engine::{MockGameClient, QuakeLiveEngineError, types::entity_event_t},
-        hooks::mock_hooks,
-        test_prelude::*,
-    };
+    use crate::engine::types::entity_event_t;
+    use crate::engine::{MockGameClient, QuakeLiveEngineError};
+    use crate::hooks::mock_hooks;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[serial]

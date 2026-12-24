@@ -7,24 +7,20 @@
 
 use core::sync::atomic::Ordering;
 
-use pyo3::{
-    append_to_inittab,
-    ffi::Py_IsInitialized,
-    intern,
-    types::{PyDict, PyInt, PyString, PyTuple},
-};
+use pyo3::ffi::Py_IsInitialized;
+use pyo3::types::{PyDict, PyInt, PyString, PyTuple};
+use pyo3::{append_to_inittab, intern};
 
+use super::events::{
+    ChatEventDispatcher, ClientCommandDispatcher, CommandDispatcher, ConsolePrintDispatcher,
+    DamageDispatcher, DeathDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+    EventDispatcherMethods, FrameEventDispatcher, KillDispatcher, RoundEndDispatcher,
+    ServerCommandDispatcher, SetConfigstringDispatcher, StatsDispatcher, VoteCalledDispatcher,
+    VoteDispatcher, VoteStartedDispatcher, dispatcher_debug_log as dispatcher_debug_log_impl,
+};
 use super::{
     EVENT_DISPATCHERS, MemberName, PYSHINQLX_INITIALIZED, PythonReturnCodes,
-    clean_text as clean_text_impl, decorators, dispatchers,
-    events::{
-        ChatEventDispatcher, ClientCommandDispatcher, CommandDispatcher, ConsolePrintDispatcher,
-        DamageDispatcher, DeathDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-        EventDispatcherMethods, FrameEventDispatcher, KillDispatcher, RoundEndDispatcher,
-        ServerCommandDispatcher, SetConfigstringDispatcher, StatsDispatcher, VoteCalledDispatcher,
-        VoteDispatcher, VoteStartedDispatcher, dispatcher_debug_log as dispatcher_debug_log_impl,
-    },
-    pyshinqlx_module, stats_listener,
+    clean_text as clean_text_impl, decorators, dispatchers, pyshinqlx_module, stats_listener,
 };
 use crate::python::prelude::*;
 

@@ -1,9 +1,7 @@
 //! Puts the voices of a video together into a wave file.
 
-use alloc::{
-    collections::{BTreeMap, VecDeque},
-    vec::Vec,
-};
+use alloc::collections::{BTreeMap, VecDeque};
+use alloc::vec::Vec;
 use std::io::{self, Write};
 
 use crate::preview::audio::{Loop, Voice};

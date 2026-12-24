@@ -1,13 +1,12 @@
 use rstest::rstest;
 
-use super::{Plugin, lookup, lookup::TargetLookup};
-use crate::{
-    python::{
-        PlayerList, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
-        pyshinqlx_test_support::default_test_player,
-    },
-    test_prelude::*,
-};
+use super::lookup::TargetLookup;
+use super::{Plugin, lookup};
+use crate::python::prelude::*;
+use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+use crate::python::pyshinqlx_test_support::default_test_player;
+use crate::python::{PlayerList, pyshinqlx_test_support};
+use crate::test_prelude::*;
 
 fn player_named<'py>(py: Python<'py>, id: i32, name: &str) -> Bound<'py, Player> {
     Bound::new(

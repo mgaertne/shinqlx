@@ -104,6 +104,8 @@ Changes since 0.9.2.
 * `tikv-jemallocator` is 0.8 (jemalloc 5.4). `detour` and `tikv-jemallocator` have an upper bound now, so that a new
   minor version is taken on purpose.
 * The CI tests QL Deck with the minimal versions of its dependencies too.
+* The imports are grouped per module (`imports_granularity = "Module"` in `.rustfmt.toml`) instead of per crate, so a
+  `use` names one module and no nested paths.
 
 ## 0.9.2 (2026-12-12)
 

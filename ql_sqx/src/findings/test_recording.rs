@@ -1,6 +1,9 @@
 //! Made-up recordings for the tests of the detectors.
 
-use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 
 use super::{Finding, FindingKind, Scope, Thresholds, find};
 use crate::{

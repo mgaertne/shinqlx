@@ -1,18 +1,16 @@
 //! What a console does with the lines that go to a server and come from it.
 
-use std::{io, path::PathBuf, time::Instant};
+use std::io;
+use std::path::PathBuf;
+use std::time::Instant;
 
-use crate::{
-    console::{
-        fetch::{Completions, FETCH_COMMANDS, FLAG_LEGEND, Feed, FetchState, Fetched},
-        guide::local_help,
-        learn::{Learned, Learner, explained},
-        replies::Replies,
-        session_files::{SessionFiles, remember, save_completions},
-        status::aligned,
-    },
-    sockets::trim_ql_msg,
-};
+use crate::console::fetch::{Completions, FETCH_COMMANDS, FLAG_LEGEND, Feed, FetchState, Fetched};
+use crate::console::guide::local_help;
+use crate::console::learn::{Learned, Learner, explained};
+use crate::console::replies::Replies;
+use crate::console::session_files::{SessionFiles, remember, save_completions};
+use crate::console::status::aligned;
+use crate::sockets::trim_ql_msg;
 
 /// Where what a console learns about a server is kept.
 pub trait CompletionStore {
@@ -139,14 +137,13 @@ fn kept(store: &impl CompletionStore, fetched: &Fetched) -> String {
 #[cfg(test)]
 mod dialogue_tests {
     use core::cell::RefCell;
-    use std::{io, path::PathBuf};
+    use std::io;
+    use std::path::PathBuf;
 
     use super::{CompletionStore, Dialogue, Typed, kept};
-    use crate::console::{
-        fetch::{Completions, FETCH_COMMANDS, FLAG_LEGEND, Fetched},
-        learn::Learned,
-        session_files::SessionFiles,
-    };
+    use crate::console::fetch::{Completions, FETCH_COMMANDS, FLAG_LEGEND, Fetched};
+    use crate::console::learn::Learned;
+    use crate::console::session_files::SessionFiles;
 
     #[derive(Default)]
     struct FakeStore {

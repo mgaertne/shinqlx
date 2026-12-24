@@ -117,10 +117,8 @@ pub(crate) mod memory {
 mod memory_scripting_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{
-        PythonInitializationError, Scripting,
-        memory::{MemoryScripting, ScriptingCall},
-    };
+    use super::memory::{MemoryScripting, ScriptingCall};
+    use super::{PythonInitializationError, Scripting};
 
     #[test]
     fn initializing_marks_the_scripting_as_initialized() {

@@ -1,10 +1,8 @@
 use derive_more::Display;
 
-use crate::{
-    composition,
-    engine::types::{clientState_t, team_t},
-    python::prelude::*,
-};
+use crate::composition;
+use crate::engine::types::{clientState_t, team_t};
+use crate::python::prelude::*;
 
 /// Information about a player, such as the name, the client ID and the SteamID.
 #[pyclass(
@@ -92,11 +90,10 @@ mod player_info_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::{
-        engine::types::{clientState_t, privileges_t, team_t},
-        python::{PlayerInfo, prelude::*},
-        test_prelude::*,
-    };
+    use crate::engine::types::{clientState_t, privileges_t, team_t};
+    use crate::python::PlayerInfo;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

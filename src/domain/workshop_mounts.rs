@@ -59,7 +59,8 @@ pub(crate) mod memory {
 mod memory_workshop_mounts_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{WorkshopMounts, memory::MemoryWorkshopMounts};
+    use super::WorkshopMounts;
+    use super::memory::MemoryWorkshopMounts;
 
     #[test]
     fn the_mounted_items_are_listed_in_order() {

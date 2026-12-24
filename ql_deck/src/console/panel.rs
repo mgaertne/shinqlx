@@ -1,27 +1,24 @@
 //! The tab of one connection.
 
-use alloc::{
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use core::time::Duration;
 
 use eframe::egui;
-use ql_zmq::{console::Completions, quake_colors, servers::Interface, stats_format::OutputFormat};
+use ql_zmq::console::Completions;
+use ql_zmq::quake_colors;
+use ql_zmq::servers::Interface;
+use ql_zmq::stats_format::OutputFormat;
 
-use super::{
-    colors,
-    history::History,
-    scrollback::{Origin, Row, Scrollback},
-    session::{Event, Role, Session},
-    suggestions::Suggestions,
-    talk::{Console, Request},
-};
-use crate::{
-    connections::{CompletionFiles, ZmqTarget},
-    shortcuts::{self, Action},
-};
+use super::colors;
+use super::history::History;
+use super::scrollback::{Origin, Row, Scrollback};
+use super::session::{Event, Role, Session};
+use super::suggestions::Suggestions;
+use super::talk::{Console, Request};
+use crate::connections::{CompletionFiles, ZmqTarget};
+use crate::shortcuts::{self, Action};
 
 const REPAINT_AFTER: Duration = Duration::from_millis(100);
 
@@ -432,13 +429,16 @@ fn parts_of(row: &Row) -> colors::Parts<'_> {
 
 #[cfg(test)]
 mod console_tests {
-    use std::{path::PathBuf, thread, time::Instant};
+    use std::path::PathBuf;
+    use std::thread;
+    use std::time::Instant;
 
     use arzmq::prelude::{
         ContextBuilder, Message, PublishSocket, Receiver, RecvFlags, RouterSocket, SendFlags,
         Sender, Socket,
     };
-    use egui_kittest::{Harness, kittest::Queryable};
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
     use pretty_assertions::assert_eq;
     use ql_zmq::console::SessionFiles;
 

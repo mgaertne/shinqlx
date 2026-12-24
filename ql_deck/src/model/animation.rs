@@ -1,6 +1,7 @@
 //! The animations of player models, as `animation.cfg` lists them.
 
-use alloc::{string::String, vec::Vec};
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
 
 /// The first animation of the legs alone, numbered as the game numbers them.

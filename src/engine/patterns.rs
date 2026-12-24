@@ -468,7 +468,8 @@ mod quake_live_function_tests {
         EngineFunction, FunctionPattern, GameFunction, QuakeLiveSymbol, SearchError, VmEntry,
         pattern_search, pattern_search_module,
     };
-    use crate::{engine::modules::CodeSegment, prelude::InitError};
+    use crate::engine::modules::CodeSegment;
+    use crate::prelude::InitError;
 
     const CMD_ARGC_BYTES: [u8; 7] = [0x8b, 0x05, 0x01, 0x02, 0x03, 0x04, 0xc3];
 

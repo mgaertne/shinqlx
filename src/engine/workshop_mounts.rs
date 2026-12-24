@@ -1,4 +1,5 @@
-use crate::{domain::workshop_mounts::WorkshopMounts, engine::qzeroded::fs::WorkshopTable};
+use crate::domain::workshop_mounts::WorkshopMounts;
+use crate::engine::qzeroded::fs::WorkshopTable;
 
 /// Adapter of the workshop mounts port: the table of the running engine, found once with a byte pattern.
 ///

@@ -5,11 +5,9 @@
 use tree_sitter::Node;
 
 use super::Conversion;
-use crate::{
-    rules::Warning,
-    source::{self, Source},
-    tree,
-};
+use crate::rules::Warning;
+use crate::source::{self, Source};
+use crate::tree;
 
 const PRIORITIES: [&str; 5] = ["lowest", "low", "normal", "high", "highest"];
 

@@ -18,12 +18,10 @@
 //! cluster. The engine already finds no route from such a start area, and the caches it creates for
 //! such a goal area carry no data, so nothing that worked is lost.
 
-use core::{
-    ffi::c_int,
-    hint::cold_path,
-    ptr,
-    sync::atomic::{AtomicBool, Ordering},
-};
+use core::ffi::c_int;
+use core::hint::cold_path;
+use core::ptr;
+use core::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use detour::TypedDetour;

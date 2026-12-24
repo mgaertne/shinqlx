@@ -1,9 +1,8 @@
 use super::validate_client_id;
-use crate::{
-    composition,
-    domain::player_control::PlayerChange,
-    python::{Vector3, prelude::*},
-};
+use crate::composition;
+use crate::domain::player_control::PlayerChange;
+use crate::python::Vector3;
+use crate::python::prelude::*;
 
 /// Sets a player's position vector.
 #[pyfunction]
@@ -30,10 +29,10 @@ mod set_position_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        python::{Vector3, embed::pyshinqlx_set_position, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::Vector3;
+    use crate::python::embed::pyshinqlx_set_position;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

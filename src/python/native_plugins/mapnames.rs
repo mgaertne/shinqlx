@@ -1,15 +1,16 @@
-use alloc::{collections::BTreeMap, sync::Arc};
+use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 
 use super::{register_hook, tell};
-use crate::{
-    engine::types::{CS_ROTATIONMAPS, CS_VOTE_STRING},
-    maps::{model::MapInfo, name, scan::Snapshot, store},
-    python,
-    python::{
-        Player, Plugin, PythonReturnCodes, commands::CommandPriorities, events_enum::EventName,
-        prelude::*,
-    },
-};
+use crate::engine::types::{CS_ROTATIONMAPS, CS_VOTE_STRING};
+use crate::maps::model::MapInfo;
+use crate::maps::scan::Snapshot;
+use crate::maps::{name, store};
+use crate::python;
+use crate::python::commands::CommandPriorities;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
+use crate::python::{Player, Plugin, PythonReturnCodes};
 
 const STOP_EVENT: i32 = PythonReturnCodes::RET_STOP_EVENT as i32;
 const MIN_PARTIAL_LENGTH: usize = 3;
@@ -335,11 +336,9 @@ mod mapnames_tests {
         Resolution, edit_distance, is_similar, map_vote_words, resolve, rotation_with_long_names,
         vote_string_with_long_name,
     };
-    use crate::maps::{
-        factory::Factory,
-        model::{FactoryInfo, MapInfo, WorldSpawn},
-        scan::Snapshot,
-    };
+    use crate::maps::factory::Factory;
+    use crate::maps::model::{FactoryInfo, MapInfo, WorldSpawn};
+    use crate::maps::scan::Snapshot;
 
     fn snapshot() -> Snapshot {
         let mut snapshot = Snapshot::default();
@@ -534,19 +533,14 @@ mod mapnames_creation_tests {
     use rstest::rstest;
 
     use super::create;
-    use crate::{
-        python::{
-            EVENT_DISPATCHERS,
-            events::{
-                ClientCommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                SetConfigstringDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-        },
-        test_prelude::*,
+    use crate::python::events::{
+        ClientCommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        SetConfigstringDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::{EVENT_DISPATCHERS, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

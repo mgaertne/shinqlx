@@ -1,19 +1,15 @@
-use std::{path::Path, sync::OnceLock};
+use std::path::Path;
+use std::sync::OnceLock;
 
 use log::LevelFilter;
-use log4rs::{
-    Config, Handle,
-    append::console::ConsoleAppender,
-    config::{Appender, Deserializers, Root},
-    filter::threshold::ThresholdFilter,
-};
+use log4rs::append::console::ConsoleAppender;
+use log4rs::config::{Appender, Deserializers, Root};
+use log4rs::filter::threshold::ThresholdFilter;
+use log4rs::{Config, Handle};
 
-use super::{
-    DottedPatternEncoder,
-    dotted_encoder::DottedPatternEncoderDeserializer,
-    log_file,
-    log_file::{LogFileDeserializer, LogFileSpec, RotationDefaults},
-};
+use super::dotted_encoder::DottedPatternEncoderDeserializer;
+use super::log_file::{LogFileDeserializer, LogFileSpec, RotationDefaults};
+use super::{DottedPatternEncoder, log_file};
 
 pub(super) const CONFIG_FILE_NAME: &str = "shinqlx_log.yml";
 const CONSOLE_PATTERN: &str = "[{t}.{K(func)}] {l}: {m}{n}";
@@ -115,7 +111,8 @@ pub(crate) fn finish_logging(directory: &Path, defaults: RotationDefaults) -> Ve
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, path::PathBuf};
+    use std::fs;
+    use std::path::PathBuf;
 
     use pretty_assertions::assert_eq;
     use serial_test::serial;

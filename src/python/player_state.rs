@@ -1,9 +1,8 @@
 use derive_more::Display;
 
-use crate::{
-    domain::players::PlayerStateView,
-    python::{Flight, Holdable, Powerups, Vector3, Weapons, prelude::*},
-};
+use crate::domain::players::PlayerStateView;
+use crate::python::prelude::*;
+use crate::python::{Flight, Holdable, Powerups, Vector3, Weapons};
 
 /// Information about a player's state in the game.
 #[pyclass(

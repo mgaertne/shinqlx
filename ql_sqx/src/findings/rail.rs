@@ -4,13 +4,12 @@
 //! between the frames around the time of the command. Hits whose firing command does not aim at
 //! the target in this model are left out, so that the model cannot make findings of its own.
 
-use alloc::{
-    collections::{BTreeMap, VecDeque},
-    vec::Vec,
-};
+use alloc::collections::{BTreeMap, VecDeque};
+use alloc::vec::Vec;
 use core::time::Duration;
 
-use super::{Finding, FindingKind, game::Game};
+use super::game::Game;
+use super::{Finding, FindingKind};
 use crate::{Damage, Input, MeansOfDeath, Shot, Weapon};
 
 /// Commands kept per client to look back from a shot.
@@ -188,10 +187,8 @@ mod rail_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::findings::{
-        FindingKind, Scope,
-        test_recording::{Script, find_in, kinds},
-    };
+    use crate::findings::test_recording::{Script, find_in, kinds};
+    use crate::findings::{FindingKind, Scope};
 
     /// A short of 360/65536 degrees for 30 degrees to the left.
     const AWAY: i32 = 5461;

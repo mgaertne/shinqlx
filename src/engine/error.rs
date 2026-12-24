@@ -1,4 +1,5 @@
-use core::{fmt::Debug, hint::cold_path};
+use core::fmt::Debug;
+use core::hint::cold_path;
 
 use log::error;
 

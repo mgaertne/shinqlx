@@ -1,6 +1,7 @@
 use derive_more::Display;
 
-use crate::{domain::players::PlayerStatsView, python::prelude::*};
+use crate::domain::players::PlayerStatsView;
+use crate::python::prelude::*;
 
 /// A player's score and some basic stats.
 #[pyclass(

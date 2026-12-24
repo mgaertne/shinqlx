@@ -5,11 +5,10 @@ use pyo3::types::{PyBool, PyString, PyTuple};
 use regex_lite::Regex;
 
 use super::dispatcher_debug_log;
-use crate::{
-    engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES},
-    python,
-    python::{events_enum::EventName, prelude::*},
-};
+use crate::engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES};
+use crate::python;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 static RE_VOTE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^(?P<cmd>[^ ]+)(?: "?(?P<args>.*?)"?)?$"#)
@@ -110,14 +109,12 @@ mod vote_ended_dispatcher_tests {
     use rstest::rstest;
 
     use super::{VoteEndedDispatcher, VoteEndedDispatcherMethods};
-    use crate::{
-        engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES},
-        python::{
-            PythonReturnCodes, commands::CommandPriorities, events::EventDispatcherMethods,
-            prelude::*, pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES};
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::EventDispatcherMethods;
+    use crate::python::prelude::*;
+    use crate::python::{PythonReturnCodes, pyshinqlx_test_support};
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

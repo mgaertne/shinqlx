@@ -2,7 +2,9 @@
 
 use alloc::collections::BTreeMap;
 
-use super::{block::Block, catalog, factory::Factory, gametype, name};
+use super::block::Block;
+use super::factory::Factory;
+use super::{catalog, gametype, name};
 use crate::gametypes::GameTypes;
 
 /// Where a file comes from.

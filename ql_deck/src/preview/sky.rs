@@ -1,6 +1,7 @@
 //! The box of the far away surroundings of a map, seen through its sky surfaces.
 
-use alloc::{borrow::Cow, vec::Vec};
+use alloc::borrow::Cow;
+use alloc::vec::Vec;
 
 use eframe::wgpu;
 use image::{RgbaImage, imageops};

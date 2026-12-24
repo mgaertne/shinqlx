@@ -1,26 +1,20 @@
 //! Maps of a server, kept on this machine.
 
-use alloc::{
-    boxed::Box,
-    collections::BTreeMap,
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use core::hash::{Hash, Hasher};
-use std::{
-    fs,
-    hash::DefaultHasher,
-    io::{self, Write},
-    path::{Path, PathBuf},
-};
+use std::fs;
+use std::hash::DefaultHasher;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 
 use tempfile::NamedTempFile;
 
-use crate::{
-    map::{AssetSource, MapError, MapName, MapSource},
-    ssh::{self, Remote},
-};
+use crate::map::{AssetSource, MapError, MapName, MapSource};
+use crate::ssh::{self, Remote};
 
 /// The directory of the server that is meant if none is given.
 pub(crate) const DEFAULT_GAME_DIRECTORY: &str = "qlds";
@@ -345,17 +339,17 @@ impl MapSource for Places {
 #[cfg(all(test, unix))]
 mod maps_tests {
     use alloc::sync::Arc;
-    use std::{process::Command, sync::Mutex};
+    use std::process::Command;
+    use std::sync::Mutex;
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use zip::{ZipWriter, write::SimpleFileOptions};
+    use zip::ZipWriter;
+    use zip::write::SimpleFileOptions;
 
     use super::*;
-    use crate::{
-        map::GameFolder,
-        ssh::{RemoteError, run},
-    };
+    use crate::map::GameFolder;
+    use crate::ssh::{RemoteError, run};
 
     /// Runs the commands in a shell of this machine and notes how much they print.
     #[derive(Clone)]

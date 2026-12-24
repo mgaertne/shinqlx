@@ -1,13 +1,18 @@
 //! Where the maps of a preview come from.
 
-use alloc::{boxed::Box, format, vec::Vec};
-use std::{io, path::PathBuf};
+use alloc::boxed::Box;
+use alloc::format;
+use alloc::vec::Vec;
+use std::io;
+use std::path::PathBuf;
 
 use directories::ProjectDirs;
 use ql_zmq::servers;
 
 use super::maps::{Place, Places, ServerMaps};
-use crate::{connections::SshTarget, map::GameFolder, ssh};
+use crate::connections::SshTarget;
+use crate::map::GameFolder;
+use crate::ssh;
 
 const FOLDER: &str = "maps";
 

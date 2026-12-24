@@ -1,16 +1,13 @@
 use core::hint::cold_path;
-use std::{
-    collections::HashMap,
-    sync::LazyLock,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::collections::HashMap;
+use std::sync::LazyLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use jiff::{Timestamp, tz::TimeZone};
-use pyo3::{
-    exceptions::{PyTypeError, PyValueError},
-    intern,
-    types::{IntoPyDict, PyDict, PyTuple},
-};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::intern;
+use pyo3::types::{IntoPyDict, PyDict, PyTuple};
 use regex_lite::Regex;
 
 use crate::python::prelude::*;

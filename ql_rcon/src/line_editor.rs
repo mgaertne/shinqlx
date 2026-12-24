@@ -1,18 +1,15 @@
-use alloc::{borrow::Cow, sync::Arc};
+use alloc::borrow::Cow;
+use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
-use std::{
-    collections::HashSet,
-    io::{self, Write},
-    path::PathBuf,
-    sync::{Mutex, mpsc::SyncSender},
-};
+use std::collections::HashSet;
+use std::io::{self, Write};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::mpsc::SyncSender;
 
 use anyhow::Result;
-use ql_zmq::{
-    ColorChoice, Timestamp,
-    console::{Knowledge, SessionFiles},
-    quake_colors,
-};
+use ql_zmq::console::{Knowledge, SessionFiles};
+use ql_zmq::{ColorChoice, Timestamp, quake_colors};
 use reedline::{
     ColumnarMenu, Completer, CompletionResult, DefaultHinter, Emacs, ExternalPrinter,
     FileBackedHistory, History, HistoryItem, KeyCode, KeyModifiers, MenuBuilder, Prompt,
@@ -20,10 +17,8 @@ use reedline::{
     SearchQuery, Signal, Span, Suggestion,
 };
 use termcolor::{Buffer, Color, ColorSpec, WriteColor};
-use tokio::{
-    sync::mpsc::{UnboundedReceiver, UnboundedSender},
-    task,
-};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::task;
 use tokio_util::sync::CancellationToken;
 
 use crate::cmd_line::CommandLineOptions;
@@ -358,7 +353,8 @@ fn read_input(
 #[cfg(test)]
 mod line_editor_tests {
     use alloc::collections::VecDeque;
-    use std::{fs, sync::mpsc as std_mpsc};
+    use std::fs;
+    use std::sync::mpsc as std_mpsc;
 
     use reedline::PromptHistorySearchStatus;
     use tokio::sync::mpsc;

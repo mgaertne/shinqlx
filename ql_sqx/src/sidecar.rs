@@ -1,13 +1,9 @@
 //! What is known about a recording without reading it: a `.json` file next to it.
 
-use alloc::{
-    string::{String, ToString},
-    vec::Vec,
-};
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -1,5 +1,7 @@
 use super::{Rule, RuleOutput};
-use crate::{edit::Edit, source::Source, tree};
+use crate::edit::Edit;
+use crate::source::Source;
+use crate::tree;
 
 /// `Player.slay_with_mod` calls its parameter `means_of_death`, the module function `mean_of_death`,
 /// both not `mod`, which is a reserved word in Rust.
@@ -46,7 +48,9 @@ mod tests {
     use rstest::rstest;
 
     use super::SlayWithMod;
-    use crate::{edit, rules::Rule, source::Source};
+    use crate::edit;
+    use crate::rules::Rule;
+    use crate::source::Source;
 
     fn run(text: &str) -> String {
         let source = Source::parse(text).expect("the test source is valid python");

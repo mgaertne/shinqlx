@@ -1,6 +1,8 @@
 //! What happens for a moment and can be seen or heard, like a shot or a step.
 
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
 
 use crate::{EntityKind, EntityState, Frame, PlayerState, Weapon};

@@ -1,10 +1,8 @@
 use tap::TryConv;
 
 use super::{GameEntity, GameItem};
-use crate::{
-    domain::entities::{Entities, EntityView},
-    engine::qagame::game_entity::entity_id_limit,
-};
+use crate::domain::entities::{Entities, EntityView};
+use crate::engine::qagame::game_entity::entity_id_limit;
 
 /// Adapter of the entities port: the entities of the running game, looked up on each call.
 #[derive(Debug, Default, Clone, Copy)]
@@ -52,11 +50,9 @@ mod engine_entities_tests {
     use pretty_assertions::assert_eq;
 
     use super::{EngineEntities, Entities};
-    use crate::{
-        domain::entities::{ENTITY_TYPE_ITEM, EntityView},
-        engine::types::{MAX_GENTITIES, entityType_t},
-        test_prelude::*,
-    };
+    use crate::domain::entities::{ENTITY_TYPE_ITEM, EntityView};
+    use crate::engine::types::{MAX_GENTITIES, entityType_t};
+    use crate::test_prelude::*;
 
     #[test]
     fn the_item_type_matches_the_engine() {

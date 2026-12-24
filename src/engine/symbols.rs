@@ -1,13 +1,13 @@
-use core::{fmt::Display, hint::cold_path, mem, ptr};
+use core::fmt::Display;
+use core::hint::cold_path;
+use core::{mem, ptr};
 
 use log::{debug, error};
 #[cfg(target_os = "linux")]
 use {crate::engine::modules::CodeSegment, crate::engine::patterns};
 
-use crate::engine::{
-    InitError,
-    patterns::{FunctionPattern, QuakeLiveSymbol},
-};
+use crate::engine::InitError;
+use crate::engine::patterns::{FunctionPattern, QuakeLiveSymbol};
 
 #[cfg(target_os = "linux")]
 /// # Safety
@@ -42,7 +42,9 @@ mod symbols_tests {
     use pretty_assertions::assert_eq;
 
     use super::{function_at, try_find_static_function};
-    use crate::engine::{InitError, modules::CodeSegment, patterns::EngineFunction};
+    use crate::engine::InitError;
+    use crate::engine::modules::CodeSegment;
+    use crate::engine::patterns::EngineFunction;
 
     const CMD_ARGC_BYTES: [u8; 7] = [0x8b, 0x05, 0x01, 0x02, 0x03, 0x04, 0xc3];
 

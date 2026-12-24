@@ -2,11 +2,11 @@ use alloc::collections::VecDeque;
 
 use parking_lot::Mutex;
 
-use super::{target::Candidate, without_trailing_color_reset};
-use crate::{
-    python,
-    python::{Player, PlayerMethods, prelude::*},
-};
+use super::target::Candidate;
+use super::without_trailing_color_reset;
+use crate::python;
+use crate::python::prelude::*;
+use crate::python::{Player, PlayerMethods};
 
 const REMEMBERED_DEPARTURES: usize = 20;
 
@@ -48,10 +48,9 @@ mod departures_tests {
     use rstest::rstest;
 
     use super::{REMEMBERED_DEPARTURES, RecentDepartures};
-    use crate::{
-        python::{native_plugins::test_support, pyshinqlx_setup_fixture::pyshinqlx_setup},
-        test_prelude::*,
-    };
+    use crate::python::native_plugins::test_support;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     fn found(departures: &RecentDepartures, text: &str) -> Vec<(i64, String)> {
         departures

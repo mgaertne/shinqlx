@@ -1,6 +1,8 @@
 use pyo3::types::{PyString, PyTuple};
 
-use crate::python::{Player, events_enum::EventName, prelude::*};
+use crate::python::Player;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// For when a player attempts to join a team.
 #[pyclass(module = "_events", name = "TeamSwitchAttemptDispatcher", extends = EventDispatcher, frozen)]
@@ -70,15 +72,10 @@ mod team_switch_attempt_dispatcher_tests {
     use rstest::rstest;
 
     use super::{TeamSwitchAttemptDispatcher, TeamSwitchAttemptDispatcherMethods};
-    use crate::{
-        python::{
-            Teams,
-            events::scenarios::{Scenario, assert_dispatch_outcome},
-            prelude::*,
-            pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::events::scenarios::{Scenario, assert_dispatch_outcome};
+    use crate::python::prelude::*;
+    use crate::python::{Teams, pyshinqlx_test_support};
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

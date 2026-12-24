@@ -4,13 +4,11 @@ use core::ffi::CStr;
 use pyo3::types::PyDict;
 use rstest::rstest;
 
-use crate::{
-    python::{
-        COMMANDS, Command, CommandInvoker, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup,
-        pyshinqlx_test_support, pyshinqlx_test_support::ReplacedGlobal,
-    },
-    test_prelude::*,
-};
+use crate::python::prelude::*;
+use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+use crate::python::pyshinqlx_test_support::ReplacedGlobal;
+use crate::python::{COMMANDS, Command, CommandInvoker, pyshinqlx_test_support};
+use crate::test_prelude::*;
 
 /// Runs `code` with `Command`, a plugin instance `plugin` and a command handler `handler`.
 fn run_with_plugin(code: &CStr) {

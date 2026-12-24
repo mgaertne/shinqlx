@@ -1,19 +1,15 @@
 //! The window in which a connection is chosen, typed in and saved.
 
-use alloc::{
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 
 use derive_more::Display;
 use eframe::egui;
 use ql_zmq::servers;
 
-use super::{
-    connections::{Connections, Kind, Origin, SshClient, SshTarget, Target, ZmqTarget},
-    preview::DEFAULT_GAME_DIRECTORY,
-};
+use super::connections::{Connections, Kind, Origin, SshClient, SshTarget, Target, ZmqTarget};
+use super::preview::DEFAULT_GAME_DIRECTORY;
 
 /// Why the fields do not describe a connection.
 #[derive(Debug, Display, PartialEq, Eq)]
@@ -521,7 +517,8 @@ fn connect_button(ui: &mut egui::Ui) -> bool {
 mod connect_tests {
     use std::fs;
 
-    use egui_kittest::{Harness, kittest::Queryable};
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 

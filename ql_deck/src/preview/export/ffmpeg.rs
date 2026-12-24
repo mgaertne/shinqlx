@@ -1,15 +1,16 @@
 //! Encodes pictures and sound with the program `ffmpeg`.
 
-use alloc::{format, string::String, vec::Vec};
-use std::{
-    ffi::OsString,
-    fs::File,
-    io::{self, Read, Seek, Write},
-    path::Path,
-    process::{Child, ChildStdin, Command, Stdio},
-};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use std::ffi::OsString;
+use std::fs::File;
+use std::io::{self, Read, Seek, Write};
+use std::path::Path;
+use std::process::{Child, ChildStdin, Command, Stdio};
 
-use super::{ExportError, plan::Quality};
+use super::ExportError;
+use super::plan::Quality;
 use crate::ssh;
 
 fn arguments(quality: Quality, sound: Option<&Path>, target: &Path) -> Vec<OsString> {

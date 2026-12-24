@@ -1,5 +1,7 @@
 use super::{Rule, RuleOutput};
-use crate::{edit::Edit, source::Source, stub, tree};
+use crate::edit::Edit;
+use crate::source::Source;
+use crate::{stub, tree};
 
 /// Replaces the event name strings in `add_hook` and `remove_hook` by the members of `Events`.
 pub(crate) struct EventNames;
@@ -46,7 +48,9 @@ mod tests {
     use rstest::rstest;
 
     use super::EventNames;
-    use crate::{edit, rules::Rule, source::Source};
+    use crate::edit;
+    use crate::rules::Rule;
+    use crate::source::Source;
 
     fn run(text: &str) -> String {
         let source = Source::parse(text).expect("the test source is valid python");

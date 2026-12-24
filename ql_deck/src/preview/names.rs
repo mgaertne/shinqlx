@@ -1,6 +1,7 @@
 //! Player names with the color codes the players gave them.
 
-use alloc::{sync::Arc, vec::Vec};
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 
 use eframe::egui;
 

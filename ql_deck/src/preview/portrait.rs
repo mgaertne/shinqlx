@@ -1,22 +1,18 @@
 //! What the picture of one moment holds, for the window as well as for a video.
 
-use alloc::{format, string::String};
+use alloc::format;
+use alloc::string::String;
 
 use eframe::egui;
 use glam::Vec3;
-use ql_sqx::{
-    Weapon,
-    scene::{Player, Scene},
-};
+use ql_sqx::Weapon;
+use ql_sqx::scene::{Player, Scene};
 
-use super::{
-    camera, hud,
-    load::Loaded,
-    mesh::{self, Drawing, Shapes},
-    names::{self, NameStyle},
-    pickups, scoreboard, team_status,
-    viewer::{Camera, Viewer},
-};
+use super::load::Loaded;
+use super::mesh::{self, Drawing, Shapes};
+use super::names::{self, NameStyle};
+use super::viewer::{Camera, Viewer};
+use super::{camera, hud, pickups, scoreboard, team_status};
 
 /// The height of the line about the followed player that stands in for a switched off display.
 const BELOW_THE_LINE: f32 = 36.0;

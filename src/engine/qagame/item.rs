@@ -1,25 +1,19 @@
-use core::{
-    hint::cold_path,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use core::hint::cold_path;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use arc_swap::ArcSwapOption;
 use detour::TypedDetour;
 use log::error;
 use tap::{TapFallible, TapOptional};
 
+use crate::engine::callbacks::ItemCallbacks;
+use crate::engine::patterns::GameFunction;
+use crate::engine::symbols::function_at;
+use crate::engine::types::{gentity_t, gitem_t, trace_t, vec3_t};
+use crate::engine::{InitError, QuakeLiveEngine, QuakeLiveEngineError};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
-use crate::{
-    engine::{
-        InitError, QuakeLiveEngine, QuakeLiveEngineError,
-        callbacks::ItemCallbacks,
-        patterns::GameFunction,
-        symbols::function_at,
-        types::{gentity_t, gitem_t, trace_t, vec3_t},
-    },
-    prelude::*,
-};
+use crate::prelude::*;
 
 pub(crate) trait TryLaunchItem<T: AsMut<gitem_t>> {
     fn try_launch_item(
@@ -46,21 +40,15 @@ impl<T: AsMut<gitem_t>> TryLaunchItem<T> for QuakeLiveEngine {
 
 #[cfg(test)]
 mod try_launch_item_quake_live_engine_tests {
-    use core::{borrow::BorrowMut, sync::atomic::Ordering};
+    use core::borrow::BorrowMut;
+    use core::sync::atomic::Ordering;
 
-    use super::{
-        QuakeLiveEngine, TryLaunchItem,
-        mock_quake_functions::{LaunchItem, LaunchItem_context},
-        test_helpers,
-    };
-    use crate::{
-        engine::{
-            patterns::GameFunction,
-            types::{GEntityBuilder, GItemBuilder, vec3_t},
-        },
-        prelude::{InitError, QuakeLiveEngineError},
-        test_prelude::{MockGameEntity, MockGameItem, serial},
-    };
+    use super::mock_quake_functions::{LaunchItem, LaunchItem_context};
+    use super::{QuakeLiveEngine, TryLaunchItem, test_helpers};
+    use crate::engine::patterns::GameFunction;
+    use crate::engine::types::{GEntityBuilder, GItemBuilder, vec3_t};
+    use crate::prelude::{InitError, QuakeLiveEngineError};
+    use crate::test_prelude::{MockGameEntity, MockGameItem, serial};
 
     #[test]
     fn try_launch_item_with_no_original_function_set() {
@@ -313,14 +301,10 @@ impl QuakeLiveEngine {
 mod vm_accessor_tests {
     use core::sync::atomic::Ordering;
 
-    use crate::{
-        engine::{
-            mock_quake_functions::{LaunchItem, Touch_Item},
-            patterns::GameFunction,
-            test_helpers,
-        },
-        prelude::InitError,
-    };
+    use crate::engine::mock_quake_functions::{LaunchItem, Touch_Item};
+    use crate::engine::patterns::GameFunction;
+    use crate::engine::test_helpers;
+    use crate::prelude::InitError;
 
     #[test]
     fn launch_item_orig_when_no_function_pointer_set() {

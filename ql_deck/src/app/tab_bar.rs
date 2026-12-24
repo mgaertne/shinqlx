@@ -1,6 +1,7 @@
 //! The row with the tabs, which can be dragged into another order.
 
-use alloc::{format, vec::Vec};
+use alloc::format;
+use alloc::vec::Vec;
 
 use eframe::egui;
 

@@ -1,8 +1,10 @@
 //! How the shader scripts move the corners of surfaces, `deformVertexes`.
 
-use alloc::{collections::BTreeSet, vec::Vec};
+use alloc::collections::BTreeSet;
+use alloc::vec::Vec;
 
-use super::{animation::Wave, geometry::Vertex};
+use super::animation::Wave;
+use super::geometry::Vertex;
 
 /// The most changes of the corners one material makes, like the game.
 pub const MOST_DEFORMS: usize = 3;

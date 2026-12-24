@@ -5,17 +5,17 @@ mod bank;
 mod cues;
 mod speaker;
 
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
 
 pub(super) use announcer::{Announcer, announcements};
 pub(super) use bank::Bank;
 pub(crate) use bank::Clip;
 use glam::Vec3;
-use ql_sqx::{
-    Weapon,
-    scene::{Hum, HumSource, Occurrence, Replay},
-};
+use ql_sqx::Weapon;
+use ql_sqx::scene::{Hum, HumSource, Occurrence, Replay};
 pub(crate) use speaker::{Silent, Speaker, SpeakerOpener, loudspeaker, silent};
 
 use super::camera::{self, View};

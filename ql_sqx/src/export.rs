@@ -1,19 +1,19 @@
 //! Turns the views of the players in a recording into demos.
 
-use alloc::{collections::BTreeMap, vec::Vec};
-use core::{ops::RangeInclusive, time::Duration};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
+use core::ops::RangeInclusive;
+use core::time::Duration;
 use std::io::{self, Read, Write};
 
 use derive_more::Display;
 
-use super::{
-    archive::{ArchiveError, ArchiveReader, Record},
-    capture::Frame,
-    clock::Clock,
-    players::{Presence, Stay},
-    recorder::{PovRecorder, RecordingError, RecordingStats},
-    writer::Event,
-};
+use super::archive::{ArchiveError, ArchiveReader, Record};
+use super::capture::Frame;
+use super::clock::Clock;
+use super::players::{Presence, Stay};
+use super::recorder::{PovRecorder, RecordingError, RecordingStats};
+use super::writer::Event;
 
 /// Why no demo can be exported.
 #[derive(Debug, Display)]
@@ -269,13 +269,11 @@ mod export_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::{
-        archive::ArchiveWriter,
-        capture::{CapturedEntity, Frame, Visibility},
-        file,
-        message::{Decoder, Operation},
-        state::{EntityState, PlayerState},
-    };
+    use crate::archive::ArchiveWriter;
+    use crate::capture::{CapturedEntity, Frame, Visibility};
+    use crate::file;
+    use crate::message::{Decoder, Operation};
+    use crate::state::{EntityState, PlayerState};
 
     fn frame(server_time: i32, clients: &[u8]) -> Event {
         let entity = |number: u16| {

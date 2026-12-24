@@ -1,6 +1,7 @@
 //! Who the view goes to while the followed player is dead, if it follows the killers.
 
-use alloc::{format, string::String, vec};
+use alloc::string::String;
+use alloc::{format, vec};
 use core::time::Duration;
 
 use ql_sqx::scene::{Marker, MarkerKind, Scene};
@@ -126,10 +127,12 @@ pub(super) fn stand_in(
 
 #[cfg(test)]
 mod follow_tests {
-    use alloc::{vec, vec::Vec};
+    use alloc::vec;
+    use alloc::vec::Vec;
 
     use pretty_assertions::assert_eq;
-    use ql_sqx::{Team, scene::Player};
+    use ql_sqx::Team;
+    use ql_sqx::scene::Player;
     use rstest::rstest;
 
     use super::*;

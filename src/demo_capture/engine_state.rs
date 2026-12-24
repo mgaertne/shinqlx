@@ -3,26 +3,20 @@
 use alloc::vec::Vec;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use ql_sqx::{CapturedEntity, Frame, Input, Shot, sidecar::PlayerEntry};
+use ql_sqx::sidecar::PlayerEntry;
+use ql_sqx::{CapturedEntity, Frame, Input, Shot};
 
-use super::{
-    catalog::Space,
-    convert,
-    convert::{Vitals, visibility},
-    lifecycle::{GameState, Observation},
+use super::catalog::Space;
+use super::convert;
+use super::convert::{Vitals, visibility};
+use super::lifecycle::{GameState, Observation};
+use crate::composition;
+use crate::engine::qagame::game_entity::entity_id_limit;
+use crate::engine::types::{
+    MAX_CONFIGSTRINGS, clientConnected_t, clientState_t, gentity_t, netadrtype_t, playerState_t,
 };
-use crate::{
-    composition,
-    engine::{
-        qagame::game_entity::entity_id_limit,
-        types::{
-            MAX_CONFIGSTRINGS, clientConnected_t, clientState_t, gentity_t, netadrtype_t,
-            playerState_t,
-        },
-    },
-    gametypes::GameTypes,
-    prelude::*,
-};
+use crate::gametypes::GameTypes;
+use crate::prelude::*;
 
 /// What players of arena games are armed with; recordings do not hold it otherwise.
 const STARTING_AMMUNITION: [&str; 12] = [

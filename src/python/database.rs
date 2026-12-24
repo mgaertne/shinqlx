@@ -1,15 +1,14 @@
-use core::{cmp, fmt, hint::cold_path};
+use core::hint::cold_path;
+use core::{cmp, fmt};
 
 use itertools::Itertools;
-use pyo3::{
-    IntoPyObjectExt, PyTraverseError, PyVisit,
-    exceptions::{PyKeyError, PyNotImplementedError, PyRuntimeError, PyValueError},
-    intern,
-    types::{IntoPyDict, PyBool, PyDict, PyInt, PyNone, PyString, PyTuple},
-};
+use pyo3::exceptions::{PyKeyError, PyNotImplementedError, PyRuntimeError, PyValueError};
+use pyo3::types::{IntoPyDict, PyBool, PyDict, PyInt, PyNone, PyString, PyTuple};
+use pyo3::{IntoPyObjectExt, PyTraverseError, PyVisit, intern};
 
 use super::{owner, pyshinqlx_get_logger};
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// The base of the databases that plugins can use.
 #[pyclass(name = "AbstractDatabase", module = "database", subclass, frozen)]
@@ -188,14 +187,15 @@ impl<'py> AbstractDatabaseMethods<'py> for Bound<'py, AbstractDatabase> {
 
 #[cfg(test)]
 mod abstract_database_tests {
-    use pyo3::{exceptions::PyNotImplementedError, intern};
+    use pyo3::exceptions::PyNotImplementedError;
+    use pyo3::intern;
     use rstest::rstest;
 
-    use super::{
-        super::{pyshinqlx_test_support, pyshinqlx_test_support::test_plugin},
-        AbstractDatabase, AbstractDatabaseMethods, DatabasePlayer,
-    };
-    use crate::{python::prelude::*, test_prelude::pyshinqlx_setup};
+    use super::super::pyshinqlx_test_support;
+    use super::super::pyshinqlx_test_support::test_plugin;
+    use super::{AbstractDatabase, AbstractDatabaseMethods, DatabasePlayer};
+    use crate::python::prelude::*;
+    use crate::test_prelude::pyshinqlx_setup;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -1446,24 +1446,18 @@ impl<'py> RedisMethods<'py> for Bound<'py, Redis> {
 mod redis_tests {
     use core::ffi::CStr;
 
-    use pyo3::{
-        exceptions::{
-            PyEnvironmentError, PyImportError, PyKeyError, PyRuntimeError, PyTypeError,
-            PyValueError,
-        },
-        intern,
-        types::{PyDict, PyFloat, PyInt, PyString, PyTuple},
+    use pyo3::exceptions::{
+        PyEnvironmentError, PyImportError, PyKeyError, PyRuntimeError, PyTypeError, PyValueError,
     };
+    use pyo3::intern;
+    use pyo3::types::{PyDict, PyFloat, PyInt, PyString, PyTuple};
     use rstest::rstest;
 
-    use super::{
-        super::{pyshinqlx_test_support, pyshinqlx_test_support::test_plugin},
-        AbstractDatabaseMethods, Redis, RedisMethods,
-    };
-    use crate::{
-        python::prelude::*,
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use super::super::pyshinqlx_test_support;
+    use super::super::pyshinqlx_test_support::test_plugin;
+    use super::{AbstractDatabaseMethods, Redis, RedisMethods};
+    use crate::python::prelude::*;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     const FAKE_REDIS: &CStr = cr#"
 class RedisError(Exception):

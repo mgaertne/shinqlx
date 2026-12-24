@@ -1,14 +1,10 @@
-use pyo3::{
-    intern,
-    types::{PyDict, PyModule},
-};
+use pyo3::intern;
+use pyo3::types::{PyDict, PyModule};
 
-use super::{
-    GameTypes, string_enums,
-    string_enums::{
-        ChatChannel, DemoStates, EntityType, Factories, MapSourceKind, StatsType, VoteType,
-    },
+use super::string_enums::{
+    ChatChannel, DemoStates, EntityType, Factories, MapSourceKind, StatsType, VoteType,
 };
+use super::{GameTypes, string_enums};
 use crate::python::prelude::*;
 
 macro_rules! event_names {
@@ -319,14 +315,15 @@ pub(crate) fn register_events_enum(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
 #[cfg(test)]
 mod events_enum_tests {
-    use pyo3::{intern, types::PyDict};
+    use pyo3::intern;
+    use pyo3::types::PyDict;
     use rstest::rstest;
 
     use super::{EventName, register_events_enum};
-    use crate::{
-        python::{GameTypes, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
-        test_prelude::*,
-    };
+    use crate::python::GameTypes;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

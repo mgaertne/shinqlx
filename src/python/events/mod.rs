@@ -1,7 +1,6 @@
-use crate::{
-    python,
-    python::{PythonReturnCodes, events_enum::EventName},
-};
+use crate::python;
+use crate::python::PythonReturnCodes;
+use crate::python::events_enum::EventName;
 mod catalog_ready_dispatcher;
 mod chat_event_dispatcher;
 mod client_command_dispatcher;
@@ -47,10 +46,8 @@ mod vote_started_dispatcher;
 mod weapon_fired_dispatcher;
 
 use alloc::sync::Arc;
-use core::{
-    hint::cold_path,
-    sync::atomic::{AtomicBool, Ordering},
-};
+use core::hint::cold_path;
+use core::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use arc_swap::ArcSwapOption;
@@ -105,12 +102,9 @@ pub(crate) use player_disconnect_dispatcher::{
 };
 pub(crate) use player_loaded_dispatcher::{PlayerLoadedDispatcher, PlayerLoadedDispatcherMethods};
 pub(crate) use player_spawn_dispatcher::{PlayerSpawnDispatcher, PlayerSpawnDispatcherMethods};
-use pyo3::{
-    PyTraverseError, PyVisit,
-    exceptions::{PyAssertionError, PyAttributeError, PyKeyError, PyValueError},
-    intern,
-    types::{IntoPyDict, PyBool, PyDict, PyTuple, PyType},
-};
+use pyo3::exceptions::{PyAssertionError, PyAttributeError, PyKeyError, PyValueError};
+use pyo3::types::{IntoPyDict, PyBool, PyDict, PyTuple, PyType};
+use pyo3::{PyTraverseError, PyVisit, intern};
 pub(crate) use round_countdown_dispatcher::{
     RoundCountdownDispatcher, RoundCountdownDispatcherMethods,
 };
@@ -139,7 +133,8 @@ pub(crate) use weapon_fired_dispatcher::{WeaponFiredDispatcher, WeaponFiredDispa
 #[cfg(test)]
 pub(crate) mod scenarios;
 
-use super::{commands::CommandPriorities, defer_next_frame, log_debug};
+use super::commands::CommandPriorities;
+use super::{defer_next_frame, log_debug};
 use crate::python::prelude::*;
 
 pub(crate) fn dispatcher_debug_log(debug_str: &str) {
@@ -652,13 +647,12 @@ mod event_gate_tests {
         CONFIGURED_NO_DEBUG, EventDispatcherMethods, GATING_ACTIVE_IN_TESTS, WeaponFiredDispatcher,
         configure_no_debug_events, event_wanted,
     };
-    use crate::{
-        python::{
-            commands::CommandPriorities, events::set_event_listened_to, events_enum::EventName,
-            prelude::*, pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::set_event_listened_to;
+    use crate::python::events_enum::EventName;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     fn with_closed_gate(test: impl FnOnce()) {
         for event in EventName::ALL {
@@ -780,21 +774,17 @@ mod no_debug_events_tests {
 #[cfg(test)]
 mod event_dispatcher_tests {
 
-    use pyo3::{
-        exceptions::{PyAssertionError, PyAttributeError, PyValueError},
-        intern,
-        types::{PyBool, PyDict, PyTuple},
-    };
+    use pyo3::exceptions::{PyAssertionError, PyAttributeError, PyValueError};
+    use pyo3::intern;
+    use pyo3::types::{PyBool, PyDict, PyTuple};
     use rstest::rstest;
 
     use super::{EventDispatcher, EventDispatcherMethods};
-    use crate::{
-        python::{
-            PythonReturnCodes, commands::CommandPriorities, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
-        },
-        test_prelude::*,
-    };
+    use crate::python::commands::CommandPriorities;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::{PythonReturnCodes, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     fn custom_dispatcher(py: Python<'_>) -> Bound<'_, PyAny> {
         PyModule::from_code(
@@ -1725,18 +1715,18 @@ impl<'py> EventDispatcherManagerMethods<'py> for Bound<'py, EventDispatcherManag
 
 #[cfg(test)]
 mod event_dispatcher_manager_tests {
-    use pyo3::{
-        exceptions::{PyKeyError, PyValueError},
-        intern,
-        types::PyType,
-    };
+    use pyo3::exceptions::{PyKeyError, PyValueError};
+    use pyo3::intern;
+    use pyo3::types::PyType;
     use rstest::rstest;
 
     use super::{
         EventDispatcherManager, EventDispatcherManagerMethods, GameCountdownDispatcher,
         GameEndDispatcher, GameStartDispatcher,
     };
-    use crate::python::{plugin::Plugin, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
+    use crate::python::plugin::Plugin;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -2030,21 +2020,18 @@ class CollectingDispatcher(shinqlx.EventDispatcher):
 
 #[cfg(test)]
 mod event_dispatchers_python_interface_tests {
-    use pyo3::{
-        exceptions::{PyKeyError, PyValueError},
-        intern,
-        types::PyDict,
-    };
+    use pyo3::exceptions::{PyKeyError, PyValueError};
+    use pyo3::intern;
+    use pyo3::types::PyDict;
     use rstest::rstest;
 
     use super::{EventDispatcher, EventDispatcherManager};
-    use crate::{
-        python::{
-            commands::CommandPriorities, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support, pyshinqlx_test_support::RestoredAttribute,
-        },
-        test_prelude::*,
-    };
+    use crate::python::commands::CommandPriorities;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support;
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::test_prelude::*;
 
     fn with_zmq_stats_disabled<F>(test: F)
     where

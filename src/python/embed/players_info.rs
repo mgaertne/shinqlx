@@ -1,7 +1,6 @@
-use crate::{
-    composition,
-    python::{PlayerInfo, prelude::*},
-};
+use crate::composition;
+use crate::python::PlayerInfo;
+use crate::python::prelude::*;
 
 /// Returns a list with the `PlayerInfo` of all the players on the server.
 #[pyfunction(name = "players_info")]
@@ -28,15 +27,13 @@ mod get_players_info_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use crate::{
-        domain::players::{CLIENT_ACTIVE, CLIENT_FREE},
-        engine::types::{clientState_t, team_t},
-        python::{
-            PlayerInfo, embed::pyshinqlx_players_info, prelude::*,
-            pyshinqlx_test_support::default_test_player_info,
-        },
-        test_prelude::*,
-    };
+    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE};
+    use crate::engine::types::{clientState_t, team_t};
+    use crate::python::PlayerInfo;
+    use crate::python::embed::pyshinqlx_players_info;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support::default_test_player_info;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

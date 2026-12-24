@@ -1,4 +1,5 @@
-use crate::python::{Player, clean_text, prelude::*};
+use crate::python::prelude::*;
+use crate::python::{Player, clean_text};
 
 pub(super) fn players_matching_name<'py>(
     players: Vec<Bound<'py, Player>>,

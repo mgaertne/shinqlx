@@ -1,10 +1,8 @@
 //! What the command line of a console offers while the user types.
 
-use alloc::{
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 
 use eframe::egui;
 use ql_zmq::console::{Knowledge, SessionFiles};

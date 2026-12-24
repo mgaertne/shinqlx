@@ -1,40 +1,25 @@
 use alloc::collections::BTreeMap;
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-    sync::Mutex,
-};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::{fs, io};
 
 use log::{error, warn};
-use pyo3::{
-    intern,
-    types::{PyDict, PyList, PyTuple},
-};
+use pyo3::intern;
+use pyo3::types::{PyDict, PyList, PyTuple};
 
 use super::{create_cvar, register_command, register_hook, target};
-use crate::{
-    composition,
-    maps::loader,
-    python,
-    python::{
-        AbstractChannel,
-        commands::CommandPriorities,
-        engine_api,
-        events_enum::EventName,
-        game::GameMethods,
-        plugin,
-        plugin::{Plugin, PluginMethods},
-        prelude::*,
-    },
-    workshop::{
-        item,
-        item::{ListFiles, Pk3Maps},
-        limits,
-        list::WorkshopList,
-        steam,
-        steam::{SteamLibrary, SteamWorkshop},
-    },
-};
+use crate::maps::loader;
+use crate::python::commands::CommandPriorities;
+use crate::python::events_enum::EventName;
+use crate::python::game::GameMethods;
+use crate::python::plugin::{Plugin, PluginMethods};
+use crate::python::prelude::*;
+use crate::python::{AbstractChannel, engine_api, plugin};
+use crate::workshop::item::{ListFiles, Pk3Maps};
+use crate::workshop::list::WorkshopList;
+use crate::workshop::steam::{SteamLibrary, SteamWorkshop};
+use crate::workshop::{item, limits, steam};
+use crate::{composition, python};
 
 const POLL_SECONDS: f64 = 3.0;
 const POLL_ATTEMPTS: u32 = 200;
@@ -577,15 +562,12 @@ mod workshop_tests {
     use super::{
         Workshop, WorkshopList, add_references, parse_id, pk3_warning, purge_item, update_list,
     };
-    use crate::{
-        engine::types::{CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS},
-        python::{
-            AbstractChannel, Plugin, PythonReturnCodes, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
-        },
-        test_prelude::*,
-        workshop::steam::{ItemState, Progress, SteamWorkshop},
-    };
+    use crate::engine::types::{CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS};
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::{AbstractChannel, Plugin, PythonReturnCodes, pyshinqlx_test_support};
+    use crate::test_prelude::*;
+    use crate::workshop::steam::{ItemState, Progress, SteamWorkshop};
 
     fn workshop_plugin(py: Python<'_>) -> Bound<'_, Workshop> {
         plugin_with(py, Workshop::new())

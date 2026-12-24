@@ -1,36 +1,32 @@
 use pretty_assertions::assert_eq;
-use pyo3::{
-    IntoPyObjectExt,
-    exceptions::{PyEnvironmentError, PyRuntimeError, PyValueError},
-    intern,
-    types::{
-        IntoPyDict, PyBool, PyDate, PyDict, PyFloat, PyInt, PyList, PySet, PySetMethods, PyString,
-        PyTuple,
-    },
+use pyo3::exceptions::{PyEnvironmentError, PyRuntimeError, PyValueError};
+use pyo3::types::{
+    IntoPyDict, PyBool, PyDate, PyDict, PyFloat, PyInt, PyList, PySet, PySetMethods, PyString,
+    PyTuple,
 };
+use pyo3::{IntoPyObjectExt, intern};
 use rstest::rstest;
 
 use super::PluginMethods;
-use crate::{
-    composition,
-    engine::types::{
-        CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, clientState_t, cvar_flags, team_t,
-    },
-    python::{
-        BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvoker,
-        ConsoleChannel, EVENT_DISPATCHERS, PlayerInfo, PlayerList, PlayerRef, Plugin,
-        RED_TEAM_CHAT_CHANNEL, Redis, TeamChatChannel, TellChannel,
-        commands::CommandPriorities,
-        events::{
-            EventDispatcherManager, EventDispatcherManagerMethods, TeamSwitchAttemptDispatcher,
-            VoteStartedDispatcher,
-        },
-        prelude::*,
-        pyshinqlx_test_support,
-        pyshinqlx_test_support::{ReplacedGlobal, RestoredAttribute, default_test_player_info},
-    },
-    test_prelude::*,
+use crate::composition;
+use crate::engine::types::{
+    CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, clientState_t, cvar_flags, team_t,
 };
+use crate::python::commands::CommandPriorities;
+use crate::python::events::{
+    EventDispatcherManager, EventDispatcherManagerMethods, TeamSwitchAttemptDispatcher,
+    VoteStartedDispatcher,
+};
+use crate::python::prelude::*;
+use crate::python::pyshinqlx_test_support::{
+    ReplacedGlobal, RestoredAttribute, default_test_player_info,
+};
+use crate::python::{
+    BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvoker,
+    ConsoleChannel, EVENT_DISPATCHERS, PlayerInfo, PlayerList, PlayerRef, Plugin,
+    RED_TEAM_CHAT_CHANNEL, Redis, TeamChatChannel, TellChannel, pyshinqlx_test_support,
+};
+use crate::test_prelude::*;
 
 fn assert_printed(clients: &MemoryClientCommands, targets: &[Option<i32>], text: &str) {
     let expected = targets

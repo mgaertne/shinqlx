@@ -1,7 +1,9 @@
 //! Runs the command line tool against its own binary, which is an ELF file with unwind information.
 #![cfg(target_os = "linux")]
 
-use std::{fs, path::PathBuf, process::Command};
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
 
 const TOOL: &str = env!("CARGO_BIN_EXE_ql_sigscan");
 const KNOWN_STRING: &str = "no functions given";

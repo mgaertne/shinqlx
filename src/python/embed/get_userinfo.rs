@@ -1,10 +1,9 @@
 use core::sync::atomic::Ordering;
 
 use super::validate_client_id;
-use crate::{
-    composition,
-    python::{ALLOW_FREE_CLIENT, prelude::*},
-};
+use crate::composition;
+use crate::python::ALLOW_FREE_CLIENT;
+use crate::python::prelude::*;
 
 /// Returns a string with a player's userinfo.
 #[pyfunction(name = "get_userinfo")]
@@ -30,11 +29,11 @@ mod get_userinfo_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        engine::types::clientState_t,
-        python::{ALLOW_FREE_CLIENT, embed::pyshinqlx_get_userinfo, prelude::*},
-        test_prelude::*,
-    };
+    use crate::engine::types::clientState_t;
+    use crate::python::ALLOW_FREE_CLIENT;
+    use crate::python::embed::pyshinqlx_get_userinfo;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

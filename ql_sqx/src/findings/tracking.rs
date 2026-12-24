@@ -5,10 +5,12 @@
 //! against the average of the other human players of the recording: a good player is a bit above
 //! it, aim assistance far above. Bots are neither judged nor part of the average.
 
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 use core::time::Duration;
 
-use super::{Finding, FindingKind, game::Game};
+use super::game::Game;
+use super::{Finding, FindingKind};
 use crate::{Frame, PlayerState, Team, Weapon};
 
 /// The flag of a player state that is set while the player fires.
@@ -166,10 +168,8 @@ mod tracking_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::findings::{
-        FindingKind, Scope,
-        test_recording::{Script, find_in, kinds},
-    };
+    use crate::findings::test_recording::{Script, find_in, kinds};
+    use crate::findings::{FindingKind, Scope};
 
     const SECONDS: i32 = 10;
     /// Frames of a script last 25 ms, so ten seconds are 400 firing frames.

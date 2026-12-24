@@ -1,6 +1,7 @@
 use core::hint::cold_path;
 
-use pyo3::{exceptions::PyValueError, types::PyTuple};
+use pyo3::exceptions::PyValueError;
+use pyo3::types::PyTuple;
 
 use crate::python::prelude::*;
 

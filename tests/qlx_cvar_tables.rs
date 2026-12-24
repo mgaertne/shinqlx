@@ -3,10 +3,8 @@
 extern crate alloc;
 
 use alloc::collections::BTreeSet;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::fs;
+use std::path::{Path, PathBuf};
 
 const QLX_CVARS: &str = include_str!("../ql_zmq/src/console/qlx_cvars.txt");
 const CVAR_VALUES: &str = include_str!("../ql_zmq/src/console/cvar_values.txt");

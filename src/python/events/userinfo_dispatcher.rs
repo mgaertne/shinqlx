@@ -3,10 +3,10 @@ use core::hint::cold_path;
 use pyo3::types::{IntoPyDict, PyBool, PyDict};
 
 use super::{dispatcher_debug_log, log_unexpected_return_value};
-use crate::{
-    python,
-    python::{Player, PythonReturnCodes, events_enum::EventName, prelude::*},
-};
+use crate::python;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
+use crate::python::{Player, PythonReturnCodes};
 
 /// Event for clients changing their userinfo.
 #[pyclass(module = "_events", name = "UserinfoDispatcher", extends = EventDispatcher, frozen)]
@@ -121,13 +121,11 @@ mod userinfo_dispatcher_tests {
     use rstest::rstest;
 
     use super::{UserinfoDispatcher, UserinfoDispatcherMethods};
-    use crate::{
-        python::{
-            PythonReturnCodes, commands::CommandPriorities, events::EventDispatcherMethods,
-            prelude::*, pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::EventDispatcherMethods;
+    use crate::python::prelude::*;
+    use crate::python::{PythonReturnCodes, pyshinqlx_test_support};
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

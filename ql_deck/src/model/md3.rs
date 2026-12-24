@@ -1,7 +1,8 @@
 //! The model files of the game (`.md3`): surfaces with one set of corners for every frame, and tags that
 //! tell where other models are attached.
 
-use alloc::{string::String, vec::Vec};
+use alloc::string::String;
+use alloc::vec::Vec;
 
 use derive_more::Display;
 use glam::{Affine3A, Mat3A, Vec3, Vec3A};
@@ -267,7 +268,8 @@ mod md3_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::model::{animation::Blend, test_models};
+    use crate::model::animation::Blend;
+    use crate::model::test_models;
 
     #[test]
     fn surfaces_and_tags_of_every_frame_are_read() {

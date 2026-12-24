@@ -1,12 +1,13 @@
 //! What can be seen at one moment.
 
-use alloc::{string::String, vec::Vec};
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
 
-use crate::{
-    Team, Weapon,
-    scene::{effect::Occurrence, shotgun::PELLETS, standing::Standing},
-};
+use crate::scene::effect::Occurrence;
+use crate::scene::shotgun::PELLETS;
+use crate::scene::standing::Standing;
+use crate::{Team, Weapon};
 
 /// An animation of a player model and how long it has been running.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

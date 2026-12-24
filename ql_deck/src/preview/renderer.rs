@@ -2,21 +2,18 @@
 
 use alloc::vec::Vec;
 
-use eframe::wgpu::{self, util::DeviceExt};
+use eframe::wgpu::util::DeviceExt;
+use eframe::wgpu::{self};
 use glam::{Mat4, Vec3};
 use ql_sqx::scene::Scene;
 
-use super::{
-    camera::View,
-    mesh::{self, Corner, LIQUID, Shapes, WALL},
-    painted::Painted,
-    upload::Uploader,
-    wardrobe::Wardrobe,
-};
-use crate::{
-    map::{Geometry, Texture},
-    model::Library,
-};
+use super::camera::View;
+use super::mesh::{self, Corner, LIQUID, Shapes, WALL};
+use super::painted::Painted;
+use super::upload::Uploader;
+use super::wardrobe::Wardrobe;
+use crate::map::{Geometry, Texture};
+use crate::model::Library;
 
 /// The format egui shows pictures in.
 pub(super) const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;

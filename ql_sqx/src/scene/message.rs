@@ -1,6 +1,8 @@
 //! What the server told the players.
 
-use alloc::{string::String, vec, vec::Vec};
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 use core::time::Duration;
 
 /// What kind of message the server sent.

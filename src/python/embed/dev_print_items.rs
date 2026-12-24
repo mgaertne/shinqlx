@@ -1,4 +1,5 @@
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// Prints all items and entity numbers to the server console.
 #[pyfunction]
@@ -45,11 +46,10 @@ mod dev_print_items_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use crate::{
-        domain::entities::ENTITY_TYPE_ITEM,
-        python::{embed::pyshinqlx_dev_print_items, prelude::*},
-        test_prelude::*,
-    };
+    use crate::domain::entities::ENTITY_TYPE_ITEM;
+    use crate::python::embed::pyshinqlx_dev_print_items;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

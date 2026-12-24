@@ -1,6 +1,9 @@
-use pyo3::{intern, types::PyTuple};
+use pyo3::intern;
+use pyo3::types::PyTuple;
 
-use crate::python::{Player, events_enum::EventName, prelude::*};
+use crate::python::Player;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// Event that goes off when a flag changes its state in a flag mode.
 #[pyclass(module = "_events", name = "FlagStatusDispatcher", extends = EventDispatcher, frozen)]
@@ -73,17 +76,16 @@ impl<'py> FlagStatusDispatcherMethods<'py> for Bound<'py, FlagStatusDispatcher> 
 #[cfg(test)]
 mod flag_status_dispatcher_tests {
 
-    use pyo3::{ffi::c_str, types::PyBool};
+    use pyo3::ffi::c_str;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{FlagStatusDispatcher, FlagStatusDispatcherMethods};
-    use crate::{
-        python::{
-            commands::CommandPriorities, events::EventDispatcherMethods, prelude::*,
-            pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::EventDispatcherMethods;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

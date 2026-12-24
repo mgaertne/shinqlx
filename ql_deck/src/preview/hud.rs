@@ -2,24 +2,18 @@
 //! like `cg_hudFiles`, the place of the weapon bar like `cg_weaponBar` and its items like
 //! `cg_drawFullWeaponBar`. Its measures are those of a picture that is 480 high.
 
-use alloc::{
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use core::time::Duration;
 
 use eframe::egui;
-use ql_sqx::{
-    Weapon,
-    scene::{ActivePowerup, Player},
-};
+use ql_sqx::Weapon;
+use ql_sqx::scene::{ActivePowerup, Player};
 
-use super::{
-    icons::{self, Icons},
-    names::{self, NameStyle},
-    team_status,
-};
+use super::icons::{self, Icons};
+use super::names::{self, NameStyle};
+use super::team_status;
 
 /// Everyone is offered these in most games.
 const COMMON: [Weapon; 9] = [

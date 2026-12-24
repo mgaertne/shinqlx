@@ -1,14 +1,10 @@
 //! Where recordings come from.
 
-use alloc::{
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use core::cmp::Reverse;
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use derive_more::Display;
 use ql_sqx::sidecar::{self, Sidecar};

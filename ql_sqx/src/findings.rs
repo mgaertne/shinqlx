@@ -11,7 +11,8 @@ mod test_recording;
 mod tracking;
 
 use alloc::vec::Vec;
-use core::{fmt, time::Duration};
+use core::fmt;
+use core::time::Duration;
 use std::io::Read;
 
 use crate::{ArchiveError, ArchiveReader, Event, Record, Stay};

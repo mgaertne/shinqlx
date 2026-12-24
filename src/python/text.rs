@@ -1,4 +1,6 @@
-use core::{fmt, ops::Deref, str::FromStr};
+use core::fmt;
+use core::ops::Deref;
+use core::str::FromStr;
 
 use arrayvec::ArrayString;
 use itertools::Itertools;
@@ -244,7 +246,8 @@ mod pyshinqlx_parse_variables_test {
     use rstest::rstest;
 
     use super::pyshinqlx_parse_variables;
-    use crate::python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

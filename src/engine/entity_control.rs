@@ -1,10 +1,8 @@
 use tap::TryConv;
 
-use super::{
-    GameEntity, GameItem,
-    qagame::game_entity::entity_id_limit,
-    types::{entityType_t, meansOfDeath_t},
-};
+use super::qagame::game_entity::entity_id_limit;
+use super::types::{entityType_t, meansOfDeath_t};
+use super::{GameEntity, GameItem};
 use crate::domain::entity_control::{EntityChange, EntityControl};
 
 /// Adapter of the entity control port: changes the entities of the running game, looked up on each
@@ -108,7 +106,8 @@ mod engine_entity_control_tests {
     use mockall::predicate;
 
     use super::{EngineEntityControl, EntityControl};
-    use crate::{prelude::*, test_prelude::*};
+    use crate::prelude::*;
+    use crate::test_prelude::*;
 
     #[test]
     #[cfg_attr(miri, ignore)]

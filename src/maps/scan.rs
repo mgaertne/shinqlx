@@ -3,14 +3,10 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
 
-use super::{
-    block, bsp, factory,
-    filesystem::{FsError, MapFileSystem},
-    model::{ArenaInfo, FactoryInfo, MapInfo, MapSource, SourceKind, WorldSpawn},
-    name,
-    sources::SourceIndex,
-    strip_control,
-};
+use super::filesystem::{FsError, MapFileSystem};
+use super::model::{ArenaInfo, FactoryInfo, MapInfo, MapSource, SourceKind, WorldSpawn};
+use super::sources::SourceIndex;
+use super::{block, bsp, factory, name, strip_control};
 
 const SCRIPT_LIMIT: u64 = 1 << 20;
 const BSP_LIMIT: u64 = 128 << 20;
@@ -380,10 +376,10 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::{
-        gametypes::GameTypes,
-        maps::{bsp, filesystem::MemoryFileSystem, sources::SearchEntry},
-    };
+    use crate::gametypes::GameTypes;
+    use crate::maps::bsp;
+    use crate::maps::filesystem::MemoryFileSystem;
+    use crate::maps::sources::SearchEntry;
 
     const HOME: &str = "/home/ql/.quakelive/27960";
     const PAK: &str = "/srv/qlds/baseq3/pak00.pk3";

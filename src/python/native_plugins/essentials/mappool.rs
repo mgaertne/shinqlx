@@ -3,14 +3,11 @@ use std::path::Path;
 
 use log::warn;
 
-use super::{
-    super::{target, tell},
-    command_prefix,
-};
-use crate::{
-    python,
-    python::{Player, prelude::*},
-};
+use super::super::{target, tell};
+use super::command_prefix;
+use crate::python;
+use crate::python::Player;
+use crate::python::prelude::*;
 
 pub(super) type Mappool = BTreeMap<String, Vec<String>>;
 

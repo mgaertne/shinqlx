@@ -1,4 +1,5 @@
-use core::{fmt, ops::Range};
+use core::fmt;
+use core::ops::Range;
 
 /// Replaces `range` of a source text by `replacement`.
 #[derive(Debug, Clone, PartialEq, Eq)]

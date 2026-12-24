@@ -1,27 +1,22 @@
-use core::{
-    hint::cold_path,
-    sync::atomic::{AtomicBool, Ordering},
-};
+use core::hint::cold_path;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use log::warn;
-use pyo3::{
-    create_exception,
-    exceptions::{PyEnvironmentError, PyException, PyKeyError, PyValueError},
-    types::{IntoPyDict, PyDict, PySequence, PyString, PyType},
-};
+use pyo3::create_exception;
+use pyo3::exceptions::{PyEnvironmentError, PyException, PyKeyError, PyValueError};
+use pyo3::types::{IntoPyDict, PyDict, PySequence, PyString, PyType};
 
 use super::{
     GameTypes, addadmin, addmod, addscore, addteamscore, ban, demote, engine_api, lock, mute,
     opsay, put, set_teamsize, tempban, unban, unlock, unmute,
 };
-use crate::{
-    composition,
-    engine::types::{
-        CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, roundStateState_t,
-    },
-    python,
-    python::{MapInfo, MemberName, PlayerRef, embed, game_enums::RoundState, prelude::*},
+use crate::engine::types::{
+    CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, roundStateState_t,
 };
+use crate::python::game_enums::RoundState;
+use crate::python::prelude::*;
+use crate::python::{MapInfo, MemberName, PlayerRef, embed};
+use crate::{composition, python};
 
 create_exception!(
     pyshinqlx_module,
@@ -885,22 +880,20 @@ mod pyshinqlx_game_tests {
     use core::ffi::CStr;
 
     use pretty_assertions::assert_eq;
-    use pyo3::{
-        exceptions::{PyEnvironmentError, PyKeyError, PyValueError},
-        intern,
-        types::{PyBool, PyFloat, PyInt, PyList, PyString},
-    };
+    use pyo3::exceptions::{PyEnvironmentError, PyKeyError, PyValueError};
+    use pyo3::intern;
+    use pyo3::types::{PyBool, PyFloat, PyInt, PyList, PyString};
     use rstest::rstest;
 
     use super::{Game, GameMethods, NonexistentGameError, flag_cvar_value};
-    use crate::{
-        composition,
-        engine::types::{
-            CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, roundStateState_t,
-        },
-        python::{engine_api, engine_api::MapTitles, prelude::*, pyshinqlx_test_support},
-        test_prelude::*,
+    use crate::composition;
+    use crate::engine::types::{
+        CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, roundStateState_t,
     };
+    use crate::python::engine_api::MapTitles;
+    use crate::python::prelude::*;
+    use crate::python::{engine_api, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[case(true, Ok("1"))]
@@ -3002,17 +2995,13 @@ mod pyshinqlx_game_tests {
 
 #[cfg(test)]
 mod game_property_tests {
-    use pyo3::{
-        exceptions::PyEnvironmentError,
-        types::{PyBool, PyInt, PyList, PyString},
-    };
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::types::{PyBool, PyInt, PyList, PyString};
     use rstest::rstest;
 
     use super::Game;
-    use crate::{
-        python::prelude::*,
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::prelude::*;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     fn game(py: Python<'_>) -> Bound<'_, Game> {
         Bound::new(

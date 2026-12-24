@@ -1,11 +1,9 @@
 use alloc::borrow::Cow;
-use core::{
-    borrow::BorrowMut,
-    ffi::{CStr, VaList, c_char, c_int},
-    hint::cold_path,
-    ptr,
-    sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering},
-};
+use core::borrow::BorrowMut;
+use core::ffi::{CStr, VaList, c_char, c_int};
+use core::hint::cold_path;
+use core::ptr;
+use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
 use log::{error, warn};
 use tap::{Conv, TapFallible, TapOptional, TryConv};
@@ -16,30 +14,25 @@ use crate::engine::ClientThinkOriginal;
 use crate::engine::LastStandingOriginal;
 #[cfg(feature = "target-push-fix")]
 use crate::engine::SoundOriginal;
+use crate::engine::types::{
+    MAX_CLIENTS, MAX_MSGLEN, MAX_STRING_CHARS, client_t, clientConnected_t, clientState_t, cvar_t,
+    gentity_t, qboolean, trace_t, usercmd_t, vec3_t,
+};
+use crate::engine::{
+    AddCommand, BuildScoreboard, CVar, ClientConnect, ClientEnterWorld, ClientSpawn, CmdArgc,
+    CmdArgv, CmdTokenizeString, ExecuteClientCommand, FindCVar, FireWeaponOriginal, InitGame,
+    MapCommand, RegisterDamage, RunFrame, SendServerCommand, SetCvarUndetected, SetModuleOffset,
+    ShutdownGame, SpawnServer, StatsFlagStatusOriginal, StatsMedalOriginal, TouchItem,
+};
+use crate::fixes::reliable_guard::{RELIABLE_GUARD, Verdict};
+use crate::fixes::scoreboard_trim::Scoreboard;
 #[cfg(feature = "zmq-rcon-fix")]
 use crate::fixes::zmq_rcon;
-use crate::{
-    MAIN_ENGINE, composition,
-    engine::{
-        AddCommand, BuildScoreboard, CVar, ClientConnect, ClientEnterWorld, ClientSpawn, CmdArgc,
-        CmdArgv, CmdTokenizeString, ExecuteClientCommand, FindCVar, FireWeaponOriginal, InitGame,
-        MapCommand, RegisterDamage, RunFrame, SendServerCommand, SetCvarUndetected,
-        SetModuleOffset, ShutdownGame, SpawnServer, StatsFlagStatusOriginal, StatsMedalOriginal,
-        TouchItem,
-        types::{
-            MAX_CLIENTS, MAX_MSGLEN, MAX_STRING_CHARS, client_t, clientConnected_t, clientState_t,
-            cvar_t, gentity_t, qboolean, trace_t, usercmd_t, vec3_t,
-        },
-    },
-    fixes::{
-        reliable_guard,
-        reliable_guard::{RELIABLE_GUARD, Verdict},
-        scoreboard_trim,
-        scoreboard_trim::Scoreboard,
-    },
-    prelude::*,
-    python::{events, prelude::*},
-};
+use crate::fixes::{reliable_guard, scoreboard_trim};
+use crate::prelude::*;
+use crate::python::events;
+use crate::python::prelude::*;
+use crate::{MAIN_ENGINE, composition};
 #[cfg(any(all(target_os = "linux", feature = "fps-patch"), test))]
 use crate::{engine::GetCvarUndetected, fixes::sv_fps_patch};
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
@@ -1201,16 +1194,15 @@ pub(crate) extern "C" fn shinqlx_touch_item(
 
 #[cfg(test)]
 mod fire_weapon_hook_tests {
-    use core::{borrow::BorrowMut, ptr};
+    use core::borrow::BorrowMut;
+    use core::ptr;
 
     use rstest::rstest;
 
     use super::shinqlx_fire_weapon;
-    use crate::{
-        engine::types::{GEntityBuilder, gentity_t, weapon_t},
-        prelude::*,
-        test_prelude::*,
-    };
+    use crate::engine::types::{GEntityBuilder, gentity_t, weapon_t};
+    use crate::prelude::*;
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]
@@ -1290,15 +1282,15 @@ mod fire_weapon_hook_tests {
 
 #[cfg(all(test, feature = "last-standing-fix"))]
 mod last_standing_hook_tests {
-    use core::{borrow::BorrowMut, ptr, sync::atomic::Ordering};
+    use core::borrow::BorrowMut;
+    use core::ptr;
+    use core::sync::atomic::Ordering;
 
     use rstest::rstest;
 
     use super::{TARGET_WAS_DEAD, shinqlx_ft_last_standing, was_dead_before_the_hit};
-    use crate::{
-        engine::types::{GClientBuilder, GEntityBuilder, gentity_t},
-        test_prelude::*,
-    };
+    use crate::engine::types::{GClientBuilder, GEntityBuilder, gentity_t};
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]
@@ -1366,18 +1358,17 @@ mod last_standing_hook_tests {
 
 #[cfg(test)]
 mod stats_hook_tests {
-    use core::{borrow::BorrowMut, ptr};
+    use core::borrow::BorrowMut;
+    use core::ptr;
 
     use rstest::rstest;
 
     #[cfg(feature = "target-push-fix")]
     use super::shinqlx_g_sound;
     use super::{shinqlx_stats_flag_status, shinqlx_stats_medal};
-    use crate::{
-        engine::types::{GEntityBuilder, gentity_t},
-        prelude::*,
-        test_prelude::*,
-    };
+    use crate::engine::types::{GEntityBuilder, gentity_t};
+    use crate::prelude::*;
+    use crate::test_prelude::*;
 
     fn player_entity() -> MockGameEntity {
         let mut mock_gentity = MockGameEntity::new();
@@ -1568,18 +1559,18 @@ mod stats_hook_tests {
 
 #[cfg(test)]
 mod scoreboard_hook_tests {
-    use core::{borrow::BorrowMut, ffi::CStr, ptr};
+    use core::borrow::BorrowMut;
+    use core::ffi::CStr;
+    use core::ptr;
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use super::{fits_into_a_command, shinqlx_scoreboard};
-    use crate::{
-        engine::types::{GEntityBuilder, gentity_t},
-        fixes::scoreboard_trim::LONGEST_COMMAND,
-        prelude::*,
-        test_prelude::*,
-    };
+    use crate::engine::types::{GEntityBuilder, gentity_t};
+    use crate::fixes::scoreboard_trim::LONGEST_COMMAND;
+    use crate::prelude::*;
+    use crate::test_prelude::*;
 
     const SCOREBOARD: &CStr = c"scores 0";
 
@@ -1663,18 +1654,15 @@ mod scoreboard_hook_tests {
 
 #[cfg(test)]
 mod cvar_set2_hook_tests {
-    use core::{borrow::BorrowMut, ptr};
+    use core::borrow::BorrowMut;
+    use core::ptr;
 
     use rstest::rstest;
 
     use super::shinqlx_cvar_set2;
-    use crate::{
-        engine::{
-            CVar,
-            types::{CVarBuilder, qboolean},
-        },
-        test_prelude::*,
-    };
+    use crate::engine::CVar;
+    use crate::engine::types::{CVarBuilder, qboolean};
+    use crate::test_prelude::*;
 
     fn run_cvar_set2(old_value: &'static core::ffi::CStr, new_value: &'static core::ffi::CStr) {
         let mut old_cvar = CVarBuilder::default()
@@ -1831,15 +1819,15 @@ mod cvar_set2_hook_tests {
 
 #[cfg(test)]
 mod cvar_get_hook_tests {
-    use core::{borrow::BorrowMut, ffi::CStr, ptr};
+    use core::borrow::BorrowMut;
+    use core::ffi::CStr;
+    use core::ptr;
 
     use rstest::rstest;
 
     use super::shinqlx_cvar_get;
-    use crate::{
-        engine::types::{CVarBuilder, cvar_flags},
-        test_prelude::*,
-    };
+    use crate::engine::types::{CVarBuilder, cvar_flags};
+    use crate::test_prelude::*;
 
     #[test]
     #[serial]
@@ -1913,16 +1901,15 @@ mod cvar_get_hook_tests {
 #[cfg(test)]
 mod touch_item_hook_tests {
     use alloc::borrow::Cow;
-    use core::{borrow::BorrowMut, ptr};
+    use core::borrow::BorrowMut;
+    use core::ptr;
 
     use rstest::rstest;
 
     use super::shinqlx_touch_item;
-    use crate::{
-        engine::types::{GEntityBuilder, gentity_t},
-        prelude::*,
-        test_prelude::*,
-    };
+    use crate::engine::types::{GEntityBuilder, gentity_t};
+    use crate::prelude::*;
+    use crate::test_prelude::*;
 
     fn item_touch_event() -> GameEvent {
         GameEvent::ItemTouch {
@@ -2133,12 +2120,10 @@ pub(crate) mod hooks {
 
 #[cfg(test)]
 mod hooks_tests {
-    use core::{
-        borrow::BorrowMut,
-        ffi::{CStr, c_int},
-        mem, ptr,
-        sync::atomic::{AtomicUsize, Ordering},
-    };
+    use core::borrow::BorrowMut;
+    use core::ffi::{CStr, c_int};
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    use core::{mem, ptr};
 
     use mockall::predicate;
     use pretty_assertions::assert_eq;
@@ -2156,20 +2141,17 @@ mod hooks_tests {
         shinqlx_sv_executeclientcommand, shinqlx_sv_handlesteampacket, shinqlx_sv_map_f,
         shinqlx_sv_setconfigstring, shinqlx_sv_spawnserver, shinqlx_sys_setmoduleoffset,
     };
-    use crate::{
-        engine::{
-            CVar, MockQuakeEngine,
-            types::{
-                CVarBuilder, ClientBuilder, GEntityBuilder, NetadrBuilder, UserCmdBuilder,
-                clientConnected_t, clientState_t, cvar_t, gentity_t, msg_t, netadr_t, netadrtype_t,
-                qboolean, usercmd_t, vec3_t,
-            },
-        },
-        fixes::query_rate_limiter,
-        prelude::*,
-        python::{events, prelude::*},
-        test_prelude::*,
+    use crate::engine::types::{
+        CVarBuilder, ClientBuilder, GEntityBuilder, NetadrBuilder, UserCmdBuilder,
+        clientConnected_t, clientState_t, cvar_t, gentity_t, msg_t, netadr_t, netadrtype_t,
+        qboolean, usercmd_t, vec3_t,
     };
+    use crate::engine::{CVar, MockQuakeEngine};
+    use crate::fixes::query_rate_limiter;
+    use crate::prelude::*;
+    use crate::python::events;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     static DUMMY_FUNCTION_CALLS: AtomicUsize = AtomicUsize::new(0);
 
@@ -3254,11 +3236,9 @@ mod hooks_tests {
     }
 
     fn publish_catalog_of_a_cold_map() {
-        use crate::maps::{
-            model::{MapInfo, MapSource},
-            scan::Snapshot,
-            store,
-        };
+        use crate::maps::model::{MapInfo, MapSource};
+        use crate::maps::scan::Snapshot;
+        use crate::maps::store;
 
         let mut snapshot = Snapshot::default();
         let cold = MapInfo::assemble(

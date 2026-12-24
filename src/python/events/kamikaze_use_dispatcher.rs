@@ -1,6 +1,8 @@
 use pyo3::types::PyTuple;
 
-use crate::python::{Player, events_enum::EventName, prelude::*};
+use crate::python::Player;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// Event that goes off when a player uses the kamikaze item.
 #[pyclass(module = "_events", name = "KamikazeUseDispatcher", extends = EventDispatcher, frozen)]
@@ -51,14 +53,10 @@ mod kamikaze_use_dispatcher_tests {
     use rstest::rstest;
 
     use super::{KamikazeUseDispatcher, KamikazeUseDispatcherMethods};
-    use crate::{
-        python::{
-            events::scenarios::{Scenario, assert_dispatch_outcome},
-            prelude::*,
-            pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::events::scenarios::{Scenario, assert_dispatch_outcome};
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

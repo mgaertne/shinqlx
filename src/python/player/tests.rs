@@ -1,28 +1,25 @@
 use core::sync::atomic::Ordering;
 
 use pretty_assertions::assert_eq;
-use pyo3::{
-    IntoPyObjectExt,
-    exceptions::{PyEnvironmentError, PyKeyError, PyTypeError, PyValueError},
-    intern,
-    types::{IntoPyDict, PyBool, PyInt, PyString},
-};
+use pyo3::exceptions::{PyEnvironmentError, PyKeyError, PyTypeError, PyValueError};
+use pyo3::types::{IntoPyDict, PyBool, PyInt, PyString};
+use pyo3::{IntoPyObjectExt, intern};
 use rstest::rstest;
 
 use super::{NonexistentPlayerError, PlayerMethods};
-use crate::{
-    domain::{
-        entity_control::{EntityChange, memory::EntityCall},
-        player_control::PlayerChange,
-        players::{PlayerStateView, PlayerStatsView},
-    },
-    engine::types::{CS_PLAYERS, clientState_t, meansOfDeath_t, privileges_t, team_t, weapon_t},
-    python::{
-        Flight, Holdable, PlayerInfo, PlayerState, PlayerStats, Powerups, Vector3, Weapons,
-        prelude::*, pyshinqlx_test_support,
-    },
-    test_prelude::*,
+use crate::domain::entity_control::EntityChange;
+use crate::domain::entity_control::memory::EntityCall;
+use crate::domain::player_control::PlayerChange;
+use crate::domain::players::{PlayerStateView, PlayerStatsView};
+use crate::engine::types::{
+    CS_PLAYERS, clientState_t, meansOfDeath_t, privileges_t, team_t, weapon_t,
 };
+use crate::python::prelude::*;
+use crate::python::{
+    Flight, Holdable, PlayerInfo, PlayerState, PlayerStats, Powerups, Vector3, Weapons,
+    pyshinqlx_test_support,
+};
+use crate::test_prelude::*;
 
 #[test]
 #[serial]

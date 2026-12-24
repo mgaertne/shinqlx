@@ -1,17 +1,15 @@
 use core::hint::cold_path;
 
-use pyo3::{
-    exceptions::{PyEnvironmentError, PyValueError},
-    intern,
-};
+use pyo3::exceptions::{PyEnvironmentError, PyValueError};
+use pyo3::intern;
 
 use super::Teams;
-use crate::{
-    composition,
-    domain::{EngineUnavailable, configstring::ConfigstringStore},
-    engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS},
-    python::{PlayerRef, prelude::*},
-};
+use crate::composition;
+use crate::domain::EngineUnavailable;
+use crate::domain::configstring::ConfigstringStore;
+use crate::engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE, CS_VOTE_STRING, MAX_CONFIGSTRINGS};
+use crate::python::PlayerRef;
+use crate::python::prelude::*;
 
 impl From<EngineUnavailable> for PyErr {
     fn from(error: EngineUnavailable) -> Self {
@@ -221,7 +219,8 @@ mod command_text_tests {
     use rstest::rstest;
 
     use super::{console_text, console_word, quoted_text};
-    use crate::python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
 
     #[rstest]
     #[case("hello", "hello")]
@@ -380,11 +379,10 @@ mod set_map_subtitles_tests {
     use rstest::rstest;
 
     use super::{MapTitles, map_titles, set_map_subtitles};
-    use crate::{
-        engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE},
-        python::{prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup},
-        test_prelude::*,
-    };
+    use crate::engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE};
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     /// Puts the plugins version back to its initial value, also when the test panics.
     struct PluginsVersionReset;

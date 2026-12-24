@@ -1,15 +1,13 @@
 use pyo3::intern;
 
 use super::{register_command, target};
-use crate::{
-    python,
-    python::{
-        AbstractChannel, Player, Plugin,
-        plugin::PluginMethods,
-        plugin_loader::{load_plugin, load_preset_plugins, reload_plugin, unload_plugin},
-        prelude::*,
-    },
+use crate::python;
+use crate::python::plugin::PluginMethods;
+use crate::python::plugin_loader::{
+    load_plugin, load_preset_plugins, reload_plugin, unload_plugin,
 };
+use crate::python::prelude::*;
+use crate::python::{AbstractChannel, Player, Plugin};
 
 const MANAGER_PERMISSION: i32 = 5;
 
@@ -282,25 +280,24 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
 mod plugin_manager_tests {
     use std::sync::Mutex;
 
-    use pyo3::{exceptions::PyRuntimeError, types::PyDict};
+    use pyo3::exceptions::PyRuntimeError;
+    use pyo3::types::PyDict;
     use rstest::rstest;
 
     use super::{PluginActions, PluginManager, create};
-    use crate::{
-        logging::capture,
-        python::{
-            AbstractChannel, COMMANDS, EVENT_DISPATCHERS, Plugin, PythonReturnCodes,
-            commands::CommandInvoker,
-            events::EventDispatcherManager,
-            native_plugins::test_support,
-            plugin_loader::{load_plugin, reload_plugin},
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::RestoredAttribute,
-        },
-        test_prelude::*,
+    use crate::logging::capture;
+    use crate::python::commands::CommandInvoker;
+    use crate::python::events::EventDispatcherManager;
+    use crate::python::native_plugins::test_support;
+    use crate::python::plugin_loader::{load_plugin, reload_plugin};
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::python::{
+        AbstractChannel, COMMANDS, EVENT_DISPATCHERS, Plugin, PythonReturnCodes,
+        pyshinqlx_test_support,
     };
+    use crate::test_prelude::*;
 
     const USAGE: i32 = PythonReturnCodes::RET_USAGE as i32;
 

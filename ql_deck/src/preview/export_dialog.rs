@@ -1,20 +1,20 @@
 //! The window that shows the settings of an export before it is written.
 
-use alloc::{format, string::String, vec::Vec};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
 
 use eframe::egui;
-use ql_sqx::{PrivateMessages, sidecar::PlayerEntry};
+use ql_sqx::PrivateMessages;
+use ql_sqx::sidecar::PlayerEntry;
 
-use super::{
-    export::{self, Finding, Quality},
-    load::Loaded,
-    playback::SPEEDS,
-    roster, settings, stage,
-    talk::Talk,
-    timeline,
-    viewer::{Camera, Viewer},
-};
+use super::export::{self, Finding, Quality};
+use super::load::Loaded;
+use super::playback::SPEEDS;
+use super::talk::Talk;
+use super::viewer::{Camera, Viewer};
+use super::{roster, settings, stage, timeline};
 use crate::demos::{self, PlayerSelection};
 
 /// What an export writes.
@@ -357,7 +357,8 @@ pub(super) fn show(
 
 #[cfg(test)]
 mod export_dialog_tests {
-    use egui_kittest::{Harness, kittest::Queryable};
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
     use pretty_assertions::assert_eq;
     use ql_sqx::scene::Scene;
     use rstest::rstest;

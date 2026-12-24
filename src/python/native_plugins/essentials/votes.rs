@@ -4,16 +4,14 @@ use core::sync::atomic::Ordering;
 
 use pyo3::intern;
 
+use super::super::{cvar_flag, cvar_float, cvar_int, target, tell};
 use super::{
-    super::{cvar_flag, cvar_float, cvar_int, target, tell},
     Essentials, VOTE_RESOLUTION_DELAY, current_game, mappool, players_in_teams, plugin_class,
 };
-use crate::{
-    python,
-    python::{
-        AbstractChannel, GameMethods, Player, Plugin, embed, prelude::*, string_enums::VoteType,
-    },
-};
+use crate::python;
+use crate::python::prelude::*;
+use crate::python::string_enums::VoteType;
+use crate::python::{AbstractChannel, GameMethods, Player, Plugin, embed};
 
 pub(super) fn decide(
     py: Python<'_>,

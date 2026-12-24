@@ -5,19 +5,20 @@
 //! engine. A workshop item that the engine mounts later is therefore seen after the next server start.
 
 use alloc::sync::Arc;
-use core::{
-    sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
-};
-use std::{path::Path, thread::JoinHandle, time::Instant};
+use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
+use std::path::Path;
+use std::thread::JoinHandle;
+use std::time::Instant;
 
 use arc_swap::ArcSwapOption;
 use derive_more::Display;
 use log::{error, info, warn};
 
-use super::{
-    archive::ArchiveFileSystem, catalog, scan, scan::Snapshot, sources::SourceIndex, store,
-};
+use super::archive::ArchiveFileSystem;
+use super::scan::Snapshot;
+use super::sources::SourceIndex;
+use super::{catalog, scan, store};
 
 const MAX_WORKERS: usize = 4;
 const PROBLEMS_LOGGED: usize = 50;
@@ -222,7 +223,8 @@ mod tests {
     use serial_test::serial;
 
     use super::*;
-    use crate::maps::{bsp, sources::SearchEntry};
+    use crate::maps::bsp;
+    use crate::maps::sources::SearchEntry;
 
     fn index_with_one_loose_map(root: &Path) -> SourceIndex {
         std::fs::create_dir_all(root.join("baseq3/maps")).expect("dirs");

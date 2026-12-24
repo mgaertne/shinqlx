@@ -2,7 +2,8 @@ use core::hint::cold_path;
 
 use pyo3::exceptions::PyValueError;
 
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// Forces all weapons to a respawn time, overriding custom respawn times of the map.
 #[pyfunction]
@@ -31,10 +32,9 @@ mod force_weapon_respawn_time_tests {
     use pyo3::exceptions::PyValueError;
     use rstest::rstest;
 
-    use crate::{
-        python::{embed::pyshinqlx_force_weapon_respawn_time, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_force_weapon_respawn_time;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

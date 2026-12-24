@@ -1,13 +1,13 @@
-use core::{hint::cold_path, sync::atomic::Ordering};
+use core::hint::cold_path;
+use core::sync::atomic::Ordering;
 
 use log::warn;
 use pyo3::exceptions::PyValueError;
 
-use crate::{
-    composition,
-    engine::types::MAX_CLIENTS,
-    python::{ALLOW_FREE_CLIENT, PlayerInfo, prelude::*},
-};
+use crate::composition;
+use crate::engine::types::MAX_CLIENTS;
+use crate::python::prelude::*;
+use crate::python::{ALLOW_FREE_CLIENT, PlayerInfo};
 
 /// Returns a `PlayerInfo` with information about a player by ID.
 #[pyfunction(name = "player_info")]
@@ -51,12 +51,12 @@ mod get_player_info_tests {
     use pyo3::exceptions::PyValueError;
     use rstest::rstest;
 
-    use crate::{
-        domain::players::{CLIENT_ACTIVE, CLIENT_FREE},
-        engine::types::{privileges_t, team_t},
-        python::{ALLOW_FREE_CLIENT, PlayerInfo, embed::pyshinqlx_player_info, prelude::*},
-        test_prelude::*,
-    };
+    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE};
+    use crate::engine::types::{privileges_t, team_t};
+    use crate::python::embed::pyshinqlx_player_info;
+    use crate::python::prelude::*;
+    use crate::python::{ALLOW_FREE_CLIENT, PlayerInfo};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

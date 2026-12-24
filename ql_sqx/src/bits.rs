@@ -1,9 +1,7 @@
 use alloc::vec::Vec;
 
-use super::{
-    error::DemoError,
-    huffman::{self, CODES, MAX_CODE_LENGTH},
-};
+use super::error::DemoError;
+use super::huffman::{self, CODES, MAX_CODE_LENGTH};
 
 /// Writes values like the engine does: the bits beyond whole bytes as they are, whole bytes Huffman coded.
 #[derive(Debug, Default)]

@@ -1,14 +1,14 @@
 //! What a recording contains.
 
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
 use std::io::Read;
 
-use super::{
-    archive::{ArchiveError, ArchiveReader, Record},
-    players::{Presence, Stay},
-    writer::Event,
-};
+use super::archive::{ArchiveError, ArchiveReader, Record};
+use super::players::{Presence, Stay};
+use super::writer::Event;
 
 /// A stay and the part of the recording it covers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,7 +104,9 @@ mod summary_tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::{archive::ArchiveWriter, capture::Frame, state::PlayerState};
+    use crate::archive::ArchiveWriter;
+    use crate::capture::Frame;
+    use crate::state::PlayerState;
 
     #[test]
     fn meta_data_and_the_reason_of_the_end_are_reported() {

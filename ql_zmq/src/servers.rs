@@ -3,11 +3,9 @@
 //! A file has one table per interface of the server: `[rcon]` and `[stats]`. Both take `host`, `port` and `password`;
 //! without `host` the host of the other table is used with the own `port`, because the two ports and passwords usually
 //! differ while the machine is the same. `[rcon]` also holds `identity` and `color`.
-use std::{
-    fs,
-    io::{self, Write},
-    path::{Path, PathBuf},
-};
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 
 use clap::ValueEnum;
 use directories::ProjectDirs;

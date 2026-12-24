@@ -1,28 +1,27 @@
-use core::{ffi::CStr, sync::atomic::Ordering};
+use core::ffi::CStr;
+use core::sync::atomic::Ordering;
 
 use pyo3::types::PyDict;
 use rstest::rstest;
 
-use super::{Essentials, mappool, sounds::SOUNDS_FLAG};
-use crate::{
-    domain::player_control::PlayerChange,
-    engine::types::{CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, team_t},
-    python,
-    python::{
-        AbstractChannel, CHAT_CHANNEL, Player, PlayerInfo, Plugin, PythonReturnCodes,
-        TeamChatChannel,
-        native_plugins::{
-            test_support,
-            test_support::{FakeRedis, REDIS_5, ServerCommands},
-        },
-        plugin::PluginMethods,
-        prelude::*,
-        pyshinqlx_setup_fixture::pyshinqlx_setup,
-        pyshinqlx_test_support,
-        pyshinqlx_test_support::{ReplacedGlobal, RestoredAttribute, default_test_player_info},
-    },
-    test_prelude::*,
+use super::sounds::SOUNDS_FLAG;
+use super::{Essentials, mappool};
+use crate::domain::player_control::PlayerChange;
+use crate::engine::types::{CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, team_t};
+use crate::python;
+use crate::python::native_plugins::test_support;
+use crate::python::native_plugins::test_support::{FakeRedis, REDIS_5, ServerCommands};
+use crate::python::plugin::PluginMethods;
+use crate::python::prelude::*;
+use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+use crate::python::pyshinqlx_test_support::{
+    ReplacedGlobal, RestoredAttribute, default_test_player_info,
 };
+use crate::python::{
+    AbstractChannel, CHAT_CHANNEL, Player, PlayerInfo, Plugin, PythonReturnCodes, TeamChatChannel,
+    pyshinqlx_test_support,
+};
+use crate::test_prelude::*;
 
 const STOP_ALL: i32 = PythonReturnCodes::RET_STOP_ALL as i32;
 const USAGE: i32 = PythonReturnCodes::RET_USAGE as i32;

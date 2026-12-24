@@ -1,17 +1,13 @@
 use alloc::collections::BTreeMap;
 use core::time::Duration;
-use std::{
-    fs::{self, File},
-    io::{self, BufReader, Write},
-    path::{Path, PathBuf},
-};
+use std::fs::{self, File};
+use std::io::{self, BufReader, Write};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
-use ql_sqx::{
-    ArchiveReader, PrivateMessages, Stay, Summary,
-    findings::{self, Finding, Scope, Thresholds},
-};
+use ql_sqx::findings::{self, Finding, Scope, Thresholds};
+use ql_sqx::{ArchiveReader, PrivateMessages, Stay, Summary};
 
 /// Inspects recordings (`.dm_sqx`) of shinqlx and converts them to demos.
 #[derive(Debug, Parser)]
@@ -351,7 +347,8 @@ fn export(recording: &Path, conversion: &Conversion) -> anyhow::Result<Vec<Strin
 #[cfg(test)]
 mod cli_tests {
     use pretty_assertions::assert_eq;
-    use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState, findings::FindingKind};
+    use ql_sqx::findings::FindingKind;
+    use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState};
     use rstest::rstest;
     use tempfile::TempDir;
 

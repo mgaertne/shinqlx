@@ -1,6 +1,7 @@
 //! The bar that shows the time of a recording, with its rounds and what happened marked on it.
 
-use alloc::{format, string::String};
+use alloc::format;
+use alloc::string::String;
 use core::time::Duration;
 
 use eframe::egui;
@@ -128,7 +129,8 @@ mod timeline_tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::preview::{moments::Choice, test_scenes};
+    use crate::preview::moments::Choice;
+    use crate::preview::test_scenes;
 
     #[rstest]
     #[case(0, "0:00")]

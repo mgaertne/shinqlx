@@ -1,11 +1,11 @@
 //! Looks for an `ffmpeg` that can write the videos, and tells how to get one.
 
-use alloc::{format, string::String, vec::Vec};
-use std::{
-    io,
-    path::{Path, PathBuf},
-    process::{Command, Stdio},
-};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use ql_zmq::servers;
 

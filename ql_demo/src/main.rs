@@ -4,7 +4,8 @@ extern crate alloc;
 
 mod cli;
 
-use std::{io, process::ExitCode};
+use std::io;
+use std::process::ExitCode;
 
 use clap::Parser;
 

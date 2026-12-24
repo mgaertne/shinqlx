@@ -1,15 +1,15 @@
+use alloc::boxed::Box;
 #[cfg(test)]
 use alloc::collections::VecDeque;
-use alloc::{boxed::Box, vec, vec::Vec};
+use alloc::vec;
+use alloc::vec::Vec;
 use core::cmp::Ordering;
 
-use super::{
-    bits::{BitReader, BitWriter},
-    delta::{self, Netfields},
-    error::DemoError,
-    fields::{ENTITY_FIELDS, Field, PLAYER_FIELDS},
-    state::{ENTITY_NUMBER_BITS, ENTITY_NUMBER_END, EntityState, PlayerState},
-};
+use super::bits::{BitReader, BitWriter};
+use super::delta::{self, Netfields};
+use super::error::DemoError;
+use super::fields::{ENTITY_FIELDS, Field, PLAYER_FIELDS};
+use super::state::{ENTITY_NUMBER_BITS, ENTITY_NUMBER_END, EntityState, PlayerState};
 
 #[cfg(test)]
 const OP_NOP: u8 = 1;

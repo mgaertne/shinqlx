@@ -3,7 +3,8 @@
 use alloc::string::String;
 use core::time::Duration;
 
-use crate::{events::info_value, without_colors};
+use crate::events::info_value;
+use crate::without_colors;
 
 const SERVERINFO: u16 = 0;
 const WARMUP: u16 = 5;

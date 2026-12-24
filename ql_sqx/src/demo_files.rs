@@ -1,21 +1,20 @@
 //! Writes the demos of a recording as files.
 
-use alloc::{format, string::String, vec::Vec};
-use core::{ops::RangeInclusive, time::Duration};
-use std::{
-    fs::{self, File},
-    io::{self, BufReader, BufWriter},
-    path::{Path, PathBuf},
-};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::ops::RangeInclusive;
+use core::time::Duration;
+use std::fs::{self, File};
+use std::io::{self, BufReader, BufWriter};
+use std::path::{Path, PathBuf};
 
 use derive_more::Display;
 
-use super::{
-    archive::{ArchiveError, ArchiveReader},
-    export::{self, ExportError, PrivateMessages},
-    players::Stay,
-    recorder::{RecordingError, RecordingStats},
-};
+use super::archive::{ArchiveError, ArchiveReader};
+use super::export::{self, ExportError, PrivateMessages};
+use super::players::Stay;
+use super::recorder::{RecordingError, RecordingStats};
 
 const LONGEST_NAME_IN_FILE_NAMES: usize = 32;
 
@@ -216,7 +215,10 @@ mod demo_files_tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::{archive::ArchiveWriter, capture::Frame, state::PlayerState, writer::Event};
+    use crate::archive::ArchiveWriter;
+    use crate::capture::Frame;
+    use crate::state::PlayerState;
+    use crate::writer::Event;
 
     #[test]
     fn sections_that_differ_by_a_fraction_of_a_second_have_names_of_their_own() {

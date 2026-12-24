@@ -4,12 +4,12 @@
 //! command, it sends the short `smscores` instead. The trim lets the game build the scoreboard again from a
 //! shorter ranking, so that a match with many players still shows the best players of each team.
 
-use core::{
-    ffi::c_int,
-    sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
-};
+use core::ffi::c_int;
+use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 
-use crate::{composition, engine::types::team_t, prelude::*};
+use crate::composition;
+use crate::engine::types::team_t;
+use crate::prelude::*;
 
 /// The cvar that switches the trim on or off.
 const TRIM_CVAR: &str = "qlx_scoreboardTrim";
@@ -246,7 +246,8 @@ pub(crate) fn fitted<B>(
 
 #[cfg(test)]
 mod scoreboard_trim_tests {
-    use core::{cell::RefCell, ffi::c_int};
+    use core::cell::RefCell;
+    use core::ffi::c_int;
 
     use pretty_assertions::assert_eq;
 
@@ -254,10 +255,8 @@ mod scoreboard_trim_tests {
         Ranking, TRIM_COUNTERS, TrimSettings, current_settings, fitted, leaving_order,
         refresh_settings,
     };
-    use crate::{
-        engine::types::team_t,
-        test_prelude::{MemoryCvars, replace_cvars, serial},
-    };
+    use crate::engine::types::team_t;
+    use crate::test_prelude::{MemoryCvars, replace_cvars, serial};
 
     struct Match<'a> {
         ranked: &'a RefCell<Vec<c_int>>,

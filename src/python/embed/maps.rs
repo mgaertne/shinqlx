@@ -1,10 +1,10 @@
-use pyo3::{exceptions::PyValueError, types::PyTuple};
+use pyo3::exceptions::PyValueError;
+use pyo3::types::PyTuple;
 
-use crate::{
-    gametypes::GameTypes,
-    maps::{loader, name, store},
-    python::{FactoryInfo, MapInfo, prelude::*},
-};
+use crate::gametypes::GameTypes;
+use crate::maps::{loader, name, store};
+use crate::python::prelude::*;
+use crate::python::{FactoryInfo, MapInfo};
 
 /// The installed maps, one `MapInfo` per map, sorted by name.
 #[pyfunction]
@@ -151,23 +151,20 @@ pub(crate) fn pyshinqlx_reload_maps() -> bool {
 #[cfg(test)]
 mod maps_tests {
     use pretty_assertions::assert_eq;
-    use pyo3::{intern, types::PyTuple};
+    use pyo3::intern;
+    use pyo3::types::PyTuple;
     use rstest::rstest;
     use serial_test::serial;
 
     use super::*;
-    use crate::{
-        maps::{
-            block,
-            factory::Factory,
-            model::{
-                ArenaInfo as CoreArena, FactoryInfo as CoreFactory, MapInfo as CoreMap, MapSource,
-            },
-            scan::Snapshot,
-        },
-        python::pyshinqlx_setup_fixture::pyshinqlx_setup,
-        test_prelude::{MemoryWorkshopMounts, replace_workshop_mounts},
+    use crate::maps::block;
+    use crate::maps::factory::Factory;
+    use crate::maps::model::{
+        ArenaInfo as CoreArena, FactoryInfo as CoreFactory, MapInfo as CoreMap, MapSource,
     };
+    use crate::maps::scan::Snapshot;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::{MemoryWorkshopMounts, replace_workshop_mounts};
 
     fn map(name: &str, tokens: Option<&str>) -> CoreMap {
         let arenas = tokens

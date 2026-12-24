@@ -1,6 +1,8 @@
 //! What the announcer of the game says before a round, which recordings do not hold.
 
-use alloc::{format, string::String, vec::Vec};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::time::Duration;
 
 use ql_sqx::scene::{Effect, Marker, MarkerKind, Occurrence};

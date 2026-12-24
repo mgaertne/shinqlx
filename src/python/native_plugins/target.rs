@@ -1,10 +1,10 @@
 use pyo3::intern;
 
-use super::{departures::RecentDepartures, tell, without_trailing_color_reset};
-use crate::python::{
-    AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, plugin,
-    plugin::TargetLookup, prelude::*,
-};
+use super::departures::RecentDepartures;
+use super::{tell, without_trailing_color_reset};
+use crate::python::plugin::TargetLookup;
+use crate::python::prelude::*;
+use crate::python::{AbstractChannel, Player, PlayerMethods, Plugin, PythonReturnCodes, plugin};
 
 pub(super) const INVALID_CLIENT_ID: &str =
     "Invalid client ID. Use either a client ID or a SteamID64.";

@@ -1,6 +1,7 @@
 use pyo3::types::PyTuple;
 
-use crate::python::{events_enum::EventName, prelude::*};
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// Event that goes off when a map is loaded, even if the same map is loaded again.
 #[pyclass(module = "_events", name = "MapDispatcher", extends = EventDispatcher, frozen)]
@@ -52,13 +53,9 @@ mod map_dispatcher_tests {
     use rstest::rstest;
 
     use super::{MapDispatcher, MapDispatcherMethods};
-    use crate::{
-        python::{
-            events::scenarios::{Scenario, assert_dispatch_outcome},
-            prelude::*,
-        },
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::events::scenarios::{Scenario, assert_dispatch_outcome};
+    use crate::python::prelude::*;
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

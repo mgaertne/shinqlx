@@ -2,22 +2,20 @@
 //! plugins ask it from any thread. Nothing here calls the engine or Python, so that neither can
 //! wait for the other while the catalog is locked.
 
-use alloc::{string::String, vec::Vec};
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-    sync::{LazyLock, OnceLock},
-    thread,
-    thread::ThreadId,
-};
+use alloc::string::String;
+use alloc::vec::Vec;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, OnceLock};
+use std::thread::ThreadId;
+use std::{fs, io, thread};
 
 use derive_more::Display;
-use jiff::{fmt::strtime, tz::TimeZone};
+use jiff::fmt::strtime;
+use jiff::tz::TimeZone;
 use parking_lot::{Mutex, MutexGuard};
+use ql_sqx::sidecar::{PlayerEntry, Request, Sidecar};
 use ql_sqx::{
-    DemoFileError, PrivateMessages, Stay, sidecar,
-    sidecar::{PlayerEntry, Request, Sidecar},
-    {self},
+    DemoFileError, PrivateMessages, Stay, sidecar, {self},
 };
 
 use super::storage;
@@ -393,7 +391,8 @@ fn listed<'a>(players: &'a [PlayerEntry], stay: &Stay) -> Option<&'a PlayerEntry
 #[cfg(test)]
 mod catalog_tests {
     use pretty_assertions::assert_eq;
-    use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState, sidecar::RequestSource};
+    use ql_sqx::sidecar::RequestSource;
+    use ql_sqx::{ArchiveWriter, Event, Frame, PlayerState};
     use rstest::rstest;
     use tempfile::{
         TempDir, {self},

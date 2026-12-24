@@ -1,4 +1,5 @@
-use crate::{python, python::prelude::*};
+use crate::python;
+use crate::python::prelude::*;
 
 /// Sets a cvar.
 #[pyfunction]
@@ -19,12 +20,11 @@ mod set_cvar_tests {
     use pyo3::exceptions::PyEnvironmentError;
     use rstest::rstest;
 
-    use crate::{
-        composition,
-        engine::types::cvar_flags,
-        python::{embed::pyshinqlx_set_cvar, prelude::*},
-        test_prelude::*,
-    };
+    use crate::composition;
+    use crate::engine::types::cvar_flags;
+    use crate::python::embed::pyshinqlx_set_cvar;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

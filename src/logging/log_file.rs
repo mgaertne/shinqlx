@@ -1,20 +1,13 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
-use log4rs::{
-    append::{
-        Append,
-        rolling_file::{
-            RollingFileAppender,
-            policy::compound::{
-                CompoundPolicy,
-                roll::{delete::DeleteRoller, fixed_window::FixedWindowRoller},
-                trigger::size::SizeTrigger,
-            },
-        },
-    },
-    config::{Deserialize, Deserializers},
-};
+use log4rs::append::Append;
+use log4rs::append::rolling_file::RollingFileAppender;
+use log4rs::append::rolling_file::policy::compound::CompoundPolicy;
+use log4rs::append::rolling_file::policy::compound::roll::delete::DeleteRoller;
+use log4rs::append::rolling_file::policy::compound::roll::fixed_window::FixedWindowRoller;
+use log4rs::append::rolling_file::policy::compound::trigger::size::SizeTrigger;
+use log4rs::config::{Deserialize, Deserializers};
 use parking_lot::Mutex;
 use serde::Deserialize as SerdeDeserialize;
 

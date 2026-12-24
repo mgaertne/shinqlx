@@ -1,6 +1,8 @@
 use pyo3::types::PyTuple;
 
-use crate::python::{Player, events_enum::EventName, prelude::*};
+use crate::python::Player;
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// Event that goes off when a player touches an item, before the game decides whether the player picks it up.
 #[pyclass(module = "_events", name = "ItemTouchDispatcher", extends = EventDispatcher, frozen)]
@@ -71,13 +73,11 @@ mod item_touch_dispatcher_tests {
     use rstest::rstest;
 
     use super::{ItemTouchDispatcher, ItemTouchDispatcherMethods};
-    use crate::{
-        python::{
-            PythonReturnCodes, commands::CommandPriorities, events::EventDispatcherMethods,
-            prelude::*, pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::EventDispatcherMethods;
+    use crate::python::prelude::*;
+    use crate::python::{PythonReturnCodes, pyshinqlx_test_support};
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     fn with_zmq_stats_engine(test: impl FnOnce()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));

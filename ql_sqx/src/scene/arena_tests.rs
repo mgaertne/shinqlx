@@ -1,7 +1,8 @@
 //! An invented round of Clan Arena in which much happens, written as a recording for the tests of
 //! this crate and of the programs that show recordings.
 
-use alloc::{format, vec, vec::Vec};
+use alloc::vec::Vec;
+use alloc::{format, vec};
 use core::time::Duration;
 
 use pretty_assertions::assert_eq;

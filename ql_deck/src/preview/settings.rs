@@ -2,13 +2,11 @@
 
 use eframe::egui;
 
-use super::{
-    audio::Announcer,
-    follow,
-    hud::{Hud, Style, WeaponBar},
-    load::Loaded,
-    viewer::{Camera, Viewer},
-};
+use super::audio::Announcer;
+use super::follow;
+use super::hud::{Hud, Style, WeaponBar};
+use super::load::Loaded;
+use super::viewer::{Camera, Viewer};
 use crate::shortcuts::{self, Action};
 
 /// The width of the left of the two columns, so that those of all groups stand in line.

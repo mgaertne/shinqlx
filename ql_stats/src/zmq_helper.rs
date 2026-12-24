@@ -1,12 +1,10 @@
 use anyhow::Result;
-use ql_zmq::{
-    LinkState, POLL_INTERVAL, Reconnect, sockets::MonitoredSubscriber, stats_format::Renderer,
-};
-use tokio::{
-    select,
-    sync::mpsc::UnboundedSender,
-    time::{self, MissedTickBehavior},
-};
+use ql_zmq::sockets::MonitoredSubscriber;
+use ql_zmq::stats_format::Renderer;
+use ql_zmq::{LinkState, POLL_INTERVAL, Reconnect};
+use tokio::select;
+use tokio::sync::mpsc::UnboundedSender;
+use tokio::time::{self, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
 use crate::cmd_line::CommandLineOptions;

@@ -1,13 +1,12 @@
-use pyo3::{intern, types::PyTuple};
+use pyo3::intern;
+use pyo3::types::PyTuple;
 
-use super::{
-    name_search, register_command, target,
-    target::{INVALID_CLIENT_ID, Resolution, Target},
-};
-use crate::{
-    python,
-    python::{AbstractChannel, Player, PlayerMethods, Plugin, plugin::PluginMethods, prelude::*},
-};
+use super::target::{INVALID_CLIENT_ID, Resolution, Target};
+use super::{name_search, register_command, target};
+use crate::python;
+use crate::python::plugin::PluginMethods;
+use crate::python::prelude::*;
+use crate::python::{AbstractChannel, Player, PlayerMethods, Plugin};
 
 /// Database agnostic way of getting and setting the permissions of players.
 #[pyclass(name = "permission", module = "shinqlx", extends = Plugin, frozen)]
@@ -179,18 +178,15 @@ mod permission_tests {
     use rstest::rstest;
 
     use super::Permission;
-    use crate::{
-        python::{
-            AbstractChannel, Player, Plugin, PythonReturnCodes,
-            native_plugins::test_support::ServerCommands,
-            plugin::PluginMethods,
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::{RestoredAttribute, default_test_player},
-        },
-        test_prelude::*,
+    use crate::python::native_plugins::test_support::ServerCommands;
+    use crate::python::plugin::PluginMethods;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::{RestoredAttribute, default_test_player};
+    use crate::python::{
+        AbstractChannel, Player, Plugin, PythonReturnCodes, pyshinqlx_test_support,
     };
+    use crate::test_prelude::*;
 
     const OWNER_ID: i64 = 76_561_198_000_000_001;
     const OTHER_ID: i64 = 76_561_198_000_000_002;
@@ -665,13 +661,11 @@ mod permission_registration_tests {
     use rstest::rstest;
 
     use super::create;
-    use crate::{
-        python::{
-            COMMANDS, commands::CommandInvoker, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
-        test_prelude::*,
-    };
+    use crate::python::COMMANDS;
+    use crate::python::commands::CommandInvoker;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

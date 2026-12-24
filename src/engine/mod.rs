@@ -40,35 +40,31 @@ pub(crate) use players::EnginePlayers;
 pub(crate) use qagame::entity::LastStandingOriginal;
 #[cfg(feature = "target-push-fix")]
 pub(crate) use qagame::entity::SoundOriginal;
+pub(crate) use qagame::entity::{
+    FireWeaponOriginal, FreeEntity, GameAddEvent, LinkEntity, RegisterDamage, SpawnEntityFromVars,
+    StartKamikaze, StatsFlagStatusOriginal, StatsMedalOriginal, TouchItem, UnlinkEntity,
+};
 #[cfg(feature = "demo-recording")]
 pub(crate) use qagame::game::ClientThinkOriginal;
+pub(crate) use qagame::game::{
+    BuildScoreboard, ClientConnect, ClientSpawn, InitGame, RunFrame, ShutdownGame,
+};
+pub(crate) use qagame::item::TryLaunchItem;
+pub(crate) use qagame::module::SetModuleOffset;
 use qagame::module::VmFunctions;
-pub(crate) use qagame::{
-    entity::{
-        FireWeaponOriginal, FreeEntity, GameAddEvent, LinkEntity, RegisterDamage,
-        SpawnEntityFromVars, StartKamikaze, StatsFlagStatusOriginal, StatsMedalOriginal, TouchItem,
-        UnlinkEntity,
-    },
-    game::{BuildScoreboard, ClientConnect, ClientSpawn, InitGame, RunFrame, ShutdownGame},
-    item::TryLaunchItem,
-    module::SetModuleOffset,
+pub(crate) use qzeroded::console::{
+    AddCommand, CmdArgc, CmdArgv, CmdTokenizeString, ComPrintf, EngineCommandLine, EngineConsole,
 };
 #[cfg(any(all(target_os = "linux", feature = "fps-patch"), test))]
 pub(crate) use qzeroded::cvar::GetCvarUndetected;
+pub(crate) use qzeroded::cvar::{CVar, EngineCvars, FindCVar, SetCVarForced, SetCvarUndetected};
 #[cfg(any(all(target_os = "linux", feature = "steam-query-limit"), test))]
 pub(crate) use qzeroded::server::HandleSteamPacket;
-use qzeroded::{StaticDetours, StaticFunctions};
-pub(crate) use qzeroded::{
-    console::{
-        AddCommand, CmdArgc, CmdArgv, CmdTokenizeString, ComPrintf, EngineCommandLine,
-        EngineConsole,
-    },
-    cvar::{CVar, EngineCvars, FindCVar, SetCVarForced, SetCvarUndetected},
-    server::{
-        ClientEnterWorld, EngineConfigstrings, ExecuteClientCommand, GetConfigstring, MapCommand,
-        SendServerCommand, SpawnServer,
-    },
+pub(crate) use qzeroded::server::{
+    ClientEnterWorld, EngineConfigstrings, ExecuteClientCommand, GetConfigstring, MapCommand,
+    SendServerCommand, SpawnServer,
 };
+use qzeroded::{StaticDetours, StaticFunctions};
 #[cfg(test)]
 pub(crate) use qzeroded::{
     console::{CmdArgs, ConsoleCommand},

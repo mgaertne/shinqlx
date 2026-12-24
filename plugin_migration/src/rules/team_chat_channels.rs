@@ -1,11 +1,9 @@
 use std::collections::HashSet;
 
 use super::{Rule, RuleOutput, Warning};
-use crate::{
-    edit::Edit,
-    source::{self, Source},
-    tree,
-};
+use crate::edit::Edit;
+use crate::source::{self, Source};
+use crate::tree;
 
 /// The classes of minqlx that shinqlx replaced by `TeamChatChannel` and the constant of the same channel.
 const CHANNEL_CLASSES: [(&str, &str, &str); 4] = [
@@ -118,7 +116,9 @@ mod tests {
     use rstest::rstest;
 
     use super::TeamChatChannels;
-    use crate::{edit, rules::Rule, source::Source};
+    use crate::edit;
+    use crate::rules::Rule;
+    use crate::source::Source;
 
     fn run(text: &str) -> (String, usize) {
         let source = Source::parse(text).expect("the test source is valid python");

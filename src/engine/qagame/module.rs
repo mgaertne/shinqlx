@@ -1,24 +1,22 @@
 use alloc::ffi::CString;
-use core::{
-    ffi::{c_char, c_int},
-    hint::cold_path,
-    ptr,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use core::ffi::{c_char, c_int};
+use core::hint::cold_path;
+use core::ptr;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use detour::TypedDetour;
 use log::debug;
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use tap::TapFallible;
 
+use crate::engine::callbacks::EngineCallbacks;
+use crate::engine::patterns::{EngineFunction, QuakeLiveSymbol};
+use crate::engine::qagame::entity::EntityFunctions;
+use crate::engine::qagame::game::GameFunctions;
+use crate::engine::qagame::item::ItemFunctions;
 #[cfg(all(target_os = "linux", not(test)))]
 use crate::engine::qagame::stats_feed;
-use crate::engine::{
-    InitError, QAGAME, QuakeLiveEngine,
-    callbacks::EngineCallbacks,
-    patterns::{EngineFunction, QuakeLiveSymbol},
-    qagame::{entity::EntityFunctions, game::GameFunctions, item::ItemFunctions},
-};
+use crate::engine::{InitError, QAGAME, QuakeLiveEngine};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
 #[cfg(target_os = "linux")]
@@ -265,38 +263,34 @@ impl QuakeLiveEngine {
 
 #[cfg(test)]
 mod vm_functions_tests {
-    use core::{
-        ptr,
-        sync::atomic::{AtomicUsize, Ordering},
-    };
+    use core::ptr;
+    use core::sync::atomic::{AtomicUsize, Ordering};
 
     use pretty_assertions::assert_eq;
 
     use super::{InitError, VmFunctions};
+    use crate::composition::ENGINE_CALLBACKS;
     #[cfg(feature = "last-standing-fix")]
     use crate::engine::mock_quake_functions::FtLastStanding;
     #[cfg(feature = "target-push-fix")]
     use crate::engine::mock_quake_functions::G_Sound;
+    use crate::engine::mock_quake_functions::{
+        CheckPrivileges, ClientConnect, ClientSpawn, Drop_Item, FireWeapon, G_AddEvent, G_Damage,
+        G_FreeEntity, G_InitGame, G_RunFrame, G_StartKamikaze, G_StatsFlagStatus, G_StatsMedal,
+        LaunchItem, Touch_Item, detoured_ClientConnect, detoured_ClientSpawn, detoured_G_Damage,
+        detoured_G_StartKamikaze,
+    };
+    use crate::engine::qagame::entity::{
+        EntityFunctions, GDamageDetourType, GStartKamikazeDetourType,
+    };
+    use crate::engine::qagame::game::{
+        ClientConnectDetourType, ClientSpawnDetourType, GameFunctions,
+    };
+    use crate::engine::qagame::item::ItemFunctions;
     #[cfg(feature = "demo-recording")]
     use crate::hooks::shinqlx_g_clientthink;
-    use crate::{
-        composition::ENGINE_CALLBACKS,
-        engine::{
-            mock_quake_functions::{
-                CheckPrivileges, ClientConnect, ClientSpawn, Drop_Item, FireWeapon, G_AddEvent,
-                G_Damage, G_FreeEntity, G_InitGame, G_RunFrame, G_StartKamikaze, G_StatsFlagStatus,
-                G_StatsMedal, LaunchItem, Touch_Item, detoured_ClientConnect, detoured_ClientSpawn,
-                detoured_G_Damage, detoured_G_StartKamikaze,
-            },
-            qagame::{
-                entity::{EntityFunctions, GDamageDetourType, GStartKamikazeDetourType},
-                game::{ClientConnectDetourType, ClientSpawnDetourType, GameFunctions},
-                item::ItemFunctions,
-            },
-        },
-        hooks::{shinqlx_g_initgame, shinqlx_g_runframe, shinqlx_g_shutdowngame},
-        test_prelude::serial,
-    };
+    use crate::hooks::{shinqlx_g_initgame, shinqlx_g_runframe, shinqlx_g_shutdowngame};
+    use crate::test_prelude::serial;
 
     pub(in crate::engine) fn default_vm_functions() -> VmFunctions {
         VmFunctions::default()
@@ -608,8 +602,11 @@ mod vm_functions_tests {
 mod quake_live_engine_tests {
     use core::sync::atomic::Ordering;
 
-    use super::{mock_quake_functions::G_InitGame, test_helpers};
-    use crate::{engine::patterns::VmEntry, prelude::InitError, test_prelude::serial};
+    use super::mock_quake_functions::G_InitGame;
+    use super::test_helpers;
+    use crate::engine::patterns::VmEntry;
+    use crate::prelude::InitError;
+    use crate::test_prelude::serial;
 
     #[test]
     fn unhook_vm_when_restarted() {
@@ -676,10 +673,9 @@ impl<T: AsRef<str>> SetModuleOffset<T> for QuakeLiveEngine {
 mod set_module_offset_quake_live_engine_tests {
     use core::ffi::CStr;
 
-    use super::{
-        QuakeLiveEngine, SetModuleOffset, mock_quake_functions::Sys_SetModuleOffset_context,
-        test_helpers, test_helpers::test_func,
-    };
+    use super::mock_quake_functions::Sys_SetModuleOffset_context;
+    use super::test_helpers::test_func;
+    use super::{QuakeLiveEngine, SetModuleOffset, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -793,15 +789,13 @@ impl QuakeLiveEngine {
 
 #[cfg(test)]
 mod table_accessor_tests {
-    use core::{ffi::c_char, ptr};
+    use core::ffi::c_char;
+    use core::ptr;
 
-    use crate::{
-        engine::{
-            QuakeLiveEngine, mock_quake_functions::Sys_SetModuleOffset, patterns::EngineFunction,
-            test_helpers,
-        },
-        prelude::InitError,
-    };
+    use crate::engine::mock_quake_functions::Sys_SetModuleOffset;
+    use crate::engine::patterns::EngineFunction;
+    use crate::engine::{QuakeLiveEngine, test_helpers};
+    use crate::prelude::InitError;
 
     #[test]
     fn sys_setmoduleoffset_orig_when_no_function_set() {

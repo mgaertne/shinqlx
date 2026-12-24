@@ -1,19 +1,16 @@
 //! Plays voices on the sound device of this machine.
 
-use alloc::{
-    boxed::Box,
-    collections::BTreeMap,
-    string::{String, ToString},
-    sync::Arc,
-    vec::Vec,
-};
-use core::{
-    num::NonZero,
-    sync::atomic::{AtomicU32, Ordering},
-    time::Duration,
-};
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
+use alloc::string::{String, ToString};
+use alloc::sync::Arc;
+use alloc::vec::Vec;
+use core::num::NonZero;
+use core::sync::atomic::{AtomicU32, Ordering};
+use core::time::Duration;
 
-use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source, buffer::SamplesBuffer};
+use rodio::buffer::SamplesBuffer;
+use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 
 use super::{Clip, Loop, Voice};
 

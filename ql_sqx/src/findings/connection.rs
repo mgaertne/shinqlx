@@ -1,9 +1,11 @@
 //! Players whose commands pause again and again while they play.
 
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 use core::time::Duration;
 
-use super::{Finding, FindingKind, game::Game};
+use super::game::Game;
+use super::{Finding, FindingKind};
 use crate::Input;
 
 #[derive(Debug, Default)]
@@ -72,10 +74,8 @@ mod connection_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::findings::{
-        FindingKind, Scope,
-        test_recording::{Script, find_in, kinds},
-    };
+    use crate::findings::test_recording::{Script, find_in, kinds};
+    use crate::findings::{FindingKind, Scope};
 
     fn pausing(pauses: i32, pause: i32) -> Script {
         let mut script = Script::match_with(&[(0, 1)]);

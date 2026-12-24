@@ -1,25 +1,20 @@
 //! The tab of a preview: it loads the recording and its map, then shows them.
 
-use alloc::{
-    boxed::Box,
-    format,
-    rc::Rc,
-    string::{String, ToString},
-};
+use alloc::boxed::Box;
+use alloc::format;
+use alloc::rc::Rc;
+use alloc::string::{String, ToString};
 
-use eframe::{egui, egui_wgpu::RenderState};
+use eframe::egui;
+use eframe::egui_wgpu::RenderState;
 
-use super::{
-    audio::SpeakerOpener,
-    load::{self, LoadError, Loaded, PreviewRequest},
-    places::MapPlaces,
-    preferences::Preferences,
-    stage::Stage,
-};
-use crate::{
-    dialogs::FolderPicker,
-    task::{Progress, Task},
-};
+use super::audio::SpeakerOpener;
+use super::load::{self, LoadError, Loaded, PreviewRequest};
+use super::places::MapPlaces;
+use super::preferences::Preferences;
+use super::stage::Stage;
+use crate::dialogs::FolderPicker;
+use crate::task::{Progress, Task};
 
 enum State {
     Loading(Task<Result<Loaded, LoadError>>),
@@ -203,22 +198,18 @@ fn loading(
 mod panel_tests {
     use alloc::sync::Arc;
     use core::time::Duration;
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-        thread,
-    };
+    use std::path::{Path, PathBuf};
+    use std::{fs, thread};
 
-    use egui_kittest::{Harness, kittest::Queryable};
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
     use pretty_assertions::assert_eq;
     use tempfile::TempDir;
 
     use super::*;
-    use crate::{
-        demos::{LocalFolder, RecordingSource},
-        map,
-        preview::viewer::Camera,
-    };
+    use crate::demos::{LocalFolder, RecordingSource};
+    use crate::map;
+    use crate::preview::viewer::Camera;
 
     const RECORDING: &[u8] = include_bytes!("../../../ql_sqx/testdata/version2.dm_sqx");
 

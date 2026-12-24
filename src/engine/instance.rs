@@ -1,15 +1,13 @@
-use core::{
-    hint::cold_path,
-    sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering},
-};
+use core::hint::cold_path;
+use core::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 use log::{debug, error};
 use tap::TapOptional;
 
+use crate::engine::callbacks::EngineCallbacks;
 use crate::engine::{
     AddCommand, FindCVar, InitError, SetCVarForced, StaticDetours, StaticFunctions, VmFunctions,
-    callbacks::EngineCallbacks,
 };
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
@@ -106,29 +104,29 @@ impl QuakeLiveEngine {
 
 #[cfg(test)]
 mod quake_live_engine_tests {
-    use core::{borrow::BorrowMut, ffi::CStr, ptr, sync::atomic::Ordering};
+    use core::borrow::BorrowMut;
+    use core::ffi::CStr;
+    use core::ptr;
+    use core::sync::atomic::Ordering;
 
     use mockall::predicate;
     use pretty_assertions::assert_eq;
     use tap::Conv;
 
-    use super::{
-        QuakeLiveEngine,
-        mock_quake_functions::{Cmd_AddCommand_context, Cvar_FindVar_context, Cvar_Set2_context},
-        test_helpers,
+    use super::mock_quake_functions::{
+        Cmd_AddCommand_context, Cvar_FindVar_context, Cvar_Set2_context,
     };
-    use crate::{
-        commands::{
-            cmd_center_print, cmd_plugin_commands, cmd_py_command, cmd_py_rcon, cmd_regular_print,
-            cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command,
-            cmd_slap, cmd_slay,
-        },
-        domain::scripting::memory::ScriptingCall,
-        engine::types::CVarBuilder,
-        prelude::InitError,
-        python::PythonInitializationError,
-        test_prelude::*,
+    use super::{QuakeLiveEngine, test_helpers};
+    use crate::commands::{
+        cmd_center_print, cmd_plugin_commands, cmd_py_command, cmd_py_rcon, cmd_regular_print,
+        cmd_reliable_guard, cmd_restart_python, cmd_scoreboard_trim, cmd_send_server_command,
+        cmd_slap, cmd_slay,
     };
+    use crate::domain::scripting::memory::ScriptingCall;
+    use crate::engine::types::CVarBuilder;
+    use crate::prelude::InitError;
+    use crate::python::PythonInitializationError;
+    use crate::test_prelude::*;
 
     #[test]
     fn set_tag_with_no_cvar() {

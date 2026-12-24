@@ -1,9 +1,7 @@
-use super::{
-    bits::{BitReader, BitWriter},
-    error::DemoError,
-    fields::{Field, FieldKind},
-    state::{self, ARRAY_LENGTH, ENTITY_NUMBER_BITS, EntityState, PlayerState},
-};
+use super::bits::{BitReader, BitWriter};
+use super::error::DemoError;
+use super::fields::{Field, FieldKind};
+use super::state::{self, ARRAY_LENGTH, ENTITY_NUMBER_BITS, EntityState, PlayerState};
 
 /// Whole floats within this many bits are sent as integers.
 const SMALL_FLOAT_BITS: u8 = 13;
@@ -289,10 +287,8 @@ fn read_array<'a, T>(
 #[cfg(test)]
 mod delta_tests {
     use pretty_assertions::assert_eq;
-    use proptest::{
-        arbitrary, collection, prop_assert_eq, prop_oneof, proptest,
-        strategy::{Just, Strategy},
-    };
+    use proptest::strategy::{Just, Strategy};
+    use proptest::{arbitrary, collection, prop_assert_eq, prop_oneof, proptest};
 
     use super::*;
     use crate::fields::{ENTITY_FIELD_COUNT, ENTITY_FIELDS, PLAYER_FIELD_COUNT, PLAYER_FIELDS};

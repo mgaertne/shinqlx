@@ -1,19 +1,15 @@
-use alloc::{borrow::Cow, sync::Arc};
-use core::{
-    hint::cold_path,
-    sync::atomic::{AtomicBool, AtomicI32, Ordering},
-};
+use alloc::borrow::Cow;
+use alloc::sync::Arc;
+use core::hint::cold_path;
+use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::LazyLock;
 
 use arc_swap::ArcSwapOption;
 use itertools::Itertools;
 use log::warn;
-use pyo3::{
-    IntoPyObjectExt, PyTraverseError, PyVisit,
-    exceptions::{PyEnvironmentError, PyKeyError, PyValueError},
-    intern,
-    types::{IntoPyDict, PyBool, PyDict, PyInt, PyString},
-};
+use pyo3::exceptions::{PyEnvironmentError, PyKeyError, PyValueError};
+use pyo3::types::{IntoPyDict, PyBool, PyDict, PyInt, PyString};
+use pyo3::{IntoPyObjectExt, PyTraverseError, PyVisit, intern};
 use regex_lite::{Regex, RegexBuilder};
 use tap::{TapFallible, TapOptional};
 
@@ -23,33 +19,26 @@ use super::{
     event_dispatcher, is_false, is_vote_active, late_init, log_debug, log_exception,
     set_map_subtitles,
 };
-use crate::{
-    composition,
-    engine::types::{CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING, MAX_CLIENTS},
-    python,
-    python::{
-        AbstractChannel, MAX_MSG_LENGTH, RconDummyPlayer,
-        commands::CommandInvokerMethods,
-        events::{
-            CatalogReadyDispatcherMethods, ChatEventDispatcherMethods,
-            ClientCommandDispatcherMethods, ConsolePrintDispatcherMethods,
-            CvarChangedDispatcherMethods, DamageDispatcherMethods, FlagStatusDispatcherMethods,
-            FrameEventDispatcherMethods, GameCountdownDispatcherMethods,
-            ItemPickupDispatcherMethods, ItemTouchDispatcherMethods,
-            KamikazeExplodeDispatcherMethods, KamikazeUseDispatcherMethods,
-            MapChangeAttemptDispatcherMethods, MapDispatcherMethods, MedalDispatcherMethods,
-            NewGameDispatcherMethods, ObjectiveDispatcherMethods, PlayerConnectDispatcherMethods,
-            PlayerDisconnectDispatcherMethods, PlayerLoadedDispatcherMethods,
-            PlayerSpawnDispatcherMethods, RoundCountdownDispatcherMethods,
-            RoundStartDispatcherMethods, ServerCommandDispatcherMethods,
-            SetConfigstringDispatcherMethods, TeamSwitchAttemptDispatcherMethods,
-            UserinfoDispatcherMethods, VoteCalledDispatcherMethods, VoteDispatcherMethods,
-            VoteEndedDispatcherMethods, VoteStartedDispatcherMethods, WeaponFiredDispatcherMethods,
-        },
-        events_enum::EventName,
-        prelude::*,
-    },
+use crate::engine::types::{CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING, MAX_CLIENTS};
+use crate::python::commands::CommandInvokerMethods;
+use crate::python::events::{
+    CatalogReadyDispatcherMethods, ChatEventDispatcherMethods, ClientCommandDispatcherMethods,
+    ConsolePrintDispatcherMethods, CvarChangedDispatcherMethods, DamageDispatcherMethods,
+    FlagStatusDispatcherMethods, FrameEventDispatcherMethods, GameCountdownDispatcherMethods,
+    ItemPickupDispatcherMethods, ItemTouchDispatcherMethods, KamikazeExplodeDispatcherMethods,
+    KamikazeUseDispatcherMethods, MapChangeAttemptDispatcherMethods, MapDispatcherMethods,
+    MedalDispatcherMethods, NewGameDispatcherMethods, ObjectiveDispatcherMethods,
+    PlayerConnectDispatcherMethods, PlayerDisconnectDispatcherMethods,
+    PlayerLoadedDispatcherMethods, PlayerSpawnDispatcherMethods, RoundCountdownDispatcherMethods,
+    RoundStartDispatcherMethods, ServerCommandDispatcherMethods, SetConfigstringDispatcherMethods,
+    TeamSwitchAttemptDispatcherMethods, UserinfoDispatcherMethods, VoteCalledDispatcherMethods,
+    VoteDispatcherMethods, VoteEndedDispatcherMethods, VoteStartedDispatcherMethods,
+    WeaponFiredDispatcherMethods,
 };
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
+use crate::python::{AbstractChannel, MAX_MSG_LENGTH, RconDummyPlayer};
+use crate::{composition, python};
 
 fn try_handle_rcon(py: Python<'_>, cmd: &str) -> PyResult<Option<bool>> {
     COMMANDS.load().as_ref().map_or(Ok(None), |commands| {
@@ -83,21 +72,22 @@ pub(crate) fn handle_rcon(py: Python<'_>, cmd: &str) -> Option<bool> {
 
 #[cfg(test)]
 mod handle_rcon_tests {
-    use pyo3::{intern, types::PyString};
+    use pyo3::intern;
+    use pyo3::types::PyString;
     use rstest::rstest;
 
     use super::{handle_rcon, try_handle_rcon};
-    use crate::{
-        python::{
-            COMMANDS, Command, CommandInvoker, CommandInvokerMethods, EVENT_DISPATCHERS,
-            commands::CommandPriorities,
-            events::{CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods},
-            prelude::*,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::*,
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::python::{
+        COMMANDS, Command, CommandInvoker, CommandInvokerMethods, EVENT_DISPATCHERS,
+        pyshinqlx_test_support,
+    };
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -326,7 +316,8 @@ mod outcome_tests {
     use rstest::rstest;
 
     use super::Outcome;
-    use crate::{python::prelude::*, test_prelude::*};
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[case(Outcome::Blocked, None)]
@@ -675,35 +666,29 @@ mod handle_client_command_tests {
     use std::sync::LazyLock;
 
     use arc_swap::ArcSwapOption;
-    use pyo3::{
-        exceptions::{PyAssertionError, PyEnvironmentError},
-        intern,
-        types::{IntoPyDict, PyBool},
-    };
+    use pyo3::exceptions::{PyAssertionError, PyEnvironmentError};
+    use pyo3::intern;
+    use pyo3::types::{IntoPyDict, PyBool};
     use rstest::rstest;
 
     use super::{handle_client_command, try_handle_client_command};
-    use crate::{
-        engine::types::{CS_VOTE_STRING, team_t},
-        python::{
-            BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, EVENT_DISPATCHERS, FREE_CHAT_CHANNEL,
-            PythonReturnCodes::RET_STOP_EVENT,
-            RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, Teams,
-            channels::TeamChatChannel,
-            commands::CommandPriorities,
-            events::{
-                ChatEventDispatcher, ClientCommandDispatcher, EventDispatcher,
-                EventDispatcherManager, EventDispatcherManagerMethods, EventDispatcherMethods,
-                TeamSwitchAttemptDispatcher, UserinfoDispatcher, VoteCalledDispatcher,
-                VoteDispatcher, VoteStartedDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::{ReplacedGlobal, capturing_hook},
-        },
-        test_prelude::*,
+    use crate::engine::types::{CS_VOTE_STRING, team_t};
+    use crate::python::PythonReturnCodes::RET_STOP_EVENT;
+    use crate::python::channels::TeamChatChannel;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        ChatEventDispatcher, ClientCommandDispatcher, EventDispatcher, EventDispatcherManager,
+        EventDispatcherManagerMethods, EventDispatcherMethods, TeamSwitchAttemptDispatcher,
+        UserinfoDispatcher, VoteCalledDispatcher, VoteDispatcher, VoteStartedDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::{ReplacedGlobal, capturing_hook};
+    use crate::python::{
+        BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, EVENT_DISPATCHERS, FREE_CHAT_CHANNEL,
+        RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, Teams, pyshinqlx_test_support,
+    };
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -2542,27 +2527,24 @@ pub(crate) fn handle_server_command(py: Python<'_>, client_id: i32, cmd: &str) -
 #[cfg(test)]
 mod handle_server_command_tests {
 
-    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{handle_server_command, try_handle_server_command};
-    use crate::{
-        engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, team_t},
-        python::{
-            EVENT_DISPATCHERS,
-            PythonReturnCodes::RET_STOP_EVENT,
-            commands::CommandPriorities,
-            events::{
-                EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                EventDispatcherMethods, ServerCommandDispatcher, VoteEndedDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::*,
+    use crate::engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, team_t};
+    use crate::python::PythonReturnCodes::RET_STOP_EVENT;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods, ServerCommandDispatcher, VoteEndedDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::python::{EVENT_DISPATCHERS, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -2991,24 +2973,20 @@ pub(crate) fn handle_frame(py: Python<'_>) -> Option<bool> {
 #[cfg(test)]
 mod handle_frame_tests {
 
-    use pyo3::{
-        exceptions::{PyEnvironmentError, PyValueError},
-        intern,
-        types::{IntoPyDict, PyBool, PyDict, PyTuple},
-    };
+    use pyo3::exceptions::{PyEnvironmentError, PyValueError};
+    use pyo3::intern;
+    use pyo3::types::{IntoPyDict, PyBool, PyDict, PyTuple};
     use rstest::rstest;
 
     use super::{handle_frame, transfer_next_frame_tasks, try_handle_frame, try_run_frame_tasks};
-    use crate::{
-        python::{
-            EVENT_DISPATCHERS, EventDispatcher, EventDispatcherManager, EventDispatcherMethods,
-            commands::CommandPriorities,
-            events::{EventDispatcherManagerMethods, FrameEventDispatcher},
-            prelude::*,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::{pyshinqlx_setup, *},
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{EventDispatcherManagerMethods, FrameEventDispatcher};
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::python::{
+        EVENT_DISPATCHERS, EventDispatcher, EventDispatcherManager, EventDispatcherMethods,
     };
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -3512,25 +3490,21 @@ mod handle_new_game_tests {
 
     use core::sync::atomic::Ordering;
 
-    use pyo3::{exceptions::PyEnvironmentError, intern};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::{IS_FIRST_GAME, handle_new_game, try_handle_new_game};
-    use crate::{
-        engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE},
-        python::{
-            EVENT_DISPATCHERS,
-            commands::CommandPriorities,
-            events::{
-                EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                EventDispatcherMethods, MapDispatcher, NewGameDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::*,
-        },
-        test_prelude::{pyshinqlx_setup, *},
+    use crate::engine::types::{CS_AUTHOR, CS_AUTHOR2, CS_MESSAGE};
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods, MapDispatcher, NewGameDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support::*;
+    use crate::python::{EVENT_DISPATCHERS, pyshinqlx_test_support};
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -4093,33 +4067,26 @@ mod handle_set_configstring_tests {
     use core::sync::atomic::Ordering;
 
     use pretty_assertions::assert_eq;
-    use pyo3::{
-        exceptions::{PyAssertionError, PyEnvironmentError, PyKeyError, PyValueError},
-        intern,
-        types::PyBool,
-    };
+    use pyo3::exceptions::{PyAssertionError, PyEnvironmentError, PyKeyError, PyValueError};
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{AD_ROUND_NUMBER, handle_set_configstring, try_handle_set_configstring};
-    use crate::{
-        engine::types::{
-            CS_ALLREADY_TIME, CS_AUTHOR, CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING,
-        },
-        python::{
-            EVENT_DISPATCHERS,
-            PythonReturnCodes::RET_STOP_EVENT,
-            commands::CommandPriorities,
-            events::{
-                EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                EventDispatcherMethods, GameCountdownDispatcher, RoundCountdownDispatcher,
-                RoundStartDispatcher, SetConfigstringDispatcher, VoteStartedDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::{pyshinqlx_setup, *},
+    use crate::engine::types::{
+        CS_ALLREADY_TIME, CS_AUTHOR, CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING,
     };
+    use crate::python::PythonReturnCodes::RET_STOP_EVENT;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods, GameCountdownDispatcher, RoundCountdownDispatcher,
+        RoundStartDispatcher, SetConfigstringDispatcher, VoteStartedDispatcher,
+    };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::python::{EVENT_DISPATCHERS, pyshinqlx_test_support};
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -5234,26 +5201,23 @@ pub(crate) fn handle_player_connect(py: Python<'_>, client_id: i32, is_bot: bool
 #[cfg(test)]
 mod handle_player_connect_tests {
 
-    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{handle_player_connect, try_handle_player_connect};
-    use crate::{
-        engine::types::team_t,
-        python::{
-            EVENT_DISPATCHERS,
-            commands::CommandPriorities,
-            events::{
-                EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                EventDispatcherMethods, PlayerConnectDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::*,
+    use crate::engine::types::team_t;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods, PlayerConnectDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::python::{EVENT_DISPATCHERS, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -5415,25 +5379,23 @@ pub(crate) fn handle_player_loaded(py: Python<'_>, client_id: i32) -> Py<PyAny> 
 #[cfg(test)]
 mod handle_player_loaded_tests {
 
-    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{handle_player_loaded, try_handle_player_loaded};
-    use crate::{
-        engine::types::team_t,
-        python::{
-            EVENT_DISPATCHERS,
-            commands::CommandPriorities,
-            events::{
-                EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                EventDispatcherMethods, PlayerLoadedDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::*,
+    use crate::engine::types::team_t;
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods, PlayerLoadedDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -5564,25 +5526,23 @@ pub(crate) fn handle_player_disconnect(
 #[cfg(test)]
 mod handle_player_disconnect_tests {
 
-    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{handle_player_disconnect, try_handle_player_disconnect};
-    use crate::{
-        engine::types::team_t,
-        python::{
-            EVENT_DISPATCHERS,
-            commands::CommandPriorities,
-            events::{
-                EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                EventDispatcherMethods, PlayerDisconnectDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::*,
+    use crate::engine::types::team_t;
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods, PlayerDisconnectDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -5703,25 +5663,23 @@ pub(crate) fn handle_player_spawn(py: Python<'_>, client_id: i32) -> Py<PyAny> {
 #[cfg(test)]
 mod handle_player_spawn_tests {
 
-    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{handle_player_spawn, try_handle_player_spawn};
-    use crate::{
-        engine::types::team_t,
-        python::{
-            EVENT_DISPATCHERS,
-            commands::CommandPriorities,
-            events::{
-                EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                EventDispatcherMethods, PlayerSpawnDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::*,
+    use crate::engine::types::team_t;
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods, PlayerSpawnDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -5855,13 +5813,11 @@ mod handle_cvar_changed_tests {
     use rstest::rstest;
 
     use super::try_handle_cvar_changed;
-    use crate::{
-        python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
-        test_prelude::*,
-    };
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::events::EventDispatcherManager;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -5914,13 +5870,11 @@ mod handle_weapon_fired_tests {
     use rstest::rstest;
 
     use super::try_handle_weapon_fired;
-    use crate::{
-        python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
-        test_prelude::*,
-    };
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::events::EventDispatcherManager;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -5984,13 +5938,11 @@ mod handle_objective_tests {
     use rstest::rstest;
 
     use super::try_handle_objective;
-    use crate::{
-        python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
-        test_prelude::*,
-    };
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::events::EventDispatcherManager;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -6049,13 +6001,11 @@ mod handle_medal_tests {
     use rstest::rstest;
 
     use super::try_handle_medal;
-    use crate::{
-        python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
-        test_prelude::*,
-    };
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::events::EventDispatcherManager;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -6139,13 +6089,11 @@ mod handle_flag_status_tests {
     use rstest::rstest;
 
     use super::{flag_status_name, flag_team_name, try_handle_flag_status};
-    use crate::{
-        python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
-        test_prelude::*,
-    };
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::events::EventDispatcherManager;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[case(1, "red")]
@@ -6223,17 +6171,16 @@ pub(crate) fn handle_item_pickup(
 
 #[cfg(test)]
 mod handle_item_pickup_tests {
-    use pyo3::{exceptions::PyEnvironmentError, types::PyBool};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{handle_item_pickup, try_handle_item_pickup};
-    use crate::{
-        python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
-        test_prelude::*,
-    };
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::events::EventDispatcherManager;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -6302,23 +6249,20 @@ pub(crate) fn handle_catalog_ready(py: Python<'_>) -> Option<bool> {
 
 #[cfg(test)]
 mod handle_catalog_ready_tests {
-    use pyo3::{exceptions::PyEnvironmentError, types::PyModule};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::types::PyModule;
     use rstest::rstest;
 
     use super::{handle_catalog_ready, try_handle_catalog_ready};
-    use crate::{
-        python::{
-            EVENT_DISPATCHERS,
-            commands::CommandPriorities,
-            events::{
-                CatalogReadyDispatcher, EventDispatcher, EventDispatcherManager,
-                EventDispatcherManagerMethods, EventDispatcherMethods,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
-        test_prelude::*,
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        CatalogReadyDispatcher, EventDispatcher, EventDispatcherManager,
+        EventDispatcherManagerMethods, EventDispatcherMethods,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -6436,17 +6380,16 @@ pub(crate) fn handle_map_change_attempt(
 
 #[cfg(test)]
 mod handle_map_change_attempt_tests {
-    use pyo3::{exceptions::PyEnvironmentError, types::PyBool};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{handle_map_change_attempt, try_handle_map_change_attempt};
-    use crate::{
-        python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
-        test_prelude::*,
-    };
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::events::EventDispatcherManager;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -6530,17 +6473,16 @@ pub(crate) fn handle_item_touch(
 
 #[cfg(test)]
 mod handle_item_touch_tests {
-    use pyo3::{exceptions::PyEnvironmentError, types::PyBool};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{handle_item_touch, try_handle_item_touch};
-    use crate::{
-        python::{
-            EVENT_DISPATCHERS, events::EventDispatcherManager, prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-        },
-        test_prelude::*,
-    };
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::events::EventDispatcherManager;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -6611,25 +6553,23 @@ pub(crate) fn handle_kamikaze_use(py: Python<'_>, client_id: i32) -> Py<PyAny> {
 #[cfg(test)]
 mod handle_kamikaze_use_tests {
 
-    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{handle_kamikaze_use, try_handle_kamikaze_use};
-    use crate::{
-        engine::types::team_t,
-        python::{
-            EVENT_DISPATCHERS,
-            commands::CommandPriorities,
-            events::{
-                EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                EventDispatcherMethods, KamikazeUseDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::*,
+    use crate::engine::types::team_t;
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods, KamikazeUseDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -6769,25 +6709,23 @@ pub(crate) fn handle_kamikaze_explode(
 #[cfg(test)]
 mod handle_kamikaze_explode_tests {
 
-    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{handle_kamikaze_explode, try_handle_kamikaze_explode};
-    use crate::{
-        engine::types::team_t,
-        python::{
-            EVENT_DISPATCHERS,
-            commands::CommandPriorities,
-            events::{
-                EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-                EventDispatcherMethods, KamikazeExplodeDispatcher,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::*,
+    use crate::engine::types::team_t;
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods, KamikazeExplodeDispatcher,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -7009,29 +6947,23 @@ pub(crate) fn handle_damage(
 #[cfg(test)]
 mod handle_damage_tests {
 
-    use pyo3::{exceptions::PyEnvironmentError, intern};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::{handle_damage, try_handle_damage};
-    use crate::{
-        engine::types::{
-            DAMAGE_NO_ARMOR, DAMAGE_NO_PROTECTION, DAMAGE_RADIUS,
-            meansOfDeath_t::{MOD_ROCKET, MOD_ROCKET_SPLASH, MOD_TRIGGER_HURT},
-            team_t,
-        },
-        python::{
-            EVENT_DISPATCHERS,
-            commands::CommandPriorities,
-            events::{
-                DamageDispatcher, EventDispatcher, EventDispatcherManager,
-                EventDispatcherManagerMethods, EventDispatcherMethods,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::*,
+    use crate::engine::types::meansOfDeath_t::{MOD_ROCKET, MOD_ROCKET_SPLASH, MOD_TRIGGER_HURT};
+    use crate::engine::types::{DAMAGE_NO_ARMOR, DAMAGE_NO_PROTECTION, DAMAGE_RADIUS, team_t};
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        DamageDispatcher, EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -7338,7 +7270,9 @@ pub(crate) fn handle_console_print(py: Python<'_>, text: &str) -> Py<PyAny> {
 #[cfg(test)]
 mod handle_console_print_tests {
 
-    use pyo3::{exceptions::PyEnvironmentError, intern, types::PyBool};
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
+    use pyo3::types::PyBool;
     use rstest::rstest;
     use tap::TapOptional;
 
@@ -7346,22 +7280,17 @@ mod handle_console_print_tests {
         PRINT_REDIRECTION, PrintRedirector, PrintRedirectorMethods, handle_console_print,
         try_handle_console_print,
     };
-    use crate::{
-        python::{
-            ConsoleChannel, EVENT_DISPATCHERS,
-            PythonReturnCodes::RET_STOP_EVENT,
-            commands::CommandPriorities,
-            events::{
-                ConsolePrintDispatcher, EventDispatcher, EventDispatcherManager,
-                EventDispatcherManagerMethods, EventDispatcherMethods,
-            },
-            prelude::*,
-            pyshinqlx_setup_fixture::pyshinqlx_setup,
-            pyshinqlx_test_support,
-            pyshinqlx_test_support::capturing_hook,
-        },
-        test_prelude::*,
+    use crate::python::PythonReturnCodes::RET_STOP_EVENT;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        ConsolePrintDispatcher, EventDispatcher, EventDispatcherManager,
+        EventDispatcherManagerMethods, EventDispatcherMethods,
     };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::python::{ConsoleChannel, EVENT_DISPATCHERS, pyshinqlx_test_support};
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -7693,13 +7622,14 @@ impl PrintRedirectorMethods for Bound<'_, PrintRedirector> {
 
 #[cfg(test)]
 mod print_redirector_tests {
-    use pyo3::{exceptions::PyValueError, intern};
+    use pyo3::exceptions::PyValueError;
+    use pyo3::intern;
     use rstest::rstest;
 
     use super::PrintRedirector;
-    use crate::python::{
-        ChatChannel, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup, pyshinqlx_test_support,
-    };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::{ChatChannel, pyshinqlx_test_support};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -7792,7 +7722,9 @@ mod redirect_print_tests {
     use rstest::rstest;
 
     use super::redirect_print;
-    use crate::python::{ChatChannel, prelude::*, pyshinqlx_setup_fixture::pyshinqlx_setup};
+    use crate::python::ChatChannel;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

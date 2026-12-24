@@ -2,30 +2,24 @@ use core::ffi::{c_char, c_int};
 
 use detour::{RawDetour, TypedDetour};
 
-use super::{
-    QuakeLiveEngine, StaticDetours, StaticFunctions,
-    mock_quake_functions::{
-        Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_Argv, Cmd_ExecuteString,
-        Cmd_Tokenizestring, Com_Printf, Cvar_FindVar, Cvar_Get, Cvar_GetLimit, Cvar_Set2,
-        SV_ClientEnterWorld, SV_DropClient, SV_ExecuteClientCommand, SV_GetConfigstring,
-        SV_HandleSteamPacket, SV_Map_f, SV_SendServerCommand, SV_SetConfigstring, SV_Shutdown,
-        SV_SpawnServer, Sys_SetModuleOffset, detoured_Cmd_AddCommand, detoured_Com_Printf,
-        detoured_Cvar_Get, detoured_Cvar_Set2, detoured_SV_ClientEnterWorld,
-        detoured_SV_DropClient, detoured_SV_ExecuteClientCommand, detoured_SV_HandleSteamPacket,
-        detoured_SV_Map_f, detoured_SV_SendServerCommand, detoured_SV_SetConfigstring,
-        detoured_SV_SpawnServer, detoured_Sys_SetModuleOffset,
-    },
-    qagame::module::{ModuleLoaderDetours, ModuleLoaderFunctions},
-    qzeroded::{
-        console::{ConsoleDetours, ConsoleFunctions},
-        cvar::{CvarDetours, CvarFunctions},
-        server::{ServerDetours, ServerFunctions, SteamPacketHandlerType},
-    },
+use super::mock_quake_functions::{
+    Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_Argv, Cmd_ExecuteString,
+    Cmd_Tokenizestring, Com_Printf, Cvar_FindVar, Cvar_Get, Cvar_GetLimit, Cvar_Set2,
+    SV_ClientEnterWorld, SV_DropClient, SV_ExecuteClientCommand, SV_GetConfigstring,
+    SV_HandleSteamPacket, SV_Map_f, SV_SendServerCommand, SV_SetConfigstring, SV_Shutdown,
+    SV_SpawnServer, Sys_SetModuleOffset, detoured_Cmd_AddCommand, detoured_Com_Printf,
+    detoured_Cvar_Get, detoured_Cvar_Set2, detoured_SV_ClientEnterWorld, detoured_SV_DropClient,
+    detoured_SV_ExecuteClientCommand, detoured_SV_HandleSteamPacket, detoured_SV_Map_f,
+    detoured_SV_SendServerCommand, detoured_SV_SetConfigstring, detoured_SV_SpawnServer,
+    detoured_Sys_SetModuleOffset,
 };
-use crate::{
-    composition::ENGINE_CALLBACKS,
-    engine::types::{client_t, cvar_t, qboolean, usercmd_t},
-};
+use super::qagame::module::{ModuleLoaderDetours, ModuleLoaderFunctions};
+use super::qzeroded::console::{ConsoleDetours, ConsoleFunctions};
+use super::qzeroded::cvar::{CvarDetours, CvarFunctions};
+use super::qzeroded::server::{ServerDetours, ServerFunctions, SteamPacketHandlerType};
+use super::{QuakeLiveEngine, StaticDetours, StaticFunctions};
+use crate::composition::ENGINE_CALLBACKS;
+use crate::engine::types::{client_t, cvar_t, qboolean, usercmd_t};
 
 pub(crate) fn default_static_functions() -> StaticFunctions {
     StaticFunctions {

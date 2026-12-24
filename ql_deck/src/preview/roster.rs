@@ -2,7 +2,8 @@
 
 use alloc::vec::Vec;
 
-use ql_sqx::{Team, scene::Scene};
+use ql_sqx::Team;
+use ql_sqx::scene::Scene;
 
 /// What the list is sorted by before the client numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

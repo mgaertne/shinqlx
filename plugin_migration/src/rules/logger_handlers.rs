@@ -1,8 +1,6 @@
 use super::{Rule, RuleOutput, Warning};
-use crate::{
-    source::{self, Source},
-    tree,
-};
+use crate::source::{self, Source};
+use crate::tree;
 
 /// Handlers that a plugin adds to the logger of shinqlx, and `main_logger`, which the module of
 /// shinqlx does not have. Both only get a warning, as the right replacement depends on the plugin.
@@ -85,7 +83,8 @@ mod tests {
     use rstest::rstest;
 
     use super::LoggerHandlers;
-    use crate::{rules::Rule, source::Source};
+    use crate::rules::Rule;
+    use crate::source::Source;
 
     fn warnings(text: &str) -> usize {
         let source = Source::parse(text).expect("the test source is valid python");

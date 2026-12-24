@@ -1,18 +1,15 @@
 //! The payload of the frame records: the player states first, as the entities are predicted from them.
 
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 
-use super::{
-    bits::{BitReader, BitWriter},
-    capture::{CapturedEntity, Frame, Visibility},
-    delta,
-    error::DemoError,
-    fields::{ENTITY_FIELDS, Field, PLAYER_FIELDS},
-    message,
-    player_coding::RecordingCoding,
-    prediction,
-    state::{ENTITY_NUMBER_BITS, ENTITY_NUMBER_END, EntityState, PlayerState},
-};
+use super::bits::{BitReader, BitWriter};
+use super::capture::{CapturedEntity, Frame, Visibility};
+use super::error::DemoError;
+use super::fields::{ENTITY_FIELDS, Field, PLAYER_FIELDS};
+use super::player_coding::RecordingCoding;
+use super::state::{ENTITY_NUMBER_BITS, ENTITY_NUMBER_END, EntityState, PlayerState};
+use super::{delta, message, prediction};
 
 const VISIBLE_TO_EVERYONE: u32 = 0;
 const VISIBLE_TO_ONE: u32 = 1;
@@ -189,10 +186,8 @@ fn visibility_of(entities: &[CapturedEntity], number: u16) -> Visibility {
 #[cfg(test)]
 mod frame_coding_tests {
     use pretty_assertions::assert_eq;
-    use proptest::{
-        arbitrary, collection, prop_assert_eq, prop_oneof, proptest,
-        strategy::{Just, Strategy},
-    };
+    use proptest::strategy::{Just, Strategy};
+    use proptest::{arbitrary, collection, prop_assert_eq, prop_oneof, proptest};
 
     use super::*;
     use crate::fields;

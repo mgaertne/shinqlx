@@ -2,7 +2,9 @@ use core::hint::cold_path;
 
 use pyo3::exceptions::PyValueError;
 
-use crate::{composition, engine::types::MAX_GENTITIES, python::prelude::*};
+use crate::composition;
+use crate::engine::types::MAX_GENTITIES;
+use crate::python::prelude::*;
 
 /// Gets a list of the entities that target a given entity.
 #[pyfunction]
@@ -28,11 +30,10 @@ mod get_entity_targets_tests {
     use pyo3::exceptions::PyValueError;
     use rstest::rstest;
 
-    use crate::{
-        engine::types::MAX_GENTITIES,
-        python::{embed::pyshinqlx_get_entity_targets, prelude::*},
-        test_prelude::*,
-    };
+    use crate::engine::types::MAX_GENTITIES;
+    use crate::python::embed::pyshinqlx_get_entity_targets;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

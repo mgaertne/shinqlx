@@ -1,11 +1,10 @@
 //! What the two interfaces do with the lines that go to the server and come from it.
 
-use alloc::{
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use core::cell::Cell;
-use std::{io, path::PathBuf};
+use std::io;
+use std::path::PathBuf;
 
 use ql_zmq::console::{
     CompletionStore, Completions, Dialogue, Fetched, Learned, SessionFiles, Typed,

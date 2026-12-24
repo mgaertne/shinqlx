@@ -2,20 +2,16 @@
 
 use alloc::vec::Vec;
 use core::time::Duration;
-use std::{
-    io,
-    io::BufWriter,
-    path::PathBuf,
-    thread,
-    time::{Instant, SystemTime, UNIX_EPOCH},
-};
+use std::io::BufWriter;
+use std::path::PathBuf;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::{io, thread};
 
-use ql_sqx::{
-    ArchiveWriter, DemoWriter, Event, FORMAT_VERSION,
-    sidecar::{PlayerEntry, Sidecar},
-};
+use ql_sqx::sidecar::{PlayerEntry, Sidecar};
+use ql_sqx::{ArchiveWriter, DemoWriter, Event, FORMAT_VERSION};
 
-use super::{catalog, disk, engine_state, review, settings::Settings, storage};
+use super::settings::Settings;
+use super::{catalog, disk, engine_state, review, storage};
 use crate::QuakeLiveEngine;
 
 /// How long the end of a map waits for the rest of a recording to be written.

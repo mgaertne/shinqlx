@@ -1,20 +1,14 @@
 //! The servers the user can connect to: the own configuration, the server files of the ZMQ tools and the
 //! hosts of OpenSSH.
 
-use alloc::{
-    string::{String, ToString},
-    vec::Vec,
-};
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use directories::{BaseDirs, ProjectDirs};
-use ql_zmq::{
-    console::{ServerFile, SessionFiles},
-    servers::{self, Endpoint, Interface},
-};
+use ql_zmq::console::{ServerFile, SessionFiles};
+use ql_zmq::servers::{self, Endpoint, Interface};
 use toml_edit::{Item, Table};
 
 use super::putty;

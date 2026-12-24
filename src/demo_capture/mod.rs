@@ -45,7 +45,8 @@ pub(crate) use recorded_commands::server_command;
 /// Stands in for the recorder, so that tests see which commands the hooks hand to it.
 #[cfg(test)]
 pub(crate) mod recorded_commands {
-    use alloc::{string::String, vec::Vec};
+    use alloc::string::String;
+    use alloc::vec::Vec;
     use core::cell::RefCell;
 
     std::thread_local! {

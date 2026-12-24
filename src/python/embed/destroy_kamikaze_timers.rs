@@ -1,4 +1,5 @@
-use crate::{composition, python::prelude::*};
+use crate::composition;
+use crate::python::prelude::*;
 
 /// Removes all current kamikaze timers.
 #[pyfunction]
@@ -14,10 +15,9 @@ mod destroy_kamikaze_timers_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use crate::{
-        python::{embed::pyshinqlx_destroy_kamikaze_timers, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_destroy_kamikaze_timers;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

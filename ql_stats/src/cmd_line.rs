@@ -2,11 +2,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use ql_zmq::{
-    ColorChoice,
-    servers::{self, Endpoint, Interface},
-    stats_format::OutputFormat,
-};
+use ql_zmq::ColorChoice;
+use ql_zmq::servers::{self, Endpoint, Interface};
+use ql_zmq::stats_format::OutputFormat;
 
 const DEFAULT_HOST: &str = "tcp://127.0.0.1:27961";
 

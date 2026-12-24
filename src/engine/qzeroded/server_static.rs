@@ -1,10 +1,10 @@
-use core::{hint::cold_path, ptr, ptr::NonNull};
+use core::hint::cold_path;
+use core::ptr;
+use core::ptr::NonNull;
 
-use crate::{
-    MAIN_ENGINE,
-    engine::types::{MAX_CLIENTS, client_t, serverStatic_t},
-    prelude::*,
-};
+use crate::MAIN_ENGINE;
+use crate::engine::types::{MAX_CLIENTS, client_t, serverStatic_t};
+use crate::prelude::*;
 
 /// Handle to the server state of the engine.
 #[derive(Debug, PartialEq)]
@@ -126,19 +126,16 @@ mockall::mock! {
 
 #[cfg(test)]
 mod server_static_tests {
-    use core::{borrow::BorrowMut, ptr};
+    use core::borrow::BorrowMut;
+    use core::ptr;
 
     use pretty_assertions::assert_eq;
 
     use super::ServerStatic;
-    use crate::{
-        engine::{
-            patterns::EngineFunction::SV_Shutdown,
-            types::{ClientBuilder, client_t, serverStatic_t},
-        },
-        prelude::*,
-        test_prelude::*,
-    };
+    use crate::engine::patterns::EngineFunction::SV_Shutdown;
+    use crate::engine::types::{ClientBuilder, client_t, serverStatic_t};
+    use crate::prelude::*;
+    use crate::test_prelude::*;
 
     fn server_static_with(clients: *mut client_t) -> Box<serverStatic_t> {
         // SAFETY: zero is a valid value of every field of the structure.

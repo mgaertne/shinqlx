@@ -1,6 +1,7 @@
 use pyo3::types::PyTuple;
 
-use crate::python::{events_enum::EventName, prelude::*};
+use crate::python::events_enum::EventName;
+use crate::python::prelude::*;
 
 /// Event that goes off when a game starts.
 #[pyclass(module = "_events", name = "GameStartDispatcher", extends = EventDispatcher, frozen)]
@@ -51,13 +52,11 @@ mod game_start_dispatcher_tests {
     use rstest::rstest;
 
     use super::{GameStartDispatcher, GameStartDispatcherMethods};
-    use crate::{
-        python::{
-            PythonReturnCodes, commands::CommandPriorities, events::EventDispatcherMethods,
-            prelude::*, pyshinqlx_test_support,
-        },
-        test_prelude::{pyshinqlx_setup, *},
-    };
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::EventDispatcherMethods;
+    use crate::python::prelude::*;
+    use crate::python::{PythonReturnCodes, pyshinqlx_test_support};
+    use crate::test_prelude::{pyshinqlx_setup, *};
 
     #[rstest]
     #[cfg_attr(miri, ignore)]

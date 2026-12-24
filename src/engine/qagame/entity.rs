@@ -1,22 +1,18 @@
-use core::{
-    ffi::{c_char, c_int},
-    hint::cold_path,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use core::ffi::{c_char, c_int};
+use core::hint::cold_path;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use arc_swap::ArcSwapOption;
 use detour::{Function, TypedDetour};
 use log::error;
 use tap::{Conv, TapFallible, TapOptional};
 
-use crate::engine::{
-    InitError, QuakeLiveEngine,
-    callbacks::EntityCallbacks,
-    patterns::{GameFunction, QuakeLiveSymbol},
-    qagame::{spawn_vars, stats_feed},
-    symbols::function_at,
-    types::{entity_event_t, gentity_s, gentity_t, trace_t, vec3_t},
-};
+use crate::engine::callbacks::EntityCallbacks;
+use crate::engine::patterns::{GameFunction, QuakeLiveSymbol};
+use crate::engine::qagame::{spawn_vars, stats_feed};
+use crate::engine::symbols::function_at;
+use crate::engine::types::{entity_event_t, gentity_s, gentity_t, trace_t, vec3_t};
+use crate::engine::{InitError, QuakeLiveEngine};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
 
@@ -37,15 +33,10 @@ impl<T: AsMut<gentity_t>, U: Into<c_int>> GameAddEvent<T, U> for QuakeLiveEngine
 mod game_add_event_quake_live_engine_tests {
     use core::sync::atomic::Ordering;
 
-    use super::{
-        GameAddEvent, QuakeLiveEngine,
-        mock_quake_functions::{G_AddEvent, G_AddEvent_context},
-        test_helpers,
-    };
-    use crate::{
-        engine::types::{GEntityBuilder, entity_event_t},
-        test_prelude::{MockGameEntity, serial},
-    };
+    use super::mock_quake_functions::{G_AddEvent, G_AddEvent_context};
+    use super::{GameAddEvent, QuakeLiveEngine, test_helpers};
+    use crate::engine::types::{GEntityBuilder, entity_event_t};
+    use crate::test_prelude::{MockGameEntity, serial};
 
     #[test]
     fn game_add_event_with_no_original_function_set() {
@@ -190,11 +181,10 @@ mod last_standing_quake_live_engine_tests {
 
     use detour::TypedDetour;
 
-    use super::{
-        LastStandingOriginal, QuakeLiveEngine,
-        mock_quake_functions::{FtLastStanding, FtLastStanding_context, detoured_FtLastStanding},
-        test_helpers,
+    use super::mock_quake_functions::{
+        FtLastStanding, FtLastStanding_context, detoured_FtLastStanding,
     };
+    use super::{LastStandingOriginal, QuakeLiveEngine, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -312,21 +302,18 @@ impl<T: Into<c_int>, U: Into<c_int>, V: Into<c_int>> RegisterDamage<T, U, V> for
 
 #[cfg(test)]
 mod register_damage_quake_live_engine_tests {
-    use core::{ffi::c_int, ptr};
+    use core::ffi::c_int;
+    use core::ptr;
 
     use detour::TypedDetour;
 
-    use super::{
-        QuakeLiveEngine, RegisterDamage,
-        mock_quake_functions::{G_Damage, G_Damage_context, detoured_G_Damage},
-        test_helpers,
+    use super::mock_quake_functions::{G_Damage, G_Damage_context, detoured_G_Damage};
+    use super::{QuakeLiveEngine, RegisterDamage, test_helpers};
+    use crate::engine::types::meansOfDeath_t::*;
+    use crate::engine::types::{
+        DAMAGE_NO_PROTECTION, DAMAGE_NO_TEAM_PROTECTION, gentity_t, vec3_t,
     };
-    use crate::{
-        engine::types::{
-            DAMAGE_NO_PROTECTION, DAMAGE_NO_TEAM_PROTECTION, gentity_t, meansOfDeath_t::*, vec3_t,
-        },
-        test_prelude::serial,
-    };
+    use crate::test_prelude::serial;
 
     #[test]
     fn register_damage_with_no_detour_set() {
@@ -419,17 +406,13 @@ impl<T: AsMut<gentity_t>> FreeEntity<T> for QuakeLiveEngine {
 
 #[cfg(test)]
 mod free_entity_quake_live_engine_tests {
-    use core::{borrow::BorrowMut, sync::atomic::Ordering};
+    use core::borrow::BorrowMut;
+    use core::sync::atomic::Ordering;
 
-    use super::{
-        FreeEntity, QuakeLiveEngine,
-        mock_quake_functions::{G_FreeEntity, G_FreeEntity_context},
-        test_helpers,
-    };
-    use crate::{
-        engine::types::GEntityBuilder,
-        test_prelude::{MockGameEntity, serial},
-    };
+    use super::mock_quake_functions::{G_FreeEntity, G_FreeEntity_context};
+    use super::{FreeEntity, QuakeLiveEngine, test_helpers};
+    use crate::engine::types::GEntityBuilder;
+    use crate::test_prelude::{MockGameEntity, serial};
 
     #[test]
     fn free_entity_with_no_original_function_set() {
@@ -587,17 +570,13 @@ impl<T: AsMut<gentity_t>> UnlinkEntity<T> for QuakeLiveEngine {
 
 #[cfg(test)]
 mod link_entity_quake_live_engine_tests {
-    use core::{borrow::BorrowMut, sync::atomic::Ordering};
+    use core::borrow::BorrowMut;
+    use core::sync::atomic::Ordering;
 
-    use super::{
-        LinkEntity, QuakeLiveEngine, UnlinkEntity,
-        mock_quake_functions::{G_FreeEntity, G_FreeEntity_context},
-        test_helpers,
-    };
-    use crate::{
-        engine::types::GEntityBuilder,
-        test_prelude::{MockGameEntity, serial},
-    };
+    use super::mock_quake_functions::{G_FreeEntity, G_FreeEntity_context};
+    use super::{LinkEntity, QuakeLiveEngine, UnlinkEntity, test_helpers};
+    use crate::engine::types::GEntityBuilder;
+    use crate::test_prelude::{MockGameEntity, serial};
 
     #[test]
     fn link_entity_with_no_original_function_set() {
@@ -695,17 +674,12 @@ impl<T: AsMut<gentity_t>> StartKamikaze<T> for QuakeLiveEngine {
 mod start_kamikaze_quake_live_engine_tests {
     use detour::TypedDetour;
 
-    use super::{
-        QuakeLiveEngine, StartKamikaze,
-        mock_quake_functions::{
-            G_StartKamikaze, G_StartKamikaze_context, detoured_G_StartKamikaze,
-        },
-        test_helpers,
+    use super::mock_quake_functions::{
+        G_StartKamikaze, G_StartKamikaze_context, detoured_G_StartKamikaze,
     };
-    use crate::{
-        engine::types::{GEntityBuilder, gentity_t},
-        test_prelude::{MockGameEntity, serial},
-    };
+    use super::{QuakeLiveEngine, StartKamikaze, test_helpers};
+    use crate::engine::types::{GEntityBuilder, gentity_t};
+    use crate::test_prelude::{MockGameEntity, serial};
 
     #[test]
     fn register_damage_with_no_detour_set() {
@@ -759,26 +733,21 @@ mod start_kamikaze_quake_live_engine_tests {
 
 #[cfg(test)]
 mod original_function_tests {
-    use core::{
-        ffi::{c_char, c_int},
-        ptr,
-    };
+    use core::ffi::{c_char, c_int};
+    use core::ptr;
 
     use detour::TypedDetour;
 
+    use super::mock_quake_functions::{
+        FireWeapon, FireWeapon_context, G_StatsFlagStatus, G_StatsFlagStatus_context, G_StatsMedal,
+        G_StatsMedal_context, Touch_Item, Touch_Item_context,
+    };
     use super::{
         FireWeaponOriginal, QuakeLiveEngine, StatsFlagStatusOriginal, StatsMedalOriginal,
-        TouchItem,
-        mock_quake_functions::{
-            FireWeapon, FireWeapon_context, G_StatsFlagStatus, G_StatsFlagStatus_context,
-            G_StatsMedal, G_StatsMedal_context, Touch_Item, Touch_Item_context,
-        },
-        test_helpers,
+        TouchItem, test_helpers,
     };
-    use crate::{
-        engine::types::{gentity_t, trace_t},
-        test_prelude::serial,
-    };
+    use crate::engine::types::{gentity_t, trace_t};
+    use crate::test_prelude::serial;
 
     extern "C" fn replaced_fire_weapon(_ent: *mut gentity_t) {}
 
@@ -1294,14 +1263,10 @@ impl QuakeLiveEngine {
 mod vm_accessor_tests {
     use core::sync::atomic::Ordering;
 
-    use crate::{
-        engine::{
-            mock_quake_functions::{G_AddEvent, G_FreeEntity},
-            patterns::GameFunction,
-            test_helpers,
-        },
-        prelude::InitError,
-    };
+    use crate::engine::mock_quake_functions::{G_AddEvent, G_FreeEntity};
+    use crate::engine::patterns::GameFunction;
+    use crate::engine::test_helpers;
+    use crate::prelude::InitError;
 
     #[test]
     fn g_addevent_orig_when_no_function_pointer_set() {

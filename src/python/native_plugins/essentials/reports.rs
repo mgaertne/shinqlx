@@ -2,21 +2,20 @@
 
 use core::hint::cold_path;
 
-use jiff::{
-    Timestamp, ZonedDateTime,
-    fmt::strtime,
-    tz::{Offset, TimeZone},
-};
-use pyo3::{exceptions::PyValueError, intern, types::IntoPyDict};
+use jiff::fmt::strtime;
+use jiff::tz::{Offset, TimeZone};
+use jiff::{Timestamp, ZonedDateTime};
+use pyo3::exceptions::PyValueError;
+use pyo3::intern;
+use pyo3::types::IntoPyDict;
 
-use super::{
-    super::{name_search, target, target::Target, tell, timed_entries},
-    DATETIME_FORMAT, Essentials, TIME_FORMAT, connected_players, plugin_class,
-};
-use crate::{
-    python,
-    python::{AbstractChannel, Player, PlayerMethods, Plugin, plugin::PluginMethods, prelude::*},
-};
+use super::super::target::Target;
+use super::super::{name_search, target, tell, timed_entries};
+use super::{DATETIME_FORMAT, Essentials, TIME_FORMAT, connected_players, plugin_class};
+use crate::python;
+use crate::python::plugin::PluginMethods;
+use crate::python::prelude::*;
+use crate::python::{AbstractChannel, Player, PlayerMethods, Plugin};
 
 fn report_last_seen(
     database: &Bound<'_, PyAny>,

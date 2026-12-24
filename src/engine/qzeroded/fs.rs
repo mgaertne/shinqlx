@@ -4,24 +4,18 @@
 //! would find is what the scan finds. The source of a file comes from the engine's search path list, which is read
 //! from memory once. Everything here must run on the main thread of the server after its file system has started.
 
-use alloc::{
-    collections::{BTreeMap, BTreeSet},
-    ffi::CString,
-};
-use core::{
-    ffi::{CStr, c_char, c_int, c_void},
-    ptr,
-};
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::ffi::CString;
+use core::ffi::{CStr, c_char, c_int, c_void};
+use core::ptr;
 use std::path::Path;
 
 use derive_more::Display;
 
+use crate::maps::filesystem::{FsError, MapFileSystem};
 #[cfg(target_os = "linux")]
 use crate::maps::scan::Snapshot;
-use crate::maps::{
-    filesystem::{FsError, MapFileSystem},
-    sources::{SearchEntry, SourceIndex},
-};
+use crate::maps::sources::{SearchEntry, SourceIndex};
 
 // Layout of the engine's search path structures (ioq3 with MAX_OSPATH 4096), checked against qzeroded 1069.
 const NODE_NEXT: usize = 0;
@@ -238,10 +232,9 @@ impl WorkshopTable {
     /// Must be called in the process of the engine version that the byte pattern and table layout were made for.
     #[cfg(target_os = "linux")]
     pub(crate) unsafe fn locate() -> Result<Self, EngineFsError> {
-        use crate::{
-            QZERODED,
-            engine::{modules, patterns, patterns::EngineFunction},
-        };
+        use crate::QZERODED;
+        use crate::engine::patterns::EngineFunction;
+        use crate::engine::{modules, patterns};
 
         let engine_segments = modules::find_module(QZERODED)
             .map(|module| module.segments)
@@ -362,10 +355,9 @@ impl EngineFileSystem {
     /// engine version that the byte patterns and structure layout were made for.
     #[cfg(target_os = "linux")]
     pub(crate) unsafe fn locate() -> Result<Self, EngineFsError> {
-        use crate::{
-            QZERODED,
-            engine::{modules, patterns, patterns::EngineFunction},
-        };
+        use crate::QZERODED;
+        use crate::engine::patterns::EngineFunction;
+        use crate::engine::{modules, patterns};
 
         let engine_segments = modules::find_module(QZERODED)
             .map(|module| module.segments)
@@ -487,7 +479,8 @@ fn compare_with_archive_scan(reference: &Snapshot, index: &SourceIndex, homepath
 
     use log::warn;
 
-    use crate::maps::{archive::ArchiveFileSystem, scan};
+    use crate::maps::archive::ArchiveFileSystem;
+    use crate::maps::scan;
 
     for workers in [0_usize, 1, 2, 4] {
         let started = Instant::now();

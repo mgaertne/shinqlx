@@ -1,21 +1,17 @@
 //! Health and armor of both teams in the upper corners of the picture.
 
-use alloc::{
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 
 use eframe::egui;
-use ql_sqx::{Team, Weapon, scene::Scene};
+use ql_sqx::scene::Scene;
+use ql_sqx::{Team, Weapon};
 
-use super::{
-    icons::{self, Icons},
-    mesh,
-    names::{self, NameStyle},
-    portrait,
-    roster::{self, Entry, Order},
-};
+use super::icons::{self, Icons};
+use super::names::{self, NameStyle};
+use super::roster::{self, Entry, Order};
+use super::{mesh, portrait};
 
 const WIDEST: f32 = 220.0;
 const NARROWEST: f32 = 140.0;

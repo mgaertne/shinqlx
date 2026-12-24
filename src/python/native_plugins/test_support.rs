@@ -3,17 +3,12 @@ use core::ffi::CStr;
 
 use pyo3::types::{PyDict, PySet};
 
-use crate::{
-    composition::ClientCommandsReset,
-    domain::client_commands::ClientCall,
-    python::{
-        AbstractChannel, Player,
-        prelude::*,
-        pyshinqlx_test_support,
-        pyshinqlx_test_support::{default_test_player, drop_pending_frame_tasks},
-    },
-    test_prelude::*,
-};
+use crate::composition::ClientCommandsReset;
+use crate::domain::client_commands::ClientCall;
+use crate::python::prelude::*;
+use crate::python::pyshinqlx_test_support::{default_test_player, drop_pending_frame_tasks};
+use crate::python::{AbstractChannel, Player, pyshinqlx_test_support};
+use crate::test_prelude::*;
 
 pub(super) const REDIS_5: &CStr = c"VERSION = (5, 0, 0)\n";
 pub(super) const REDIS_2: &CStr = c"VERSION = (2, 10, 6)\n";

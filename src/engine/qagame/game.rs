@@ -1,27 +1,21 @@
-use core::{
-    ffi::{c_char, c_int},
-    hint::cold_path,
-    ptr,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use core::ffi::{c_char, c_int};
+use core::hint::cold_path;
+use core::ptr;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use arc_swap::ArcSwapOption;
 use detour::TypedDetour;
 use log::error;
 use tap::{Conv, TapFallible, TapOptional};
 
+use crate::engine::callbacks::{GameCallbacks, ScoreboardFn};
+use crate::engine::patterns::{GameFunction, VmEntry};
+use crate::engine::symbols::function_at;
+use crate::engine::types::{gentity_s, gentity_t, qboolean};
+use crate::engine::{InitError, QuakeLiveEngine};
 #[cfg(test)]
 use crate::engine::{mock_quake_functions, test_helpers};
-use crate::{
-    engine::{
-        InitError, QuakeLiveEngine,
-        callbacks::{GameCallbacks, ScoreboardFn},
-        patterns::{GameFunction, VmEntry},
-        symbols::function_at,
-        types::{gentity_s, gentity_t, qboolean},
-    },
-    fixes::scoreboard_trim::Scoreboard,
-};
+use crate::fixes::scoreboard_trim::Scoreboard;
 
 pub(crate) trait InitGame<T: Into<c_int>, U: Into<c_int>, V: Into<c_int>> {
     fn init_game(&self, level_time: T, random_seed: U, restart: V);
@@ -63,11 +57,8 @@ mod init_game_quake_live_engine_tests {
 
     use mockall::predicate;
 
-    use super::{
-        InitGame, QuakeLiveEngine,
-        mock_quake_functions::{G_InitGame, G_InitGame_context},
-        test_helpers,
-    };
+    use super::mock_quake_functions::{G_InitGame, G_InitGame_context};
+    use super::{InitGame, QuakeLiveEngine, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -121,11 +112,8 @@ mod shutdown_game_quake_live_engine_tests {
 
     use mockall::predicate;
 
-    use super::{
-        QuakeLiveEngine, ShutdownGame,
-        mock_quake_functions::{G_ShutdownGame, G_ShutdownGame_context},
-        test_helpers,
-    };
+    use super::mock_quake_functions::{G_ShutdownGame, G_ShutdownGame_context};
+    use super::{QuakeLiveEngine, ShutdownGame, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -181,10 +169,8 @@ impl ClientThinkOriginal for QuakeLiveEngine {
 
 #[cfg(all(test, feature = "demo-recording"))]
 mod client_think_quake_live_engine_tests {
-    use core::{
-        ffi::c_int,
-        sync::atomic::{AtomicI32, Ordering},
-    };
+    use core::ffi::c_int;
+    use core::sync::atomic::{AtomicI32, Ordering};
 
     use pretty_assertions::assert_eq;
 
@@ -231,11 +217,8 @@ impl<T: Into<c_int>> RunFrame<T> for QuakeLiveEngine {
 mod run_frame_quake_live_engine_tests {
     use core::sync::atomic::Ordering;
 
-    use super::{
-        QuakeLiveEngine, RunFrame,
-        mock_quake_functions::{G_RunFrame, G_RunFrame_context},
-        test_helpers,
-    };
+    use super::mock_quake_functions::{G_RunFrame, G_RunFrame_context};
+    use super::{QuakeLiveEngine, RunFrame, test_helpers};
     use crate::test_prelude::serial;
 
     #[test]
@@ -294,12 +277,12 @@ mod client_connect_quake_live_engine_tests {
     use pretty_assertions::assert_eq;
     use tap::Conv;
 
-    use super::{
-        ClientConnect, QuakeLiveEngine,
-        mock_quake_functions::{ClientConnect, ClientConnect_context, detoured_ClientConnect},
-        test_helpers,
+    use super::mock_quake_functions::{
+        ClientConnect, ClientConnect_context, detoured_ClientConnect,
     };
-    use crate::{engine::types::qboolean, test_prelude::serial};
+    use super::{ClientConnect, QuakeLiveEngine, test_helpers};
+    use crate::engine::types::qboolean;
+    use crate::test_prelude::serial;
 
     #[test]
     fn client_connect_with_no_detour_set() {
@@ -376,15 +359,10 @@ impl<T: AsMut<gentity_t>> ClientSpawn<T> for QuakeLiveEngine {
 mod client_spawn_quake_live_engine_tests {
     use detour::TypedDetour;
 
-    use super::{
-        ClientSpawn, QuakeLiveEngine,
-        mock_quake_functions::{ClientSpawn, ClientSpawn_context, detoured_ClientSpawn},
-        test_helpers,
-    };
-    use crate::{
-        engine::types::{GEntityBuilder, gentity_t},
-        test_prelude::{MockGameEntity, serial},
-    };
+    use super::mock_quake_functions::{ClientSpawn, ClientSpawn_context, detoured_ClientSpawn};
+    use super::{ClientSpawn, QuakeLiveEngine, test_helpers};
+    use crate::engine::types::{GEntityBuilder, gentity_t};
+    use crate::test_prelude::{MockGameEntity, serial};
 
     #[test]
     fn client_spawn_with_no_detour_set() {
@@ -717,14 +695,10 @@ impl QuakeLiveEngine {
 mod vm_accessor_tests {
     use core::sync::atomic::Ordering;
 
-    use crate::{
-        engine::{
-            mock_quake_functions::{G_InitGame, G_RunFrame, G_ShutdownGame},
-            patterns::VmEntry,
-            test_helpers,
-        },
-        prelude::InitError,
-    };
+    use crate::engine::mock_quake_functions::{G_InitGame, G_RunFrame, G_ShutdownGame};
+    use crate::engine::patterns::VmEntry;
+    use crate::engine::test_helpers;
+    use crate::prelude::InitError;
 
     #[test]
     fn g_init_game_orig_when_no_function_pointer_set() {

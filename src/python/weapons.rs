@@ -74,7 +74,8 @@ mod weapons_tests {
     use pyo3::exceptions::{PyTypeError, PyValueError};
     use rstest::rstest;
 
-    use crate::{python::prelude::*, test_prelude::*};
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
@@ -196,10 +197,9 @@ mod ammo_tests {
     use rstest::rstest;
     use tap::Conv;
 
-    use crate::{
-        python::{Weapons, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::Weapons;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[test]
     fn weapons_from_integer_array() {

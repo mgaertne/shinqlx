@@ -2,7 +2,8 @@
 
 use derive_more::Display;
 
-use super::{block, model::WorldSpawn};
+use super::block;
+use super::model::WorldSpawn;
 
 const MAGIC: &[u8; 4] = b"IBSP";
 const LUMP_TABLE_START: usize = 8;

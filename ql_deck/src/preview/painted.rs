@@ -1,18 +1,19 @@
 //! The map with the pictures of its materials and with its light, drawn stage by stage like the
 //! game does.
 
-use alloc::{collections::BTreeMap, vec::Vec};
-use core::{iter, ops::Range};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
+use core::iter;
+use core::ops::Range;
 
 use bytemuck::{Pod, Zeroable};
-use eframe::wgpu::{self, util::DeviceExt};
+use eframe::wgpu::util::DeviceExt;
+use eframe::wgpu::{self};
 use ql_sqx::scene::Scene;
 
-use super::{
-    renderer::{self, Layer, Mix, PipelineKind},
-    sky,
-    upload::{self, Uploader},
-};
+use super::renderer::{self, Layer, Mix, PipelineKind};
+use super::sky;
+use super::upload::{self, Uploader};
 use crate::map::{
     self, Affine, AlphaTest, Animation, Batch, Blend, Coordinates, Cull, Deform, Factor, Form,
     Frame, Geometry, Light, Look, MOST_DEFORMS, Moment, Pivot, Sky, Stage, Texture, Vertex, Wave,

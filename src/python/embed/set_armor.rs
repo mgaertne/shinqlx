@@ -1,5 +1,7 @@
 use super::validate_client_id;
-use crate::{composition, domain::player_control::PlayerChange, python::prelude::*};
+use crate::composition;
+use crate::domain::player_control::PlayerChange;
+use crate::python::prelude::*;
 
 /// Sets a player's armor.
 #[pyfunction]
@@ -19,10 +21,9 @@ mod set_armor_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::{
-        python::{embed::pyshinqlx_set_armor, prelude::*},
-        test_prelude::*,
-    };
+    use crate::python::embed::pyshinqlx_set_armor;
+    use crate::python::prelude::*;
+    use crate::test_prelude::*;
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
