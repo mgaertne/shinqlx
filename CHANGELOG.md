@@ -4,6 +4,11 @@
 
 Changes since 0.9.3.
 
+### Internal
+
+* **The CI publishes to PyPI with `uv publish`** instead of `maturin upload`, which maturin has deprecated. Files that
+  are already on PyPI are still skipped (`--check-url`).
+
 ## 0.9.3 (2026-12-24)
 
 Changes since 0.9.2.
