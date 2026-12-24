@@ -566,29 +566,24 @@ class DeathData(TypedDict):
     TIME: int
     WARMUP: bool
 
-UserinfoEventInput = TypedDict(
-    "UserinfoEventInput",
-    {
-        "ip": str,
-        "ui_singlePlayerActive": str,
-        "cg_autoAction": str,
-        "cg_autoHop": str,
-        "cg_predictItems": str,
-        "model": str,
-        "headmodel": str,
-        "cl_anonymous": str,
-        "countr<": str,
-        "color1": str,
-        "rate": str,
-        "color2": str,
-        "sex": str,
-        "teamtask": str,
-        "name": str,
-        "handicap": str,
-        "password": str,
-    },
-    total=False,
-)
+class UserinfoEventInput(TypedDict, total=False):
+    ip: str
+    ui_singlePlayerActive: str
+    cg_autoAction: str
+    cg_autoHop: str
+    cg_predictItems: str
+    model: str
+    headmodel: str
+    cl_anonymous: str
+    country: str
+    color1: str
+    rate: str
+    color2: str
+    sex: str
+    teamtask: str
+    name: str
+    handicap: str
+    password: str
 
 class PlayerKillStats(TypedDict):
     DATA: KillData

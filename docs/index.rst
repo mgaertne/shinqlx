@@ -33,6 +33,7 @@ Low-level classes and functions
 * :ref:`Commands <commands>`
 * :ref:`EventDispatcher <events>`
 * :ref:`Event data <event_data>`
+* :ref:`Types of the data <data_types>`
 * :ref:`Handlers <handlers>`
 * :ref:`Stats <zmq>`
 * `Changelog <https://github.com/mgaertne/shinqlx/blob/main/CHANGELOG.md>`_
@@ -75,6 +76,7 @@ Indices and tables
    commands
    events
    event_data
+   data_types
    handlers
    zmq
 

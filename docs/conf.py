@@ -30,6 +30,7 @@ autoapi_python_use_implicit_namespaces = True
 autoapi_generate_api_docs = False
 autoapi_add_toctree_entry = False
 autodoc_member_order = "bysource"
+autodoc_inherit_docstrings = False
 python_use_unqualified_type_names = True
 # The stubs import each other in cycles, which autoapi reports but resolves well enough.
 suppress_warnings = ["autoapi.python_import_resolution"]
@@ -80,6 +81,12 @@ def _link_public_name(app, env, node, contnode):
     )
 
 
+def _drop_dict_docstring(app, what, name, obj, options, lines):
+    # A TypedDict is a plain dict at runtime, so autodoc finds the docstring of dict.
+    if what == "class" and lines and lines[0].startswith("dict() -> new empty dictionary"):
+        lines.clear()
+
+
 def setup(app):
     from docutils import nodes
     from sphinx import addnodes
@@ -119,5 +126,6 @@ def setup(app):
     app.add_directive("shinqlx-only", ShinqlxOnly)
     app.add_directive("cargo-feature", CargoFeature)
     app.connect("missing-reference", _link_public_name)
+    app.connect("autodoc-process-docstring", _drop_dict_docstring)
     app.add_css_file("shinqlx.css")
     return {"parallel_read_safe": True, "parallel_write_safe": True}
