@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.9.3 (2026-12-24)
 
 Changes since 0.9.2.
 
 ### shinqlx
+
+* **The stubs name the userinfo key `country` right in `UserinfoEventInput`** (it was `countr<`), and the
+  documentation has a new page "Types of the data" with every `TypedDict` and type alias of the stubs and their keys.
 
 * **New class `shinqlx.VoteFlags`** holds the bits of `g_voteFlags` as bit flags, like `DamageFlags`. A set flag
   disables the vote for players without privileges.
