@@ -69,6 +69,12 @@ Changes since 0.9.2.
   and reproduced on a test server with one spawn point and six bots: with `0` the server stops within a minute, with
   `1` it runs on. The console of `ql_rcon` and QL Deck knows the cvar now, and the cvars of the demo review
   (`qlx_demoReview*`, `qlx_demoAutoRequest`), which were missing.
+* **New feature `last-standing-fix` (default, part of `patches`):** a fix for
+  the Freeze Tag sound "last standing", which played again and again. `G_Damage` of the game module checks for "one
+  player left on the team" after every hit on a player without health, not only after the hit that froze them. A frozen
+  player who still has armor keeps taking hits, and every one of them played the sound for the whole team again. The
+  check runs only for the hit that takes the health now. Found by the QLFT community in a fix for minqlx; the
+  function is found by its own pattern (`FtLastStanding`).
 
 ### ql_deck
 

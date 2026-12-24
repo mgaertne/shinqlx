@@ -12,6 +12,8 @@ use tap::{Conv, TapFallible, TapOptional, TryConv};
 
 #[cfg(feature = "demo-recording")]
 use crate::engine::ClientThinkOriginal;
+#[cfg(feature = "last-standing-fix")]
+use crate::engine::LastStandingOriginal;
 #[cfg(feature = "target-push-fix")]
 use crate::engine::SoundOriginal;
 #[cfg(feature = "zmq-rcon-fix")]
@@ -827,6 +829,17 @@ pub(crate) extern "C" fn shinqlx_g_startkamikaze(ent: *mut gentity_t) {
     composition::game_events().kamikaze_explode(client_id, game_entity.get_game_client().is_ok())
 }
 
+/// Whether the player hit by the `G_Damage` that is running had no health left before the hit.
+#[cfg(feature = "last-standing-fix")]
+static TARGET_WAS_DEAD: AtomicBool = AtomicBool::new(false);
+
+/// A frozen player in Freeze Tag has no health, but takes damage while they have armor left.
+#[cfg(feature = "last-standing-fix")]
+fn was_dead_before_the_hit(target: *mut gentity_t) -> bool {
+    // SAFETY: the game module hands `G_Damage` a pointer to an entity of its table, or null.
+    unsafe { target.as_ref() }.is_some_and(|entity| !entity.client.is_null() && entity.health <= 0)
+}
+
 pub(crate) extern "C" fn shinqlx_g_damage(
     target: *mut gentity_t,
     inflictor: *mut gentity_t,
@@ -841,6 +854,9 @@ pub(crate) extern "C" fn shinqlx_g_damage(
         #[cfg(all(feature = "demo-recording", not(test)))]
         let recorded = crate::demo_capture::damage_begins(target);
 
+        // A hit can cause another one, for example a telefrag, so the outer hit's state is put back.
+        #[cfg(feature = "last-standing-fix")]
+        let outer = TARGET_WAS_DEAD.swap(was_dead_before_the_hit(target), Ordering::Relaxed);
         main_engine.register_damage(
             target,
             inflictor,
@@ -851,6 +867,8 @@ pub(crate) extern "C" fn shinqlx_g_damage(
             dflags,
             means_of_death,
         );
+        #[cfg(feature = "last-standing-fix")]
+        TARGET_WAS_DEAD.store(outer, Ordering::Relaxed);
 
         #[cfg(all(feature = "demo-recording", not(test)))]
         if let Some(pending) = recorded {
@@ -888,6 +906,23 @@ pub(crate) extern "C" fn shinqlx_g_damage(
                 }
             },
         });
+    });
+}
+
+/// Keeps the "last standing" check of Freeze Tag from running for a hit on a player who was dead already.
+///
+/// `G_Damage` runs the check after every hit on a player without health, not only after the hit that froze them.
+/// A frozen player with armor left keeps taking hits, and every one of them played the sound for the whole team
+/// again. Only the hit that takes the health runs the check now.
+#[cfg(feature = "last-standing-fix")]
+pub(crate) extern "C" fn shinqlx_ft_last_standing(team: c_int) {
+    MAIN_ENGINE.load().as_ref().tap_some(|main_engine| {
+        if TARGET_WAS_DEAD.load(Ordering::Relaxed) {
+            log::debug!(target: "shinqlx", func = "ft_last_standing"; "skipped the last standing check for team {team}: the hit was on a player without health");
+            return;
+        }
+
+        main_engine.ft_last_standing(team);
     });
 }
 
@@ -1250,6 +1285,82 @@ mod fire_weapon_hook_tests {
             .run(|| shinqlx_fire_weapon(ent_ptr));
 
         assert_eq!(events.events(), []);
+    }
+}
+
+#[cfg(all(test, feature = "last-standing-fix"))]
+mod last_standing_hook_tests {
+    use core::{borrow::BorrowMut, ptr, sync::atomic::Ordering};
+
+    use rstest::rstest;
+
+    use super::{TARGET_WAS_DEAD, shinqlx_ft_last_standing, was_dead_before_the_hit};
+    use crate::{
+        engine::types::{GClientBuilder, GEntityBuilder, gentity_t},
+        test_prelude::*,
+    };
+
+    #[test]
+    #[serial]
+    fn last_standing_with_no_main_engine() {
+        shinqlx_ft_last_standing(1);
+    }
+
+    #[rstest]
+    #[case::hit_that_takes_the_health(false, 1)]
+    #[case::hit_on_a_body(true, 0)]
+    #[serial]
+    fn last_standing_check_of_the_game_runs_only_for_the_hit_that_takes_the_health(
+        #[case] target_was_dead: bool,
+        #[case] checks: usize,
+    ) {
+        TARGET_WAS_DEAD.store(target_was_dead, Ordering::Relaxed);
+
+        MockEngineBuilder::default()
+            .configure(|mock_engine| {
+                mock_engine
+                    .expect_ft_last_standing()
+                    .withf(|&team| team == 2)
+                    .times(checks);
+            })
+            .run(|| shinqlx_ft_last_standing(2));
+
+        TARGET_WAS_DEAD.store(false, Ordering::Relaxed);
+    }
+
+    #[rstest]
+    #[case::frozen_player(true, 0, true)]
+    #[case::player_below_zero(true, -40, true)]
+    #[case::player_with_health(true, 25, false)]
+    #[case::dead_entity_that_is_no_player(false, 0, false)]
+    fn only_a_player_without_health_was_dead_before_the_hit(
+        #[case] is_player: bool,
+        #[case] health: i32,
+        #[case] expected: bool,
+    ) {
+        let mut client = GClientBuilder::default()
+            .build()
+            .expect("GClientBuilder has defaults for all fields");
+        let client_ptr = if is_player {
+            client.borrow_mut() as *mut _
+        } else {
+            ptr::null_mut()
+        };
+        let mut entity = GEntityBuilder::default()
+            .health(health)
+            .client(client_ptr)
+            .build()
+            .expect("this should not happen");
+
+        assert_eq!(
+            was_dead_before_the_hit(entity.borrow_mut() as *mut gentity_t),
+            expected
+        );
+    }
+
+    #[test]
+    fn no_entity_was_dead_before_the_hit() {
+        assert!(!was_dead_before_the_hit(ptr::null_mut()));
     }
 }
 

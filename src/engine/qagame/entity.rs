@@ -164,6 +164,81 @@ impl SoundOriginal for QuakeLiveEngine {
     }
 }
 
+#[cfg(feature = "last-standing-fix")]
+pub(crate) trait LastStandingOriginal {
+    /// Lets the game module check for a last standing player of the team with the original function.
+    fn ft_last_standing(&self, team: c_int);
+}
+
+#[cfg(feature = "last-standing-fix")]
+impl LastStandingOriginal for QuakeLiveEngine {
+    fn ft_last_standing(&self, team: c_int) {
+        self.vm_functions
+            .entity
+            .ft_last_standing_detour
+            .load()
+            .as_ref()
+            .tap_some(|detour| {
+                detour.call(team);
+            });
+    }
+}
+
+#[cfg(all(test, feature = "last-standing-fix"))]
+mod last_standing_quake_live_engine_tests {
+    use core::ffi::c_int;
+
+    use detour::TypedDetour;
+
+    use super::{
+        LastStandingOriginal, QuakeLiveEngine,
+        mock_quake_functions::{FtLastStanding, FtLastStanding_context, detoured_FtLastStanding},
+        test_helpers,
+    };
+    use crate::test_prelude::serial;
+
+    #[test]
+    fn last_standing_with_no_detour_set() {
+        let quake_engine = test_helpers::default_quake_engine();
+
+        quake_engine.ft_last_standing(2);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn last_standing_with_valid_detour_function() {
+        let ft_last_standing_ctx = FtLastStanding_context();
+        ft_last_standing_ctx
+            .expect()
+            .withf(|&team| team == 2)
+            .times(1);
+
+        let quake_engine = QuakeLiveEngine {
+            static_functions: test_helpers::default_static_functions().into(),
+            static_detours: test_helpers::default_static_detours().into(),
+            ..test_helpers::default_quake_engine()
+        };
+        quake_engine
+            .vm_functions
+            .entity
+            .ft_last_standing_detour
+            .store(Some(
+                // SAFETY: the mock original and the replacement have the same signature.
+                unsafe {
+                    TypedDetour::new(
+                        FtLastStanding as extern "C" fn(c_int),
+                        detoured_FtLastStanding,
+                    )
+                }
+                .expect("this should not happen")
+                .into(),
+            ));
+
+        quake_engine.ft_last_standing(2);
+    }
+}
+
 pub(crate) trait TouchItem {
     /// Lets the game module process the touch of the item with the original function.
     fn touch_item(&self, item: *mut gentity_t, toucher: *mut gentity_t, trace: *mut trace_t);
@@ -865,6 +940,8 @@ mod original_function_tests {
 pub(in crate::engine) struct EntityFunctions {
     pub(in crate::engine) g_addevent_orig: AtomicUsize,
     pub(in crate::engine) g_damage_orig: AtomicUsize,
+    #[cfg(feature = "last-standing-fix")]
+    pub(in crate::engine) ft_last_standing_orig: AtomicUsize,
     pub(in crate::engine) fire_weapon_orig: AtomicUsize,
     pub(in crate::engine) stats_medal_orig: AtomicUsize,
     pub(in crate::engine) stats_flag_status_orig: AtomicUsize,
@@ -878,6 +955,8 @@ pub(in crate::engine) struct EntityFunctions {
 
     pub(in crate::engine) g_start_kamikaze_detour: ArcSwapOption<GStartKamikazeDetourType>,
     pub(in crate::engine) g_damage_detour: ArcSwapOption<GDamageDetourType>,
+    #[cfg(feature = "last-standing-fix")]
+    pub(in crate::engine) ft_last_standing_detour: ArcSwapOption<FtLastStandingDetourType>,
     pub(in crate::engine) fire_weapon_detour: ArcSwapOption<FireWeaponDetourType>,
     pub(in crate::engine) stats_medal_detour: ArcSwapOption<StatsMedalDetourType>,
     pub(in crate::engine) stats_flag_status_detour: ArcSwapOption<StatsFlagStatusDetourType>,
@@ -891,6 +970,8 @@ impl EntityFunctions {
         vec![
             (GameFunction::G_AddEvent, &self.g_addevent_orig),
             (GameFunction::G_Damage, &self.g_damage_orig),
+            #[cfg(feature = "last-standing-fix")]
+            (GameFunction::FtLastStanding, &self.ft_last_standing_orig),
             (GameFunction::FireWeapon, &self.fire_weapon_orig),
             (GameFunction::G_StatsMedal, &self.stats_medal_orig),
             (
@@ -943,6 +1024,24 @@ impl EntityFunctions {
             .create_and_enable_generic_detour(g_damage_func, callbacks.g_damage)?;
         replace_detour(&self.g_damage_detour, g_damage_detour, "damage");
 
+        #[cfg(feature = "last-standing-fix")]
+        {
+            let ft_last_standing_orig = self.ft_last_standing_orig.load(Ordering::Acquire);
+            // SAFETY: the address was found in the engine and has the signature of the function type.
+            let ft_last_standing_func =
+                unsafe { function_at::<extern "C" fn(c_int)>(ft_last_standing_orig) };
+            let ft_last_standing_detour = GameFunction::FtLastStanding
+                .create_and_enable_generic_detour(
+                    ft_last_standing_func,
+                    callbacks.ft_last_standing,
+                )?;
+            replace_detour(
+                &self.ft_last_standing_detour,
+                ft_last_standing_detour,
+                "last standing",
+            );
+        }
+
         let fire_weapon_orig = self.fire_weapon_orig.load(Ordering::Acquire);
         // SAFETY: the address was found in the engine and has the signature of the function type.
         let fire_weapon_func =
@@ -994,6 +1093,8 @@ impl EntityFunctions {
         let fields = [
             &self.g_addevent_orig,
             &self.g_damage_orig,
+            #[cfg(feature = "last-standing-fix")]
+            &self.ft_last_standing_orig,
             &self.fire_weapon_orig,
             &self.stats_medal_orig,
             &self.stats_flag_status_orig,
@@ -1026,6 +1127,17 @@ impl EntityFunctions {
                 // SAFETY: the detour was created from a function address of the engine and is only disabled while it is enabled.
                 let _ = unsafe { detour.disable() }.tap_err(|e| {
                     error!(target: "shinqlx", func = "unhook"; "error when disabling damage detour: {e}");
+                });
+            });
+
+        #[cfg(feature = "last-standing-fix")]
+        self.ft_last_standing_detour
+            .swap(None)
+            .filter(|detour| detour.is_enabled())
+            .tap_some(|detour| {
+                // SAFETY: the detour was created from a function address of the engine and is only disabled while it is enabled.
+                let _ = unsafe { detour.disable() }.tap_err(|e| {
+                    error!(target: "shinqlx", func = "unhook"; "error when disabling last standing detour: {e}");
                 });
             });
 
@@ -1266,6 +1378,8 @@ fn replace_detour<T: Function>(
 }
 
 pub(in crate::engine) type GStartKamikazeDetourType = TypedDetour<extern "C" fn(*mut gentity_t)>;
+#[cfg(feature = "last-standing-fix")]
+pub(in crate::engine) type FtLastStandingDetourType = TypedDetour<extern "C" fn(c_int)>;
 #[cfg(feature = "target-push-fix")]
 pub(in crate::engine) type GSoundDetourType =
     TypedDetour<extern "C" fn(*mut gentity_t, c_int, c_int)>;

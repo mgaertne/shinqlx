@@ -21,6 +21,8 @@ feature                         default what it does
 ``zmq-rcon-fix``                yes     protects the server against dead ZMQ RCON clients
 ``target-push-fix``             yes     keeps ``target_push`` entities of converted Quake 3 maps
                                         from crashing clients
+``last-standing-fix``           yes     Freeze Tag: plays the "last standing" sound once, not again
+                                        for every hit on a frozen player
 :ref:`feature-demo-recording`   no      records matches, to be converted to demos
 :ref:`feature-race-hooks`       no      changes what start points and ``target_init`` triggers of
                                         race maps do
@@ -30,8 +32,8 @@ feature                         default what it does
 ``botlib-route-fix``            no      keeps the bots from crashing the server with a route to
                                         an area without a cluster
 ``patches``                     no      ``clientkick-fix``, ``zmq-rcon-fix``,
-                                        ``steam-query-limit``, ``botlib-route-fix`` and
-                                        ``target-push-fix``
+                                        ``steam-query-limit``, ``botlib-route-fix``,
+                                        ``target-push-fix`` and ``last-standing-fix``
 =============================== ======= ===========================================================
 
 .. _features-fixes:

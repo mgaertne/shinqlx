@@ -13,6 +13,8 @@ use crate::fixes::engine_functions_found;
 use crate::hooks::mock_hooks::shinqlx_set_configstring;
 #[cfg(any(all(target_os = "linux", feature = "fps-patch"), test))]
 use crate::hooks::shinqlx_cvar_get;
+#[cfg(feature = "last-standing-fix")]
+use crate::hooks::shinqlx_ft_last_standing;
 #[cfg(feature = "demo-recording")]
 use crate::hooks::shinqlx_g_clientthink;
 #[cfg(feature = "target-push-fix")]
@@ -110,6 +112,8 @@ pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
     entity: EntityCallbacks {
         g_startkamikaze: shinqlx_g_startkamikaze,
         g_damage: shinqlx_g_damage,
+        #[cfg(feature = "last-standing-fix")]
+        ft_last_standing: shinqlx_ft_last_standing,
         fire_weapon: shinqlx_fire_weapon,
         stats_medal: shinqlx_stats_medal,
         stats_flag_status: shinqlx_stats_flag_status,

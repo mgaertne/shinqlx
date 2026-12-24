@@ -103,6 +103,8 @@ pub(crate) struct EntityCallbacks {
         c_int,
         c_int,
     ),
+    #[cfg(feature = "last-standing-fix")]
+    pub(crate) ft_last_standing: extern "C" fn(c_int),
     pub(crate) fire_weapon: extern "C" fn(*mut gentity_t),
     pub(crate) stats_medal: extern "C" fn(*mut gentity_t, *const c_char, c_int),
     pub(crate) stats_flag_status: extern "C" fn(c_int, c_int, *mut gentity_t),

@@ -27,9 +27,13 @@
 //!   `qlx_steamQueryRate`, `qlx_steamQueryBurst` and `qlx_steamQueryGlobalRate`; the rules query has its own limits
 //!   in `qlx_steamQueryRulesRate`, `qlx_steamQueryRulesBurst` and `qlx_steamQueryRulesGlobalRate`, and
 //!   `qlx_steamQueryDropRules` drops it.
-//! * `patches`: enables `clientkick-fix`, `zmq-rcon-fix`, `steam-query-limit`, `botlib-route-fix` and
-//!   `target-push-fix`. Disabled by default as a group, `zmq-rcon-fix`, `steam-query-limit` and `target-push-fix` are
-//!   part of the default features on their own.
+//! * `patches`: enables `clientkick-fix`, `zmq-rcon-fix`, `steam-query-limit`, `botlib-route-fix`, `target-push-fix`
+//!   and `last-standing-fix`. Disabled by default as a group, `zmq-rcon-fix`, `steam-query-limit`, `target-push-fix`
+//!   and `last-standing-fix` are part of the default features on their own.
+//! * `last-standing-fix` (default): Freeze Tag only. `G_Damage` checks for "one player left on the team" after every
+//!   hit on a player without health, also after hits on a frozen player who still has armor, and every one of them plays
+//!   the "last standing" sound for the whole team again. Only the hit that takes the health runs the check now. Found in
+//!   the minqlx fix of the QLFT community.
 //! * `target-push-fix` (default): drops sounds without a sound index. The game sends one for every `target_push`
 //!   without the `BOUNCEPAD` spawnflag, as converted Quake 3 maps have them, and clients can crash on it.
 //! * `botlib-route-fix`: keeps the bots from crashing the server in the botlib of the engine. A route to an area

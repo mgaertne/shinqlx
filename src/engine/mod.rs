@@ -36,6 +36,8 @@ pub(crate) use instance::QuakeLiveEngine;
 pub(crate) use level::EngineLevel;
 pub(crate) use player_control::EnginePlayerControl;
 pub(crate) use players::EnginePlayers;
+#[cfg(feature = "last-standing-fix")]
+pub(crate) use qagame::entity::LastStandingOriginal;
 #[cfg(feature = "target-push-fix")]
 pub(crate) use qagame::entity::SoundOriginal;
 #[cfg(feature = "demo-recording")]

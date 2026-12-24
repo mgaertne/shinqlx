@@ -130,6 +130,10 @@ mockall::mock! {
     impl SoundOriginal for QuakeEngine {
         fn g_sound(&self, ent: *mut gentity_t, channel: c_int, sound_index: c_int);
     }
+    #[cfg(feature = "last-standing-fix")]
+    impl LastStandingOriginal for QuakeEngine {
+        fn ft_last_standing(&self, team: c_int);
+    }
     impl TouchItem for QuakeEngine {
         fn touch_item(&self, item: *mut gentity_t, toucher: *mut gentity_t, trace: *mut trace_t);
     }
@@ -825,6 +829,22 @@ pub(crate) mod quake_functions {
         _eventParm: c_int,
     ) {
     }
+
+    #[allow(
+        unused_attributes,
+        non_snake_case,
+        reason = "mock stand-in for the engine function of the same C name"
+    )]
+    #[cfg(all(feature = "last-standing-fix", not(tarpaulin_include)))]
+    pub(crate) extern "C" fn FtLastStanding(_team: c_int) {}
+
+    #[allow(
+        unused_attributes,
+        non_snake_case,
+        reason = "mock stand-in for the engine function of the same C name"
+    )]
+    #[cfg(all(feature = "last-standing-fix", not(tarpaulin_include)))]
+    pub(crate) extern "C" fn detoured_FtLastStanding(_team: c_int) {}
 
     #[allow(
         unused_attributes,

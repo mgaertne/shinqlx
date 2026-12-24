@@ -131,6 +131,8 @@ pub enum GameFunction {
     G_StartKamikaze,
     ClientSpawn,
     G_Damage,
+    #[cfg(any(all(target_os = "linux", feature = "last-standing-fix"), test))]
+    FtLastStanding,
     FireWeapon,
     G_StatsMedal,
     G_StatsFlagStatus,
@@ -293,6 +295,8 @@ fn game_pattern(function: &GameFunction) -> &'static [u8] {
             GameFunction::G_StartKamikaze => b"\x41\x55\x31\xc0\x41\x54\x55\x48\x89\xfd\x53\x48\x83\xec\x00\xe8\x00\x00\x00\x00",
             GameFunction::ClientSpawn => b"\x41\x57\x41\x56\x49\x89\xfe\x41\x55\x41\x54\x55\x53\x48\x81\xec\x00\x00\x00\x00\x4c\x8b\xbf\x00\x00\x00\x00\x64\x48\x8b\x04\x25\x00\x00\x00\x00\x48\x89\x84\x24\x00\x00\x00\x00\x31\xc0",
             GameFunction::G_Damage => b"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x53\x48\x89\xfb\x48\x81\xec\x00\x00\x00\x00\x44\x8b\x97\x00\x00\x00\x00\x48\x8b\xaf\x00\x00\x00\x00\x64\x48\x8b\x04\x25\x00\x00\x00\x00",
+            #[cfg(any(all(target_os = "linux", feature = "last-standing-fix"), test))]
+            GameFunction::FtLastStanding => b"\x53\x89\xfb\x48\x83\xec\x10\xe8\x00\x00\x00\x00\x83\xf8\x03\x74\x0f\x48\x83\xc4\x10\x5b\xc3\x66\x0f\x1f\x84\x00\x00\x00\x00\x00\x48\x8b\x05\x00\x00\x00\x00\x44\x8b\x88\x9c\x1d\x00\x00\x45\x85",
             GameFunction::FireWeapon => b"\x41\x56\x41\x55\x41\x54\x55\x53\x48\x89\xfb\x48\x83\xec\x00\x48\x8b\xbf\x00\x00\x00\x00",
             GameFunction::G_StatsMedal => b"\x41\x57\x49\x89\xf7\x31\xf6\x41\x56\x41\x89\xd6\x41\x55\x41\x54",
             GameFunction::G_StatsFlagStatus => b"\x41\x57\x41\x56\x41\x89\xfe\x41\x55\x41\x54\x41\x89\xf4\x31\xf6",
@@ -383,6 +387,8 @@ fn game_mask(function: &GameFunction) -> &'static [u8] {
         GameFunction::G_StartKamikaze => b"XXXXXXXXXXXXXX-X----",
         GameFunction::ClientSpawn => b"XXXXXXXXXXXXXXXX----XXX----XXXXX----XXXX----XX",
         GameFunction::G_Damage => b"XXXXXXXXXXXXXXXX----XXX----XXX----XXXXX----",
+        #[cfg(any(all(target_os = "linux", feature = "last-standing-fix"), test))]
+        GameFunction::FtLastStanding => b"XXXXXXXX----XXXXXXXXXXXXXXXXXXXXXXX----XXXXXXXXX",
         GameFunction::FireWeapon => b"XXXXXXXXXXXXXX-XXX----",
         GameFunction::G_StatsMedal => b"XXXXXXXXXXXXXXXX",
         GameFunction::G_StatsFlagStatus => b"XXXXXXXXXXXXXXXX",
@@ -603,6 +609,7 @@ mod quake_live_function_tests {
     #[case(GameFunction::G_StartKamikaze, "G_StartKamikaze")]
     #[case(GameFunction::ClientSpawn, "ClientSpawn")]
     #[case(GameFunction::G_Damage, "G_Damage")]
+    #[case(GameFunction::FtLastStanding, "FtLastStanding")]
     #[case(GameFunction::FireWeapon, "FireWeapon")]
     #[case(GameFunction::G_StatsMedal, "G_StatsMedal")]
     #[case(GameFunction::G_StatsFlagStatus, "G_StatsFlagStatus")]
@@ -672,6 +679,7 @@ mod quake_live_function_tests {
     )]
     #[case(GameFunction::ClientSpawn, b"\x41\x57\x41\x56\x49\x89\xfe\x41\x55\x41\x54\x55\x53\x48\x81\xec\x00\x00\x00\x00\x4c\x8b\xbf\x00\x00\x00\x00\x64\x48\x8b\x04\x25\x00\x00\x00\x00\x48\x89\x84\x24\x00\x00\x00\x00\x31\xc0")]
     #[case(GameFunction::G_Damage, b"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x53\x48\x89\xfb\x48\x81\xec\x00\x00\x00\x00\x44\x8b\x97\x00\x00\x00\x00\x48\x8b\xaf\x00\x00\x00\x00\x64\x48\x8b\x04\x25\x00\x00\x00\x00")]
+    #[case(GameFunction::FtLastStanding, b"\x53\x89\xfb\x48\x83\xec\x10\xe8\x00\x00\x00\x00\x83\xf8\x03\x74\x0f\x48\x83\xc4\x10\x5b\xc3\x66\x0f\x1f\x84\x00\x00\x00\x00\x00\x48\x8b\x05\x00\x00\x00\x00\x44\x8b\x88\x9c\x1d\x00\x00\x45\x85")]
     #[case(
         GameFunction::FireWeapon,
         b"\x41\x56\x41\x55\x41\x54\x55\x53\x48\x89\xfb\x48\x83\xec\x00\x48\x8b\xbf\x00\x00\x00\x00"
@@ -818,6 +826,10 @@ mod quake_live_function_tests {
         b"XXXXXXXXXXXXXXXX----XXX----XXXXX----XXXX----XX"
     )]
     #[case(GameFunction::G_Damage, b"XXXXXXXXXXXXXXXX----XXX----XXX----XXXXX----")]
+    #[case(
+        GameFunction::FtLastStanding,
+        b"XXXXXXXX----XXXXXXXXXXXXXXXXXXXXXXX----XXXXXXXXX"
+    )]
     #[case(GameFunction::FireWeapon, b"XXXXXXXXXXXXXX-XXX----")]
     #[case(GameFunction::G_StatsMedal, b"XXXXXXXXXXXXXXXX")]
     #[case(GameFunction::G_StatsFlagStatus, b"XXXXXXXXXXXXXXXX")]

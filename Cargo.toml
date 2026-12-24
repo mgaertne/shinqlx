@@ -140,7 +140,7 @@ criterion-macro = { version = ">=0.4", default-features = false }
 is_terminal_polyfill = { version = ">=1.70", default-features = false }
 
 [features]
-default = ["alloc", "steam-query-limit", "zmq-rcon-fix", "target-push-fix"]
+default = ["alloc", "steam-query-limit", "zmq-rcon-fix", "target-push-fix", "last-standing-fix"]
 # use jemalloc (mimalloc on Windows) as global allocator instead of the system allocator
 alloc = ["dep:tikv-jemallocator", "dep:mimalloc"]
 # rate limit for server queries (A2S_INFO, A2S_PLAYER, A2S_RULES) against reflection and flood attacks
@@ -159,8 +159,10 @@ race-hooks = []
 botlib-route-fix = []
 # drop sounds without a sound index, which target_push entities of converted Quake 3 maps send and clients can crash on
 target-push-fix = []
-# clientkick-fix, zmq-rcon-fix, steam-query-limit, botlib-route-fix and target-push-fix
-patches = ["clientkick-fix", "zmq-rcon-fix", "steam-query-limit", "botlib-route-fix", "target-push-fix"]
+# Freeze Tag: run the last standing check only for the hit that freezes a player, not for every hit on a frozen one, which replays the sound
+last-standing-fix = []
+# clientkick-fix, zmq-rcon-fix, steam-query-limit, botlib-route-fix, target-push-fix and last-standing-fix
+patches = ["clientkick-fix", "zmq-rcon-fix", "steam-query-limit", "botlib-route-fix", "target-push-fix", "last-standing-fix"]
 # server side recording of demos, experimental
 demo-recording = ["dep:ql_sqx"]
 # expose internals to the benchmarks, not meant for production builds
