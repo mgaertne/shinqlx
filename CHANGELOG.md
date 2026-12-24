@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Changes since 0.9.3.
+
 ## 0.9.3 (2026-12-24)
 
 Changes since 0.9.2.
