@@ -3034,9 +3034,10 @@ mod native_command_tests {
         CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
     };
     use crate::python::prelude::*;
+    use crate::python::pyshinqlx_test_support::ReplacedGlobal;
     use crate::python::{
-        Command, CommandInvoker, CommandInvokerMethods, EVENT_DISPATCHERS, PythonReturnCodes,
-        TeamChatChannel, pyshinqlx_test_support,
+        COMMANDS, Command, CommandInvoker, CommandInvokerMethods, EVENT_DISPATCHERS,
+        PythonReturnCodes, TeamChatChannel, pyshinqlx_test_support,
     };
     use crate::test_prelude::*;
 
@@ -3263,6 +3264,36 @@ mod native_command_tests {
             .map(|entry| (entry.name.as_str(), entry.permission, entry.usage.as_str()))
             .collect::<Vec<_>>();
         assert_eq!(native, [("cmd_name", 2, "<id>"), ("alias", 2, "<id>")]);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn the_listing_has_the_python_commands_before_the_native_ones(_pyshinqlx_setup: ()) {
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _ran = register(|_| (), CommandOutcome::Done);
+
+        let entries = Python::attach(|py| {
+            let invoker = Bound::new(py, CommandInvoker::py_new()).expect("this should not happen");
+            invoker
+                .add_command(
+                    &Bound::new(py, pyshinqlx_test_support::default_command(py))
+                        .expect("this should not happen"),
+                    CommandPriorities::PRI_NORMAL as usize,
+                )
+                .expect("this should not happen");
+            let _invoker = ReplacedGlobal::new(&COMMANDS, Some(invoker.unbind()));
+
+            super::plugin_command_entries()
+        });
+
+        let plugins = entries
+            .iter()
+            .map(|entry| entry.plugin.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(plugins.len(), 2);
+        assert_ne!(plugins[0], "native");
+        assert_eq!(plugins[1], "native");
     }
 
     #[rstest]

@@ -735,6 +735,23 @@ mod command_registry_tests {
     }
 
     #[test]
+    fn an_entry_shows_its_id_and_spec_but_not_its_handler() {
+        let registry = CommandRegistry::default();
+        registry
+            .register(
+                CommandSpec::new(["slap"]),
+                Arc::new(|_: &CommandContext<'_>| CommandOutcome::Done),
+            )
+            .expect("this should not happen");
+
+        let shown = format!("{:?}", registry.all()[0]);
+
+        assert!(shown.starts_with("CommandEntry { id: CommandId("));
+        assert!(shown.contains("names: [\"slap\"]"));
+        assert!(!shown.contains("handler"));
+    }
+
+    #[test]
     fn errors_say_what_is_wrong() {
         assert_eq!(
             CommandError::NoName.to_string(),
