@@ -1075,6 +1075,7 @@ zmq_stats_enable	0
 qlx_owner	-1
 qlx_plugins	DEFAULT
 qlx_pluginsPath	shinqlx-plugins
+qlx_rustPluginsPath	shinqlx-rust-plugins
 qlx_database	Redis
 qlx_commandPrefix	!
 qlx_logs	2

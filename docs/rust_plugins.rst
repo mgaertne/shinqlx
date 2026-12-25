@@ -41,6 +41,44 @@ Python plugins: ``init`` runs, then it hears the events of the game. A plugin th
 
 The library has to be built for the Python that the server runs with, like the library of shinqlx itself.
 
+A plugin as a library of its own
+=================================
+
+A plugin does not have to bring shinqlx along. It can depend on ``shinqlx_plugin_api`` only, build a ``cdylib`` and let
+the server load that file. The crate ``shinqlx_example_library`` is a kill counter that does this. The plugin exports
+itself with one line instead of a constructor:
+
+.. code-block:: rust
+
+   shinqlx_plugin_api::export_plugin!(KillCounter::default());
+
+.. code-block:: toml
+
+   [lib]
+   crate-type = ["cdylib"]
+
+   [dependencies]
+   shinqlx_plugin_api = { path = "../shinqlx/shinqlx_plugin_api" }
+
+The server names the libraries in two cvars. Nothing is loaded unless ``qlx_rustPlugins`` says so:
+
+``qlx_rustPlugins``
+   The libraries to load, separated by commas or blanks. A name is the name of a file in the folder, with or without
+   the ending of a library (``kill_counter``, ``libkill_counter.so``). A name with a path in it is refused. The default
+   is empty.
+
+``qlx_rustPluginsPath``
+   The folder of the libraries, ``shinqlx-rust-plugins`` by default.
+
+The libraries load when the first game starts, and the plugins start at once. A library that cannot be loaded, that
+speaks another version of the interface or whose entry point fails is written to the log, and the server goes on
+without it. A library stays loaded until the server ends.
+
+The server and the library do not share memory or the Rust standard library: everything that crosses the border is a
+plain record, so the plugin can be built with another Rust version than shinqlx. A panic in the library is caught on its
+side and the server stops that plugin, like a panic in a plugin that is built into the server. The interface has a
+version, and the server refuses a library of another one.
+
 A plugin
 ========
 

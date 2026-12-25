@@ -14,7 +14,11 @@ Changes since 0.9.3.
   queues a plugin, which starts with the Python plugins. The plugin is a crate of its own that builds a library with
   shinqlx inside, and `SHINQLX_LIBRARY` points to it. `testing::MemoryHost` tests a plugin without a server, and the
   crate `shinqlx_example_plugin` is a word filter that shows all of it. A panic stays in the plugin: the server logs it
-  and stops that plugin instead of ending. See the page "Plugins in Rust" of the documentation.
+  and stops that plugin instead of ending. A plugin can also be a library of its own that depends on
+  `shinqlx_plugin_api` only: `export_plugin!` exports it, and the server loads the files that the cvar
+  `qlx_rustPlugins` names from the folder `qlx_rustPluginsPath` when the first game starts (nothing is loaded by
+  default). `shinqlx_example_library` is a kill counter that shows this. See the page "Plugins in Rust" of the
+  documentation.
 * **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
   distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
   found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,

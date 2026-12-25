@@ -1,0 +1,22 @@
+cargo-features = ["profile-rustflags"]
+
+[package]
+name = "shinqlx_example_library"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "An example plugin for shinqlx that is built as a library of its own: a kill counter with one command"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+shinqlx_plugin_api = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+
+[lints]
+workspace = true

@@ -9,6 +9,7 @@ use core::mem;
 use core::panic::AssertUnwindSafe;
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::panic;
+use std::sync::Once;
 
 use log::{error, info};
 use parking_lot::Mutex;
@@ -24,6 +25,8 @@ use crate::domain::event_hub::SubscriptionId;
 use crate::domain::game_events::{ChatScope, GameEvents};
 use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
 use crate::domain::priority::Priority;
+
+mod library;
 
 const TEAM_RED: i32 = 1;
 const TEAM_BLUE: i32 = 2;
@@ -76,6 +79,19 @@ pub fn register_plugin(plugin: Arc<dyn api::Plugin>) {
 
 pub(crate) fn start() {
     start_all(&QUEUE);
+}
+
+static LIBRARIES: Once = Once::new();
+
+/// Loads the libraries that `qlx_rustPlugins` names, once, when the first game starts and the
+/// cvars can be read. The plugins start at once, as late plugins do.
+pub(crate) fn load_libraries() {
+    LIBRARIES.call_once(|| {
+        library::create_cvars();
+        for plugin in library::configured_plugins() {
+            register_in(&QUEUE, plugin);
+        }
+    });
 }
 
 fn register_in(queue: &Mutex<Queue>, plugin: Arc<dyn api::Plugin>) -> Option<SubscriptionId> {

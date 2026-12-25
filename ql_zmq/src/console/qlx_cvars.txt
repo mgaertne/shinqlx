@@ -1,6 +1,8 @@
 qlx_owner	SteamID64 of the owner of the server, who has all permissions; -1 means nobody.
 qlx_plugins	Comma separated plugins to load at startup; DEFAULT stands for the plugins that shinqlx brings.
 qlx_pluginsPath	Directory of the Python plugins, relative to the game directory (default shinqlx-plugins).
+qlx_rustPlugins	Comma separated Rust plugin libraries to load when the first game starts, nothing by default.
+qlx_rustPluginsPath	Directory of the Rust plugin libraries, relative to the game directory (default shinqlx-rust-plugins).
 qlx_database	Database class used by the plugins (default Redis).
 qlx_commandPrefix	Character in front of the chat commands of the plugins (default !).
 qlx_logs	Number of old shinqlx.log files that are kept when the log rotates (default 2).

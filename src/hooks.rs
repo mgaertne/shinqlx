@@ -138,6 +138,7 @@ pub(crate) extern "C" fn shinqlx_g_initgame(level_time: c_int, random_seed: c_in
 
         main_engine.set_tag();
         main_engine.initialize_cvars();
+        crate::rust_plugins::load_libraries();
 
         #[cfg(all(target_os = "linux", feature = "race-hooks", not(test)))]
         crate::fixes::race_touch::replace_race_touches();
@@ -2347,6 +2348,7 @@ mod hooks_tests {
     fn init_game_without_restart() {
         let events = MemoryGameEvents::default();
         let _events = replace_game_events(events.clone());
+        let _cvars = replace_cvars(MemoryCvars::default());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
@@ -2369,6 +2371,7 @@ mod hooks_tests {
     fn init_game_with_restart() {
         let events = MemoryGameEvents::default();
         let _events = replace_game_events(events.clone());
+        let _cvars = replace_cvars(MemoryCvars::default());
 
         MockEngineBuilder::default()
             .configure(|mock_engine| {
