@@ -39,6 +39,7 @@ extern crate alloc;
 #[doc(hidden)]
 pub mod abi;
 mod command;
+mod events;
 mod host;
 mod plugin;
 pub mod testing;
@@ -47,6 +48,11 @@ mod types;
 pub use command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
     Priority,
+};
+pub use events::{
+    ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
+    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent, ObjectiveEvent,
+    RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
 };
 pub use host::{Host, HostError};
 pub use plugin::{

@@ -17,8 +17,13 @@ Changes since 0.9.3.
   and stops that plugin instead of ending. A plugin can also be a library of its own that depends on
   `shinqlx_plugin_api` only: `export_plugin!` exports it, and the server loads the files that the cvar
   `qlx_rustPlugins` names from the folder `qlx_rustPluginsPath` when the first game starts (nothing is loaded by
-  default). `shinqlx_example_library` is a kill counter that shows this. See the page "Plugins in Rust" of the
-  documentation.
+  default). `shinqlx_example_library` is a kill counter that shows this. A library that was built with the stable
+  toolchain ran on a server that was built with nightly. Besides chat, deaths and the rest above, a plugin hears the
+  frame, a player that loaded or spawned, kamikaze use and explosion, weapon fired, objective, medal, flag status,
+  changed cvars, item pickup and touch, map change attempt, catalog ready and the `qlx` console command, and it can
+  drop or replace the client commands, server commands, console texts and configstrings that pass the server. The
+  events that Python works out itself (votes, changes of team, rounds, game start and end, `userinfo`, `stats`) are not
+  there yet. See the page "Plugins in Rust" of the documentation.
 * **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
   distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
   found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,

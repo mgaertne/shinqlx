@@ -4,6 +4,7 @@
 //! start. It gets the [`PluginHost`], which reads and acts on the server through the ports, and it
 //! hears the events of the game as a subscriber of the event hub.
 
+use alloc::borrow::Cow;
 use alloc::sync::{Arc, Weak};
 use core::mem;
 use core::panic::AssertUnwindSafe;
@@ -539,6 +540,145 @@ impl GameEvents for PluginSubscriber {
                 plugin.kill(&PluginHost, &event);
             });
         }
+    }
+
+    fn frame(&self) {
+        self.guarded("frame", (), |plugin| plugin.frame(&PluginHost));
+    }
+
+    fn client_loaded(&self, client_id: i32) {
+        let event = api::ClientEvent::new(api::ClientId::new(client_id));
+        self.guarded("client_loaded", (), |plugin| {
+            plugin.client_loaded(&PluginHost, &event);
+        });
+    }
+
+    fn client_spawn(&self, client_id: i32) {
+        let event = api::ClientEvent::new(api::ClientId::new(client_id));
+        self.guarded("client_spawn", (), |plugin| {
+            plugin.client_spawn(&PluginHost, &event);
+        });
+    }
+
+    fn kamikaze_use(&self, client_id: i32) {
+        let event = api::ClientEvent::new(api::ClientId::new(client_id));
+        self.guarded("kamikaze_use", (), |plugin| {
+            plugin.kamikaze_use(&PluginHost, &event);
+        });
+    }
+
+    fn kamikaze_explode(&self, client_id: i32, is_used_on_demand: bool) {
+        let event =
+            api::KamikazeExplodeEvent::new(api::ClientId::new(client_id), is_used_on_demand);
+        self.guarded("kamikaze_explode", (), |plugin| {
+            plugin.kamikaze_explode(&PluginHost, &event);
+        });
+    }
+
+    fn weapon_fired(&self, client_id: i32, weapon: i32) {
+        let event = api::WeaponFiredEvent::new(api::ClientId::new(client_id), weapon);
+        self.guarded("weapon_fired", (), |plugin| {
+            plugin.weapon_fired(&PluginHost, &event);
+        });
+    }
+
+    fn objective(&self, client_id: i32, kind: &str, count: i32) {
+        let event = api::ObjectiveEvent::new(api::ClientId::new(client_id), kind, count);
+        self.guarded("objective", (), |plugin| {
+            plugin.objective(&PluginHost, &event);
+        });
+    }
+
+    fn medal(&self, client_id: i32, medal: &str, total: i32) {
+        let event = api::MedalEvent::new(api::ClientId::new(client_id), medal, total);
+        self.guarded("medal", (), |plugin| plugin.medal(&PluginHost, &event));
+    }
+
+    fn flag_status(&self, team: i32, status: i32, carrier_id: Option<i32>) {
+        let event = api::FlagStatusEvent::new(
+            api::abi::team_from_code(team),
+            status,
+            carrier_id.map(api::ClientId::new),
+        );
+        self.guarded("flag_status", (), |plugin| {
+            plugin.flag_status(&PluginHost, &event);
+        });
+    }
+
+    fn cvar_changed(&self, name: &str, old_value: &str, new_value: &str) {
+        let event = api::CvarChangedEvent::new(name, old_value, new_value);
+        self.guarded("cvar_changed", (), |plugin| {
+            plugin.cvar_changed(&PluginHost, &event);
+        });
+    }
+
+    fn item_pickup(&self, client_id: i32, entity_id: i32, classname: &str) {
+        let event = api::ItemEvent::new(api::ClientId::new(client_id), entity_id, classname);
+        self.guarded("item_pickup", (), |plugin| {
+            plugin.item_pickup(&PluginHost, &event);
+        });
+    }
+
+    fn item_touch(&self, client_id: i32, entity_id: i32, classname: &str) -> bool {
+        let event = api::ItemEvent::new(api::ClientId::new(client_id), entity_id, classname);
+        self.guarded("item_touch", true, |plugin| {
+            plugin.item_touch(&PluginHost, &event) != api::Verdict::Block
+        })
+    }
+
+    fn map_change_attempt(&self, mapname: &str, factory: Option<&str>) -> bool {
+        let event = api::MapChangeEvent::new(mapname, factory);
+        self.guarded("map_change_attempt", true, |plugin| {
+            plugin.map_change_attempt(&PluginHost, &event) != api::Verdict::Block
+        })
+    }
+
+    fn catalog_ready(&self) {
+        self.guarded("catalog_ready", (), |plugin| {
+            plugin.catalog_ready(&PluginHost);
+        });
+    }
+
+    fn rcon(&self, command: &str) {
+        let event = api::RconEvent::new(command);
+        self.guarded("rcon", (), |plugin| plugin.rcon(&PluginHost, &event));
+    }
+
+    fn client_command<'a>(&self, client_id: i32, command: &'a str) -> Option<Cow<'a, str>> {
+        let event = api::ClientCommandEvent::new(api::ClientId::new(client_id), command);
+        self.guarded("client_command", Some(Cow::Borrowed(command)), |plugin| {
+            text_after(plugin.client_command(&PluginHost, &event), command)
+        })
+    }
+
+    fn server_command<'a>(&self, client_id: Option<i32>, command: &'a str) -> Option<Cow<'a, str>> {
+        let event = api::ServerCommandEvent::new(client_id.map(api::ClientId::new), command);
+        self.guarded("server_command", Some(Cow::Borrowed(command)), |plugin| {
+            text_after(plugin.server_command(&PluginHost, &event), command)
+        })
+    }
+
+    fn console_print<'a>(&self, text: &'a str) -> Option<Cow<'a, str>> {
+        let event = api::ConsolePrintEvent::new(text);
+        self.guarded("console_print", Some(Cow::Borrowed(text)), |plugin| {
+            text_after(plugin.console_print(&PluginHost, &event), text)
+        })
+    }
+
+    fn set_configstring<'a>(&self, index: u32, value: &'a str) -> Option<Cow<'a, str>> {
+        let event = api::ConfigstringEvent::new(index, value);
+        self.guarded("set_configstring", Some(Cow::Borrowed(value)), |plugin| {
+            text_after(plugin.set_configstring(&PluginHost, &event), value)
+        })
+    }
+}
+
+/// What goes on with a text after a plugin had its say: the original, nothing, or a new text.
+fn text_after(verdict: api::TextVerdict, original: &str) -> Option<Cow<'_, str>> {
+    match verdict {
+        api::TextVerdict::Swallow => None,
+        api::TextVerdict::Replace(text) => Some(Cow::Owned(text)),
+        _ => Some(Cow::Borrowed(original)),
     }
 }
 
@@ -1384,5 +1524,310 @@ mod rust_plugins_tests {
 
         assert_eq!(recorder.seen(), ["init"]);
         assert!(composition::unsubscribe_events(id));
+    }
+}
+
+#[cfg(test)]
+mod more_events_tests {
+    use alloc::borrow::Cow;
+    use alloc::sync::Arc;
+
+    use parking_lot::Mutex;
+    use pretty_assertions::assert_eq;
+    use shinqlx_plugin_api as api;
+    use shinqlx_plugin_api::Host;
+
+    use super::{PluginSubscriber, text_after};
+    use crate::domain::game_events::GameEvents;
+
+    #[derive(Default)]
+    struct Watcher {
+        seen: Mutex<Vec<String>>,
+        panics_in_console: bool,
+    }
+
+    impl Watcher {
+        fn note(&self, line: String) {
+            self.seen.lock().push(line);
+        }
+
+        fn seen(&self) -> Vec<String> {
+            self.seen.lock().clone()
+        }
+    }
+
+    fn reaction(text: &str) -> api::TextVerdict {
+        match text {
+            "swallow" => api::TextVerdict::Swallow,
+            "replace" => api::TextVerdict::Replace("changed".to_owned()),
+            _ => api::TextVerdict::Pass,
+        }
+    }
+
+    impl api::Plugin for Watcher {
+        fn name(&self) -> &str {
+            "watcher"
+        }
+
+        fn frame(&self, _host: &dyn Host) {
+            self.note("frame".to_owned());
+        }
+
+        fn client_loaded(&self, _host: &dyn Host, event: &api::ClientEvent) {
+            self.note(format!("loaded {}", event.client_id));
+        }
+
+        fn client_spawn(&self, _host: &dyn Host, event: &api::ClientEvent) {
+            self.note(format!("spawn {}", event.client_id));
+        }
+
+        fn kamikaze_use(&self, _host: &dyn Host, event: &api::ClientEvent) {
+            self.note(format!("kamikaze_use {}", event.client_id));
+        }
+
+        fn kamikaze_explode(&self, _host: &dyn Host, event: &api::KamikazeExplodeEvent) {
+            self.note(format!(
+                "kamikaze_explode {} {}",
+                event.client_id, event.on_demand
+            ));
+        }
+
+        fn weapon_fired(&self, _host: &dyn Host, event: &api::WeaponFiredEvent) {
+            self.note(format!("weapon {} {}", event.client_id, event.weapon));
+        }
+
+        fn objective(&self, _host: &dyn Host, event: &api::ObjectiveEvent<'_>) {
+            self.note(format!(
+                "objective {} {} {}",
+                event.client_id, event.kind, event.count
+            ));
+        }
+
+        fn medal(&self, _host: &dyn Host, event: &api::MedalEvent<'_>) {
+            self.note(format!(
+                "medal {} {} {}",
+                event.client_id, event.medal, event.total
+            ));
+        }
+
+        fn flag_status(&self, _host: &dyn Host, event: &api::FlagStatusEvent) {
+            self.note(format!(
+                "flag {:?} {} {:?}",
+                event.team, event.status, event.carrier
+            ));
+        }
+
+        fn cvar_changed(&self, _host: &dyn Host, event: &api::CvarChangedEvent<'_>) {
+            self.note(format!(
+                "cvar {} {} {}",
+                event.name, event.old_value, event.new_value
+            ));
+        }
+
+        fn item_pickup(&self, _host: &dyn Host, event: &api::ItemEvent<'_>) {
+            self.note(format!(
+                "pickup {} {} {}",
+                event.client_id, event.entity_id, event.classname
+            ));
+        }
+
+        fn item_touch(&self, _host: &dyn Host, event: &api::ItemEvent<'_>) -> api::Verdict {
+            self.note(format!("touch {}", event.classname));
+            if event.classname.contains("armor") {
+                api::Verdict::Block
+            } else {
+                api::Verdict::Allow
+            }
+        }
+
+        fn map_change_attempt(
+            &self,
+            _host: &dyn Host,
+            event: &api::MapChangeEvent<'_>,
+        ) -> api::Verdict {
+            self.note(format!("map {} {:?}", event.map, event.factory));
+            if event.map == "blocked" {
+                api::Verdict::Block
+            } else {
+                api::Verdict::Allow
+            }
+        }
+
+        fn catalog_ready(&self, _host: &dyn Host) {
+            self.note("catalog".to_owned());
+        }
+
+        fn client_command(
+            &self,
+            _host: &dyn Host,
+            event: &api::ClientCommandEvent<'_>,
+        ) -> api::TextVerdict {
+            self.note(format!("client_command {}", event.client_id));
+            reaction(event.command)
+        }
+
+        fn server_command(
+            &self,
+            _host: &dyn Host,
+            event: &api::ServerCommandEvent<'_>,
+        ) -> api::TextVerdict {
+            self.note(format!("server_command {:?}", event.client_id));
+            reaction(event.command)
+        }
+
+        fn console_print(
+            &self,
+            _host: &dyn Host,
+            event: &api::ConsolePrintEvent<'_>,
+        ) -> api::TextVerdict {
+            assert!(!self.panics_in_console, "the plugin broke in the console");
+            reaction(event.text)
+        }
+
+        fn set_configstring(
+            &self,
+            _host: &dyn Host,
+            event: &api::ConfigstringEvent<'_>,
+        ) -> api::TextVerdict {
+            self.note(format!("configstring {}", event.index));
+            reaction(event.value)
+        }
+
+        fn rcon(&self, _host: &dyn Host, event: &api::RconEvent<'_>) {
+            self.note(format!("rcon {}", event.command));
+        }
+    }
+
+    fn subscriber(watcher: &Arc<Watcher>) -> PluginSubscriber {
+        PluginSubscriber::new(Arc::clone(watcher) as Arc<dyn api::Plugin>)
+    }
+
+    #[test]
+    fn the_events_of_the_game_reach_a_plugin_with_what_they_hold() {
+        let watcher = Arc::new(Watcher::default());
+        let subscriber = subscriber(&watcher);
+
+        subscriber.frame();
+        subscriber.client_loaded(3);
+        subscriber.client_spawn(3);
+        subscriber.kamikaze_use(3);
+        subscriber.kamikaze_explode(3, true);
+        subscriber.weapon_fired(3, 7);
+        subscriber.objective(3, "CAPTURE", 2);
+        subscriber.medal(3, "EXCELLENT", 5);
+        subscriber.flag_status(2, 1, Some(3));
+        subscriber.flag_status(1, 0, None);
+        subscriber.cvar_changed("g_gravity", "800", "400");
+        subscriber.item_pickup(3, 90, "item_health");
+        subscriber.catalog_ready();
+        subscriber.rcon("status");
+
+        assert_eq!(
+            watcher.seen(),
+            [
+                "frame",
+                "loaded 3",
+                "spawn 3",
+                "kamikaze_use 3",
+                "kamikaze_explode 3 true",
+                "weapon 3 7",
+                "objective 3 CAPTURE 2",
+                "medal 3 EXCELLENT 5",
+                "flag Blue 1 Some(ClientId(3))",
+                "flag Red 0 None",
+                "cvar g_gravity 800 400",
+                "pickup 3 90 item_health",
+                "catalog",
+                "rcon status",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_plugin_can_stop_an_item_and_a_map_change() {
+        let watcher = Arc::new(Watcher::default());
+        let subscriber = subscriber(&watcher);
+
+        assert!(!subscriber.item_touch(1, 5, "item_armor_body"));
+        assert!(subscriber.item_touch(1, 6, "item_health"));
+        assert!(!subscriber.map_change_attempt("blocked", None));
+        assert!(subscriber.map_change_attempt("campgrounds", Some("ca")));
+        assert_eq!(
+            watcher.seen(),
+            [
+                "touch item_armor_body",
+                "touch item_health",
+                "map blocked None",
+                "map campgrounds Some(\"ca\")",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_plugin_can_drop_or_replace_a_text() {
+        let watcher = Arc::new(Watcher::default());
+        let subscriber = subscriber(&watcher);
+
+        assert_eq!(subscriber.client_command(2, "swallow"), None);
+        assert_eq!(
+            subscriber.client_command(2, "replace"),
+            Some(Cow::Owned("changed".to_owned()))
+        );
+        assert_eq!(
+            subscriber.client_command(2, "other"),
+            Some(Cow::Borrowed("other"))
+        );
+        assert_eq!(subscriber.server_command(None, "swallow"), None);
+        assert_eq!(
+            subscriber.server_command(Some(2), "replace"),
+            Some(Cow::Owned("changed".to_owned()))
+        );
+        assert_eq!(subscriber.console_print("swallow"), None);
+        assert_eq!(
+            subscriber.console_print("replace"),
+            Some(Cow::Owned("changed".to_owned()))
+        );
+        assert_eq!(
+            subscriber.set_configstring(660, "other"),
+            Some(Cow::Borrowed("other"))
+        );
+        assert_eq!(
+            watcher.seen(),
+            [
+                "client_command 2",
+                "client_command 2",
+                "client_command 2",
+                "server_command None",
+                "server_command Some(ClientId(2))",
+                "configstring 660",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unchanged_text_stays_borrowed() {
+        let original = String::from("text");
+
+        assert_eq!(
+            text_after(api::TextVerdict::Pass, &original),
+            Some(Cow::Borrowed("text"))
+        );
+    }
+
+    #[test]
+    fn a_panic_in_a_text_event_lets_the_text_go_on_and_stops_the_plugin() {
+        let watcher = Arc::new(Watcher {
+            panics_in_console: true,
+            ..Watcher::default()
+        });
+        let subscriber = subscriber(&watcher);
+
+        assert_eq!(
+            subscriber.console_print("hello"),
+            Some(Cow::Borrowed("hello"))
+        );
+        subscriber.frame();
+
+        assert_eq!(watcher.seen(), Vec::<String>::new());
     }
 }

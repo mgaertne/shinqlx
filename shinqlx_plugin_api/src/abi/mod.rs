@@ -19,7 +19,7 @@ pub mod host;
 pub mod plugin;
 
 /// The version of the interface. A library that was built for another version is not loaded.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 /// The name of the function that a library exports to hand its plugin to the server.
 pub const ENTRY_SYMBOL: &str = "shinqlx_plugin_entry";
@@ -330,6 +330,96 @@ pub struct DeathRecord {
     pub kind: i32,
 }
 
+/// The events that share the one entry `event` of the [`PluginTable`], as [`EventRecord::kind`]
+/// numbers them. A library that does not know a number lets the event pass.
+pub mod event {
+    /// A server frame starts.
+    pub const FRAME: u32 = 1;
+    /// A player finished loading the map.
+    pub const CLIENT_LOADED: u32 = 2;
+    /// A player spawned.
+    pub const CLIENT_SPAWN: u32 = 3;
+    /// A player used a kamikaze.
+    pub const KAMIKAZE_USE: u32 = 4;
+    /// A kamikaze exploded; `a` is `1` if the player set it off.
+    pub const KAMIKAZE_EXPLODE: u32 = 5;
+    /// A weapon was fired; `a` is the weapon.
+    pub const WEAPON_FIRED: u32 = 6;
+    /// An objective; `first` is the kind and `a` the count.
+    pub const OBJECTIVE: u32 = 7;
+    /// A medal; `first` is the medal and `a` the total.
+    pub const MEDAL: u32 = 8;
+    /// A flag; `a` is the team (as `team_code` numbers it), `b` the status, and the client the carrier.
+    pub const FLAG_STATUS: u32 = 9;
+    /// A cvar changed; `first` is the name, `second` the old and `third` the new value.
+    pub const CVAR_CHANGED: u32 = 10;
+    /// An item was picked up; `a` is the entity and `first` the class.
+    pub const ITEM_PICKUP: u32 = 11;
+    /// An item is touched; like the pickup, and `1` as the answer blocks it.
+    pub const ITEM_TOUCH: u32 = 12;
+    /// The map changes; `first` is the map, `second` the factory if `b` is `1`; `1` blocks it.
+    pub const MAP_CHANGE_ATTEMPT: u32 = 13;
+    /// A scan of the maps finished.
+    pub const CATALOG_READY: u32 = 14;
+    /// A client command; `first` is the command.
+    pub const CLIENT_COMMAND: u32 = 15;
+    /// A server command; `first` is the command and the client is the receiver, if there is one.
+    pub const SERVER_COMMAND: u32 = 16;
+    /// A text for the console; `first` is the text.
+    pub const CONSOLE_PRINT: u32 = 17;
+    /// A configstring; `a` is the index and `first` the value.
+    pub const SET_CONFIGSTRING: u32 = 18;
+    /// A console command of an administrator; `first` is the command.
+    pub const RCON: u32 = 19;
+}
+
+/// The event goes on as it is.
+pub const PASS: i32 = 0;
+/// The event is stopped.
+pub const BLOCK: i32 = 1;
+/// The text that the call put into the sink replaces the text of the event.
+pub const REPLACE: i32 = 2;
+
+/// An event of the kinds in [`event`], as it crosses the border. Which fields count depends on the
+/// kind; the others are zero or empty.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct EventRecord {
+    /// What happened, one of the numbers in [`event`].
+    pub kind: u32,
+    /// Whether `client_id` is set.
+    pub has_client: bool,
+    /// The slot of the client.
+    pub client_id: i32,
+    /// The first number of the event.
+    pub a: i32,
+    /// The second number of the event.
+    pub b: i32,
+    /// The first text of the event.
+    pub first: Text,
+    /// The second text of the event.
+    pub second: Text,
+    /// The third text of the event.
+    pub third: Text,
+}
+
+impl EventRecord {
+    /// A record of this kind with nothing else set.
+    #[must_use]
+    pub fn of(kind: u32) -> Self {
+        Self {
+            kind,
+            has_client: false,
+            client_id: 0,
+            a: 0,
+            b: 0,
+            first: Text::new(""),
+            second: Text::new(""),
+            third: Text::new(""),
+        }
+    }
+}
+
 /// What a plugin is for the server: function pointers that all get `state` first.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -356,6 +446,8 @@ pub struct PluginTable {
     pub death: extern "C" fn(*mut c_void, *const DeathRecord) -> i32,
     /// A player killed another one.
     pub kill: extern "C" fn(*mut c_void, *const DeathRecord) -> i32,
+    /// Every other event: [`PASS`], [`BLOCK`], or [`REPLACE`] with the new text in the sink.
+    pub event: extern "C" fn(*mut c_void, *const EventRecord, TextSink) -> i32,
     /// Frees `state`. Called once.
     pub release: extern "C" fn(*mut c_void),
 }

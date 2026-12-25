@@ -75,9 +75,13 @@ speaks another version of the interface or whose entry point fails is written to
 without it. A library stays loaded until the server ends.
 
 The server and the library do not share memory or the Rust standard library: everything that crosses the border is a
-plain record, so the plugin can be built with another Rust version than shinqlx. A panic in the library is caught on its
-side and the server stops that plugin, like a panic in a plugin that is built into the server. The interface has a
-version, and the server refuses a library of another one.
+plain record, so the plugin can be built with another Rust version than shinqlx. A library that was built with the
+stable toolchain, with a copy of the API crate of its own, ran on a server that was built with nightly. A panic in the
+library is caught on its side and the server stops that plugin, like a panic in a plugin that is built into the
+server. The interface has a version, and the server refuses a library of another one.
+
+The workspace of shinqlx needs the nightly Cargo, so a path or git dependency on ``shinqlx_plugin_api`` builds with
+nightly only. Until the crate is published, a plugin that is built with stable takes a copy of its sources.
 
 A plugin
 ========
@@ -148,6 +152,70 @@ Events
 ``kill(host, &DeathEvent)``
    The same event, for the deaths that have a killer; it follows ``death``. A suicide has a killer too if the game
    names one, as with the ``kill`` event of the Python plugins.
+
+The events of a player and the game
+-----------------------------------
+
+These events only tell the plugin what happens. The three with a ``Verdict`` can be stopped.
+
+``frame(host)``
+   A server frame starts, 125 times a second at the default ``sv_fps``. Keep the method very short.
+
+``client_loaded``, ``client_spawn``, ``kamikaze_use`` (``&ClientEvent``)
+   A player finished loading the map, spawned or used a kamikaze.
+
+``kamikaze_explode(host, &KamikazeExplodeEvent)``
+   A kamikaze exploded; ``on_demand`` tells whether the player set it off.
+
+``weapon_fired(host, &WeaponFiredEvent)``
+   A player fired a weapon, ``weapon`` is the number of the weapon in the game. Players fire a lot, so keep the method
+   short.
+
+``objective(host, &ObjectiveEvent)`` and ``medal(host, &MedalEvent)``
+   A player got closer to an objective of the game mode, or earned a medal, with the kind in the words of the game and
+   the count or the total.
+
+``flag_status(host, &FlagStatusEvent)``
+   The status of a flag changed: the ``team`` it belongs to, the ``status`` of the game and the ``carrier``, if
+   somebody carries it.
+
+``cvar_changed(host, &CvarChangedEvent)``
+   A cvar changed its value, with the name, the old and the new value.
+
+``item_pickup(host, &ItemEvent)``
+   A player picked an item up.
+
+``item_touch(host, &ItemEvent) -> Verdict``
+   A player touches an item, and ``Verdict::Block`` keeps them from picking it up.
+
+``map_change_attempt(host, &MapChangeEvent) -> Verdict``
+   The server is told to change the map with ``map`` or ``devmap``, before the engine looks for it.
+   ``Verdict::Block`` keeps the engine from changing it.
+
+``catalog_ready(host)``
+   A scan of the maps finished and the catalog can be read.
+
+Texts that pass the server
+--------------------------
+
+These events come with a text that a plugin can leave, drop or replace. They return a ``TextVerdict``: ``Pass`` lets
+the text go on, ``Swallow`` drops it and ``Replace(text)`` sends this text instead. When several plugins replace a text,
+each one sees the text of the one before.
+
+``client_command(host, &ClientCommandEvent) -> TextVerdict``
+   A client sent a command to the server, for example ``say hello`` or ``team red``.
+
+``server_command(host, &ServerCommandEvent) -> TextVerdict``
+   The server is about to send a command to a client, or to all of them if ``client_id`` is ``None``.
+
+``console_print(host, &ConsolePrintEvent) -> TextVerdict``
+   The server is about to print a text on its console. The server prints a lot, so keep the method short.
+
+``set_configstring(host, &ConfigstringEvent) -> TextVerdict``
+   The game is about to change a configstring.
+
+``rcon(host, &RconEvent)``
+   An administrator typed ``qlx <command>`` in the console, and the event carries the command.
 
 All of these types are ``#[non_exhaustive]`` and have a constructor, so that they can grow without breaking a plugin.
 
@@ -225,5 +293,6 @@ Things to know
   of the methods of a plugin and answer a ``HostError`` instead, because the plugin is silent after its first panic.
 * The plugins run on the thread of the game. A plugin that blocks stops the server, so it does long work on a thread
   of its own.
-* The events that Python plugins get and these do not, for example the weapon fired or the medals, may follow in
-  later versions.
+* The events that Python works out from the others are not there yet: the votes, the changes of team, the rounds, the
+  start and end of a game, ``userinfo``, ``stats`` and ``command``. They need the logic of the Python layer and may
+  follow in later versions.

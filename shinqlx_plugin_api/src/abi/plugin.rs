@@ -9,14 +9,20 @@ use core::slice;
 use std::panic;
 
 use super::{
-    ABI_VERSION, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord, ConnectRecord,
-    DamageRecord, DeathRecord, DisconnectRecord, HandlerRecord, HostTable, NONE, PANICKED,
-    PlayerSink, PluginTable, SpecRecord, Text, TextSink, UNAVAILABLE, VERSION_MISMATCH,
-    cause_from_code, channel_code, channel_from_code, death_kind_from_code, kind_from_code, level,
-    outcome_code, priority_code, scope_from_code, start_from_code,
+    ABI_VERSION, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord, ConnectRecord,
+    DamageRecord, DeathRecord, DisconnectRecord, EventRecord, HandlerRecord, HostTable, NONE,
+    PANICKED, PASS, PlayerSink, PluginTable, REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE,
+    VERSION_MISMATCH, cause_from_code, channel_code, channel_from_code, death_kind_from_code,
+    event, kind_from_code, level, outcome_code, priority_code, scope_from_code, start_from_code,
+    team_from_code,
 };
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec,
+};
+use crate::events::{
+    ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
+    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent, ObjectiveEvent,
+    RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
 };
 use crate::host::{Host, HostError};
 use crate::plugin::{
@@ -274,6 +280,7 @@ pub unsafe fn entry(
                 damage,
                 death,
                 kill,
+                event,
                 release,
             };
             // SAFETY: the caller promises that `out` is valid for a write.
@@ -435,6 +442,134 @@ extern "C" fn kill(state: *mut c_void, record: *const DeathRecord) -> i32 {
         slot.plugin.kill(&slot.host, &death_event(record));
         0
     })
+}
+
+fn verdict_code(verdict: Verdict) -> i32 {
+    match verdict {
+        Verdict::Allow => PASS,
+        _ => BLOCK,
+    }
+}
+
+fn text_code(verdict: TextVerdict, out: TextSink) -> i32 {
+    match verdict {
+        TextVerdict::Pass => PASS,
+        TextVerdict::Replace(text) => {
+            out.push(&text);
+            REPLACE
+        }
+        _ => BLOCK,
+    }
+}
+
+fn client_of(record: &EventRecord) -> Option<ClientId> {
+    record.has_client.then(|| ClientId::new(record.client_id))
+}
+
+fn event_name(kind: u32) -> &'static str {
+    match kind {
+        event::FRAME => "frame",
+        event::CLIENT_LOADED => "client_loaded",
+        event::CLIENT_SPAWN => "client_spawn",
+        event::KAMIKAZE_USE => "kamikaze_use",
+        event::KAMIKAZE_EXPLODE => "kamikaze_explode",
+        event::WEAPON_FIRED => "weapon_fired",
+        event::OBJECTIVE => "objective",
+        event::MEDAL => "medal",
+        event::FLAG_STATUS => "flag_status",
+        event::CVAR_CHANGED => "cvar_changed",
+        event::ITEM_PICKUP => "item_pickup",
+        event::ITEM_TOUCH => "item_touch",
+        event::MAP_CHANGE_ATTEMPT => "map_change_attempt",
+        event::CATALOG_READY => "catalog_ready",
+        event::CLIENT_COMMAND => "client_command",
+        event::SERVER_COMMAND => "server_command",
+        event::CONSOLE_PRINT => "console_print",
+        event::SET_CONFIGSTRING => "set_configstring",
+        event::RCON => "rcon",
+        _ => "an unknown event",
+    }
+}
+
+extern "C" fn event(state: *mut c_void, record: *const EventRecord, out: TextSink) -> i32 {
+    // SAFETY: the server passes a record that is valid for this call.
+    let kind = unsafe { record.as_ref() }.map_or(0, |record| record.kind);
+    guarded(state, event_name(kind), |slot| {
+        // SAFETY: the server passes a record that is valid for this call.
+        let Some(record) = (unsafe { record.as_ref() }) else {
+            return PANICKED;
+        };
+        dispatch(slot, record, out)
+    })
+}
+
+fn dispatch(slot: &Slot, record: &EventRecord, out: TextSink) -> i32 {
+    let plugin = slot.plugin.as_ref();
+    let host = &slot.host;
+    // SAFETY: the texts are valid as long as the record is.
+    let (first, second, third) = unsafe {
+        (
+            record.first.as_str(),
+            record.second.as_str(),
+            record.third.as_str(),
+        )
+    };
+    let client = ClientId::new(record.client_id);
+    match record.kind {
+        event::FRAME => plugin.frame(host),
+        event::CLIENT_LOADED => plugin.client_loaded(host, &ClientEvent::new(client)),
+        event::CLIENT_SPAWN => plugin.client_spawn(host, &ClientEvent::new(client)),
+        event::KAMIKAZE_USE => plugin.kamikaze_use(host, &ClientEvent::new(client)),
+        event::KAMIKAZE_EXPLODE => {
+            plugin.kamikaze_explode(host, &KamikazeExplodeEvent::new(client, record.a == 1));
+        }
+        event::WEAPON_FIRED => plugin.weapon_fired(host, &WeaponFiredEvent::new(client, record.a)),
+        event::OBJECTIVE => {
+            plugin.objective(host, &ObjectiveEvent::new(client, first, record.a));
+        }
+        event::MEDAL => plugin.medal(host, &MedalEvent::new(client, first, record.a)),
+        event::FLAG_STATUS => plugin.flag_status(
+            host,
+            &FlagStatusEvent::new(team_from_code(record.a), record.b, client_of(record)),
+        ),
+        event::CVAR_CHANGED => {
+            plugin.cvar_changed(host, &CvarChangedEvent::new(first, second, third));
+        }
+        event::ITEM_PICKUP => {
+            plugin.item_pickup(host, &ItemEvent::new(client, record.a, first));
+        }
+        event::ITEM_TOUCH => {
+            let verdict = plugin.item_touch(host, &ItemEvent::new(client, record.a, first));
+            return verdict_code(verdict);
+        }
+        event::MAP_CHANGE_ATTEMPT => {
+            let factory = (record.b == 1).then_some(second);
+            let verdict = plugin.map_change_attempt(host, &MapChangeEvent::new(first, factory));
+            return verdict_code(verdict);
+        }
+        event::CATALOG_READY => plugin.catalog_ready(host),
+        event::CLIENT_COMMAND => {
+            let verdict = plugin.client_command(host, &ClientCommandEvent::new(client, first));
+            return text_code(verdict, out);
+        }
+        event::SERVER_COMMAND => {
+            let verdict =
+                plugin.server_command(host, &ServerCommandEvent::new(client_of(record), first));
+            return text_code(verdict, out);
+        }
+        event::CONSOLE_PRINT => {
+            let verdict = plugin.console_print(host, &ConsolePrintEvent::new(first));
+            return text_code(verdict, out);
+        }
+        event::SET_CONFIGSTRING => {
+            let index = u32::try_from(record.a).unwrap_or_default();
+            let verdict = plugin.set_configstring(host, &ConfigstringEvent::new(index, first));
+            return text_code(verdict, out);
+        }
+        event::RCON => plugin.rcon(host, &RconEvent::new(first)),
+        _ => {}
+    }
+    PASS
 }
 
 extern "C" fn release(state: *mut c_void) {

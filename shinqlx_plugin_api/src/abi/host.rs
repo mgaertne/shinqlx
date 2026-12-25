@@ -10,13 +10,19 @@ use core::{fmt, slice};
 use std::panic;
 
 use super::{
-    ABI_VERSION, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord, ConnectRecord,
-    DamageRecord, DeathRecord, DisconnectRecord, HandlerRecord, HostTable, NONE, PANICKED,
-    PlayerRecord, PlayerSink, PluginTable, SpecRecord, Text, TextSink, UNAVAILABLE,
-    VERSION_MISMATCH, cause_code, channel_code, channel_from_code, death_kind_code, kind_code,
-    level, outcome_from_code, priority_from_code, scope_code, start_code, team_code,
+    ABI_VERSION, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord, ConnectRecord,
+    DamageRecord, DeathRecord, DisconnectRecord, EventRecord, HandlerRecord, HostTable, NONE,
+    PANICKED, PlayerRecord, PlayerSink, PluginTable, REPLACE, SpecRecord, Text, TextSink,
+    UNAVAILABLE, VERSION_MISMATCH, cause_code, channel_code, channel_from_code, death_kind_code,
+    event, kind_code, level, outcome_from_code, priority_from_code, scope_code, start_code,
+    team_code,
 };
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
+use crate::events::{
+    ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
+    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent, ObjectiveEvent,
+    RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
+};
 use crate::host::Host;
 use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
@@ -510,6 +516,199 @@ impl Plugin for RemotePlugin {
         let _ = self.event("kill", || {
             (self.table.kill)(self.table.state, &raw const record)
         });
+    }
+
+    fn frame(&self, _host: &dyn Host) {
+        self.notify("frame", &EventRecord::of(event::FRAME));
+    }
+
+    fn client_loaded(&self, _host: &dyn Host, event: &ClientEvent) {
+        self.notify(
+            "client_loaded",
+            &with_client(event::CLIENT_LOADED, event.client_id),
+        );
+    }
+
+    fn client_spawn(&self, _host: &dyn Host, event: &ClientEvent) {
+        self.notify(
+            "client_spawn",
+            &with_client(event::CLIENT_SPAWN, event.client_id),
+        );
+    }
+
+    fn kamikaze_use(&self, _host: &dyn Host, event: &ClientEvent) {
+        self.notify(
+            "kamikaze_use",
+            &with_client(event::KAMIKAZE_USE, event.client_id),
+        );
+    }
+
+    fn kamikaze_explode(&self, _host: &dyn Host, event: &KamikazeExplodeEvent) {
+        let record = EventRecord {
+            a: i32::from(event.on_demand),
+            ..with_client(event::KAMIKAZE_EXPLODE, event.client_id)
+        };
+        self.notify("kamikaze_explode", &record);
+    }
+
+    fn weapon_fired(&self, _host: &dyn Host, event: &WeaponFiredEvent) {
+        let record = EventRecord {
+            a: event.weapon,
+            ..with_client(event::WEAPON_FIRED, event.client_id)
+        };
+        self.notify("weapon_fired", &record);
+    }
+
+    fn objective(&self, _host: &dyn Host, event: &ObjectiveEvent<'_>) {
+        let record = EventRecord {
+            a: event.count,
+            first: Text::new(event.kind),
+            ..with_client(event::OBJECTIVE, event.client_id)
+        };
+        self.notify("objective", &record);
+    }
+
+    fn medal(&self, _host: &dyn Host, event: &MedalEvent<'_>) {
+        let record = EventRecord {
+            a: event.total,
+            first: Text::new(event.medal),
+            ..with_client(event::MEDAL, event.client_id)
+        };
+        self.notify("medal", &record);
+    }
+
+    fn flag_status(&self, _host: &dyn Host, event: &FlagStatusEvent) {
+        let record = EventRecord {
+            has_client: event.carrier.is_some(),
+            client_id: event.carrier.map_or(0, ClientId::get),
+            a: team_code(event.team),
+            b: event.status,
+            ..EventRecord::of(event::FLAG_STATUS)
+        };
+        self.notify("flag_status", &record);
+    }
+
+    fn cvar_changed(&self, _host: &dyn Host, event: &CvarChangedEvent<'_>) {
+        let record = EventRecord {
+            first: Text::new(event.name),
+            second: Text::new(event.old_value),
+            third: Text::new(event.new_value),
+            ..EventRecord::of(event::CVAR_CHANGED)
+        };
+        self.notify("cvar_changed", &record);
+    }
+
+    fn item_pickup(&self, _host: &dyn Host, event: &ItemEvent<'_>) {
+        self.notify("item_pickup", &item_record(event::ITEM_PICKUP, event));
+    }
+
+    fn item_touch(&self, _host: &dyn Host, event: &ItemEvent<'_>) -> Verdict {
+        let record = item_record(event::ITEM_TOUCH, event);
+        match self.ask("item_touch", &record, &mut String::new()) {
+            Some(BLOCK) => Verdict::Block,
+            _ => Verdict::Allow,
+        }
+    }
+
+    fn map_change_attempt(&self, _host: &dyn Host, event: &MapChangeEvent<'_>) -> Verdict {
+        let record = EventRecord {
+            b: i32::from(event.factory.is_some()),
+            first: Text::new(event.map),
+            second: Text::new(event.factory.unwrap_or_default()),
+            ..EventRecord::of(event::MAP_CHANGE_ATTEMPT)
+        };
+        match self.ask("map_change_attempt", &record, &mut String::new()) {
+            Some(BLOCK) => Verdict::Block,
+            _ => Verdict::Allow,
+        }
+    }
+
+    fn catalog_ready(&self, _host: &dyn Host) {
+        self.notify("catalog_ready", &EventRecord::of(event::CATALOG_READY));
+    }
+
+    fn client_command(&self, _host: &dyn Host, event: &ClientCommandEvent<'_>) -> TextVerdict {
+        let record = EventRecord {
+            first: Text::new(event.command),
+            ..with_client(event::CLIENT_COMMAND, event.client_id)
+        };
+        self.text_verdict("client_command", &record)
+    }
+
+    fn server_command(&self, _host: &dyn Host, event: &ServerCommandEvent<'_>) -> TextVerdict {
+        let record = EventRecord {
+            has_client: event.client_id.is_some(),
+            client_id: event.client_id.map_or(0, ClientId::get),
+            first: Text::new(event.command),
+            ..EventRecord::of(event::SERVER_COMMAND)
+        };
+        self.text_verdict("server_command", &record)
+    }
+
+    fn console_print(&self, _host: &dyn Host, event: &ConsolePrintEvent<'_>) -> TextVerdict {
+        let record = EventRecord {
+            first: Text::new(event.text),
+            ..EventRecord::of(event::CONSOLE_PRINT)
+        };
+        self.text_verdict("console_print", &record)
+    }
+
+    fn set_configstring(&self, _host: &dyn Host, event: &ConfigstringEvent<'_>) -> TextVerdict {
+        let record = EventRecord {
+            a: i32::try_from(event.index).unwrap_or(i32::MAX),
+            first: Text::new(event.value),
+            ..EventRecord::of(event::SET_CONFIGSTRING)
+        };
+        self.text_verdict("set_configstring", &record)
+    }
+
+    fn rcon(&self, _host: &dyn Host, event: &RconEvent<'_>) {
+        let record = EventRecord {
+            first: Text::new(event.command),
+            ..EventRecord::of(event::RCON)
+        };
+        self.notify("rcon", &record);
+    }
+}
+
+fn with_client(kind: u32, client_id: ClientId) -> EventRecord {
+    EventRecord {
+        has_client: true,
+        client_id: client_id.get(),
+        ..EventRecord::of(kind)
+    }
+}
+
+fn item_record(kind: u32, event: &ItemEvent<'_>) -> EventRecord {
+    EventRecord {
+        a: event.entity_id,
+        first: Text::new(event.classname),
+        ..with_client(kind, event.client_id)
+    }
+}
+
+impl RemotePlugin {
+    fn ask(&self, name: &str, record: &EventRecord, out: &mut String) -> Option<i32> {
+        self.event(name, || {
+            (self.table.event)(
+                self.table.state,
+                &raw const *record,
+                TextSink::appending_to(out),
+            )
+        })
+    }
+
+    fn notify(&self, name: &str, record: &EventRecord) {
+        let _ = self.ask(name, record, &mut String::new());
+    }
+
+    fn text_verdict(&self, name: &str, record: &EventRecord) -> TextVerdict {
+        let mut text = String::new();
+        match self.ask(name, record, &mut text) {
+            Some(BLOCK) => TextVerdict::Swallow,
+            Some(REPLACE) => TextVerdict::Replace(text),
+            _ => TextVerdict::Pass,
+        }
     }
 }
 
@@ -1098,5 +1297,335 @@ mod bridge_tests {
         assert!(!remote.unregister_command(id));
         assert_eq!(host.registered_commands().len(), 0);
         assert_eq!((table.unregister_command)(table.context, id.get()), NONE);
+    }
+}
+
+#[cfg(test)]
+mod event_bridge_tests {
+    use alloc::sync::Arc;
+
+    use pretty_assertions::assert_eq;
+
+    use super::{RemotePlugin, connect};
+    use crate::abi::plugin::entry;
+    use crate::abi::{EventRecord, HostTable, PASS, PluginTable, TextSink};
+    use crate::events::{
+        ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
+        FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent,
+        ObjectiveEvent, RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
+    };
+    use crate::host::Host;
+    use crate::plugin::Plugin;
+    use crate::testing::MemoryHost;
+    use crate::types::{ClientId, Team};
+
+    fn quiet(_level: i32, _text: &str) {}
+
+    fn text_reaction(text: &str) -> TextVerdict {
+        match text {
+            "swallow" => TextVerdict::Swallow,
+            "replace" => TextVerdict::Replace("changed".to_owned()),
+            _ => TextVerdict::Pass,
+        }
+    }
+
+    struct Recorder;
+
+    impl Plugin for Recorder {
+        fn name(&self) -> &str {
+            "recorder"
+        }
+
+        fn frame(&self, host: &dyn Host) {
+            let _ = host.print("frame");
+        }
+
+        fn client_loaded(&self, host: &dyn Host, event: &ClientEvent) {
+            let _ = host.print(&format!("loaded {}", event.client_id));
+        }
+
+        fn client_spawn(&self, host: &dyn Host, event: &ClientEvent) {
+            let _ = host.print(&format!("spawn {}", event.client_id));
+        }
+
+        fn kamikaze_use(&self, host: &dyn Host, event: &ClientEvent) {
+            let _ = host.print(&format!("kamikaze_use {}", event.client_id));
+        }
+
+        fn kamikaze_explode(&self, host: &dyn Host, event: &KamikazeExplodeEvent) {
+            let _ = host.print(&format!(
+                "kamikaze_explode {} {}",
+                event.client_id, event.on_demand
+            ));
+        }
+
+        fn weapon_fired(&self, host: &dyn Host, event: &WeaponFiredEvent) {
+            let _ = host.print(&format!("weapon {} {}", event.client_id, event.weapon));
+        }
+
+        fn objective(&self, host: &dyn Host, event: &ObjectiveEvent<'_>) {
+            let _ = host.print(&format!(
+                "objective {} {} {}",
+                event.client_id, event.kind, event.count
+            ));
+        }
+
+        fn medal(&self, host: &dyn Host, event: &MedalEvent<'_>) {
+            let _ = host.print(&format!(
+                "medal {} {} {}",
+                event.client_id, event.medal, event.total
+            ));
+        }
+
+        fn flag_status(&self, host: &dyn Host, event: &FlagStatusEvent) {
+            let _ = host.print(&format!(
+                "flag {:?} {} {:?}",
+                event.team, event.status, event.carrier
+            ));
+        }
+
+        fn cvar_changed(&self, host: &dyn Host, event: &CvarChangedEvent<'_>) {
+            let _ = host.print(&format!(
+                "cvar {} {} {}",
+                event.name, event.old_value, event.new_value
+            ));
+        }
+
+        fn item_pickup(&self, host: &dyn Host, event: &ItemEvent<'_>) {
+            let _ = host.print(&format!(
+                "pickup {} {} {}",
+                event.client_id, event.entity_id, event.classname
+            ));
+        }
+
+        fn item_touch(&self, host: &dyn Host, event: &ItemEvent<'_>) -> Verdict {
+            let _ = host.print(&format!("touch {}", event.classname));
+            if event.classname.contains("armor") {
+                Verdict::Block
+            } else {
+                Verdict::Allow
+            }
+        }
+
+        fn map_change_attempt(&self, host: &dyn Host, event: &MapChangeEvent<'_>) -> Verdict {
+            let _ = host.print(&format!("map {} {:?}", event.map, event.factory));
+            if event.map == "blocked" {
+                Verdict::Block
+            } else {
+                Verdict::Allow
+            }
+        }
+
+        fn catalog_ready(&self, host: &dyn Host) {
+            let _ = host.print("catalog");
+        }
+
+        fn client_command(&self, _host: &dyn Host, event: &ClientCommandEvent<'_>) -> TextVerdict {
+            text_reaction(event.command)
+        }
+
+        fn server_command(&self, host: &dyn Host, event: &ServerCommandEvent<'_>) -> TextVerdict {
+            let _ = host.print(&format!("server_command {:?}", event.client_id));
+            text_reaction(event.command)
+        }
+
+        fn console_print(&self, _host: &dyn Host, event: &ConsolePrintEvent<'_>) -> TextVerdict {
+            text_reaction(event.text)
+        }
+
+        fn set_configstring(&self, host: &dyn Host, event: &ConfigstringEvent<'_>) -> TextVerdict {
+            let _ = host.print(&format!("configstring {}", event.index));
+            text_reaction(event.value)
+        }
+
+        fn rcon(&self, host: &dyn Host, event: &RconEvent<'_>) {
+            let _ = host.print(&format!("rcon {}", event.command));
+        }
+    }
+
+    unsafe extern "C" fn recorder_entry(host: *const HostTable, out: *mut PluginTable) -> i32 {
+        // SAFETY: the tests pass a table from `host_table` and a place for the plugin table.
+        unsafe { entry(host, out, || Arc::new(Recorder)) }
+    }
+
+    struct FrameBoom;
+
+    impl Plugin for FrameBoom {
+        fn name(&self) -> &str {
+            "frame_boom"
+        }
+
+        fn frame(&self, _host: &dyn Host) {
+            panic!("in the frame")
+        }
+
+        fn client_spawn(&self, host: &dyn Host, event: &ClientEvent) {
+            let _ = host.print(&format!("spawn {}", event.client_id));
+        }
+    }
+
+    unsafe extern "C" fn frame_boom_entry(host: *const HostTable, out: *mut PluginTable) -> i32 {
+        // SAFETY: the tests pass a table from `host_table` and a place for the plugin table.
+        unsafe { entry(host, out, || Arc::new(FrameBoom)) }
+    }
+
+    fn connected() -> (Arc<MemoryHost>, RemotePlugin) {
+        let server = Arc::new(MemoryHost::default());
+        // SAFETY: `recorder_entry` keeps the contract of an entry point.
+        let plugin = unsafe { connect(recorder_entry, server.clone(), quiet) }
+            .expect("the recorder should connect");
+        (server, plugin)
+    }
+
+    #[test]
+    fn the_events_of_the_game_reach_the_library_with_what_they_hold() {
+        let (server, plugin) = connected();
+        let host = MemoryHost::default();
+        let id = ClientId::new(3);
+
+        plugin.frame(&host);
+        plugin.client_loaded(&host, &ClientEvent::new(id));
+        plugin.client_spawn(&host, &ClientEvent::new(id));
+        plugin.kamikaze_use(&host, &ClientEvent::new(id));
+        plugin.kamikaze_explode(&host, &KamikazeExplodeEvent::new(id, true));
+        plugin.kamikaze_explode(&host, &KamikazeExplodeEvent::new(id, false));
+        plugin.weapon_fired(&host, &WeaponFiredEvent::new(id, 7));
+        plugin.objective(&host, &ObjectiveEvent::new(id, "CAPTURE", 2));
+        plugin.medal(&host, &MedalEvent::new(id, "EXCELLENT", 5));
+        plugin.flag_status(&host, &FlagStatusEvent::new(Team::Blue, 1, Some(id)));
+        plugin.flag_status(&host, &FlagStatusEvent::new(Team::Red, 0, None));
+        plugin.cvar_changed(&host, &CvarChangedEvent::new("g_gravity", "800", "400"));
+        plugin.item_pickup(&host, &ItemEvent::new(id, 90, "item_health"));
+        plugin.catalog_ready(&host);
+        plugin.rcon(&host, &RconEvent::new("status"));
+
+        assert_eq!(
+            server.printed(),
+            [
+                "frame",
+                "loaded 3",
+                "spawn 3",
+                "kamikaze_use 3",
+                "kamikaze_explode 3 true",
+                "kamikaze_explode 3 false",
+                "weapon 3 7",
+                "objective 3 CAPTURE 2",
+                "medal 3 EXCELLENT 5",
+                "flag Blue 1 Some(ClientId(3))",
+                "flag Red 0 None",
+                "cvar g_gravity 800 400",
+                "pickup 3 90 item_health",
+                "catalog",
+                "rcon status",
+            ]
+        );
+        assert!(!plugin.is_stopped());
+    }
+
+    #[test]
+    fn a_plugin_can_stop_an_item_and_a_map_change() {
+        let (server, plugin) = connected();
+        let host = MemoryHost::default();
+        let id = ClientId::new(1);
+
+        let armor = plugin.item_touch(&host, &ItemEvent::new(id, 5, "item_armor_body"));
+        let health = plugin.item_touch(&host, &ItemEvent::new(id, 6, "item_health"));
+        let refused = plugin.map_change_attempt(&host, &MapChangeEvent::new("blocked", None));
+        let allowed =
+            plugin.map_change_attempt(&host, &MapChangeEvent::new("campgrounds", Some("ca")));
+
+        assert_eq!(
+            (armor, health, refused, allowed),
+            (
+                Verdict::Block,
+                Verdict::Allow,
+                Verdict::Block,
+                Verdict::Allow
+            )
+        );
+        assert_eq!(
+            server.printed(),
+            [
+                "touch item_armor_body",
+                "touch item_health",
+                "map blocked None",
+                "map campgrounds Some(\"ca\")",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_plugin_can_drop_or_replace_a_text() {
+        let (server, plugin) = connected();
+        let host = MemoryHost::default();
+        let id = ClientId::new(2);
+
+        let command = |text| plugin.client_command(&host, &ClientCommandEvent::new(id, text));
+        let console = |text| plugin.console_print(&host, &ConsolePrintEvent::new(text));
+        let configstring =
+            |text| plugin.set_configstring(&host, &ConfigstringEvent::new(660, text));
+        let to_all = |text| plugin.server_command(&host, &ServerCommandEvent::new(None, text));
+        let to_one = |text| plugin.server_command(&host, &ServerCommandEvent::new(Some(id), text));
+
+        assert_eq!(command("swallow"), TextVerdict::Swallow);
+        assert_eq!(
+            command("replace"),
+            TextVerdict::Replace("changed".to_owned())
+        );
+        assert_eq!(command("other"), TextVerdict::Pass);
+        assert_eq!(console("swallow"), TextVerdict::Swallow);
+        assert_eq!(
+            console("replace"),
+            TextVerdict::Replace("changed".to_owned())
+        );
+        assert_eq!(
+            configstring("replace"),
+            TextVerdict::Replace("changed".to_owned())
+        );
+        assert_eq!(configstring("other"), TextVerdict::Pass);
+        assert_eq!(
+            to_all("replace"),
+            TextVerdict::Replace("changed".to_owned())
+        );
+        assert_eq!(to_one("swallow"), TextVerdict::Swallow);
+        assert_eq!(
+            server.printed(),
+            [
+                "configstring 660",
+                "configstring 660",
+                "server_command None",
+                "server_command Some(ClientId(2))",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_panic_in_a_frame_stops_the_plugin() {
+        let server = Arc::new(MemoryHost::default());
+        // SAFETY: `frame_boom_entry` keeps the contract of an entry point.
+        let plugin = unsafe { connect(frame_boom_entry, server.clone(), quiet) }
+            .expect("frame_boom should connect");
+        let host = MemoryHost::default();
+
+        plugin.frame(&host);
+        plugin.client_spawn(&host, &ClientEvent::new(ClientId::new(1)));
+
+        assert!(plugin.is_stopped());
+        assert_eq!(server.printed(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_event_that_the_library_does_not_know_passes() {
+        let (_server, plugin) = connected();
+        let record = EventRecord::of(9999);
+        let mut text = String::new();
+
+        let code = (plugin.table.event)(
+            plugin.table.state,
+            &raw const record,
+            TextSink::appending_to(&mut text),
+        );
+
+        assert_eq!((code, text.as_str()), (PASS, ""));
     }
 }

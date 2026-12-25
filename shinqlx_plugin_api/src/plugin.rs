@@ -1,5 +1,10 @@
 //! The events a plugin reacts to, and the plugin itself.
 
+use crate::events::{
+    ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
+    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent, ObjectiveEvent,
+    RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
+};
 use crate::host::Host;
 use crate::types::{ChatScope, ClientId, MeansOfDeath};
 
@@ -256,6 +261,110 @@ pub trait Plugin: Send + Sync {
     fn kill(&self, host: &dyn Host, event: &DeathEvent<'_>) {
         let _ = (host, event);
     }
+
+    /// A server frame starts, about 125 times a second. Keep the method very short.
+    fn frame(&self, host: &dyn Host) {
+        let _ = host;
+    }
+
+    /// A player finished loading the map.
+    fn client_loaded(&self, host: &dyn Host, event: &ClientEvent) {
+        let _ = (host, event);
+    }
+
+    /// A player spawned.
+    fn client_spawn(&self, host: &dyn Host, event: &ClientEvent) {
+        let _ = (host, event);
+    }
+
+    /// A player used a kamikaze.
+    fn kamikaze_use(&self, host: &dyn Host, event: &ClientEvent) {
+        let _ = (host, event);
+    }
+
+    /// A kamikaze exploded.
+    fn kamikaze_explode(&self, host: &dyn Host, event: &KamikazeExplodeEvent) {
+        let _ = (host, event);
+    }
+
+    /// A player fired a weapon. Keep the method short, because players fire a lot.
+    fn weapon_fired(&self, host: &dyn Host, event: &WeaponFiredEvent) {
+        let _ = (host, event);
+    }
+
+    /// A player got closer to an objective of the game mode.
+    fn objective(&self, host: &dyn Host, event: &ObjectiveEvent<'_>) {
+        let _ = (host, event);
+    }
+
+    /// A player earned a medal.
+    fn medal(&self, host: &dyn Host, event: &MedalEvent<'_>) {
+        let _ = (host, event);
+    }
+
+    /// The status of a flag changed.
+    fn flag_status(&self, host: &dyn Host, event: &FlagStatusEvent) {
+        let _ = (host, event);
+    }
+
+    /// A cvar changed its value.
+    fn cvar_changed(&self, host: &dyn Host, event: &CvarChangedEvent<'_>) {
+        let _ = (host, event);
+    }
+
+    /// A player picked an item up.
+    fn item_pickup(&self, host: &dyn Host, event: &ItemEvent<'_>) {
+        let _ = (host, event);
+    }
+
+    /// A player touches an item; [`Verdict::Block`] keeps the player from picking it up.
+    fn item_touch(&self, host: &dyn Host, event: &ItemEvent<'_>) -> Verdict {
+        let _ = (host, event);
+        Verdict::Allow
+    }
+
+    /// The server is told to change the map, before the engine looks for it;
+    /// [`Verdict::Block`] keeps the engine from changing it.
+    fn map_change_attempt(&self, host: &dyn Host, event: &MapChangeEvent<'_>) -> Verdict {
+        let _ = (host, event);
+        Verdict::Allow
+    }
+
+    /// A scan of the maps finished and its catalog can be read.
+    fn catalog_ready(&self, host: &dyn Host) {
+        let _ = host;
+    }
+
+    /// A client sent a command to the server. The text can be dropped or replaced.
+    fn client_command(&self, host: &dyn Host, event: &ClientCommandEvent<'_>) -> TextVerdict {
+        let _ = (host, event);
+        TextVerdict::Pass
+    }
+
+    /// The server is about to send a command to a client, or to everybody. The text can be dropped
+    /// or replaced.
+    fn server_command(&self, host: &dyn Host, event: &ServerCommandEvent<'_>) -> TextVerdict {
+        let _ = (host, event);
+        TextVerdict::Pass
+    }
+
+    /// The server is about to print a text on its console. The text can be dropped or replaced.
+    /// Keep the method short, because the server prints a lot.
+    fn console_print(&self, host: &dyn Host, event: &ConsolePrintEvent<'_>) -> TextVerdict {
+        let _ = (host, event);
+        TextVerdict::Pass
+    }
+
+    /// The game is about to change a configstring. The value can be dropped or replaced.
+    fn set_configstring(&self, host: &dyn Host, event: &ConfigstringEvent<'_>) -> TextVerdict {
+        let _ = (host, event);
+        TextVerdict::Pass
+    }
+
+    /// An administrator typed a command in the console of the server.
+    fn rcon(&self, host: &dyn Host, event: &RconEvent<'_>) {
+        let _ = (host, event);
+    }
 }
 
 #[cfg(test)]
@@ -266,8 +375,13 @@ mod plugin_tests {
         ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
         DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,
     };
+    use crate::events::{
+        ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
+        FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent,
+        ObjectiveEvent, RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
+    };
     use crate::testing::MemoryHost;
-    use crate::types::{ChatScope, ClientId, MeansOfDeath};
+    use crate::types::{ChatScope, ClientId, MeansOfDeath, Team};
 
     struct Quiet;
 
@@ -299,6 +413,50 @@ mod plugin_tests {
         assert_eq!(
             Quiet.client_connect(&host, &ConnectEvent::new(id, ClientKind::Human)),
             ConnectVerdict::Allow
+        );
+    }
+
+    #[test]
+    fn a_plugin_that_implements_nothing_lets_the_game_events_go_on() {
+        let host = MemoryHost::default();
+        let id = ClientId::new(1);
+        let client = ClientEvent::new(id);
+        let item = ItemEvent::new(id, 3, "item_health");
+
+        Quiet.frame(&host);
+        Quiet.client_loaded(&host, &client);
+        Quiet.client_spawn(&host, &client);
+        Quiet.kamikaze_use(&host, &client);
+        Quiet.kamikaze_explode(&host, &KamikazeExplodeEvent::new(id, false));
+        Quiet.weapon_fired(&host, &WeaponFiredEvent::new(id, 5));
+        Quiet.objective(&host, &ObjectiveEvent::new(id, "CAPTURE", 1));
+        Quiet.medal(&host, &MedalEvent::new(id, "EXCELLENT", 1));
+        Quiet.flag_status(&host, &FlagStatusEvent::new(Team::Red, 0, None));
+        Quiet.cvar_changed(&host, &CvarChangedEvent::new("g_gravity", "800", "400"));
+        Quiet.item_pickup(&host, &item);
+        Quiet.catalog_ready(&host);
+        Quiet.rcon(&host, &RconEvent::new("status"));
+
+        assert_eq!(Quiet.item_touch(&host, &item), Verdict::Allow);
+        assert_eq!(
+            Quiet.map_change_attempt(&host, &MapChangeEvent::new("campgrounds", None)),
+            Verdict::Allow
+        );
+        assert_eq!(
+            Quiet.client_command(&host, &ClientCommandEvent::new(id, "team red")),
+            TextVerdict::Pass
+        );
+        assert_eq!(
+            Quiet.server_command(&host, &ServerCommandEvent::new(None, "cp \"hi\"")),
+            TextVerdict::Pass
+        );
+        assert_eq!(
+            Quiet.console_print(&host, &ConsolePrintEvent::new("text")),
+            TextVerdict::Pass
+        );
+        assert_eq!(
+            Quiet.set_configstring(&host, &ConfigstringEvent::new(3, "value")),
+            TextVerdict::Pass
         );
     }
 
