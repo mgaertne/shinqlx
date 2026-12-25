@@ -66,6 +66,7 @@ use crate::hooks::{
     shinqlx_sys_setmoduleoffset, shinqlx_touch_item,
 };
 use crate::python::{PythonGameEvents, PythonPermissionLevels, PythonScripting};
+use crate::rust_plugins;
 
 pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
     console: ConsoleCallbacks {
@@ -269,10 +270,6 @@ pub(crate) fn game_events() -> Arc<dyn GameEvents> {
 
 /// Lets `subscriber` see the events of the game after the subscribers with a higher priority, and
 /// after the Python plugins when it has the priority `Normal`.
-#[allow(
-    dead_code,
-    reason = "the plugin crate that subscribes without Python follows"
-)]
 pub(crate) fn subscribe_events(
     priority: Priority,
     subscriber: Arc<dyn GameEvents>,
@@ -281,10 +278,7 @@ pub(crate) fn subscribe_events(
 }
 
 /// Stops the events for the subscription, `false` if there was none with that id.
-#[allow(
-    dead_code,
-    reason = "the plugin crate that subscribes without Python follows"
-)]
+#[cfg(test)]
 pub(crate) fn unsubscribe_events(id: SubscriptionId) -> bool {
     EVENT_HUB.unsubscribe(id)
 }
@@ -305,7 +299,9 @@ pub(crate) fn scripting() -> Arc<dyn Scripting> {
 
 /// Starts the scripting layer for the engine, which asks for it once its commands are registered.
 fn initialize_scripting() -> Result<(), PythonInitializationError> {
-    scripting().initialize()
+    scripting().initialize()?;
+    rust_plugins::start();
+    Ok(())
 }
 
 /// Puts `scripting` in place of the Python interpreter until the returned guard is dropped.

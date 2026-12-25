@@ -214,6 +214,18 @@ where
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct CommandId(u64);
 
+impl CommandId {
+    /// The id for the number that an adapter handed out before.
+    pub(crate) const fn from_raw(raw: u64) -> Self {
+        Self(raw)
+    }
+
+    /// The number of the id, for adapters that hand it out.
+    pub(crate) const fn get(self) -> u64 {
+        self.0
+    }
+}
+
 /// A registered command.
 #[derive(Clone)]
 pub(crate) struct CommandEntry {

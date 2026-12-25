@@ -1,0 +1,712 @@
+//! Runs the plugins that are written in Rust next to the ones in Python.
+//!
+//! A plugin is queued with [`register_plugin`] and started at the point where the Python plugins
+//! start. It gets the [`PluginHost`], which reads and acts on the server through the ports, and it
+//! hears the events of the game as a subscriber of the event hub.
+
+use alloc::sync::Arc;
+use core::mem;
+
+use log::info;
+use parking_lot::Mutex;
+use shinqlx_plugin_api as api;
+
+use crate::composition;
+use crate::domain::EngineUnavailable;
+use crate::domain::commands::{
+    ChannelKind, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
+    CommandSpec,
+};
+use crate::domain::event_hub::SubscriptionId;
+use crate::domain::game_events::{ChatScope, GameEvents};
+use crate::domain::priority::Priority;
+
+const TEAM_RED: i32 = 1;
+const TEAM_BLUE: i32 = 2;
+const TEAM_SPECTATOR: i32 = 3;
+
+/// Plugins that wait for the server to start, then the plugins that are running already.
+enum Queue {
+    Waiting(Vec<Arc<dyn api::Plugin>>),
+    Started,
+}
+
+impl Queue {
+    /// Queues the plugin; hands it back when the server runs already so that it starts at once.
+    fn add(&mut self, plugin: Arc<dyn api::Plugin>) -> Option<Arc<dyn api::Plugin>> {
+        match self {
+            Self::Waiting(waiting) => {
+                waiting.push(plugin);
+                None
+            }
+            Self::Started => Some(plugin),
+        }
+    }
+
+    /// The plugins that waited, in the order of their registration; later calls give none.
+    fn start(&mut self) -> Vec<Arc<dyn api::Plugin>> {
+        match mem::replace(self, Self::Started) {
+            Self::Waiting(waiting) => waiting,
+            Self::Started => Vec::new(),
+        }
+    }
+}
+
+static QUEUE: Mutex<Queue> = Mutex::new(Queue::Waiting(Vec::new()));
+
+type KnownHandlers = Vec<(Arc<dyn api::CommandHandler>, Arc<dyn CommandHandler>)>;
+
+// The registry spots a handler that is registered twice by its address, so one handler of a plugin
+// keeps one wrapper.
+static HANDLERS: Mutex<KnownHandlers> = Mutex::new(Vec::new());
+
+/// Registers a plugin that is written in Rust.
+///
+/// Call it before the server starts, for example from a constructor of the library that holds the
+/// plugin. The plugin starts together with the Python plugins: its [`init`](api::Plugin::init) runs
+/// and it hears the events of the game. A plugin that is registered after that starts at once.
+pub fn register_plugin(plugin: Arc<dyn api::Plugin>) {
+    register_in(&QUEUE, plugin);
+}
+
+pub(crate) fn start() {
+    start_all(&QUEUE);
+}
+
+fn register_in(queue: &Mutex<Queue>, plugin: Arc<dyn api::Plugin>) -> Option<SubscriptionId> {
+    let late = queue.lock().add(plugin);
+    late.map(start_plugin)
+}
+
+fn start_all(queue: &Mutex<Queue>) -> Vec<SubscriptionId> {
+    let waiting = queue.lock().start();
+    waiting.into_iter().map(start_plugin).collect()
+}
+
+fn start_plugin(plugin: Arc<dyn api::Plugin>) -> SubscriptionId {
+    info!(target: "shinqlx", "Starting the Rust plugin {}.", plugin.name());
+    plugin.init(&PluginHost);
+    composition::subscribe_events(Priority::Normal, Arc::new(PluginSubscriber { plugin }))
+}
+
+fn unavailable(_error: EngineUnavailable) -> api::HostError {
+    api::HostError::EngineUnavailable
+}
+
+fn api_channel(channel: ChannelKind) -> api::Channel {
+    match channel {
+        ChannelKind::Chat => api::Channel::Chat,
+        ChannelKind::RedTeamChat => api::Channel::RedTeamChat,
+        ChannelKind::BlueTeamChat => api::Channel::BlueTeamChat,
+        ChannelKind::FreeChat => api::Channel::FreeChat,
+        ChannelKind::SpectatorChat => api::Channel::SpectatorChat,
+        ChannelKind::Tell => api::Channel::Tell,
+        ChannelKind::Console => api::Channel::Console,
+        ChannelKind::ClientCommand => api::Channel::ClientCommand,
+    }
+}
+
+// The API enums are non-exhaustive, so a channel that a newer API crate adds is unknown here.
+fn domain_channel(channel: api::Channel) -> Option<ChannelKind> {
+    match channel {
+        api::Channel::Chat => Some(ChannelKind::Chat),
+        api::Channel::RedTeamChat => Some(ChannelKind::RedTeamChat),
+        api::Channel::BlueTeamChat => Some(ChannelKind::BlueTeamChat),
+        api::Channel::FreeChat => Some(ChannelKind::FreeChat),
+        api::Channel::SpectatorChat => Some(ChannelKind::SpectatorChat),
+        api::Channel::Tell => Some(ChannelKind::Tell),
+        api::Channel::Console => Some(ChannelKind::Console),
+        api::Channel::ClientCommand => Some(ChannelKind::ClientCommand),
+        _ => None,
+    }
+}
+
+fn domain_priority(priority: api::Priority) -> Priority {
+    match priority {
+        api::Priority::Highest => Priority::Highest,
+        api::Priority::High => Priority::High,
+        api::Priority::Low => Priority::Low,
+        api::Priority::Lowest => Priority::Lowest,
+        _ => Priority::Normal,
+    }
+}
+
+fn domain_outcome(outcome: api::CommandOutcome) -> CommandOutcome {
+    match outcome {
+        api::CommandOutcome::Stop => CommandOutcome::Stop,
+        api::CommandOutcome::StopAll => CommandOutcome::StopAll,
+        api::CommandOutcome::StopEvent => CommandOutcome::StopEvent,
+        api::CommandOutcome::Usage => CommandOutcome::Usage,
+        _ => CommandOutcome::Done,
+    }
+}
+
+// The registry compares the typed name in lower case, so the names have to be lower case as well.
+fn domain_spec(spec: &api::CommandSpec) -> CommandSpec {
+    CommandSpec {
+        names: spec.names.iter().map(|name| name.to_lowercase()).collect(),
+        permission: spec.permission,
+        channels: spec
+            .channels
+            .iter()
+            .filter_map(|channel| domain_channel(*channel))
+            .collect(),
+        exclude_channels: spec
+            .exclude_channels
+            .iter()
+            .filter_map(|channel| domain_channel(*channel))
+            .collect(),
+        client_cmd_pass: spec.client_cmd_pass,
+        client_cmd_perm: spec.client_cmd_perm,
+        prefix: spec.prefix,
+        usage: spec.usage.clone(),
+        priority: domain_priority(spec.priority),
+    }
+}
+
+fn api_team(team: i32) -> api::Team {
+    match team {
+        TEAM_RED => api::Team::Red,
+        TEAM_BLUE => api::Team::Blue,
+        TEAM_SPECTATOR => api::Team::Spectator,
+        _ => api::Team::Free,
+    }
+}
+
+fn api_scope(scope: ChatScope) -> api::ChatScope {
+    match scope {
+        ChatScope::Everybody => api::ChatScope::Everybody,
+        ChatScope::Team => api::ChatScope::Team,
+    }
+}
+
+fn wrapped(handler: &Arc<dyn api::CommandHandler>) -> Arc<dyn CommandHandler> {
+    let mut known = HANDLERS.lock();
+    if let Some((_, wrapper)) = known.iter().find(|(own, _)| Arc::ptr_eq(own, handler)) {
+        return Arc::clone(wrapper);
+    }
+    let wrapper: Arc<dyn CommandHandler> = Arc::new(NativeHandler {
+        handler: Arc::clone(handler),
+    });
+    known.push((Arc::clone(handler), Arc::clone(&wrapper)));
+    wrapper
+}
+
+/// The command of a plugin as the registry runs it.
+struct NativeHandler {
+    handler: Arc<dyn api::CommandHandler>,
+}
+
+impl CommandHandler for NativeHandler {
+    fn run(&self, context: &CommandContext<'_>) -> CommandOutcome {
+        let reply = |message: &str| context.reply(message);
+        let call = api::CommandContext::new(
+            api::ClientId::new(context.caller.client_id),
+            api_channel(context.channel),
+            context.words.clone(),
+            &PluginHost,
+            &reply,
+        );
+        domain_outcome(self.handler.run(&call))
+    }
+}
+
+/// What the plugins read and do on the server, through the ports of the composition.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PluginHost;
+
+impl api::Host for PluginHost {
+    fn cvar(&self, name: &str) -> Result<Option<String>, api::HostError> {
+        composition::cvars().get(name).map_err(unavailable)
+    }
+
+    fn set_cvar(&self, name: &str, value: &str) -> Result<(), api::HostError> {
+        composition::cvars()
+            .set(name, value, false)
+            .map_err(unavailable)
+    }
+
+    fn execute(&self, command: &str) -> Result<(), api::HostError> {
+        composition::console().execute(command).map_err(unavailable)
+    }
+
+    fn print(&self, text: &str) -> Result<(), api::HostError> {
+        composition::console().print(text).map_err(unavailable)
+    }
+
+    fn broadcast(&self, command: &str) -> Result<(), api::HostError> {
+        composition::console()
+            .broadcast(command)
+            .map_err(unavailable)
+    }
+
+    fn player(&self, client_id: api::ClientId) -> Option<api::PlayerInfo> {
+        let players = composition::players();
+        let id = client_id.get();
+        let client = players.client(id).filter(|client| !client.is_free())?;
+        let entity = players.entity(id);
+        let team = api_team(entity.as_ref().map_or(0, |entity| entity.team));
+        Some(api::PlayerInfo::new(
+            client_id,
+            entity.as_ref().map_or("", |entity| entity.name.as_str()),
+            client.steam_id,
+            team,
+        ))
+    }
+
+    fn players(&self) -> Vec<api::PlayerInfo> {
+        let max_clients = composition::players().max_clients().unwrap_or(0);
+        (0..max_clients)
+            .filter_map(|id| self.player(api::ClientId::new(id)))
+            .collect()
+    }
+
+    fn register_command(
+        &self,
+        spec: api::CommandSpec,
+        handler: Arc<dyn api::CommandHandler>,
+    ) -> Result<api::CommandId, api::CommandError> {
+        composition::commands()
+            .register(domain_spec(&spec), wrapped(&handler))
+            .map(|id| api::CommandId::new(id.get()))
+            .map_err(|error| match error {
+                CommandError::NoName => api::CommandError::NoName,
+                CommandError::AlreadyRegistered(name) => api::CommandError::AlreadyRegistered(name),
+            })
+    }
+
+    fn unregister_command(&self, id: api::CommandId) -> bool {
+        composition::commands().unregister(CommandId::from_raw(id.get()))
+    }
+}
+
+/// Hands the events of the game to one plugin.
+struct PluginSubscriber {
+    plugin: Arc<dyn api::Plugin>,
+}
+
+impl GameEvents for PluginSubscriber {
+    fn chat(&self, client_id: i32, scope: ChatScope, message: &str) -> bool {
+        let event = api::ChatEvent::new(api::ClientId::new(client_id), api_scope(scope), message);
+        self.plugin.chat(&PluginHost, &event) != api::ChatVerdict::Block
+    }
+
+    fn client_connect(&self, client_id: i32, is_bot: bool) -> Option<String> {
+        let event = api::ConnectEvent::new(api::ClientId::new(client_id), is_bot);
+        match self.plugin.client_connect(&PluginHost, &event) {
+            api::ConnectVerdict::Reject(reason) => Some(reason),
+            _ => None,
+        }
+    }
+
+    fn client_disconnect(&self, client_id: i32, reason: &str) {
+        let event = api::DisconnectEvent::new(api::ClientId::new(client_id), reason);
+        self.plugin.client_disconnect(&PluginHost, &event);
+    }
+
+    fn new_game(&self, restart: bool) {
+        self.plugin
+            .new_game(&PluginHost, &api::NewGameEvent::new(restart));
+    }
+}
+
+#[cfg(test)]
+mod rust_plugins_tests {
+    use alloc::sync::Arc;
+    use core::cell::RefCell;
+
+    use parking_lot::Mutex;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serial_test::serial;
+    use shinqlx_plugin_api as api;
+    use shinqlx_plugin_api::Host;
+
+    use super::{
+        PluginHost, PluginSubscriber, Queue, api_channel, api_scope, api_team, domain_channel,
+        domain_outcome, domain_priority, domain_spec, register_in, start_all, unavailable,
+    };
+    use crate::composition;
+    use crate::domain::EngineUnavailable;
+    use crate::domain::commands::{
+        Caller, ChannelKind, CommandContext, CommandOutcome, CommandRegistry,
+    };
+    use crate::domain::console::memory::MemoryConsole;
+    use crate::domain::cvar::memory::MemoryCvars;
+    use crate::domain::game_events::{ChatScope, GameEvents};
+    use crate::domain::players::memory::MemoryPlayers;
+    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE};
+    use crate::domain::priority::Priority;
+
+    #[derive(Default)]
+    struct Recorder {
+        seen: Mutex<Vec<String>>,
+        verdict_is_strict: bool,
+    }
+
+    impl Recorder {
+        fn strict() -> Self {
+            Self {
+                verdict_is_strict: true,
+                ..Self::default()
+            }
+        }
+
+        fn seen(&self) -> Vec<String> {
+            self.seen.lock().clone()
+        }
+    }
+
+    impl api::Plugin for Recorder {
+        fn name(&self) -> &str {
+            "recorder"
+        }
+
+        fn init(&self, _host: &dyn Host) {
+            self.seen.lock().push("init".to_owned());
+        }
+
+        fn chat(&self, _host: &dyn Host, event: &api::ChatEvent<'_>) -> api::ChatVerdict {
+            self.seen.lock().push(format!(
+                "chat {} {:?} {}",
+                event.client_id, event.scope, event.message
+            ));
+            if self.verdict_is_strict {
+                api::ChatVerdict::Block
+            } else {
+                api::ChatVerdict::Allow
+            }
+        }
+
+        fn client_connect(
+            &self,
+            _host: &dyn Host,
+            event: &api::ConnectEvent,
+        ) -> api::ConnectVerdict {
+            self.seen
+                .lock()
+                .push(format!("connect {} {}", event.client_id, event.is_bot));
+            if self.verdict_is_strict {
+                api::ConnectVerdict::Reject("closed".to_owned())
+            } else {
+                api::ConnectVerdict::Allow
+            }
+        }
+
+        fn client_disconnect(&self, _host: &dyn Host, event: &api::DisconnectEvent<'_>) {
+            self.seen
+                .lock()
+                .push(format!("disconnect {} {}", event.client_id, event.reason));
+        }
+
+        fn new_game(&self, _host: &dyn Host, event: &api::NewGameEvent) {
+            self.seen.lock().push(format!("new_game {}", event.restart));
+        }
+    }
+
+    const CHANNELS: [(ChannelKind, api::Channel); 8] = [
+        (ChannelKind::Chat, api::Channel::Chat),
+        (ChannelKind::RedTeamChat, api::Channel::RedTeamChat),
+        (ChannelKind::BlueTeamChat, api::Channel::BlueTeamChat),
+        (ChannelKind::FreeChat, api::Channel::FreeChat),
+        (ChannelKind::SpectatorChat, api::Channel::SpectatorChat),
+        (ChannelKind::Tell, api::Channel::Tell),
+        (ChannelKind::Console, api::Channel::Console),
+        (ChannelKind::ClientCommand, api::Channel::ClientCommand),
+    ];
+
+    #[test]
+    fn every_channel_survives_the_trip_to_the_api_and_back() {
+        for (domain, api) in CHANNELS {
+            assert_eq!(api_channel(domain), api);
+            assert_eq!(domain_channel(api), Some(domain));
+        }
+    }
+
+    #[rstest]
+    #[case(api::Priority::Highest, Priority::Highest)]
+    #[case(api::Priority::High, Priority::High)]
+    #[case(api::Priority::Normal, Priority::Normal)]
+    #[case(api::Priority::Low, Priority::Low)]
+    #[case(api::Priority::Lowest, Priority::Lowest)]
+    fn the_priorities_keep_their_place(#[case] given: api::Priority, #[case] expected: Priority) {
+        assert_eq!(domain_priority(given), expected);
+    }
+
+    #[rstest]
+    #[case(api::CommandOutcome::Done, CommandOutcome::Done)]
+    #[case(api::CommandOutcome::Stop, CommandOutcome::Stop)]
+    #[case(api::CommandOutcome::StopAll, CommandOutcome::StopAll)]
+    #[case(api::CommandOutcome::StopEvent, CommandOutcome::StopEvent)]
+    #[case(api::CommandOutcome::Usage, CommandOutcome::Usage)]
+    fn the_outcomes_keep_their_meaning(
+        #[case] given: api::CommandOutcome,
+        #[case] expected: CommandOutcome,
+    ) {
+        assert_eq!(domain_outcome(given), expected);
+    }
+
+    #[rstest]
+    #[case(0, api::Team::Free)]
+    #[case(1, api::Team::Red)]
+    #[case(2, api::Team::Blue)]
+    #[case(3, api::Team::Spectator)]
+    #[case(9, api::Team::Free)]
+    fn the_team_numbers_become_teams(#[case] number: i32, #[case] team: api::Team) {
+        assert_eq!(api_team(number), team);
+    }
+
+    #[test]
+    fn the_scopes_of_the_chat_carry_over() {
+        assert_eq!(api_scope(ChatScope::Everybody), api::ChatScope::Everybody);
+        assert_eq!(api_scope(ChatScope::Team), api::ChatScope::Team);
+    }
+
+    #[test]
+    fn the_spec_carries_over_with_lower_case_names() {
+        let spec = api::CommandSpec::new(["Slap", "HIT"])
+            .with_permission(3)
+            .with_channels([api::Channel::Chat, api::Channel::Tell])
+            .with_excluded_channels([api::Channel::Console])
+            .with_client_cmd_pass(true)
+            .with_client_cmd_permission(1)
+            .with_prefix(false)
+            .with_usage("<id>")
+            .with_priority(api::Priority::High);
+
+        let domain = domain_spec(&spec);
+
+        assert_eq!(domain.names, ["slap", "hit"]);
+        assert_eq!(domain.permission, 3);
+        assert_eq!(domain.channels, [ChannelKind::Chat, ChannelKind::Tell]);
+        assert_eq!(domain.exclude_channels, [ChannelKind::Console]);
+        assert!(domain.client_cmd_pass);
+        assert_eq!(domain.client_cmd_perm, 1);
+        assert!(!domain.prefix);
+        assert_eq!(domain.usage, "<id>");
+        assert_eq!(domain.priority, Priority::High);
+    }
+
+    #[test]
+    fn the_engine_error_is_told_to_the_plugin() {
+        assert_eq!(
+            unavailable(EngineUnavailable),
+            api::HostError::EngineUnavailable
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_reads_and_sets_cvars_through_the_port() {
+        let _reset =
+            composition::replace_cvars(MemoryCvars::default().with("sv_hostname", "arena"));
+
+        assert_eq!(PluginHost.cvar("sv_hostname"), Ok(Some("arena".to_owned())));
+        assert_eq!(PluginHost.cvar("unknown"), Ok(None));
+        assert_eq!(PluginHost.set_cvar("sv_hostname", "crimson"), Ok(()));
+        assert_eq!(
+            PluginHost.cvar("sv_hostname"),
+            Ok(Some("crimson".to_owned()))
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_acts_on_the_console_through_the_port() {
+        let console = MemoryConsole::default().expecting("map campgrounds", 1);
+        let _reset = composition::replace_console(console.clone());
+
+        assert_eq!(PluginHost.execute("map campgrounds"), Ok(()));
+        assert_eq!(PluginHost.print("hello"), Ok(()));
+        assert_eq!(PluginHost.broadcast("cp \"hi\""), Ok(()));
+
+        assert_eq!(console.executed(), ["map campgrounds"]);
+        assert_eq!(console.printed(), ["hello"]);
+        assert_eq!(console.broadcasts(), ["cp \"hi\""]);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_sees_the_players_that_are_connected() {
+        let players = MemoryPlayers::default()
+            .with_max_clients(4)
+            .with_client(1, CLIENT_ACTIVE, r"\name\bob", 11)
+            .with_entity(1, "bob", 1, 0)
+            .with_client(2, CLIENT_FREE, "", 0)
+            .with_client(3, CLIENT_ACTIVE, r"\name\eve", 33);
+        let _reset = composition::replace_players(players);
+        let bob = api::PlayerInfo::new(api::ClientId::new(1), "bob", 11, api::Team::Red);
+        let eve = api::PlayerInfo::new(api::ClientId::new(3), "", 33, api::Team::Free);
+
+        assert_eq!(PluginHost.player(api::ClientId::new(1)), Some(bob.clone()));
+        assert_eq!(PluginHost.player(api::ClientId::new(2)), None);
+        assert_eq!(PluginHost.player(api::ClientId::new(0)), None);
+        assert_eq!(PluginHost.players(), [bob, eve]);
+    }
+
+    #[test]
+    #[serial]
+    fn without_an_engine_there_are_no_players() {
+        let _reset = composition::replace_players(MemoryPlayers::default());
+
+        assert_eq!(PluginHost.players(), []);
+    }
+
+    #[test]
+    #[serial]
+    fn a_command_of_a_plugin_runs_through_the_registry() {
+        let _reset = composition::replace_commands(CommandRegistry::default());
+        let handler: Arc<dyn api::CommandHandler> =
+            Arc::new(|context: &api::CommandContext<'_>| {
+                context.reply(&format!(
+                    "{} {:?} {}",
+                    context.caller(),
+                    context.channel(),
+                    context.words().len()
+                ));
+                api::CommandOutcome::Stop
+            });
+
+        let id = PluginHost
+            .register_command(api::CommandSpec::new(["Where"]), handler)
+            .expect("the command should be registered");
+
+        let entries = composition::commands().all();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].spec.names, ["where"]);
+        let replies = RefCell::new(Vec::new());
+        let reply = |message: &str| replies.borrow_mut().push(message.to_owned());
+        let context = CommandContext::new(
+            Caller {
+                client_id: 3,
+                steam_id: 7,
+            },
+            ChannelKind::Tell,
+            vec!["!where", "me"],
+            &reply,
+        );
+        assert_eq!(entries[0].handler.run(&context), CommandOutcome::Stop);
+        assert_eq!(*replies.borrow(), ["3 Tell 2"]);
+        assert!(PluginHost.unregister_command(id));
+        assert!(!PluginHost.unregister_command(id));
+        assert!(composition::commands().all().is_empty());
+    }
+
+    #[test]
+    #[serial]
+    fn the_same_handler_is_registered_once_per_name() {
+        let _reset = composition::replace_commands(CommandRegistry::default());
+        let handler: Arc<dyn api::CommandHandler> =
+            Arc::new(|_: &api::CommandContext<'_>| api::CommandOutcome::Done);
+
+        assert_eq!(
+            PluginHost.register_command(
+                api::CommandSpec::new(Vec::<String>::new()),
+                Arc::clone(&handler)
+            ),
+            Err(api::CommandError::NoName)
+        );
+        assert!(
+            PluginHost
+                .register_command(api::CommandSpec::new(["slap"]), Arc::clone(&handler))
+                .is_ok()
+        );
+        assert_eq!(
+            PluginHost.register_command(api::CommandSpec::new(["Slap"]), Arc::clone(&handler)),
+            Err(api::CommandError::AlreadyRegistered("slap".to_owned()))
+        );
+        assert!(
+            PluginHost
+                .register_command(
+                    api::CommandSpec::new(["slap"]),
+                    Arc::new(|_: &api::CommandContext<'_>| api::CommandOutcome::Done)
+                )
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn the_subscriber_hands_the_events_to_the_plugin() {
+        let recorder = Arc::new(Recorder::default());
+        let subscriber = PluginSubscriber {
+            plugin: Arc::clone(&recorder) as Arc<dyn api::Plugin>,
+        };
+
+        assert!(subscriber.chat(2, ChatScope::Team, "hello"));
+        assert_eq!(subscriber.client_connect(5, true), None);
+        subscriber.client_disconnect(5, "timeout");
+        subscriber.new_game(true);
+
+        assert_eq!(
+            recorder.seen(),
+            [
+                "chat 2 Team hello",
+                "connect 5 true",
+                "disconnect 5 timeout",
+                "new_game true",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_subscriber_passes_on_what_the_plugin_decides() {
+        let subscriber = PluginSubscriber {
+            plugin: Arc::new(Recorder::strict()),
+        };
+
+        assert!(!subscriber.chat(2, ChatScope::Everybody, "hello"));
+        assert_eq!(
+            subscriber.client_connect(5, false),
+            Some("closed".to_owned())
+        );
+    }
+
+    #[test]
+    fn plugins_wait_in_the_queue_until_it_starts() {
+        let mut queue = Queue::Waiting(Vec::new());
+        let first: Arc<dyn api::Plugin> = Arc::new(Recorder::default());
+        let second: Arc<dyn api::Plugin> = Arc::new(Recorder::strict());
+
+        assert!(queue.add(Arc::clone(&first)).is_none());
+        assert!(queue.add(Arc::clone(&second)).is_none());
+        let started = queue.start();
+
+        assert_eq!(started.len(), 2);
+        assert!(Arc::ptr_eq(&started[0], &first));
+        assert!(Arc::ptr_eq(&started[1], &second));
+        assert!(queue.start().is_empty());
+        assert!(queue.add(Arc::clone(&first)).is_some());
+    }
+
+    #[test]
+    #[serial]
+    fn a_started_plugin_is_initialized_and_subscribed() {
+        let queue = Mutex::new(Queue::Waiting(Vec::new()));
+        let recorder = Arc::new(Recorder::default());
+
+        assert_eq!(
+            register_in(&queue, Arc::clone(&recorder) as Arc<dyn api::Plugin>),
+            None
+        );
+        assert_eq!(recorder.seen(), Vec::<String>::new());
+        let ids = start_all(&queue);
+
+        assert_eq!(recorder.seen(), ["init"]);
+        assert_eq!(ids.len(), 1);
+        assert!(composition::unsubscribe_events(ids[0]));
+        assert!(start_all(&queue).is_empty());
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_that_comes_late_starts_at_once() {
+        let queue = Mutex::new(Queue::Started);
+        let recorder = Arc::new(Recorder::default());
+
+        let id = register_in(&queue, Arc::clone(&recorder) as Arc<dyn api::Plugin>)
+            .expect("the plugin should start at once");
+
+        assert_eq!(recorder.seen(), ["init"]);
+        assert!(composition::unsubscribe_events(id));
+    }
+}

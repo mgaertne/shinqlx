@@ -12,6 +12,7 @@ authors = ["Markus 'ShiN0' Gaertner"]
 [workspace.dependencies]
 ql_sqx = { path = "ql_sqx", default-features = false }
 ql_zmq = { path = "ql_zmq", default-features = false }
+shinqlx_plugin_api = { path = "shinqlx_plugin_api" }
 anyhow = { version = ">=1.0", default-features = false }
 arzmq = { version = ">=0.7", default-features = false, features = ["builder", "futures"] }
 clap = { version = ">=4.6", default-features = false, features = ["std", "derive"] }
@@ -77,6 +78,7 @@ rustflags = ["-Zlocation-detail=none"]
 
 [dependencies]
 ql_sqx = { workspace = true, optional = true }
+shinqlx_plugin_api = { workspace = true }
 serde_json = { workspace = true }
 regex-lite = { version = ">=0.1.9", default-features = false, features = ["std", "string"] }
 arzmq = { workspace = true, optional = true }
@@ -190,7 +192,7 @@ ref_option = "warn"
 broken_intra_doc_links = "deny"
 
 [workspace.lints.cargo]
-# the sdist of maturin holds only shinqlx and ql_sqx, so the entries of the other members look unused there
+# the sdist of maturin holds only shinqlx, ql_sqx and shinqlx_plugin_api, so the entries of the other members look unused there
 unused_workspace_dependencies = "allow"
 
 [lints]

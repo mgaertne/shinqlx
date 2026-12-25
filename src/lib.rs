@@ -100,11 +100,14 @@ mod logging;
 mod maps;
 mod preload;
 mod python;
+mod rust_plugins;
 pub use engine::patterns as quake_live_functions;
 use log::{debug, error};
 #[cfg(feature = "bench-support")]
 #[doc(hidden)]
 pub use python::bench_support;
+pub use rust_plugins::register_plugin;
+pub use shinqlx_plugin_api as plugin_api;
 mod workshop;
 
 /// The handles to the engine, which tests swap for their mocks, so that one import serves both builds.
