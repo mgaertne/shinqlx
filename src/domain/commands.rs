@@ -133,9 +133,10 @@ impl CommandSpec {
 pub(crate) enum CommandOutcome {
     /// The command is done and the others go on.
     Done,
-    /// No other command runs after this one.
+    /// No other command runs after this one, and the event goes on the way the commands decided.
     Stop,
-    /// No other command and no plugin runs after this one.
+    /// No other command runs after this one, and the event does not go on: the plugins do not hear
+    /// it and the game does not get it.
     StopAll,
     /// The event is not handed on to the game.
     StopEvent,
@@ -436,7 +437,8 @@ impl CommandEnvironment<'_> {
             );
             match entry.handler.run(&context) {
                 CommandOutcome::Done => (),
-                CommandOutcome::Stop | CommandOutcome::StopAll => return Some(false),
+                CommandOutcome::Stop => return Some(*pass_through),
+                CommandOutcome::StopAll => return Some(false),
                 CommandOutcome::StopEvent => *pass_through = false,
                 CommandOutcome::Usage if !entry.spec.usage.is_empty() => {
                     (call.reply)(&format!(
@@ -854,10 +856,32 @@ mod command_run_tests {
     }
 
     #[rstest]
-    #[case(CommandOutcome::Stop)]
-    #[case(CommandOutcome::StopAll)]
-    fn a_command_can_stop_all_the_others(#[case] outcome: CommandOutcome) {
+    #[case(CommandOutcome::Stop, Some(true))]
+    #[case(CommandOutcome::StopAll, Some(false))]
+    fn a_command_can_stop_all_the_others(
+        #[case] outcome: CommandOutcome,
+        #[case] answer: Option<bool>,
+    ) {
         let result = simple(outcome, "!slap");
+
+        assert_eq!(result.outcome, answer);
+    }
+
+    #[test]
+    fn a_stop_leaves_the_decision_about_the_game_to_the_command() {
+        let mut spec = CommandSpec::new(["slap"]);
+        spec.client_cmd_pass = false;
+        spec.client_cmd_perm = 0;
+
+        let result = run(
+            spec,
+            CommandOutcome::Stop,
+            prefixed(),
+            MemoryPermissionLevels::default(),
+            ChannelKind::ClientCommand,
+            "!slap",
+            true,
+        );
 
         assert_eq!(result.outcome, Some(false));
     }

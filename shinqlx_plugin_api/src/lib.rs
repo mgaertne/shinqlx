@@ -48,6 +48,7 @@ pub use command::{
 };
 pub use host::{Host, HostError};
 pub use plugin::{
-    ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DisconnectEvent, NewGameEvent, Plugin,
+    ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DisconnectEvent, GameStart,
+    NewGameEvent, Plugin,
 };
 pub use types::{ChatScope, ClientId, PlayerInfo, Team};

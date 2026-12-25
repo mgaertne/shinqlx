@@ -3192,17 +3192,37 @@ mod native_command_tests {
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn a_native_command_can_stop_the_others(_pyshinqlx_setup: ()) {
+    fn a_native_command_can_stop_the_others_and_the_event(_pyshinqlx_setup: ()) {
         let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
         let _commands = composition::replace_commands(CommandRegistry::default());
         let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
-        let ran = register(|_| (), CommandOutcome::Stop);
+        let ran = register(|_| (), CommandOutcome::StopAll);
+        let lower = register(|spec| spec.priority = Priority::Low, CommandOutcome::Done);
 
         Python::attach(|py| {
             assert!(invoke(py, None, None).is_ok_and(|pass_through| !pass_through));
         });
 
         assert_eq!(*ran.lock(), 1);
+        assert_eq!(*lower.lock(), 0);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_native_command_can_stop_the_others_and_let_the_event_go_on(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let ran = register(|_| (), CommandOutcome::Stop);
+        let lower = register(|spec| spec.priority = Priority::Low, CommandOutcome::Done);
+
+        Python::attach(|py| {
+            assert!(invoke(py, None, None).is_ok_and(|pass_through| pass_through));
+        });
+
+        assert_eq!(*ran.lock(), 1);
+        assert_eq!(*lower.lock(), 0);
     }
 
     #[rstest]

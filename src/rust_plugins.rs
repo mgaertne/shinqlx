@@ -4,7 +4,7 @@
 //! start. It gets the [`PluginHost`], which reads and acts on the server through the ports, and it
 //! hears the events of the game as a subscriber of the event hub.
 
-use alloc::sync::Arc;
+use alloc::sync::{Arc, Weak};
 use core::mem;
 
 use log::info;
@@ -54,10 +54,11 @@ impl Queue {
 
 static QUEUE: Mutex<Queue> = Mutex::new(Queue::Waiting(Vec::new()));
 
-type KnownHandlers = Vec<(Arc<dyn api::CommandHandler>, Arc<dyn CommandHandler>)>;
+type KnownHandlers = Vec<(Weak<dyn api::CommandHandler>, Weak<dyn CommandHandler>)>;
 
 // The registry spots a handler that is registered twice by its address, so one handler of a plugin
-// keeps one wrapper.
+// keeps one wrapper for as long as the registry holds the command. The cache holds no strong
+// reference, so a command that is unregistered leaves nothing behind.
 static HANDLERS: Mutex<KnownHandlers> = Mutex::new(Vec::new());
 
 /// Registers a plugin that is written in Rust.
@@ -182,13 +183,19 @@ fn api_scope(scope: ChatScope) -> api::ChatScope {
 
 fn wrapped(handler: &Arc<dyn api::CommandHandler>) -> Arc<dyn CommandHandler> {
     let mut known = HANDLERS.lock();
-    if let Some((_, wrapper)) = known.iter().find(|(own, _)| Arc::ptr_eq(own, handler)) {
-        return Arc::clone(wrapper);
+    known.retain(|(_, wrapper)| wrapper.strong_count() > 0);
+    let wanted = Arc::downgrade(handler);
+    if let Some(wrapper) = known
+        .iter()
+        .find(|(own, _)| Weak::ptr_eq(own, &wanted))
+        .and_then(|(_, wrapper)| wrapper.upgrade())
+    {
+        return wrapper;
     }
     let wrapper: Arc<dyn CommandHandler> = Arc::new(NativeHandler {
         handler: Arc::clone(handler),
     });
-    known.push((Arc::clone(handler), Arc::clone(&wrapper)));
+    known.push((wanted, Arc::downgrade(&wrapper)));
     wrapper
 }
 
@@ -292,7 +299,12 @@ impl GameEvents for PluginSubscriber {
     }
 
     fn client_connect(&self, client_id: i32, is_bot: bool) -> Option<String> {
-        let event = api::ConnectEvent::new(api::ClientId::new(client_id), is_bot);
+        let kind = if is_bot {
+            api::ClientKind::Bot
+        } else {
+            api::ClientKind::Human
+        };
+        let event = api::ConnectEvent::new(api::ClientId::new(client_id), kind);
         match self.plugin.client_connect(&PluginHost, &event) {
             api::ConnectVerdict::Reject(reason) => Some(reason),
             _ => None,
@@ -305,8 +317,13 @@ impl GameEvents for PluginSubscriber {
     }
 
     fn new_game(&self, restart: bool) {
+        let start = if restart {
+            api::GameStart::Restart
+        } else {
+            api::GameStart::NewMap
+        };
         self.plugin
-            .new_game(&PluginHost, &api::NewGameEvent::new(restart));
+            .new_game(&PluginHost, &api::NewGameEvent::new(start));
     }
 }
 
@@ -391,8 +408,9 @@ mod rust_plugins_tests {
     use shinqlx_plugin_api::Host;
 
     use super::{
-        PluginHost, PluginSubscriber, Queue, api_channel, api_scope, api_team, domain_channel,
-        domain_outcome, domain_priority, domain_spec, register_in, start_all, unavailable,
+        HANDLERS, PluginHost, PluginSubscriber, Queue, api_channel, api_scope, api_team,
+        domain_channel, domain_outcome, domain_priority, domain_spec, register_in, start_all,
+        unavailable, wrapped,
     };
     use crate::composition;
     use crate::domain::EngineUnavailable;
@@ -453,7 +471,7 @@ mod rust_plugins_tests {
         ) -> api::ConnectVerdict {
             self.seen
                 .lock()
-                .push(format!("connect {} {}", event.client_id, event.is_bot));
+                .push(format!("connect {} {:?}", event.client_id, event.kind));
             if self.verdict_is_strict {
                 api::ConnectVerdict::Reject("closed".to_owned())
             } else {
@@ -468,7 +486,7 @@ mod rust_plugins_tests {
         }
 
         fn new_game(&self, _host: &dyn Host, event: &api::NewGameEvent) {
-            self.seen.lock().push(format!("new_game {}", event.restart));
+            self.seen.lock().push(format!("new_game {:?}", event.start));
         }
     }
 
@@ -662,6 +680,27 @@ mod rust_plugins_tests {
 
     #[test]
     #[serial]
+    fn the_wrapper_of_an_unregistered_command_is_dropped() {
+        let _reset = composition::replace_commands(CommandRegistry::default());
+        let handler: Arc<dyn api::CommandHandler> =
+            Arc::new(|_: &api::CommandContext<'_>| api::CommandOutcome::Done);
+        let id = PluginHost
+            .register_command(api::CommandSpec::new(["slap"]), Arc::clone(&handler))
+            .expect("the command should be registered");
+        let wrapper = Arc::downgrade(&wrapped(&handler));
+        assert!(wrapper.upgrade().is_some());
+
+        assert!(PluginHost.unregister_command(id));
+        assert!(wrapper.upgrade().is_none());
+
+        let other: Arc<dyn api::CommandHandler> =
+            Arc::new(|_: &api::CommandContext<'_>| api::CommandOutcome::Done);
+        let _kept = wrapped(&other);
+        assert_eq!(HANDLERS.lock().len(), 1);
+    }
+
+    #[test]
+    #[serial]
     fn the_same_handler_is_registered_once_per_name() {
         let _reset = composition::replace_commands(CommandRegistry::default());
         let handler: Arc<dyn api::CommandHandler> =
@@ -709,9 +748,9 @@ mod rust_plugins_tests {
             recorder.seen(),
             [
                 "chat 2 Team hello",
-                "connect 5 true",
+                "connect 5 Bot",
                 "disconnect 5 timeout",
-                "new_game true",
+                "new_game Restart",
             ]
         );
     }

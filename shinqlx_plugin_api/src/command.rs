@@ -151,9 +151,11 @@ impl CommandSpec {
 pub enum CommandOutcome {
     /// The command is done and the others go on.
     Done,
-    /// No other command runs after this one.
+    /// No other command runs after this one, and the event goes on the way the commands decided:
+    /// the plugins hear it and the game gets it, unless a command said otherwise.
     Stop,
-    /// No other command and no plugin runs after this one.
+    /// No other command runs after this one, and the event does not go on: the plugins do not hear
+    /// it and the game does not get it.
     StopAll,
     /// The event is not handed on to the game.
     StopEvent,

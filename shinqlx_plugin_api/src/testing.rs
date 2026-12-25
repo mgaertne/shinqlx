@@ -162,7 +162,8 @@ fn matches(spec: &CommandSpec, typed: &str, prefix: Option<&str>, channel: Chann
     } else {
         Some(typed)
     };
-    name.is_some_and(|name| spec.names.iter().any(|own| own.eq_ignore_ascii_case(name)))
+    name.map(str::to_lowercase)
+        .is_some_and(|name| spec.names.iter().any(|own| own.to_lowercase() == name))
         && (spec.channels.is_empty() || spec.channels.contains(&channel))
         && !spec.exclude_channels.contains(&channel)
 }
@@ -315,6 +316,18 @@ mod memory_host_tests {
         );
 
         assert_eq!(host.run_command(CALLER, channel, message).is_some(), runs);
+    }
+
+    #[test]
+    fn the_names_are_compared_in_lower_case_beyond_ascii() {
+        let host = MemoryHost::default();
+        let _ = host.register_command(
+            CommandSpec::new(["Ärger"]).with_prefix(false),
+            answering(CommandOutcome::Done),
+        );
+
+        assert!(host.run_command(CALLER, Channel::Chat, "ÄRGER").is_some());
+        assert!(host.run_command(CALLER, Channel::Chat, "ärger").is_some());
     }
 
     #[test]

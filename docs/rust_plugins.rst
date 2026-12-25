@@ -85,13 +85,15 @@ Events
    message.
 
 ``client_connect(host, &ConnectEvent) -> ConnectVerdict``
-   A client wants to connect. ``Reject(reason)`` turns the client away, and the reason is shown to them.
+   A client wants to connect, and ``kind`` tells whether it is a player (``ClientKind::Human``) or a bot
+   (``ClientKind::Bot``). ``Reject(reason)`` turns the client away, and the reason is shown to them.
 
 ``client_disconnect(host, &DisconnectEvent)``
    A client left the server.
 
 ``new_game(host, &NewGameEvent)``
-   A game starts, and ``restart`` tells whether the running map restarts.
+   A game starts, and ``start`` tells whether the running map restarts (``GameStart::Restart``) or a new map is loaded
+   (``GameStart::NewMap``).
 
 All of these types are ``#[non_exhaustive]`` and have a constructor, so that they can grow without breaking a plugin.
 
@@ -144,8 +146,12 @@ channels, the permission, the usage and the priority, with the same meaning as f
 * ``CommandContext`` gives the caller, the channel, the words (the name first), the host and ``reply``, which answers in
   the channel where the command was typed.
 * In the console channel the caller is no client: its id is not the slot of a player, so ``Host::player`` finds nothing.
-* The outcome ``Stop`` ends the row of commands of this priority, ``StopAll`` stops the Python plugins too, ``StopEvent``
-  keeps the event from the game and ``Usage`` shows the usage of the command.
+* The outcome ``Stop`` ends the commands: no other command runs, but the event goes on, so the plugins hear the message
+  and the game gets it. ``StopAll`` ends the commands and the event too, so neither the plugins nor the game get the
+  message. ``StopEvent`` lets the other commands run and keeps the event from the game, and ``Usage`` shows the usage
+  of the command.
+* ``Stop`` and ``StopAll`` follow the description of ``RET_STOP`` and ``RET_STOP_ALL`` in the stubs. A Python command
+  does not make that difference: ``RET_STOP`` and ``RET_STOP_ALL`` both end the event as well.
 * The commands show up in ``plugincmds`` with the plugin ``native``.
 
 Testing a plugin
