@@ -1,0 +1,53 @@
+//! The API for plugins of shinqlx that are written in Rust.
+//!
+//! A plugin implements [`Plugin`] and reacts to the events it cares about. The server hands it a
+//! [`Host`] with every event, to read the cvars and the players and to act on the server. A plugin
+//! registers its commands with [`Host::register_command`]. The crate does not depend on shinqlx, so
+//! a plugin is tested without a server, with the [`testing::MemoryHost`].
+//!
+//! ```
+//! use shinqlx_plugin_api::testing::MemoryHost;
+//! use shinqlx_plugin_api::{
+//!     ChatEvent, ChatScope, ChatVerdict, ClientId, Host, Plugin,
+//! };
+//!
+//! struct WordFilter;
+//!
+//! impl Plugin for WordFilter {
+//!     fn name(&self) -> &str {
+//!         "word_filter"
+//!     }
+//!
+//!     fn chat(&self, host: &dyn Host, event: &ChatEvent<'_>) -> ChatVerdict {
+//!         if event.message.contains("spam") {
+//!             let _ = host.print("blocked a message");
+//!             ChatVerdict::Block
+//!         } else {
+//!             ChatVerdict::Allow
+//!         }
+//!     }
+//! }
+//!
+//! let host = MemoryHost::default();
+//! let event = ChatEvent::new(ClientId::new(1), ChatScope::Everybody, "buy spam");
+//! assert_eq!(WordFilter.chat(&host, &event), ChatVerdict::Block);
+//! assert_eq!(host.printed(), ["blocked a message"]);
+//! ```
+
+extern crate alloc;
+
+mod command;
+mod host;
+mod plugin;
+pub mod testing;
+mod types;
+
+pub use command::{
+    Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
+    Priority,
+};
+pub use host::{Host, HostError};
+pub use plugin::{
+    ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DisconnectEvent, NewGameEvent, Plugin,
+};
+pub use types::{ChatScope, ClientId, PlayerInfo, Team};

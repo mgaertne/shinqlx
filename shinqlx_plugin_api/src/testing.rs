@@ -1,0 +1,451 @@
+//! A host to test plugins without a server.
+//!
+//! [`MemoryHost`] keeps cvars, players and registered commands in memory and records what the plugin
+//! does to the server. A test calls the methods of the plugin with the events it wants to see, and
+//! runs commands with [`MemoryHost::run_command`]. Permission levels are not simulated: every
+//! caller may run every command.
+
+use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
+use core::cell::RefCell;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use crate::command::{
+    Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
+};
+use crate::host::{Host, HostError};
+use crate::types::{ClientId, PlayerInfo};
+
+struct Registered {
+    id: CommandId,
+    spec: CommandSpec,
+    handler: Arc<dyn CommandHandler>,
+}
+
+#[derive(Default)]
+struct State {
+    cvars: BTreeMap<String, String>,
+    players: Vec<PlayerInfo>,
+    executed: Vec<String>,
+    printed: Vec<String>,
+    broadcasts: Vec<String>,
+    commands: Vec<Registered>,
+    next_command_id: u64,
+}
+
+/// What the commands that ran for a message did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CommandRun {
+    /// What the last command that ran answered.
+    pub outcome: CommandOutcome,
+    /// What the commands answered in the channel, with the usage if one asked for it.
+    pub replies: Vec<String>,
+}
+
+/// A host that lives in memory.
+#[derive(Default)]
+pub struct MemoryHost {
+    state: Mutex<State>,
+}
+
+impl core::fmt::Debug for MemoryHost {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("MemoryHost").finish_non_exhaustive()
+    }
+}
+
+impl MemoryHost {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Gives the server a cvar with this value.
+    #[must_use]
+    pub fn with_cvar(self, name: &str, value: &str) -> Self {
+        self.state().cvars.insert(name.to_owned(), value.to_owned());
+        self
+    }
+
+    /// Puts a player on the server.
+    #[must_use]
+    pub fn with_player(self, player: PlayerInfo) -> Self {
+        self.state().players.push(player);
+        self
+    }
+
+    /// The commands that the plugin ran in the console.
+    #[must_use]
+    pub fn executed(&self) -> Vec<String> {
+        self.state().executed.clone()
+    }
+
+    /// The texts that the plugin printed on the console.
+    #[must_use]
+    pub fn printed(&self) -> Vec<String> {
+        self.state().printed.clone()
+    }
+
+    /// The server commands that the plugin sent to every client.
+    #[must_use]
+    pub fn broadcasts(&self) -> Vec<String> {
+        self.state().broadcasts.clone()
+    }
+
+    /// The commands that are registered, in the order of their registration.
+    #[must_use]
+    pub fn registered_commands(&self) -> Vec<CommandSpec> {
+        self.state()
+            .commands
+            .iter()
+            .map(|registered| registered.spec.clone())
+            .collect()
+    }
+
+    /// Runs the commands that match the message the way the server would, by priority and then by
+    /// registration. `None` if no command matched.
+    #[must_use]
+    pub fn run_command(
+        &self,
+        caller: ClientId,
+        channel: Channel,
+        message: &str,
+    ) -> Option<CommandRun> {
+        let typed = message.split_whitespace().next()?;
+        let prefix = self.state().cvars.get("qlx_commandPrefix").cloned();
+        let mut matching = self
+            .state()
+            .commands
+            .iter()
+            .filter(|registered| matches(&registered.spec, typed, prefix.as_deref(), channel))
+            .map(|registered| {
+                (
+                    registered.spec.priority,
+                    registered.spec.usage.clone(),
+                    Arc::clone(&registered.handler),
+                )
+            })
+            .collect::<Vec<_>>();
+        matching.sort_by_key(|(priority, _, _)| *priority);
+
+        let replies = RefCell::new(Vec::new());
+        let reply = |text: &str| replies.borrow_mut().push(text.to_owned());
+        let mut outcome = None;
+        for (_, usage, handler) in matching {
+            let context = CommandContext::new(
+                caller,
+                channel,
+                message.split_whitespace().collect(),
+                self,
+                &reply,
+            );
+            let answer = handler.run(&context);
+            outcome = Some(answer);
+            match answer {
+                CommandOutcome::Stop | CommandOutcome::StopAll => break,
+                CommandOutcome::Usage if !usage.is_empty() => {
+                    reply(&format!("^7Usage: ^6{} {usage}", typed.to_lowercase()));
+                }
+                _ => (),
+            }
+        }
+        outcome.map(|outcome| CommandRun {
+            outcome,
+            replies: replies.into_inner(),
+        })
+    }
+}
+
+fn matches(spec: &CommandSpec, typed: &str, prefix: Option<&str>, channel: Channel) -> bool {
+    let name = if spec.prefix {
+        typed.strip_prefix(prefix.unwrap_or("!"))
+    } else {
+        Some(typed)
+    };
+    name.is_some_and(|name| spec.names.iter().any(|own| own.eq_ignore_ascii_case(name)))
+        && (spec.channels.is_empty() || spec.channels.contains(&channel))
+        && !spec.exclude_channels.contains(&channel)
+}
+
+impl Host for MemoryHost {
+    fn cvar(&self, name: &str) -> Result<Option<String>, HostError> {
+        Ok(self.state().cvars.get(name).cloned())
+    }
+
+    fn set_cvar(&self, name: &str, value: &str) -> Result<(), HostError> {
+        self.state().cvars.insert(name.to_owned(), value.to_owned());
+        Ok(())
+    }
+
+    fn execute(&self, command: &str) -> Result<(), HostError> {
+        self.state().executed.push(command.to_owned());
+        Ok(())
+    }
+
+    fn print(&self, text: &str) -> Result<(), HostError> {
+        self.state().printed.push(text.to_owned());
+        Ok(())
+    }
+
+    fn broadcast(&self, command: &str) -> Result<(), HostError> {
+        self.state().broadcasts.push(command.to_owned());
+        Ok(())
+    }
+
+    fn player(&self, client_id: ClientId) -> Option<PlayerInfo> {
+        self.state()
+            .players
+            .iter()
+            .find(|player| player.client_id == client_id)
+            .cloned()
+    }
+
+    fn players(&self) -> Vec<PlayerInfo> {
+        self.state().players.clone()
+    }
+
+    fn register_command(
+        &self,
+        spec: CommandSpec,
+        handler: Arc<dyn CommandHandler>,
+    ) -> Result<CommandId, CommandError> {
+        if spec.names.is_empty() {
+            return Err(CommandError::NoName);
+        }
+        let mut state = self.state();
+        let taken = state
+            .commands
+            .iter()
+            .filter(|registered| Arc::ptr_eq(&registered.handler, &handler))
+            .flat_map(|registered| registered.spec.names.iter())
+            .find(|name| spec.names.contains(name));
+        if let Some(name) = taken {
+            return Err(CommandError::AlreadyRegistered(name.clone()));
+        }
+
+        let id = CommandId::new(state.next_command_id);
+        state.next_command_id += 1;
+        state.commands.push(Registered { id, spec, handler });
+        Ok(id)
+    }
+
+    fn unregister_command(&self, id: CommandId) -> bool {
+        let mut state = self.state();
+        let before = state.commands.len();
+        state.commands.retain(|registered| registered.id != id);
+        state.commands.len() != before
+    }
+}
+
+#[cfg(test)]
+mod memory_host_tests {
+    use alloc::sync::Arc;
+
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::MemoryHost;
+    use crate::command::{
+        Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
+        CommandSpec, Priority,
+    };
+    use crate::host::Host;
+    use crate::types::{ClientId, PlayerInfo, Team};
+
+    const CALLER: ClientId = ClientId::new(2);
+
+    fn answering(outcome: CommandOutcome) -> Arc<dyn CommandHandler> {
+        Arc::new(move |_: &CommandContext<'_>| outcome)
+    }
+
+    #[test]
+    fn the_host_reads_and_sets_cvars() {
+        let host = MemoryHost::default().with_cvar("sv_hostname", "arena");
+
+        assert_eq!(host.cvar("sv_hostname"), Ok(Some("arena".to_owned())));
+        assert_eq!(host.cvar("unknown"), Ok(None));
+        assert_eq!(host.set_cvar("sv_hostname", "crimson"), Ok(()));
+        assert_eq!(host.cvar("sv_hostname"), Ok(Some("crimson".to_owned())));
+    }
+
+    #[test]
+    fn the_host_records_what_the_plugin_does() {
+        let host = MemoryHost::default();
+
+        assert_eq!(host.execute("map campgrounds"), Ok(()));
+        assert_eq!(host.print("hello"), Ok(()));
+        assert_eq!(host.broadcast("cp \"hi\""), Ok(()));
+
+        assert_eq!(host.executed(), ["map campgrounds"]);
+        assert_eq!(host.printed(), ["hello"]);
+        assert_eq!(host.broadcasts(), ["cp \"hi\""]);
+    }
+
+    #[test]
+    fn the_host_knows_its_players() {
+        let bob = PlayerInfo::new(ClientId::new(1), "bob", 11, Team::Red);
+        let eve = PlayerInfo::new(ClientId::new(4), "eve", 22, Team::Spectator);
+        let host = MemoryHost::default()
+            .with_player(bob.clone())
+            .with_player(eve.clone());
+
+        assert_eq!(host.player(ClientId::new(4)), Some(eve.clone()));
+        assert_eq!(host.player(ClientId::new(2)), None);
+        assert_eq!(host.players(), [bob, eve]);
+    }
+
+    #[rstest]
+    #[case("!slap 3", Channel::Chat, true)]
+    #[case("!SLAP 3", Channel::Chat, true)]
+    #[case("!hit", Channel::Chat, true)]
+    #[case("slap 3", Channel::Chat, false)]
+    #[case("!other", Channel::Chat, false)]
+    #[case("!slap", Channel::Tell, false)]
+    #[case("", Channel::Chat, false)]
+    fn a_command_runs_for_its_names_and_channels(
+        #[case] message: &str,
+        #[case] channel: Channel,
+        #[case] runs: bool,
+    ) {
+        let host = MemoryHost::default();
+        let spec = CommandSpec::new(["slap", "hit"]).with_excluded_channels([Channel::Tell]);
+        assert!(
+            host.register_command(spec, answering(CommandOutcome::Done))
+                .is_ok()
+        );
+
+        assert_eq!(host.run_command(CALLER, channel, message).is_some(), runs);
+    }
+
+    #[test]
+    fn the_server_can_change_the_prefix() {
+        let host = MemoryHost::default().with_cvar("qlx_commandPrefix", "?");
+        let _ = host.register_command(CommandSpec::new(["slap"]), answering(CommandOutcome::Done));
+
+        assert!(host.run_command(CALLER, Channel::Chat, "!slap").is_none());
+        assert!(host.run_command(CALLER, Channel::Chat, "?slap").is_some());
+    }
+
+    #[test]
+    fn a_command_without_prefix_runs_by_its_bare_name() {
+        let host = MemoryHost::default();
+        let _ = host.register_command(
+            CommandSpec::new(["slap"]).with_prefix(false),
+            answering(CommandOutcome::Done),
+        );
+
+        assert!(
+            host.run_command(CALLER, Channel::Console, "slap 3")
+                .is_some()
+        );
+        assert!(
+            host.run_command(CALLER, Channel::Console, "!slap")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_command_can_answer_in_the_channel_and_use_the_host() {
+        let host = MemoryHost::default();
+        let _ = host.register_command(
+            CommandSpec::new(["where"]),
+            Arc::new(|context: &CommandContext<'_>| {
+                let _ = context.host().print("asked");
+                context.reply(&format!("^7caller {}", context.caller()));
+                CommandOutcome::Done
+            }),
+        );
+
+        let run = host.run_command(CALLER, Channel::Chat, "!where");
+
+        assert_eq!(host.printed(), ["asked"]);
+        let run = run.expect("the command should have run");
+        assert_eq!(run.outcome, CommandOutcome::Done);
+        assert_eq!(run.replies, ["^7caller 2"]);
+    }
+
+    #[test]
+    fn the_usage_is_shown_when_a_command_asks_for_it() {
+        let host = MemoryHost::default();
+        let _ = host.register_command(
+            CommandSpec::new(["slap"]).with_usage("<id>"),
+            answering(CommandOutcome::Usage),
+        );
+
+        let run = host.run_command(CALLER, Channel::Chat, "!SLAP");
+
+        assert_eq!(
+            run.map(|run| run.replies),
+            Some(vec!["^7Usage: ^6!slap <id>".to_owned()])
+        );
+    }
+
+    #[test]
+    fn the_commands_run_by_priority_and_a_stop_ends_the_row() {
+        let host = MemoryHost::default();
+        let order = Arc::new(std::sync::Mutex::new(Vec::new()));
+        for (name, priority, outcome) in [
+            ("low", Priority::Low, CommandOutcome::Done),
+            ("highest", Priority::Highest, CommandOutcome::Stop),
+            ("normal", Priority::Normal, CommandOutcome::Done),
+        ] {
+            let order = Arc::clone(&order);
+            let handler: Arc<dyn CommandHandler> = Arc::new(move |_: &CommandContext<'_>| {
+                order.lock().expect("the lock is not poisoned").push(name);
+                outcome
+            });
+            let _ =
+                host.register_command(CommandSpec::new(["go"]).with_priority(priority), handler);
+        }
+
+        let run = host.run_command(CALLER, Channel::Chat, "!go");
+
+        assert_eq!(
+            *order.lock().expect("the lock is not poisoned"),
+            ["highest"]
+        );
+        assert_eq!(run.map(|run| run.outcome), Some(CommandOutcome::Stop));
+    }
+
+    #[test]
+    fn a_command_needs_a_name_and_may_be_registered_once_per_name() {
+        let host = MemoryHost::default();
+        let handler = answering(CommandOutcome::Done);
+
+        assert_eq!(
+            host.register_command(CommandSpec::new(Vec::<String>::new()), Arc::clone(&handler)),
+            Err(CommandError::NoName)
+        );
+        assert!(
+            host.register_command(CommandSpec::new(["slap"]), Arc::clone(&handler))
+                .is_ok()
+        );
+        assert_eq!(
+            host.register_command(CommandSpec::new(["hit", "slap"]), Arc::clone(&handler)),
+            Err(CommandError::AlreadyRegistered("slap".to_owned()))
+        );
+        assert!(
+            host.register_command(CommandSpec::new(["slap"]), answering(CommandOutcome::Done))
+                .is_ok()
+        );
+        assert_eq!(host.registered_commands().len(), 2);
+    }
+
+    #[test]
+    fn a_removed_command_does_not_run_any_more() {
+        let host = MemoryHost::default();
+        let id = host
+            .register_command(CommandSpec::new(["slap"]), answering(CommandOutcome::Done))
+            .expect("the command should be registered");
+
+        assert!(host.unregister_command(id));
+        assert!(!host.unregister_command(id));
+        assert!(!host.unregister_command(CommandId::new(99)));
+        assert!(host.run_command(CALLER, Channel::Chat, "!slap").is_none());
+    }
+
+    #[test]
+    fn the_host_has_a_debug_output() {
+        assert_eq!(format!("{:?}", MemoryHost::default()), "MemoryHost { .. }");
+    }
+}

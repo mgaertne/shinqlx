@@ -1,0 +1,397 @@
+//! Commands that players type in the chat or the console and that a plugin answers.
+
+use core::error::Error;
+use core::fmt;
+
+use crate::host::Host;
+use crate::types::ClientId;
+
+/// Where a command was typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Channel {
+    /// The chat of everybody.
+    Chat,
+    /// The team chat of the red team.
+    RedTeamChat,
+    /// The team chat of the blue team.
+    BlueTeamChat,
+    /// The team chat of the free team.
+    FreeChat,
+    /// The team chat of the spectators.
+    SpectatorChat,
+    /// A private message to one player.
+    Tell,
+    /// The console of the server, such as rcon.
+    Console,
+    /// A command that a client sent to the server.
+    ClientCommand,
+}
+
+/// The order in which commands are tried, the highest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[non_exhaustive]
+pub enum Priority {
+    /// Tried first.
+    Highest,
+    /// Tried before the normal ones.
+    High,
+    /// The default.
+    #[default]
+    Normal,
+    /// Tried after the normal ones.
+    Low,
+    /// Tried last.
+    Lowest,
+}
+
+/// What a command is called, where it runs and who may run it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CommandSpec {
+    /// The name of the command and its aliases.
+    pub names: Vec<String>,
+    /// The permission level a player needs, `0` for everybody. The server can change it with the
+    /// cvar `qlx_perm_<name>`.
+    pub permission: i32,
+    /// The channels the command runs in, empty for all of them.
+    pub channels: Vec<Channel>,
+    /// The channels the command does not run in.
+    pub exclude_channels: Vec<Channel>,
+    /// Whether a client command goes on to the game after the command ran.
+    pub client_cmd_pass: bool,
+    /// The permission level a player needs to run the command as a client command. The server can
+    /// change it with the cvar `qlx_ccmd_perm_<name>`.
+    pub client_cmd_perm: i32,
+    /// Whether the name needs the command prefix, `!` unless the server changed it.
+    pub prefix: bool,
+    /// The usage that is shown when the command answers with [`CommandOutcome::Usage`].
+    pub usage: String,
+    /// When the command is tried in relation to the others.
+    pub priority: Priority,
+}
+
+impl CommandSpec {
+    /// A command for everybody in every channel, with the command prefix and normal priority.
+    #[must_use]
+    pub fn new(names: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self {
+            names: names.into_iter().map(Into::into).collect(),
+            permission: 0,
+            channels: Vec::new(),
+            exclude_channels: Vec::new(),
+            client_cmd_pass: false,
+            client_cmd_perm: 5,
+            prefix: true,
+            usage: String::new(),
+            priority: Priority::Normal,
+        }
+    }
+
+    /// Sets the permission level a player needs.
+    #[must_use]
+    pub fn with_permission(mut self, level: i32) -> Self {
+        self.permission = level;
+        self
+    }
+
+    /// Restricts the command to these channels.
+    #[must_use]
+    pub fn with_channels(mut self, channels: impl IntoIterator<Item = Channel>) -> Self {
+        self.channels = channels.into_iter().collect();
+        self
+    }
+
+    /// Keeps the command out of these channels.
+    #[must_use]
+    pub fn with_excluded_channels(mut self, channels: impl IntoIterator<Item = Channel>) -> Self {
+        self.exclude_channels = channels.into_iter().collect();
+        self
+    }
+
+    /// Lets a client command go on to the game after the command ran.
+    #[must_use]
+    pub fn with_client_cmd_pass(mut self, pass: bool) -> Self {
+        self.client_cmd_pass = pass;
+        self
+    }
+
+    /// Sets the permission level a player needs to run the command as a client command.
+    #[must_use]
+    pub fn with_client_cmd_permission(mut self, level: i32) -> Self {
+        self.client_cmd_perm = level;
+        self
+    }
+
+    /// Sets whether the name needs the command prefix.
+    #[must_use]
+    pub fn with_prefix(mut self, prefix: bool) -> Self {
+        self.prefix = prefix;
+        self
+    }
+
+    /// Sets the usage that is shown when the command answers with [`CommandOutcome::Usage`].
+    #[must_use]
+    pub fn with_usage(mut self, usage: impl Into<String>) -> Self {
+        self.usage = usage.into();
+        self
+    }
+
+    /// Sets when the command is tried in relation to the others.
+    #[must_use]
+    pub fn with_priority(mut self, priority: Priority) -> Self {
+        self.priority = priority;
+        self
+    }
+}
+
+/// What a command tells the server when it is done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum CommandOutcome {
+    /// The command is done and the others go on.
+    Done,
+    /// No other command runs after this one.
+    Stop,
+    /// No other command and no plugin runs after this one.
+    StopAll,
+    /// The event is not handed on to the game.
+    StopEvent,
+    /// The command was called wrongly, so the usage is shown.
+    Usage,
+}
+
+/// What a command handler gets to know about the call.
+pub struct CommandContext<'a> {
+    caller: ClientId,
+    channel: Channel,
+    words: Vec<&'a str>,
+    host: &'a dyn Host,
+    reply: &'a dyn Fn(&str),
+}
+
+impl<'a> CommandContext<'a> {
+    /// The context of a call; the server builds it, tests build it by hand.
+    #[must_use]
+    pub fn new(
+        caller: ClientId,
+        channel: Channel,
+        words: Vec<&'a str>,
+        host: &'a dyn Host,
+        reply: &'a dyn Fn(&str),
+    ) -> Self {
+        Self {
+            caller,
+            channel,
+            words,
+            host,
+            reply,
+        }
+    }
+
+    /// The client that ran the command.
+    #[must_use]
+    pub fn caller(&self) -> ClientId {
+        self.caller
+    }
+
+    /// Where the command was typed.
+    #[must_use]
+    pub fn channel(&self) -> Channel {
+        self.channel
+    }
+
+    /// The words of the message, the name of the command first.
+    #[must_use]
+    pub fn words(&self) -> &[&'a str] {
+        &self.words
+    }
+
+    /// The host, to read the server or to act on it.
+    #[must_use]
+    pub fn host(&self) -> &'a dyn Host {
+        self.host
+    }
+
+    /// Answers in the channel the command was typed in.
+    pub fn reply(&self, message: &str) {
+        (self.reply)(message);
+    }
+}
+
+impl fmt::Debug for CommandContext<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CommandContext")
+            .field("caller", &self.caller)
+            .field("channel", &self.channel)
+            .field("words", &self.words)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The code of a command.
+pub trait CommandHandler: Send + Sync {
+    /// Runs the command.
+    fn run(&self, context: &CommandContext<'_>) -> CommandOutcome;
+}
+
+impl<F> CommandHandler for F
+where
+    F: Fn(&CommandContext<'_>) -> CommandOutcome + Send + Sync,
+{
+    fn run(&self, context: &CommandContext<'_>) -> CommandOutcome {
+        self(context)
+    }
+}
+
+/// Names a registered command so that it can be removed again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CommandId(u64);
+
+impl CommandId {
+    /// The id with this number.
+    #[must_use]
+    pub const fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    /// The number of the id.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+/// Why a command could not be registered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+#[must_use]
+pub enum CommandError {
+    /// The command has no name.
+    NoName,
+    /// A command with this name and this handler is registered already.
+    AlreadyRegistered(String),
+}
+
+impl fmt::Display for CommandError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoName => f.write_str("a command needs at least one name"),
+            Self::AlreadyRegistered(name) => {
+                write!(f, "the command '{name}' is registered already")
+            }
+        }
+    }
+}
+
+impl Error for CommandError {}
+
+#[cfg(test)]
+mod command_tests {
+    use alloc::sync::Arc;
+    use core::cell::RefCell;
+
+    use pretty_assertions::assert_eq;
+
+    use super::{
+        Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
+        CommandSpec, Priority,
+    };
+    use crate::testing::MemoryHost;
+    use crate::types::ClientId;
+
+    #[test]
+    fn a_new_command_is_for_everybody_in_every_channel() {
+        let spec = CommandSpec::new(["slap", "hit"]);
+
+        assert_eq!(spec.names, ["slap", "hit"]);
+        assert_eq!(spec.permission, 0);
+        assert!(spec.channels.is_empty());
+        assert!(spec.exclude_channels.is_empty());
+        assert!(!spec.client_cmd_pass);
+        assert_eq!(spec.client_cmd_perm, 5);
+        assert!(spec.prefix);
+        assert_eq!(spec.usage, "");
+        assert_eq!(spec.priority, Priority::Normal);
+    }
+
+    #[test]
+    fn the_builder_methods_set_the_fields() {
+        let spec = CommandSpec::new(["slap"])
+            .with_permission(2)
+            .with_channels([Channel::Chat, Channel::Console])
+            .with_excluded_channels([Channel::Tell])
+            .with_client_cmd_pass(true)
+            .with_client_cmd_permission(3)
+            .with_prefix(false)
+            .with_usage("<id>")
+            .with_priority(Priority::Low);
+
+        assert_eq!(spec.permission, 2);
+        assert_eq!(spec.channels, [Channel::Chat, Channel::Console]);
+        assert_eq!(spec.exclude_channels, [Channel::Tell]);
+        assert!(spec.client_cmd_pass);
+        assert_eq!(spec.client_cmd_perm, 3);
+        assert!(!spec.prefix);
+        assert_eq!(spec.usage, "<id>");
+        assert_eq!(spec.priority, Priority::Low);
+    }
+
+    #[test]
+    fn a_closure_is_a_command_handler() {
+        let host = MemoryHost::default();
+        let answers = RefCell::new(Vec::new());
+        let reply = |message: &str| answers.borrow_mut().push(message.to_owned());
+        let handler: Arc<dyn CommandHandler> = Arc::new(|context: &CommandContext<'_>| {
+            context.reply(&format!("{} words", context.words().len()));
+            CommandOutcome::Stop
+        });
+
+        let context = CommandContext::new(
+            ClientId::new(4),
+            Channel::Chat,
+            vec!["!slap", "3"],
+            &host,
+            &reply,
+        );
+
+        assert_eq!(handler.run(&context), CommandOutcome::Stop);
+        assert_eq!(answers.into_inner(), ["2 words"]);
+    }
+
+    #[test]
+    fn the_context_tells_who_ran_the_command_and_where() {
+        let host = MemoryHost::default();
+        let reply = |_: &str| ();
+
+        let context = CommandContext::new(
+            ClientId::new(4),
+            Channel::Tell,
+            vec!["!slap"],
+            &host,
+            &reply,
+        );
+
+        assert_eq!(context.caller(), ClientId::new(4));
+        assert_eq!(context.channel(), Channel::Tell);
+        assert_eq!(context.words(), ["!slap"]);
+        assert!(format!("{context:?}").starts_with("CommandContext { caller: ClientId(4)"));
+    }
+
+    #[test]
+    fn a_command_id_is_its_number() {
+        assert_eq!(CommandId::new(9).get(), 9);
+    }
+
+    #[test]
+    fn the_errors_say_what_is_wrong() {
+        assert_eq!(
+            CommandError::NoName.to_string(),
+            "a command needs at least one name"
+        );
+        assert_eq!(
+            CommandError::AlreadyRegistered("slap".to_owned()).to_string(),
+            "the command 'slap' is registered already"
+        );
+    }
+}
