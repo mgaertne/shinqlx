@@ -1,7 +1,7 @@
 //! The events a plugin reacts to, and the plugin itself.
 
 use crate::host::Host;
-use crate::types::{ChatScope, ClientId};
+use crate::types::{ChatScope, ClientId, MeansOfDeath};
 
 /// A player said something.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,6 +101,89 @@ impl NewGameEvent {
     }
 }
 
+/// A player was hurt. The hit has happened already, so a plugin sees it and cannot change it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DamageEvent {
+    /// The player who was hurt.
+    pub target: ClientId,
+    /// The player who did it, `None` for damage from the world, for example lava.
+    pub attacker: Option<ClientId>,
+    /// The damage that was inflicted, before armor took its share.
+    pub amount: i32,
+    /// The `DAMAGE_*` flags of the game.
+    pub flags: i32,
+    /// What did the damage.
+    pub cause: MeansOfDeath,
+}
+
+impl DamageEvent {
+    /// The event for a hit on a player.
+    #[must_use]
+    pub fn new(
+        target: ClientId,
+        attacker: Option<ClientId>,
+        amount: i32,
+        flags: i32,
+        cause: MeansOfDeath,
+    ) -> Self {
+        Self {
+            target,
+            attacker,
+            amount,
+            flags,
+            cause,
+        }
+    }
+}
+
+/// How a player died.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum DeathKind {
+    /// Another player killed them.
+    Kill,
+    /// A player of their own team killed them.
+    TeamKill,
+    /// They killed themselves.
+    Suicide,
+    /// The world killed them, for example lava or a fall.
+    World,
+}
+
+/// A player died.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DeathEvent<'a> {
+    /// The player who died.
+    pub victim: ClientId,
+    /// The player who killed them. `None` for deaths by the world, and if the killer has left the
+    /// server in the meantime.
+    pub killer: Option<ClientId>,
+    /// What killed them, as the stats of the game name it, for example `ROCKET` or `LAVA`.
+    pub cause: &'a str,
+    /// How they died.
+    pub kind: DeathKind,
+}
+
+impl<'a> DeathEvent<'a> {
+    /// The event for the death of a player.
+    #[must_use]
+    pub fn new(
+        victim: ClientId,
+        killer: Option<ClientId>,
+        cause: &'a str,
+        kind: DeathKind,
+    ) -> Self {
+        Self {
+            victim,
+            killer,
+            cause,
+            kind,
+        }
+    }
+}
+
 /// What a plugin decides about a chat message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
@@ -158,6 +241,21 @@ pub trait Plugin: Send + Sync {
     fn new_game(&self, host: &dyn Host, event: &NewGameEvent) {
         let _ = (host, event);
     }
+
+    /// A player was hurt. The server raises this for every hit, so keep the method short.
+    fn damage(&self, host: &dyn Host, event: &DamageEvent) {
+        let _ = (host, event);
+    }
+
+    /// A player died. Follows from the stats of the game, a frame after the death.
+    fn death(&self, host: &dyn Host, event: &DeathEvent<'_>) {
+        let _ = (host, event);
+    }
+
+    /// A player killed another player; follows `death` for the deaths that have a killer.
+    fn kill(&self, host: &dyn Host, event: &DeathEvent<'_>) {
+        let _ = (host, event);
+    }
 }
 
 #[cfg(test)]
@@ -165,11 +263,11 @@ mod plugin_tests {
     use pretty_assertions::assert_eq;
 
     use super::{
-        ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DisconnectEvent,
-        GameStart, NewGameEvent, Plugin,
+        ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
+        DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,
     };
     use crate::testing::MemoryHost;
-    use crate::types::{ChatScope, ClientId};
+    use crate::types::{ChatScope, ClientId, MeansOfDeath};
 
     struct Quiet;
 
@@ -187,6 +285,11 @@ mod plugin_tests {
         Quiet.init(&host);
         Quiet.client_disconnect(&host, &DisconnectEvent::new(id, "bye"));
         Quiet.new_game(&host, &NewGameEvent::new(GameStart::Restart));
+        let damage = DamageEvent::new(id, None, 10, 0, MeansOfDeath::Lava);
+        Quiet.damage(&host, &damage);
+        let death = DeathEvent::new(id, Some(id), "ROCKET", DeathKind::Kill);
+        Quiet.death(&host, &death);
+        Quiet.kill(&host, &death);
 
         assert_eq!(Quiet.name(), "quiet");
         assert_eq!(
@@ -217,5 +320,30 @@ mod plugin_tests {
         assert_eq!(game.start, GameStart::NewMap);
         assert_eq!(ClientKind::default(), ClientKind::Human);
         assert_eq!(GameStart::default(), GameStart::NewMap);
+    }
+
+    #[test]
+    fn the_damage_and_death_events_keep_what_they_are_given() {
+        let target = ClientId::new(2);
+        let attacker = ClientId::new(5);
+
+        let damage = DamageEvent::new(target, Some(attacker), 40, 4, MeansOfDeath::RocketSplash);
+        let death = DeathEvent::new(target, Some(attacker), "ROCKET", DeathKind::TeamKill);
+
+        assert_eq!(
+            (
+                damage.target,
+                damage.attacker,
+                damage.amount,
+                damage.flags,
+                damage.cause
+            ),
+            (target, Some(attacker), 40, 4, MeansOfDeath::RocketSplash)
+        );
+        assert_eq!(
+            (death.victim, death.killer, death.cause, death.kind),
+            (target, Some(attacker), "ROCKET", DeathKind::TeamKill)
+        );
+        assert_eq!(MeansOfDeath::default(), MeansOfDeath::Unknown);
     }
 }

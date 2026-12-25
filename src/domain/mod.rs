@@ -27,6 +27,7 @@ pub(crate) mod game_events;
 pub(crate) mod level;
 pub(crate) mod permission_levels;
 pub(crate) mod player_control;
+pub(crate) mod player_death;
 pub(crate) mod players;
 pub(crate) mod priority;
 pub(crate) mod scripting;

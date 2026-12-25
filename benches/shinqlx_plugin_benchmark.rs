@@ -28,6 +28,21 @@ fn frame_benchmark(c: &mut Criterion) {
 }
 
 #[criterion]
+fn damage_benchmark(c: &mut Criterion) {
+    let mut group = c.benchmark_group("hub_damage");
+    group.bench_function("before_the_hub", |b| {
+        b.iter(|| plugin_bench_support::python_damage(black_box(40)))
+    });
+    for plugins in PLUGIN_COUNTS {
+        let hub = HubBench::new(plugins);
+        group.bench_function(format!("rust_plugins_{plugins}"), |b| {
+            b.iter(|| hub.damage(black_box(40)))
+        });
+    }
+    group.finish();
+}
+
+#[criterion]
 fn client_command_benchmark(c: &mut Criterion) {
     let mut group = c.benchmark_group("hub_client_command");
     for (name, command) in [("other", OTHER_COMMAND), ("chat", CHAT)] {

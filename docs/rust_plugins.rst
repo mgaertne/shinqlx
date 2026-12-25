@@ -95,6 +95,22 @@ Events
    A game starts, and ``start`` tells whether the running map restarts (``GameStart::Restart``) or a new map is loaded
    (``GameStart::NewMap``).
 
+``damage(host, &DamageEvent)``
+   A player was hurt. ``target`` is the player who was hurt, ``attacker`` the player who did it (``None`` for damage
+   from the world, for example lava), ``amount`` the damage before armor took its share, ``flags`` the damage flags of
+   the game and ``cause`` a ``MeansOfDeath``. The hit has happened, so a plugin sees it and cannot change it. The
+   server raises this for every hit, so keep the method short.
+
+``death(host, &DeathEvent)``
+   A player died. ``victim`` is the player who died, ``killer`` the one who killed them (``None`` for a death by the
+   world, and if the killer has left in the meantime), ``cause`` the name of the cause as the stats of the game give it,
+   for example ``ROCKET``, and ``kind`` is ``Kill``, ``TeamKill``, ``Suicide`` or ``World``. The event follows from
+   the stats of the game and comes in the frame after the death. It needs neither Python nor the ZMQ stats.
+
+``kill(host, &DeathEvent)``
+   The same event, for the deaths that have a killer; it follows ``death``. A suicide has a killer too if the game
+   names one, as with the ``kill`` event of the Python plugins.
+
 All of these types are ``#[non_exhaustive]`` and have a constructor, so that they can grow without breaking a plugin.
 
 How the events reach the plugins
@@ -171,5 +187,5 @@ Things to know
   of the methods of a plugin and answer a ``HostError`` instead, because the plugin is silent after its first panic.
 * The plugins run on the thread of the game. A plugin that blocks stops the server, so it does long work on a thread
   of its own.
-* The events that Python plugins get and these do not, for example the damage or the kills, may follow in later
-  versions.
+* The events that Python plugins get and these do not, for example the weapon fired or the medals, may follow in
+  later versions.

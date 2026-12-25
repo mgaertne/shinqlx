@@ -14,6 +14,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use arc_swap::ArcSwap;
 
 use super::game_events::{ChatScope, GameEvents};
+use super::player_death::PlayerDeath;
 use super::priority::Priority;
 #[cfg(feature = "demo-recording")]
 use crate::demo_capture::catalog::RecordingInfo;
@@ -288,6 +289,10 @@ impl GameEvents for EventHub {
         });
     }
 
+    fn player_death(&self, death: &PlayerDeath) {
+        self.each(|subscriber| subscriber.player_death(death));
+    }
+
     fn chat(&self, client_id: i32, scope: ChatScope, message: &str) -> bool {
         self.every(|subscriber| subscriber.chat(client_id, scope, message))
     }
@@ -305,6 +310,7 @@ mod event_hub_tests {
     use super::{EventHub, chat_of};
     use crate::domain::game_events::memory::{GameEvent, MemoryGameEvents};
     use crate::domain::game_events::{ChatScope, GameEvents};
+    use crate::domain::player_death::PlayerDeath;
     use crate::domain::priority::Priority;
 
     #[derive(Clone, Copy)]
@@ -584,6 +590,7 @@ mod event_hub_tests {
         silent.kamikaze_explode(1, false);
         silent.catalog_ready();
         silent.damage(1, Some(2), 10, 0, 3);
+        silent.player_death(&death());
 
         assert_eq!(silent.client_command(1, "kill").as_deref(), Some("kill"));
         assert_eq!(
@@ -631,6 +638,7 @@ mod event_hub_tests {
         hub.map_change_attempt("campgrounds", Some("ca"));
         hub.catalog_ready();
         hub.damage(18, None, 20, 1, 3);
+        hub.player_death(&death());
         let chat_allowed = hub.chat(19, ChatScope::Everybody, "hi");
 
         assert!(chat_allowed);
@@ -715,8 +723,20 @@ mod event_hub_tests {
                     dflags: 1,
                     means_of_death: 3
                 },
+                GameEvent::PlayerDeath {
+                    victim: "Bob".to_owned(),
+                    killer: Some("Alice".to_owned()),
+                    cause: "ROCKET".to_owned()
+                },
             ]
         );
+    }
+
+    fn death() -> PlayerDeath {
+        PlayerDeath::from_message(
+            r#"{"DATA":{"KILLER":{"NAME":"Alice"},"MOD":"ROCKET","VICTIM":{"NAME":"Bob"}},"TYPE":"PLAYER_DEATH"}"#,
+        )
+        .expect("the message should be a death")
     }
 
     #[test]

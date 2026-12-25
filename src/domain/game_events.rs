@@ -4,6 +4,7 @@ use alloc::borrow::Cow;
 
 #[cfg(feature = "demo-recording")]
 use crate::demo_capture::catalog::RecordingInfo;
+use crate::domain::player_death::PlayerDeath;
 
 /// Who a chat message is meant for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,6 +124,10 @@ pub(crate) trait GameEvents: Send + Sync {
     ) {
     }
 
+    /// A player died, as the stats of the game report it. The stats arrive in the frame after the
+    /// death. The Python plugins get them through `stats_feed`, so only Rust subscribers hear this.
+    fn player_death(&self, death: &PlayerDeath) {}
+
     /// A player said something. The hub derives this from the client commands `say` and
     /// `say_team` for the Rust subscribers; `false` drops the message.
     fn chat(&self, client_id: i32, scope: ChatScope, message: &str) -> bool {
@@ -140,6 +145,7 @@ pub(crate) mod memory {
     use super::GameEvents;
     #[cfg(feature = "demo-recording")]
     use crate::demo_capture::catalog::RecordingInfo;
+    use crate::domain::player_death::PlayerDeath;
 
     /// An event a `MemoryGameEvents` was told about.
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -225,6 +231,11 @@ pub(crate) mod memory {
             damage: i32,
             dflags: i32,
             means_of_death: i32,
+        },
+        PlayerDeath {
+            victim: String,
+            killer: Option<String>,
+            cause: String,
         },
     }
 
@@ -518,6 +529,14 @@ pub(crate) mod memory {
                 damage,
                 dflags,
                 means_of_death,
+            });
+        }
+
+        fn player_death(&self, death: &PlayerDeath) {
+            self.record(GameEvent::PlayerDeath {
+                victim: death.victim.name.clone(),
+                killer: death.killer.as_ref().map(|killer| killer.name.clone()),
+                cause: death.cause.clone(),
             });
         }
     }

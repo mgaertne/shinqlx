@@ -56,6 +56,81 @@ pub enum ChatScope {
     Team,
 }
 
+/// What hurt or killed a player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum MeansOfDeath {
+    /// The server does not tell what it was.
+    #[default]
+    Unknown,
+    /// The shotgun.
+    Shotgun,
+    /// The gauntlet.
+    Gauntlet,
+    /// The machine gun.
+    Machinegun,
+    /// A grenade that hit directly.
+    Grenade,
+    /// The blast of a grenade.
+    GrenadeSplash,
+    /// A rocket that hit directly.
+    Rocket,
+    /// The blast of a rocket.
+    RocketSplash,
+    /// A plasma shot that hit directly.
+    Plasma,
+    /// The splash of a plasma shot.
+    PlasmaSplash,
+    /// The railgun.
+    Railgun,
+    /// The lightning gun.
+    Lightning,
+    /// A BFG shot that hit directly.
+    Bfg,
+    /// The blast of a BFG shot.
+    BfgSplash,
+    /// Drowning.
+    Water,
+    /// Slime.
+    Slime,
+    /// Lava.
+    Lava,
+    /// Being crushed by a door or a platform.
+    Crush,
+    /// A telefrag.
+    Telefrag,
+    /// A fall from too high.
+    Falling,
+    /// The player killed themselves.
+    Suicide,
+    /// A laser of the map.
+    TargetLaser,
+    /// A hurt trigger of the map.
+    TriggerHurt,
+    /// The nail gun.
+    Nail,
+    /// The chain gun.
+    Chaingun,
+    /// A proximity mine.
+    ProximityMine,
+    /// A kamikaze.
+    Kamikaze,
+    /// The juiced powerup.
+    Juiced,
+    /// The grappling hook.
+    Grapple,
+    /// A change of the team.
+    SwitchTeams,
+    /// Thawing in Freeze Tag.
+    Thaw,
+    /// A discharge of the lightning gun under water.
+    LightningDischarge,
+    /// The heavy machine gun.
+    Hmg,
+    /// A headshot of the railgun.
+    RailgunHeadshot,
+}
+
 /// What the server knows about a player.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]

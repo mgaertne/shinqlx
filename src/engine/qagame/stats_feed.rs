@@ -14,6 +14,7 @@ const GLOBAL_LOAD_OFFSET: usize = 0xdf;
 const GLOBAL_LOAD_OPCODE: [u8; 3] = [0x4c, 0x8b, 0x2d];
 
 const MATCH_REPORT: &str = "MATCH_REPORT";
+const PLAYER_DEATH_TYPE: &str = r#""TYPE":"PLAYER_DEATH""#;
 
 static PENDING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -31,6 +32,20 @@ pub(crate) fn take_pending() -> Vec<String> {
     PENDING
         .lock()
         .map(|mut pending| mem::take(&mut *pending))
+        .unwrap_or_default()
+}
+
+/// The queued deaths of players, without taking them: whoever drains the queue next still gets them.
+pub(crate) fn pending_deaths() -> Vec<String> {
+    PENDING
+        .lock()
+        .map(|pending| {
+            pending
+                .iter()
+                .filter(|message| message.contains(PLAYER_DEATH_TYPE))
+                .cloned()
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -350,7 +365,9 @@ mod stats_feed_tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::{MATCH_REPORT, locate_import, queue_message, socket_message, take_pending};
+    use super::{
+        MATCH_REPORT, locate_import, pending_deaths, queue_message, socket_message, take_pending,
+    };
     use crate::python::string_enums::StatsType;
     use crate::test_prelude::*;
 
@@ -377,6 +394,21 @@ mod stats_feed_tests {
 
         assert_eq!(take_pending(), vec!["first", "second"]);
         assert!(take_pending().is_empty());
+    }
+
+    #[test]
+    #[serial]
+    fn the_deaths_can_be_read_without_taking_them() {
+        let _ = take_pending();
+        let death = socket_message("PLAYER_DEATH", r#"{"VICTIM":{"NAME":"Bob"}}"#);
+        let medal = socket_message("PLAYER_MEDAL", r#"{"NAME":"ACCURACY"}"#);
+        queue_message(medal.clone());
+        queue_message(death.clone());
+
+        assert_eq!(pending_deaths(), vec![death.clone()]);
+        assert_eq!(pending_deaths(), vec![death.clone()]);
+        assert_eq!(take_pending(), vec![medal, death]);
+        assert!(pending_deaths().is_empty());
     }
 
     #[test]

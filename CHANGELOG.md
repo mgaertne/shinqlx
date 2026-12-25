@@ -8,12 +8,13 @@ Changes since 0.9.3.
 
 * **Plugins in Rust (API 0.1, can still change).** A plugin can be written in Rust: the new crate `shinqlx_plugin_api`
   (re-exported as `shinqlx::plugin_api`) has the `Plugin` trait with the events chat, client connect, client
-  disconnect and new game, a `Host` to read and set cvars, use the console and read the players, and commands that run
-  without Python (`plugincmds` lists them as `native`). `shinqlx::register_plugin` queues a plugin, which starts with
-  the Python plugins. The plugin is a crate of its own that builds a library with shinqlx inside, and
-  `SHINQLX_LIBRARY` points to it. `testing::MemoryHost` tests a plugin without a server, and the crate
-  `shinqlx_example_plugin` is a word filter that shows all of it. A panic stays in the plugin: the server logs it and
-  stops that plugin instead of ending. See the page "Plugins in Rust" of the documentation.
+  disconnect, new game, damage, death and kill, a `Host` to read and set cvars, use the console and read the players,
+  and commands that run without Python (`plugincmds` lists them as `native`). The damage comes with its cause as a
+  `MeansOfDeath`, the deaths follow from the stats of the game and need neither Python nor ZMQ. `shinqlx::register_plugin`
+  queues a plugin, which starts with the Python plugins. The plugin is a crate of its own that builds a library with
+  shinqlx inside, and `SHINQLX_LIBRARY` points to it. `testing::MemoryHost` tests a plugin without a server, and the
+  crate `shinqlx_example_plugin` is a word filter that shows all of it. A panic stays in the plugin: the server logs it
+  and stops that plugin instead of ending. See the page "Plugins in Rust" of the documentation.
 * **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
   distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
   found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,

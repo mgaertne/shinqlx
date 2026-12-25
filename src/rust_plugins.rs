@@ -22,6 +22,7 @@ use crate::domain::commands::{
 };
 use crate::domain::event_hub::SubscriptionId;
 use crate::domain::game_events::{ChatScope, GameEvents};
+use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
 use crate::domain::priority::Priority;
 
 const TEAM_RED: i32 = 1;
@@ -188,6 +189,76 @@ fn api_team(team: i32) -> api::Team {
         TEAM_SPECTATOR => api::Team::Spectator,
         _ => api::Team::Free,
     }
+}
+
+/// The causes in the order of the game's `meansOfDeath_t`, so the number of the game is the index.
+const CAUSES: [api::MeansOfDeath; 34] = [
+    api::MeansOfDeath::Unknown,
+    api::MeansOfDeath::Shotgun,
+    api::MeansOfDeath::Gauntlet,
+    api::MeansOfDeath::Machinegun,
+    api::MeansOfDeath::Grenade,
+    api::MeansOfDeath::GrenadeSplash,
+    api::MeansOfDeath::Rocket,
+    api::MeansOfDeath::RocketSplash,
+    api::MeansOfDeath::Plasma,
+    api::MeansOfDeath::PlasmaSplash,
+    api::MeansOfDeath::Railgun,
+    api::MeansOfDeath::Lightning,
+    api::MeansOfDeath::Bfg,
+    api::MeansOfDeath::BfgSplash,
+    api::MeansOfDeath::Water,
+    api::MeansOfDeath::Slime,
+    api::MeansOfDeath::Lava,
+    api::MeansOfDeath::Crush,
+    api::MeansOfDeath::Telefrag,
+    api::MeansOfDeath::Falling,
+    api::MeansOfDeath::Suicide,
+    api::MeansOfDeath::TargetLaser,
+    api::MeansOfDeath::TriggerHurt,
+    api::MeansOfDeath::Nail,
+    api::MeansOfDeath::Chaingun,
+    api::MeansOfDeath::ProximityMine,
+    api::MeansOfDeath::Kamikaze,
+    api::MeansOfDeath::Juiced,
+    api::MeansOfDeath::Grapple,
+    api::MeansOfDeath::SwitchTeams,
+    api::MeansOfDeath::Thaw,
+    api::MeansOfDeath::LightningDischarge,
+    api::MeansOfDeath::Hmg,
+    api::MeansOfDeath::RailgunHeadshot,
+];
+
+fn api_cause(means_of_death: i32) -> api::MeansOfDeath {
+    usize::try_from(means_of_death)
+        .ok()
+        .and_then(|index| CAUSES.get(index))
+        .copied()
+        .unwrap_or_default()
+}
+
+fn api_death_kind(kind: DeathKind) -> api::DeathKind {
+    match kind {
+        DeathKind::Kill => api::DeathKind::Kill,
+        DeathKind::TeamKill => api::DeathKind::TeamKill,
+        DeathKind::Suicide => api::DeathKind::Suicide,
+        DeathKind::World => api::DeathKind::World,
+    }
+}
+
+/// The slot of a player of the stats: by Steam ID where there is one, else by name, as the Python
+/// plugins find them.
+fn client_of(player: &StatsPlayer) -> Option<api::ClientId> {
+    use api::Host as _;
+
+    PluginHost
+        .players()
+        .into_iter()
+        .find(|info| match player.steam_id {
+            Some(steam_id) => u64::try_from(steam_id) == Ok(info.steam_id),
+            None => info.name == player.name,
+        })
+        .map(|info| info.client_id)
 }
 
 fn api_scope(scope: ChatScope) -> api::ChatScope {
@@ -417,6 +488,42 @@ impl GameEvents for PluginSubscriber {
             plugin.new_game(&PluginHost, &event);
         });
     }
+
+    fn damage(
+        &self,
+        target_client_id: i32,
+        attacker_client_id: Option<i32>,
+        damage: i32,
+        dflags: i32,
+        means_of_death: i32,
+    ) {
+        let event = api::DamageEvent::new(
+            api::ClientId::new(target_client_id),
+            attacker_client_id.map(api::ClientId::new),
+            damage,
+            dflags,
+            api_cause(means_of_death),
+        );
+        self.guarded("damage", (), |plugin| {
+            plugin.damage(&PluginHost, &event);
+        });
+    }
+
+    fn player_death(&self, death: &PlayerDeath) {
+        let Some(victim) = client_of(&death.victim) else {
+            return;
+        };
+        let killer = death.killer.as_ref().and_then(client_of);
+        let event = api::DeathEvent::new(victim, killer, &death.cause, api_death_kind(death.kind));
+        self.guarded("death", (), |plugin| {
+            plugin.death(&PluginHost, &event);
+        });
+        if killer.is_some() {
+            self.guarded("kill", (), |plugin| {
+                plugin.kill(&PluginHost, &event);
+            });
+        }
+    }
 }
 
 /// Entry points for the criterion benchmarks. Not part of the stable API of this crate.
@@ -473,9 +580,21 @@ pub mod bench_support {
         }
     }
 
+    impl HubBench {
+        /// A hit on a player, which the engine raises for every hit.
+        pub fn damage(&self, amount: i32) {
+            self.hub.damage(3, Some(5), amount, 0, 7);
+        }
+    }
+
     /// The frame event the way the engine raised it before the hub: the Python plugins alone.
     pub fn python_frame() {
         PythonGameEvents.frame();
+    }
+
+    /// A hit on a player the way the engine raised it before the hub.
+    pub fn python_damage(amount: i32) {
+        PythonGameEvents.damage(3, Some(5), amount, 0, 7);
     }
 
     /// A command of a client the way the engine raised it before the hub.
@@ -501,9 +620,9 @@ mod rust_plugins_tests {
     use shinqlx_plugin_api::Host;
 
     use super::{
-        HANDLERS, PluginHost, PluginSubscriber, Queue, api_channel, api_scope, api_team, catch,
-        domain_channel, domain_outcome, domain_priority, domain_spec, register_in, start_all,
-        unavailable, wrapped,
+        HANDLERS, PluginHost, PluginSubscriber, Queue, api_cause, api_channel, api_death_kind,
+        api_scope, api_team, catch, domain_channel, domain_outcome, domain_priority, domain_spec,
+        register_in, start_all, unavailable, wrapped,
     };
     use crate::composition;
     use crate::domain::EngineUnavailable;
@@ -513,9 +632,11 @@ mod rust_plugins_tests {
     use crate::domain::console::memory::MemoryConsole;
     use crate::domain::cvar::memory::MemoryCvars;
     use crate::domain::game_events::{ChatScope, GameEvents};
+    use crate::domain::player_death::{DeathKind, PlayerDeath};
     use crate::domain::players::memory::MemoryPlayers;
     use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE};
     use crate::domain::priority::Priority;
+    use crate::engine::types::meansOfDeath_t;
 
     #[derive(Default)]
     struct Recorder {
@@ -581,6 +702,178 @@ mod rust_plugins_tests {
         fn new_game(&self, _host: &dyn Host, event: &api::NewGameEvent) {
             self.seen.lock().push(format!("new_game {:?}", event.start));
         }
+
+        fn damage(&self, _host: &dyn Host, event: &api::DamageEvent) {
+            self.seen.lock().push(format!(
+                "damage {} {:?} {} {} {:?}",
+                event.target, event.attacker, event.amount, event.flags, event.cause
+            ));
+        }
+
+        fn death(&self, _host: &dyn Host, event: &api::DeathEvent<'_>) {
+            self.seen.lock().push(format!(
+                "death {} {:?} {} {:?}",
+                event.victim, event.killer, event.cause, event.kind
+            ));
+        }
+
+        fn kill(&self, _host: &dyn Host, event: &api::DeathEvent<'_>) {
+            self.seen.lock().push(format!(
+                "kill {} {:?}",
+                event.killer.map_or(-1, api::ClientId::get),
+                event.victim
+            ));
+        }
+    }
+
+    fn death_with(fields: &str) -> PlayerDeath {
+        PlayerDeath::from_message(&format!(r#"{{"DATA":{{{fields}}},"TYPE":"PLAYER_DEATH"}}"#))
+            .expect("the message should be a death")
+    }
+
+    fn players_alice_and_bob() -> impl Drop {
+        let players = MemoryPlayers::default()
+            .with_max_clients(4)
+            .with_client(1, CLIENT_ACTIVE, r"\name\Alice", 76_561_198_000_000_001)
+            .with_entity(1, "Alice", 1, 0)
+            .with_client(2, CLIENT_ACTIVE, r"\name\Bob", 0)
+            .with_entity(2, "Bob", 2, 0);
+        composition::replace_players(players)
+    }
+
+    #[test]
+    #[serial]
+    fn a_kill_reaches_the_plugin_as_death_and_kill_with_both_slots() {
+        let _reset = players_alice_and_bob();
+        let recorder = Arc::new(Recorder::default());
+        let subscriber = PluginSubscriber::new(recorder.clone());
+
+        subscriber.player_death(&death_with(
+            r#""KILLER":{"NAME":"Alice","STEAM_ID":"76561198000000001"},"MOD":"ROCKET","VICTIM":{"NAME":"Bob","STEAM_ID":"0"}"#,
+        ));
+
+        assert_eq!(
+            recorder.seen(),
+            [
+                "death 2 Some(ClientId(1)) ROCKET Kill",
+                "kill 1 ClientId(2)"
+            ]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_death_by_the_world_has_no_killer_and_no_kill() {
+        let _reset = players_alice_and_bob();
+        let recorder = Arc::new(Recorder::default());
+        let subscriber = PluginSubscriber::new(recorder.clone());
+
+        subscriber.player_death(&death_with(
+            r#""KILLER":null,"MOD":"LAVA","VICTIM":{"NAME":"Bob"}"#,
+        ));
+
+        assert_eq!(recorder.seen(), ["death 2 None LAVA World"]);
+    }
+
+    #[test]
+    #[serial]
+    fn a_death_of_a_player_who_is_gone_is_not_reported() {
+        let _reset = players_alice_and_bob();
+        let recorder = Arc::new(Recorder::default());
+        let subscriber = PluginSubscriber::new(recorder.clone());
+
+        subscriber.player_death(&death_with(r#""MOD":"LAVA","VICTIM":{"NAME":"Eve"}"#));
+        subscriber.player_death(&death_with(
+            r#""MOD":"LAVA","VICTIM":{"NAME":"Eve","STEAM_ID":"76561198000000001"}"#,
+        ));
+
+        assert_eq!(recorder.seen(), ["death 1 None LAVA World"]);
+    }
+
+    #[test]
+    #[serial]
+    fn a_killer_who_is_gone_leaves_the_death_without_a_kill() {
+        let _reset = players_alice_and_bob();
+        let recorder = Arc::new(Recorder::default());
+        let subscriber = PluginSubscriber::new(recorder.clone());
+
+        subscriber.player_death(&death_with(
+            r#""KILLER":{"NAME":"Eve"},"MOD":"RAILGUN","VICTIM":{"NAME":"Bob"}"#,
+        ));
+
+        assert_eq!(recorder.seen(), ["death 2 None RAILGUN Kill"]);
+    }
+
+    #[rstest]
+    #[case(r#""SUICIDE":true"#, "Suicide")]
+    #[case(r#""TEAMKILL":true,"KILLER":{"NAME":"Alice"}"#, "TeamKill")]
+    #[serial]
+    fn the_kind_of_the_death_reaches_the_plugin(#[case] flags: &str, #[case] kind: &str) {
+        let _reset = players_alice_and_bob();
+        let recorder = Arc::new(Recorder::default());
+        let subscriber = PluginSubscriber::new(recorder.clone());
+
+        subscriber.player_death(&death_with(&format!(
+            r#"{flags},"MOD":"GRENADE","VICTIM":{{"NAME":"Bob"}}"#
+        )));
+
+        assert!(recorder.seen()[0].ends_with(kind), "{:?}", recorder.seen());
+    }
+
+    #[test]
+    fn a_hit_reaches_the_plugin_with_the_cause_of_the_game() {
+        let recorder = Arc::new(Recorder::default());
+        let subscriber = PluginSubscriber::new(recorder.clone());
+
+        subscriber.damage(2, Some(1), 40, 4, 7);
+        subscriber.damage(3, None, 5, 0, 16);
+        subscriber.damage(3, None, 5, 0, 999);
+        subscriber.damage(3, None, 5, 0, -1);
+
+        assert_eq!(
+            recorder.seen(),
+            [
+                "damage 2 Some(ClientId(1)) 40 4 RocketSplash",
+                "damage 3 None 5 0 Lava",
+                "damage 3 None 5 0 Unknown",
+                "damage 3 None 5 0 Unknown",
+            ]
+        );
+    }
+
+    #[rstest]
+    #[case(meansOfDeath_t::MOD_UNKNOWN, api::MeansOfDeath::Unknown)]
+    #[case(meansOfDeath_t::MOD_SHOTGUN, api::MeansOfDeath::Shotgun)]
+    #[case(meansOfDeath_t::MOD_GRENADE_SPLASH, api::MeansOfDeath::GrenadeSplash)]
+    #[case(meansOfDeath_t::MOD_ROCKET, api::MeansOfDeath::Rocket)]
+    #[case(meansOfDeath_t::MOD_PLASMA_SPLASH, api::MeansOfDeath::PlasmaSplash)]
+    #[case(meansOfDeath_t::MOD_RAILGUN, api::MeansOfDeath::Railgun)]
+    #[case(meansOfDeath_t::MOD_BFG_SPLASH, api::MeansOfDeath::BfgSplash)]
+    #[case(meansOfDeath_t::MOD_LAVA, api::MeansOfDeath::Lava)]
+    #[case(meansOfDeath_t::MOD_FALLING, api::MeansOfDeath::Falling)]
+    #[case(meansOfDeath_t::MOD_TRIGGER_HURT, api::MeansOfDeath::TriggerHurt)]
+    #[case(meansOfDeath_t::MOD_KAMIKAZE, api::MeansOfDeath::Kamikaze)]
+    #[case(meansOfDeath_t::MOD_THAW, api::MeansOfDeath::Thaw)]
+    #[case(
+        meansOfDeath_t::MOD_RAILGUN_HEADSHOT,
+        api::MeansOfDeath::RailgunHeadshot
+    )]
+    fn the_causes_follow_the_numbers_of_the_game(
+        #[case] cause: meansOfDeath_t,
+        #[case] expected: api::MeansOfDeath,
+    ) {
+        assert_eq!(api_cause(cause as i32), expected);
+    }
+
+    #[test]
+    fn every_kind_of_death_survives_the_trip_to_the_api() {
+        assert_eq!(api_death_kind(DeathKind::Kill), api::DeathKind::Kill);
+        assert_eq!(
+            api_death_kind(DeathKind::TeamKill),
+            api::DeathKind::TeamKill
+        );
+        assert_eq!(api_death_kind(DeathKind::Suicide), api::DeathKind::Suicide);
+        assert_eq!(api_death_kind(DeathKind::World), api::DeathKind::World);
     }
 
     const CHANNELS: [(ChannelKind, api::Channel); 8] = [
