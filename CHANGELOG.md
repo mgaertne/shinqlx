@@ -24,7 +24,6 @@ Changes since 0.9.3.
   release; `attach-macos` adds its files and the checksums to the release as soon as they exist. After a cancelled
   macOS job, a rerun of the failed jobs is enough, no new tag. The job also tries an Intel runner as a second chance
   and cross-compiles the Apple silicon tools there.
-* The workflow `macOS runner probe` (manual start) measures how long GitHub needs to hand out a macOS runner.
 
 ## 0.9.3 (2026-12-24)
 
