@@ -464,20 +464,18 @@ jobs:
 
   # Neither PyPI nor the release wait for this job: GitHub often has no macOS runner free, and gives up after 15 minutes.
   # attach-macos adds the assets to the release afterwards, a rerun of the failed jobs is enough for that.
-  # The Intel runners reliably get a runner and cross-compile the same Apple silicon tools, but need longer.
-  # macos-latest is the faster, optional leg: without a runner it must not fail the run.
-  # Every runner has its own cache, to compare the Intel runners.
+  # Only Intel runners: they reliably get a runner and cross-compile the Apple silicon tools. macos-latest (arm64) was
+  # dropped, a cancelled job fails the run even with continue-on-error. Every runner has its own cache.
   build-macos:
     name: build macOS
     needs: [ plan ]
     if: needs.plan.outputs.full == 'true'
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        os: [ macos-latest, macos-15-intel, macos-26-intel ]
+        os: [ macos-15-intel, macos-26-intel ]
     steps:
       - name: Checkout sources
         uses: actions/checkout@v7
@@ -620,8 +618,7 @@ jobs:
           path: artifacts
       - name: Package the macOS assets
         run: |
-          src=artifacts/macos-assets-macos-latest
-          [[ -d "${src}" ]] || src=$(printf '%s\n' artifacts/macos-assets-* | head -n 1)
+          src=$(printf '%s\n' artifacts/macos-assets-* | head -n 1)
           test -d "${src}"
           mkdir assets
           for tool in ql_rcon ql_stats plugin_migration ql_demo ql_sigscan; do
