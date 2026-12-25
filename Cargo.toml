@@ -66,6 +66,10 @@ required-features = ["bench-support", "steam-query-limit"]
 name = "shinqlx_python_benchmark"
 required-features = ["bench-support"]
 
+[[bench]]
+name = "shinqlx_plugin_benchmark"
+required-features = ["bench-support"]
+
 [profile.release]
 strip = "symbols"
 opt-level = 3

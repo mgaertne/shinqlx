@@ -106,6 +106,9 @@ use log::{debug, error};
 #[cfg(feature = "bench-support")]
 #[doc(hidden)]
 pub use python::bench_support;
+#[cfg(feature = "bench-support")]
+#[doc(hidden)]
+pub use rust_plugins::bench_support as plugin_bench_support;
 pub use rust_plugins::register_plugin;
 pub use shinqlx_plugin_api as plugin_api;
 mod workshop;

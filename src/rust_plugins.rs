@@ -310,6 +310,74 @@ impl GameEvents for PluginSubscriber {
     }
 }
 
+/// Entry points for the criterion benchmarks. Not part of the stable API of this crate.
+#[cfg(feature = "bench-support")]
+pub mod bench_support {
+    use alloc::sync::Arc;
+
+    use shinqlx_plugin_api as api;
+
+    use super::PluginSubscriber;
+    use crate::domain::event_hub::EventHub;
+    use crate::domain::game_events::GameEvents;
+    use crate::domain::priority::Priority;
+    use crate::python::PythonGameEvents;
+
+    struct Idle;
+
+    impl api::Plugin for Idle {
+        fn name(&self) -> &str {
+            "idle"
+        }
+    }
+
+    /// The event hub with the Python plugins and some Rust plugins that do nothing.
+    #[derive(Debug)]
+    pub struct HubBench {
+        hub: EventHub,
+    }
+
+    impl HubBench {
+        /// A hub with the Python plugins and `plugins` Rust plugins that hear every event.
+        #[must_use]
+        pub fn new(plugins: usize) -> Self {
+            let hub = EventHub::default();
+            hub.subscribe(Priority::Normal, Arc::new(PythonGameEvents));
+            for _ in 0..plugins {
+                let plugin: Arc<dyn api::Plugin> = Arc::new(Idle);
+                hub.subscribe(Priority::Normal, Arc::new(PluginSubscriber { plugin }));
+            }
+            Self { hub }
+        }
+
+        /// The frame event that the engine raises every frame.
+        pub fn frame(&self) {
+            self.hub.frame();
+        }
+
+        /// A command of a client, the length of what goes on to the game.
+        #[must_use]
+        pub fn client_command(&self, command: &str) -> Option<usize> {
+            self.hub
+                .client_command(3, command)
+                .map(|passed| passed.len())
+        }
+    }
+
+    /// The frame event the way the engine raised it before the hub: the Python plugins alone.
+    pub fn python_frame() {
+        PythonGameEvents.frame();
+    }
+
+    /// A command of a client the way the engine raised it before the hub.
+    #[must_use]
+    pub fn python_client_command(command: &str) -> Option<usize> {
+        PythonGameEvents
+            .client_command(3, command)
+            .map(|passed| passed.len())
+    }
+}
+
 #[cfg(test)]
 mod rust_plugins_tests {
     use alloc::sync::Arc;
