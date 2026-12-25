@@ -1,0 +1,23 @@
+cargo-features = ["profile-rustflags"]
+
+[package]
+name = "shinqlx_example_plugin"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "An example plugin for shinqlx that is written in Rust: a word filter with two commands"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+shinqlx = { path = ".." }
+ctor = { version = ">=1.0", default-features = false, features = ["proc_macro"] }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+
+[lints]
+workspace = true

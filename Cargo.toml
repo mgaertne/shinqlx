@@ -1,7 +1,7 @@
 cargo-features = ["profile-rustflags"]
 
 [workspace]
-members = ["ql_rcon", "ql_stats", "ql_zmq", "plugin_migration", "ql_sqx", "ql_demo", "ql_deck", "ql_sigscan", "shinqlx_plugin_api"]
+members = ["ql_rcon", "ql_stats", "ql_zmq", "plugin_migration", "ql_sqx", "ql_demo", "ql_deck", "ql_sigscan", "shinqlx_plugin_api", "shinqlx_example_plugin"]
 
 [workspace.package]
 rust-version = "1.95"
