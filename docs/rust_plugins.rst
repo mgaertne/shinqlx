@@ -164,8 +164,11 @@ the plugin with the events it wants and needs no server. Permission levels are n
 Things to know
 ==============
 
-* A plugin that panics ends the server: the panic unwinds into the engine. Keep ``unwrap`` and ``expect`` out of the
-  methods of a plugin, and answer a ``HostError`` instead.
+* A panic stays in the plugin. The server catches it, writes the plugin and the event to the log and stops sending
+  events to that plugin, which answers like a plugin that does nothing: a message goes on, a client may connect. A
+  command that panics does not run again, and a plugin whose ``init`` panics is not started. The other plugins and the
+  server go on. The cost is about one nanosecond for every plugin and event. Still, keep ``unwrap`` and ``expect`` out
+  of the methods of a plugin and answer a ``HostError`` instead, because the plugin is silent after its first panic.
 * The plugins run on the thread of the game. A plugin that blocks stops the server, so it does long work on a thread
   of its own.
 * The events that Python plugins get and these do not, for example the damage or the kills, may follow in later

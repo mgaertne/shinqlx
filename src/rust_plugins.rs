@@ -6,8 +6,11 @@
 
 use alloc::sync::{Arc, Weak};
 use core::mem;
+use core::panic::AssertUnwindSafe;
+use core::sync::atomic::{AtomicBool, Ordering};
+use std::panic;
 
-use log::info;
+use log::{error, info};
 use parking_lot::Mutex;
 use shinqlx_plugin_api as api;
 
@@ -76,18 +79,31 @@ pub(crate) fn start() {
 
 fn register_in(queue: &Mutex<Queue>, plugin: Arc<dyn api::Plugin>) -> Option<SubscriptionId> {
     let late = queue.lock().add(plugin);
-    late.map(start_plugin)
+    late.and_then(start_plugin)
 }
 
 fn start_all(queue: &Mutex<Queue>) -> Vec<SubscriptionId> {
     let waiting = queue.lock().start();
-    waiting.into_iter().map(start_plugin).collect()
+    waiting.into_iter().filter_map(start_plugin).collect()
 }
 
-fn start_plugin(plugin: Arc<dyn api::Plugin>) -> SubscriptionId {
-    info!(target: "shinqlx", "Starting the Rust plugin {}.", plugin.name());
-    plugin.init(&PluginHost);
-    composition::subscribe_events(Priority::Normal, Arc::new(PluginSubscriber { plugin }))
+/// Starts a plugin; a plugin whose `init` panics is not started.
+fn start_plugin(plugin: Arc<dyn api::Plugin>) -> Option<SubscriptionId> {
+    let subscriber = PluginSubscriber::new(plugin);
+    info!(target: "shinqlx", "Starting the Rust plugin {}.", subscriber.name);
+    if let Err(message) = catch(|| subscriber.plugin.init(&PluginHost)) {
+        error!(
+            target: "shinqlx",
+            "The Rust plugin {} panicked in init: {message}. It is not started.",
+            subscriber.name
+        );
+        return None;
+    }
+
+    Some(composition::subscribe_events(
+        Priority::Normal,
+        Arc::new(subscriber),
+    ))
 }
 
 fn unavailable(_error: EngineUnavailable) -> api::HostError {
@@ -192,20 +208,32 @@ fn wrapped(handler: &Arc<dyn api::CommandHandler>) -> Arc<dyn CommandHandler> {
     {
         return wrapper;
     }
-    let wrapper: Arc<dyn CommandHandler> = Arc::new(NativeHandler {
-        handler: Arc::clone(handler),
-    });
+    let wrapper: Arc<dyn CommandHandler> = Arc::new(NativeHandler::new(Arc::clone(handler)));
     known.push((wanted, Arc::downgrade(&wrapper)));
     wrapper
 }
 
-/// The command of a plugin as the registry runs it.
+/// The command of a plugin as the registry runs it, until the command panics.
 struct NativeHandler {
     handler: Arc<dyn api::CommandHandler>,
+    stopped: AtomicBool,
+}
+
+impl NativeHandler {
+    fn new(handler: Arc<dyn api::CommandHandler>) -> Self {
+        Self {
+            handler,
+            stopped: AtomicBool::new(false),
+        }
+    }
 }
 
 impl CommandHandler for NativeHandler {
     fn run(&self, context: &CommandContext<'_>) -> CommandOutcome {
+        if self.stopped.load(Ordering::Relaxed) {
+            return CommandOutcome::Done;
+        }
+
         let reply = |message: &str| context.reply(message);
         let call = api::CommandContext::new(
             api::ClientId::new(context.caller.client_id),
@@ -214,7 +242,18 @@ impl CommandHandler for NativeHandler {
             &PluginHost,
             &reply,
         );
-        domain_outcome(self.handler.run(&call))
+        catch(|| self.handler.run(&call)).map_or_else(
+            |message| {
+                self.stopped.store(true, Ordering::Relaxed);
+                error!(
+                    target: "shinqlx",
+                    "The command {} of a Rust plugin panicked: {message}. It does not run again.",
+                    context.words.first().copied().unwrap_or("without a name")
+                );
+                CommandOutcome::Done
+            },
+            domain_outcome,
+        )
     }
 }
 
@@ -287,15 +326,62 @@ impl api::Host for PluginHost {
     }
 }
 
-/// Hands the events of the game to one plugin.
+/// Runs code of a plugin and hands a panic back as its message.
+///
+/// The hooks of the engine are `extern "C"`, so a panic that reaches them ends the whole server.
+/// The plugins are code of third parties, so a panic has to stay inside the call of the plugin.
+fn catch<R>(run: impl FnOnce() -> R) -> Result<R, String> {
+    panic::catch_unwind(AssertUnwindSafe(run)).map_err(|payload| {
+        payload
+            .downcast_ref::<&str>()
+            .map(|message| (*message).to_owned())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "without a message".to_owned())
+    })
+}
+
+/// Hands the events of the game to one plugin, until the plugin panics.
 struct PluginSubscriber {
     plugin: Arc<dyn api::Plugin>,
+    name: String,
+    stopped: AtomicBool,
+}
+
+impl PluginSubscriber {
+    fn new(plugin: Arc<dyn api::Plugin>) -> Self {
+        let name = catch(|| plugin.name().to_owned()).unwrap_or_else(|_| "unnamed".to_owned());
+        Self {
+            plugin,
+            name,
+            stopped: AtomicBool::new(false),
+        }
+    }
+
+    /// Runs the reaction of the plugin to an event. A plugin that panicked gets no more events and
+    /// `fallback` stands for what it would have answered.
+    fn guarded<R>(&self, event: &str, fallback: R, run: impl FnOnce(&dyn api::Plugin) -> R) -> R {
+        if self.stopped.load(Ordering::Relaxed) {
+            return fallback;
+        }
+
+        catch(|| run(self.plugin.as_ref())).unwrap_or_else(|message| {
+            self.stopped.store(true, Ordering::Relaxed);
+            error!(
+                target: "shinqlx",
+                "The Rust plugin {} panicked at the event {event}: {message}. It gets no more events.",
+                self.name
+            );
+            fallback
+        })
+    }
 }
 
 impl GameEvents for PluginSubscriber {
     fn chat(&self, client_id: i32, scope: ChatScope, message: &str) -> bool {
         let event = api::ChatEvent::new(api::ClientId::new(client_id), api_scope(scope), message);
-        self.plugin.chat(&PluginHost, &event) != api::ChatVerdict::Block
+        self.guarded("chat", true, |plugin| {
+            plugin.chat(&PluginHost, &event) != api::ChatVerdict::Block
+        })
     }
 
     fn client_connect(&self, client_id: i32, is_bot: bool) -> Option<String> {
@@ -305,15 +391,19 @@ impl GameEvents for PluginSubscriber {
             api::ClientKind::Human
         };
         let event = api::ConnectEvent::new(api::ClientId::new(client_id), kind);
-        match self.plugin.client_connect(&PluginHost, &event) {
-            api::ConnectVerdict::Reject(reason) => Some(reason),
-            _ => None,
-        }
+        self.guarded("client_connect", None, |plugin| {
+            match plugin.client_connect(&PluginHost, &event) {
+                api::ConnectVerdict::Reject(reason) => Some(reason),
+                _ => None,
+            }
+        })
     }
 
     fn client_disconnect(&self, client_id: i32, reason: &str) {
         let event = api::DisconnectEvent::new(api::ClientId::new(client_id), reason);
-        self.plugin.client_disconnect(&PluginHost, &event);
+        self.guarded("client_disconnect", (), |plugin| {
+            plugin.client_disconnect(&PluginHost, &event);
+        });
     }
 
     fn new_game(&self, restart: bool) {
@@ -322,8 +412,10 @@ impl GameEvents for PluginSubscriber {
         } else {
             api::GameStart::NewMap
         };
-        self.plugin
-            .new_game(&PluginHost, &api::NewGameEvent::new(start));
+        let event = api::NewGameEvent::new(start);
+        self.guarded("new_game", (), |plugin| {
+            plugin.new_game(&PluginHost, &event);
+        });
     }
 }
 
@@ -362,7 +454,7 @@ pub mod bench_support {
             hub.subscribe(Priority::Normal, Arc::new(PythonGameEvents));
             for _ in 0..plugins {
                 let plugin: Arc<dyn api::Plugin> = Arc::new(Idle);
-                hub.subscribe(Priority::Normal, Arc::new(PluginSubscriber { plugin }));
+                hub.subscribe(Priority::Normal, Arc::new(PluginSubscriber::new(plugin)));
             }
             Self { hub }
         }
@@ -399,6 +491,7 @@ pub mod bench_support {
 mod rust_plugins_tests {
     use alloc::sync::Arc;
     use core::cell::RefCell;
+    use std::panic;
 
     use parking_lot::Mutex;
     use pretty_assertions::assert_eq;
@@ -408,7 +501,7 @@ mod rust_plugins_tests {
     use shinqlx_plugin_api::Host;
 
     use super::{
-        HANDLERS, PluginHost, PluginSubscriber, Queue, api_channel, api_scope, api_team,
+        HANDLERS, PluginHost, PluginSubscriber, Queue, api_channel, api_scope, api_team, catch,
         domain_channel, domain_outcome, domain_priority, domain_spec, register_in, start_all,
         unavailable, wrapped,
     };
@@ -735,9 +828,7 @@ mod rust_plugins_tests {
     #[test]
     fn the_subscriber_hands_the_events_to_the_plugin() {
         let recorder = Arc::new(Recorder::default());
-        let subscriber = PluginSubscriber {
-            plugin: Arc::clone(&recorder) as Arc<dyn api::Plugin>,
-        };
+        let subscriber = PluginSubscriber::new(Arc::clone(&recorder) as Arc<dyn api::Plugin>);
 
         assert!(subscriber.chat(2, ChatScope::Team, "hello"));
         assert_eq!(subscriber.client_connect(5, true), None);
@@ -757,15 +848,184 @@ mod rust_plugins_tests {
 
     #[test]
     fn the_subscriber_passes_on_what_the_plugin_decides() {
-        let subscriber = PluginSubscriber {
-            plugin: Arc::new(Recorder::strict()),
-        };
+        let subscriber = PluginSubscriber::new(Arc::new(Recorder::strict()));
 
         assert!(!subscriber.chat(2, ChatScope::Everybody, "hello"));
         assert_eq!(
             subscriber.client_connect(5, false),
             Some("closed".to_owned())
         );
+    }
+
+    struct Panicking {
+        calls: Mutex<Vec<&'static str>>,
+        panics_in: &'static str,
+    }
+
+    impl Panicking {
+        fn new(panics_in: &'static str) -> Arc<Self> {
+            Arc::new(Self {
+                calls: Mutex::new(Vec::new()),
+                panics_in,
+            })
+        }
+
+        fn enter(&self, what: &'static str) {
+            self.calls.lock().push(what);
+            assert!(self.panics_in != what, "the plugin broke in {what}");
+        }
+
+        fn calls(&self) -> Vec<&'static str> {
+            self.calls.lock().clone()
+        }
+    }
+
+    impl api::Plugin for Panicking {
+        fn name(&self) -> &str {
+            "panicking"
+        }
+
+        fn init(&self, _host: &dyn Host) {
+            self.enter("init");
+        }
+
+        fn chat(&self, _host: &dyn Host, _event: &api::ChatEvent<'_>) -> api::ChatVerdict {
+            self.enter("chat");
+            api::ChatVerdict::Block
+        }
+
+        fn client_connect(
+            &self,
+            _host: &dyn Host,
+            _event: &api::ConnectEvent,
+        ) -> api::ConnectVerdict {
+            self.enter("client_connect");
+            api::ConnectVerdict::Reject("closed".to_owned())
+        }
+
+        fn client_disconnect(&self, _host: &dyn Host, _event: &api::DisconnectEvent<'_>) {
+            self.enter("client_disconnect");
+        }
+
+        fn new_game(&self, _host: &dyn Host, _event: &api::NewGameEvent) {
+            self.enter("new_game");
+        }
+    }
+
+    fn raise(subscriber: &PluginSubscriber, event: &str) {
+        match event {
+            "chat" => {
+                subscriber.chat(2, ChatScope::Everybody, "hi");
+            }
+            "client_connect" => {
+                subscriber.client_connect(2, false);
+            }
+            "client_disconnect" => subscriber.client_disconnect(2, "bye"),
+            _ => subscriber.new_game(false),
+        }
+    }
+
+    #[rstest]
+    #[case("chat")]
+    #[case("client_connect")]
+    #[case("client_disconnect")]
+    #[case("new_game")]
+    fn a_plugin_that_panics_gets_no_more_events(#[case] panics_in: &'static str) {
+        let plugin = Panicking::new(panics_in);
+        let subscriber = PluginSubscriber::new(Arc::clone(&plugin) as Arc<dyn api::Plugin>);
+
+        raise(&subscriber, panics_in);
+        raise(&subscriber, panics_in);
+        for event in ["chat", "client_connect", "client_disconnect", "new_game"] {
+            raise(&subscriber, event);
+        }
+
+        assert_eq!(plugin.calls(), [panics_in]);
+    }
+
+    #[test]
+    fn a_panic_leaves_the_event_the_way_it_was() {
+        let chat = PluginSubscriber::new(Panicking::new("chat"));
+        let connect = PluginSubscriber::new(Panicking::new("client_connect"));
+
+        assert!(chat.chat(2, ChatScope::Everybody, "hi"));
+        assert_eq!(connect.client_connect(2, false), None);
+    }
+
+    #[test]
+    fn a_plugin_whose_init_panics_is_not_started() {
+        let queue = Mutex::new(Queue::Started);
+        let plugin = Panicking::new("init");
+
+        assert_eq!(
+            register_in(&queue, Arc::clone(&plugin) as Arc<dyn api::Plugin>),
+            None
+        );
+        assert_eq!(plugin.calls(), ["init"]);
+    }
+
+    #[test]
+    fn a_plugin_whose_name_panics_is_called_unnamed() {
+        struct NoName;
+
+        impl api::Plugin for NoName {
+            fn name(&self) -> &str {
+                panic!("no name")
+            }
+        }
+
+        assert_eq!(PluginSubscriber::new(Arc::new(NoName)).name, "unnamed");
+    }
+
+    #[test]
+    fn a_panic_is_handed_back_with_its_message() {
+        let detail = 5;
+
+        assert_eq!(catch(|| 7), Ok(7));
+        assert_eq!(
+            catch::<()>(|| panic!("static text")),
+            Err("static text".to_owned())
+        );
+        assert_eq!(
+            catch::<()>(|| panic!("detail {detail}")),
+            Err("detail 5".to_owned())
+        );
+        assert_eq!(
+            catch::<()>(|| panic::panic_any(42_u8)),
+            Err("without a message".to_owned())
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_command_that_panics_does_not_run_again() {
+        let _reset = composition::replace_commands(CommandRegistry::default());
+        let runs = Arc::new(Mutex::new(0_usize));
+        let counted = Arc::clone(&runs);
+        let handler: Arc<dyn api::CommandHandler> =
+            Arc::new(move |_: &api::CommandContext<'_>| -> api::CommandOutcome {
+                *counted.lock() += 1;
+                panic!("the command broke")
+            });
+        PluginHost
+            .register_command(api::CommandSpec::new(["slap"]), handler)
+            .expect("the command should be registered");
+        let entries = composition::commands().all();
+        let reply = |_: &str| ();
+        let context = CommandContext::new(
+            Caller {
+                client_id: 3,
+                steam_id: 7,
+            },
+            ChannelKind::Chat,
+            vec!["!slap"],
+            &reply,
+        );
+
+        assert_eq!(entries[0].handler.run(&context), CommandOutcome::Done);
+        assert_eq!(entries[0].handler.run(&context), CommandOutcome::Done);
+
+        assert_eq!(*runs.lock(), 1);
     }
 
     #[test]
