@@ -65,6 +65,7 @@ Indices and tables
    channels
    database
    native_plugins
+   rust_plugins
    demos
    features
    examples

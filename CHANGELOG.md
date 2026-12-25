@@ -6,6 +6,13 @@ Changes since 0.9.3.
 
 ### shinqlx
 
+* **Plugins in Rust (API 0.1, can still change).** A plugin can be written in Rust: the new crate `shinqlx_plugin_api`
+  (re-exported as `shinqlx::plugin_api`) has the `Plugin` trait with the events chat, client connect, client
+  disconnect and new game, a `Host` to read and set cvars, use the console and read the players, and commands that run
+  without Python (`plugincmds` lists them as `native`). `shinqlx::register_plugin` queues a plugin, which starts with
+  the Python plugins. The plugin is a crate of its own that builds a library with shinqlx inside, and
+  `SHINQLX_LIBRARY` points to it. `testing::MemoryHost` tests a plugin without a server, and the crate
+  `shinqlx_example_plugin` is a word filter that shows all of it. See the page "Plugins in Rust" of the documentation.
 * **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
   distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
   found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,
@@ -17,6 +24,12 @@ Changes since 0.9.3.
 
 ### Internal
 
+* **Commands and events no longer belong to Python alone.** The commands that are registered without Python live in a
+  registry of their own, and the command invoker of Python runs them next to its own, with the same rules for the name,
+  the channel and the permission. An event hub hands the events of the game to its subscribers by priority, the Python
+  plugins being the first one at `Normal`, and derives the chat message from the `say` and `say_team` commands for the
+  subscribers that are not Python. The hub adds about 19 ns to a frame and 28 ns to a client command
+  (`cargo bench --features bench-support --bench shinqlx_plugin_benchmark`).
 * **The CI publishes to PyPI with `uv publish`** instead of `maturin upload`, which maturin has deprecated. Files that
   are already on PyPI are still skipped (`--check-url`).
 * **PyPI and the GitHub release no longer wait for the macOS jobs.** GitHub often has no free macOS runner and cancels
