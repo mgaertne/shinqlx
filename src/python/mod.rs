@@ -28,6 +28,7 @@ mod map_info;
 mod means_of_death;
 mod module_registration;
 mod native_plugins;
+mod permission_levels;
 mod permissions;
 mod player;
 mod player_info;
@@ -123,6 +124,7 @@ use logging::{
 pub(crate) use map_info::{ArenaInfo, FactoryInfo, MapInfo, MapSource, WorkshopItem};
 pub(crate) use means_of_death::MeansOfDeath;
 use module_registration::{late_init, pyshinqlx_module};
+pub(crate) use permission_levels::PythonPermissionLevels;
 pub(crate) use permissions::Permission;
 pub(crate) use player::{
     AbstractDummyPlayer, NonexistentPlayerError, Player, PlayerMethods, RconDummyPlayer,

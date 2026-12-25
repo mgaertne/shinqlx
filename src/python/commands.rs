@@ -1,3 +1,4 @@
+use core::cell::RefCell;
 use core::hint::cold_path;
 
 use log::{Level, debug, log_enabled, warn};
@@ -5,7 +6,10 @@ use pyo3::exceptions::{PyEnvironmentError, PyKeyError, PyValueError};
 use pyo3::types::{PyList, PyTuple};
 use pyo3::{PyTraverseError, PyVisit, intern};
 
-use super::{COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, is_false, owner};
+use super::{COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, is_false, log_exception, owner};
+use crate::domain::commands::{
+    Caller, ChannelKind, CommandCall, CommandEntry, CommandEnvironment, Priority,
+};
 use crate::python::Plugin;
 use crate::python::events::CommandDispatcherMethods;
 use crate::python::plugin::PluginMethods;
@@ -418,38 +422,50 @@ pub(crate) struct PluginCommandEntry {
     pub(crate) prefix: bool,
 }
 
-/// The commands of all loaded plugins, one entry per name and alias, in the order they are tried.
+/// The commands of all loaded plugins, one entry per name and alias: the commands of the Python
+/// plugins in the order they are tried, then the commands that are registered without Python.
 pub(crate) fn plugin_command_entries() -> Vec<PluginCommandEntry> {
-    let Some(invoker) = COMMANDS.load_full() else {
-        return Vec::new();
-    };
+    let python_entries = COMMANDS.load_full().map_or_else(Vec::new, |invoker| {
+        Python::attach(|py| {
+            invoker
+                .bind(py)
+                .get_commands()
+                .into_iter()
+                .flat_map(|command| {
+                    let plugin = command
+                        .plugin
+                        .bind(py)
+                        .get_type()
+                        .name()
+                        .map(|name| name.to_string())
+                        .unwrap_or_default();
+                    command
+                        .name
+                        .into_iter()
+                        .map(move |name| PluginCommandEntry {
+                            name,
+                            plugin: plugin.clone(),
+                            permission: command.permission,
+                            usage: command.usage.clone(),
+                            prefix: command.prefix,
+                        })
+                })
+                .collect::<Vec<_>>()
+        })
+    });
 
-    Python::attach(|py| {
-        invoker
-            .bind(py)
-            .get_commands()
-            .into_iter()
-            .flat_map(|command| {
-                let plugin = command
-                    .plugin
-                    .bind(py)
-                    .get_type()
-                    .name()
-                    .map(|name| name.to_string())
-                    .unwrap_or_default();
-                command
-                    .name
-                    .into_iter()
-                    .map(move |name| PluginCommandEntry {
-                        name,
-                        plugin: plugin.clone(),
-                        permission: command.permission,
-                        usage: command.usage.clone(),
-                        prefix: command.prefix,
-                    })
-            })
-            .collect()
-    })
+    let native_entries = composition::commands().all().into_iter().flat_map(|entry| {
+        let spec = entry.spec;
+        spec.names.into_iter().map(move |name| PluginCommandEntry {
+            name,
+            plugin: "native".to_owned(),
+            permission: spec.permission,
+            usage: spec.usage.clone(),
+            prefix: spec.prefix,
+        })
+    });
+
+    python_entries.into_iter().chain(native_entries).collect()
 }
 
 #[cfg(test)]
@@ -1912,64 +1928,175 @@ def remove_command(cmd):
         };
 
         let commands = self.get().commands.read();
-        for cmd in (0..commands.len()).flat_map(|priority_level| commands[priority_level].iter()) {
-            let bound_cmd = cmd.bind(self.py());
-            if !bound_cmd.is_eligible_name(&name) {
-                continue;
-            }
-            if !bound_cmd.is_eligible_channel(channel) {
-                continue;
-            }
-            if !bound_cmd.is_eligible_player(player, is_client_cmd) {
-                continue;
-            }
-
-            if is_client_cmd {
-                pass_through = bound_cmd.get().client_cmd_pass;
-            }
-
-            let cmd_copy = bound_cmd.get().clone_ref(self.py());
-
-            let dispatcher_result = CommandDispatcherMethods::dispatch(
-                command_dispatcher.cast()?,
-                &player.clone(),
-                &Bound::new(self.py(), cmd_copy)?,
-                msg,
-            )?;
-            if is_false(&dispatcher_result) {
-                return Ok(true);
-            }
-
-            let cmd_result = bound_cmd.execute(player, msg, channel)?;
-            match cmd_result.extract::<PythonReturnCodes>() {
-                Ok(PythonReturnCodes::RET_NONE) => (),
-                Ok(PythonReturnCodes::RET_STOP) | Ok(PythonReturnCodes::RET_STOP_ALL) => {
-                    return Ok(false);
+        for priority_level in 0..commands.len() {
+            for cmd in commands[priority_level].iter() {
+                let bound_cmd = cmd.bind(self.py());
+                if !bound_cmd.is_eligible_name(&name) {
+                    continue;
                 }
-                Ok(PythonReturnCodes::RET_STOP_EVENT) => pass_through = false,
-                Ok(PythonReturnCodes::RET_USAGE) if !bound_cmd.get().usage.is_empty() => {
-                    let usage_msg = format!("^7Usage: ^6{} {}", name, bound_cmd.get().usage);
-                    channel.call_method1(intern!(self.py(), "reply"), (&usage_msg,))?;
+                if !bound_cmd.is_eligible_channel(channel) {
+                    continue;
                 }
-                _ => {
-                    let cmd_handler_name = bound_cmd
-                        .get()
-                        .handler
-                        .getattr(self.py(), intern!(self.py(), "__name__"))?;
-                    warn!(
-                        target: "shinqlx",
-                        func = "handle_input";
-                        "Command '{:?}' with handler '{}' returned an \
-                        unknown return value: {cmd_result}",
-                        bound_cmd.get().name,
-                        cmd_handler_name.bind(self.py())
-                    );
+                if !bound_cmd.is_eligible_player(player, is_client_cmd) {
+                    continue;
                 }
+
+                if is_client_cmd {
+                    pass_through = bound_cmd.get().client_cmd_pass;
+                }
+
+                let cmd_copy = bound_cmd.get().clone_ref(self.py());
+
+                let dispatcher_result = CommandDispatcherMethods::dispatch(
+                    command_dispatcher.cast()?,
+                    &player.clone(),
+                    &Bound::new(self.py(), cmd_copy)?,
+                    msg,
+                )?;
+                if is_false(&dispatcher_result) {
+                    return Ok(true);
+                }
+
+                let cmd_result = bound_cmd.execute(player, msg, channel)?;
+                match cmd_result.extract::<PythonReturnCodes>() {
+                    Ok(PythonReturnCodes::RET_NONE) => (),
+                    Ok(PythonReturnCodes::RET_STOP) | Ok(PythonReturnCodes::RET_STOP_ALL) => {
+                        return Ok(false);
+                    }
+                    Ok(PythonReturnCodes::RET_STOP_EVENT) => pass_through = false,
+                    Ok(PythonReturnCodes::RET_USAGE) if !bound_cmd.get().usage.is_empty() => {
+                        let usage_msg = format!("^7Usage: ^6{} {}", name, bound_cmd.get().usage);
+                        channel.call_method1(intern!(self.py(), "reply"), (&usage_msg,))?;
+                    }
+                    _ => {
+                        let cmd_handler_name = bound_cmd
+                            .get()
+                            .handler
+                            .getattr(self.py(), intern!(self.py(), "__name__"))?;
+                        warn!(
+                            target: "shinqlx",
+                            func = "handle_input";
+                            "Command '{:?}' with handler '{}' returned an \
+                            unknown return value: {cmd_result}",
+                            bound_cmd.get().name,
+                            cmd_handler_name.bind(self.py())
+                        );
+                    }
+                }
+            }
+
+            if let Some(answer) = run_native_commands(
+                self.py(),
+                &NativeCall {
+                    priority_level,
+                    player,
+                    msg,
+                    channel,
+                    channel_name: &channel_name,
+                    command_dispatcher: &command_dispatcher,
+                },
+                &mut pass_through,
+            )? {
+                return Ok(answer);
             }
         }
 
         Ok(pass_through)
     }
+}
+
+/// What the commands without Python need to know about the call of the invoker.
+struct NativeCall<'a, 'py> {
+    priority_level: usize,
+    player: &'a Bound<'py, Player>,
+    msg: &'a str,
+    channel: &'a Bound<'py, PyAny>,
+    channel_name: &'a str,
+    command_dispatcher: &'a Bound<'py, PyAny>,
+}
+
+/// Runs the commands that are registered without Python at one priority. The rules are those of the
+/// domain; this only turns the Python objects of the call into the types of the domain.
+fn run_native_commands(
+    py: Python<'_>,
+    call: &NativeCall<'_, '_>,
+    pass_through: &mut bool,
+) -> PyResult<Option<bool>> {
+    let (Some(priority), Some(channel_kind)) = (
+        Priority::from_index(call.priority_level),
+        ChannelKind::from_name(call.channel_name),
+    ) else {
+        return Ok(None);
+    };
+
+    let failure = RefCell::new(None);
+    let announce = |entry: &CommandEntry| match announce_command(py, call, entry) {
+        Ok(allowed) => allowed,
+        Err(err) => {
+            *failure.borrow_mut() = Some(err);
+            false
+        }
+    };
+    let reply = |message: &str| {
+        if let Err(err) = call.channel.call_method1(intern!(py, "reply"), (message,)) {
+            log_exception(py, &err);
+        }
+    };
+
+    let commands = composition::commands();
+    let cvars = composition::cvars();
+    let levels = composition::permission_levels();
+    let result = CommandEnvironment {
+        commands: commands.as_ref(),
+        cvars: cvars.as_ref(),
+        levels: levels.as_ref(),
+    }
+    .run_priority(
+        priority,
+        &CommandCall {
+            caller: Caller {
+                client_id: call.player.get().id,
+                steam_id: call.player.get().steam_id,
+            },
+            channel: channel_kind,
+            message: call.msg,
+            reply: &reply,
+        },
+        pass_through,
+        &announce,
+    );
+
+    failure.into_inner().map_or(Ok(result), Err)
+}
+
+/// Tells the plugins that the command is about to run, `false` if one of them stopped it. They get
+/// a `Command` without plugin and handler, because there is no Python code behind it.
+fn announce_command(
+    py: Python<'_>,
+    call: &NativeCall<'_, '_>,
+    entry: &CommandEntry,
+) -> PyResult<bool> {
+    let spec = &entry.spec;
+    let command = Command {
+        plugin: py.None(),
+        name: spec.names.clone(),
+        handler: py.None(),
+        permission: spec.permission,
+        channels: parking_lot::RwLock::new(vec![]),
+        exclude_channels: parking_lot::RwLock::new(vec![]),
+        client_cmd_pass: spec.client_cmd_pass,
+        client_cmd_perm: spec.client_cmd_perm,
+        prefix: spec.prefix,
+        usage: spec.usage.clone(),
+    };
+
+    let dispatcher_result = CommandDispatcherMethods::dispatch(
+        call.command_dispatcher.cast()?,
+        &call.player.clone(),
+        &Bound::new(py, command)?,
+        call.msg,
+    )?;
+    Ok(!is_false(&dispatcher_result))
 }
 
 #[cfg(test)]
@@ -2885,5 +3012,274 @@ mod command_python_interface_tests {
             pyshinqlx_test_support::run_all_frame_tasks(py).expect("could not run the frame tasks");
             assert!(!invoker.is_registered(&command));
         });
+    }
+}
+
+#[cfg(test)]
+mod native_command_tests {
+    use alloc::sync::Arc;
+
+    use parking_lot::Mutex;
+    use pretty_assertions::assert_eq;
+    use pyo3::intern;
+    use rstest::rstest;
+
+    use super::CommandPriorities;
+    use crate::composition;
+    use crate::domain::commands::{
+        CommandContext, CommandOutcome, CommandRegistry, CommandSpec, Priority,
+    };
+    use crate::domain::permission_levels::memory::MemoryPermissionLevels;
+    use crate::python::events::{
+        CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+    };
+    use crate::python::prelude::*;
+    use crate::python::{
+        Command, CommandInvoker, CommandInvokerMethods, EVENT_DISPATCHERS, PythonReturnCodes,
+        TeamChatChannel, pyshinqlx_test_support,
+    };
+    use crate::test_prelude::*;
+
+    const PLAYER_STEAM_ID: i64 = 1_234_567_890;
+
+    fn register(
+        change: impl FnOnce(&mut CommandSpec),
+        outcome: CommandOutcome,
+    ) -> Arc<Mutex<usize>> {
+        let ran = Arc::new(Mutex::new(0_usize));
+        let counted = Arc::clone(&ran);
+        let mut spec = CommandSpec::new(["cmd_name"]);
+        spec.prefix = false;
+        change(&mut spec);
+        composition::commands()
+            .register(
+                spec,
+                Arc::new(move |_: &CommandContext<'_>| {
+                    *counted.lock() += 1;
+                    outcome
+                }),
+            )
+            .expect("this should not happen");
+        ran
+    }
+
+    fn invoke(
+        py: Python<'_>,
+        python_command: Option<PythonReturnCodes>,
+        event_hook: Option<PythonReturnCodes>,
+    ) -> PyResult<bool> {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())?;
+        let chat_channel = Bound::new(
+            py,
+            TeamChatChannel::py_new(
+                py,
+                "all",
+                "chat",
+                "print \"{}\n\"\n",
+                py.None().bind(py),
+                None,
+            ),
+        )?;
+
+        let event_dispatcher = Bound::new(py, EventDispatcherManager::default())?;
+        event_dispatcher.add_dispatcher(&py.get_type::<CommandDispatcher>())?;
+        if let Some(code) = event_hook {
+            event_dispatcher
+                .get_item(intern!(py, "command"))?
+                .call_method1(
+                    intern!(py, "add_hook"),
+                    (
+                        "asdf",
+                        pyshinqlx_test_support::python_function_returning(py, &(code as i32)),
+                        CommandPriorities::PRI_NORMAL as i32,
+                    ),
+                )?;
+        }
+        EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+        let command_invoker = Bound::new(py, CommandInvoker::py_new())?;
+        if let Some(code) = python_command {
+            let command = Command {
+                handler: pyshinqlx_test_support::python_function_returning(py, &(code as i32))
+                    .unbind(),
+                prefix: false,
+                ..pyshinqlx_test_support::default_command(py)
+            };
+            command_invoker.add_command(
+                &Bound::new(py, command)?,
+                CommandPriorities::PRI_NORMAL as usize,
+            )?;
+        }
+
+        command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any())
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_native_command_runs_when_it_is_called(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let ran = register(|_| (), CommandOutcome::Done);
+
+        Python::attach(|py| {
+            assert!(invoke(py, None, None).is_ok_and(|pass_through| pass_through));
+        });
+
+        assert_eq!(*ran.lock(), 1);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_native_command_runs_after_the_python_commands_of_its_priority(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let ran = register(|_| (), CommandOutcome::Done);
+
+        Python::attach(|py| {
+            assert!(
+                invoke(py, Some(PythonReturnCodes::RET_NONE), None)
+                    .is_ok_and(|pass_through| pass_through)
+            );
+        });
+
+        assert_eq!(*ran.lock(), 1);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_python_command_can_stop_the_native_commands_of_a_lower_priority(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let ran = register(|spec| spec.priority = Priority::Low, CommandOutcome::Done);
+
+        Python::attach(|py| {
+            assert!(
+                invoke(py, Some(PythonReturnCodes::RET_STOP), None)
+                    .is_ok_and(|pass_through| !pass_through)
+            );
+        });
+
+        assert_eq!(*ran.lock(), 0);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_native_command_can_keep_the_event_from_the_game(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let ran = register(
+            |spec| spec.priority = Priority::Highest,
+            CommandOutcome::StopEvent,
+        );
+
+        Python::attach(|py| {
+            assert!(
+                invoke(py, Some(PythonReturnCodes::RET_NONE), None)
+                    .is_ok_and(|pass_through| !pass_through)
+            );
+        });
+
+        assert_eq!(*ran.lock(), 1);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_native_command_can_stop_the_others(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let ran = register(|_| (), CommandOutcome::Stop);
+
+        Python::attach(|py| {
+            assert!(invoke(py, None, None).is_ok_and(|pass_through| !pass_through));
+        });
+
+        assert_eq!(*ran.lock(), 1);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn the_plugins_can_stop_a_native_command_with_the_command_event(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let ran = register(|_| (), CommandOutcome::Done);
+
+        Python::attach(|py| {
+            assert!(
+                invoke(py, None, Some(PythonReturnCodes::RET_STOP_EVENT))
+                    .is_ok_and(|pass_through| pass_through)
+            );
+        });
+
+        assert_eq!(*ran.lock(), 0);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_player_without_the_permission_does_not_run_a_native_command(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let ran = register(|spec| spec.permission = 3, CommandOutcome::Done);
+
+        Python::attach(|py| {
+            assert!(invoke(py, None, None).is_ok_and(|pass_through| pass_through));
+        });
+
+        assert_eq!(*ran.lock(), 0);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn the_listing_of_the_plugin_commands_names_the_native_commands(_pyshinqlx_setup: ()) {
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _ran = register(
+            |spec| {
+                spec.names.push("alias".to_owned());
+                spec.permission = 2;
+                spec.usage = "<id>".to_owned();
+            },
+            CommandOutcome::Done,
+        );
+
+        let entries = super::plugin_command_entries();
+
+        let native = entries
+            .iter()
+            .filter(|entry| entry.plugin == "native")
+            .map(|entry| (entry.name.as_str(), entry.permission, entry.usage.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(native, [("cmd_name", 2, "<id>"), ("alias", 2, "<id>")]);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_player_with_the_permission_runs_a_native_command(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(
+            MemoryPermissionLevels::default().with_level(PLAYER_STEAM_ID, 3),
+        );
+        let ran = register(|spec| spec.permission = 3, CommandOutcome::Done);
+
+        Python::attach(|py| {
+            assert!(invoke(py, None, None).is_ok_and(|pass_through| pass_through));
+        });
+
+        assert_eq!(*ran.lock(), 1);
     }
 }

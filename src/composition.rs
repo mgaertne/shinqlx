@@ -12,6 +12,7 @@ use crate::commands::{
 };
 use crate::domain::client_commands::ClientCommands;
 use crate::domain::command_line::CommandLine;
+use crate::domain::commands::{CommandRegistry, Commands};
 use crate::domain::configstring::ConfigstringStore;
 use crate::domain::console::Console;
 use crate::domain::cvar::CvarStore;
@@ -19,6 +20,7 @@ use crate::domain::entities::Entities;
 use crate::domain::entity_control::EntityControl;
 use crate::domain::game_events::GameEvents;
 use crate::domain::level::Level;
+use crate::domain::permission_levels::PermissionLevels;
 use crate::domain::player_control::PlayerControl;
 use crate::domain::players::Players;
 use crate::domain::scripting::{PythonInitializationError, Scripting};
@@ -61,7 +63,7 @@ use crate::hooks::{
     shinqlx_sv_map_f, shinqlx_sv_setconfigstring, shinqlx_sv_spawnserver,
     shinqlx_sys_setmoduleoffset, shinqlx_touch_item,
 };
-use crate::python::{PythonGameEvents, PythonScripting};
+use crate::python::{PythonGameEvents, PythonPermissionLevels, PythonScripting};
 
 pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
     console: ConsoleCallbacks {
@@ -279,6 +281,36 @@ fn initialize_scripting() -> Result<(), PythonInitializationError> {
 #[cfg(test)]
 pub(crate) fn replace_scripting(scripting: impl Scripting + 'static) -> Reset<dyn Scripting> {
     SCRIPTING.replace(Arc::new(scripting))
+}
+
+static NATIVE_COMMANDS: LazyLock<Port<dyn Commands>> =
+    LazyLock::new(|| Port::new(Arc::new(CommandRegistry::default())));
+
+/// The commands that are registered without Python.
+pub(crate) fn commands() -> Arc<dyn Commands> {
+    NATIVE_COMMANDS.get()
+}
+
+/// Puts `commands` in place of the registry until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_commands(commands: impl Commands + 'static) -> Reset<dyn Commands> {
+    NATIVE_COMMANDS.replace(Arc::new(commands))
+}
+
+static PERMISSION_LEVELS: LazyLock<Port<dyn PermissionLevels>> =
+    LazyLock::new(|| Port::new(Arc::new(PythonPermissionLevels)));
+
+/// The permission levels of the players; the database of the plugins unless a test replaced it.
+pub(crate) fn permission_levels() -> Arc<dyn PermissionLevels> {
+    PERMISSION_LEVELS.get()
+}
+
+/// Puts `levels` in place of the database until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_permission_levels(
+    levels: impl PermissionLevels + 'static,
+) -> Reset<dyn PermissionLevels> {
+    PERMISSION_LEVELS.replace(Arc::new(levels))
 }
 
 static ENTITIES: LazyLock<Port<dyn Entities>> =

@@ -8,6 +8,11 @@ use core::fmt;
 
 pub(crate) mod client_commands;
 pub(crate) mod command_line;
+#[allow(
+    dead_code,
+    reason = "the plugin crate that registers commands without Python follows"
+)]
+pub(crate) mod commands;
 pub(crate) mod configstring;
 pub(crate) mod console;
 pub(crate) mod cvar;
@@ -15,6 +20,7 @@ pub(crate) mod entities;
 pub(crate) mod entity_control;
 pub(crate) mod game_events;
 pub(crate) mod level;
+pub(crate) mod permission_levels;
 pub(crate) mod player_control;
 pub(crate) mod players;
 pub(crate) mod scripting;
