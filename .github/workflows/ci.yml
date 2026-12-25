@@ -464,7 +464,7 @@ jobs:
 
   # Neither PyPI nor the release wait for this job: GitHub often has no macOS runner free, and gives up after 15 minutes.
   # attach-macos adds the assets to the release afterwards, a rerun of the failed jobs is enough for that.
-  # The Intel runner is a second chance for a runner; it builds the same Apple silicon tools by cross-compiling.
+  # The Intel runners are further chances for a runner; they build the same Apple silicon tools by cross-compiling.
   build-macos:
     name: build macOS
     needs: [ plan ]
@@ -474,7 +474,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ macos-latest, macos-15-intel ]
+        os: [ macos-latest, macos-15-intel, macos-26-intel ]
     steps:
       - name: Checkout sources
         uses: actions/checkout@v7
