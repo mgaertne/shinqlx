@@ -273,11 +273,14 @@ pub enum CommandError {
     NoName,
     /// A command with this name and this handler is registered already.
     AlreadyRegistered(String),
+    /// The server could not register the command, for example because it is not ready.
+    Failed,
 }
 
 impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Failed => f.write_str("the server could not register the command"),
             Self::NoName => f.write_str("a command needs at least one name"),
             Self::AlreadyRegistered(name) => {
                 write!(f, "the command '{name}' is registered already")

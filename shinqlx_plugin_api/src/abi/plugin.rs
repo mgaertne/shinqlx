@@ -1,0 +1,481 @@
+//! The side of the library: it turns a [`Plugin`] into a [`PluginTable`] and the table of the server
+//! into a [`Host`].
+
+use alloc::sync::Arc;
+use core::any::Any;
+use core::ffi::c_void;
+use core::panic::AssertUnwindSafe;
+use core::slice;
+use std::panic;
+
+use super::{
+    ABI_VERSION, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord, ConnectRecord,
+    DamageRecord, DeathRecord, DisconnectRecord, HandlerRecord, HostTable, NONE, PANICKED,
+    PlayerSink, PluginTable, SpecRecord, Text, TextSink, UNAVAILABLE, VERSION_MISMATCH,
+    cause_from_code, channel_code, channel_from_code, death_kind_from_code, kind_from_code, level,
+    outcome_code, priority_code, scope_from_code, start_from_code,
+};
+use crate::command::{
+    Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec,
+};
+use crate::host::{Host, HostError};
+use crate::plugin::{
+    ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
+    NewGameEvent, Plugin,
+};
+use crate::types::{ClientId, PlayerInfo};
+
+/// The server as a library sees it, a [`Host`] that calls the table of the server.
+#[derive(Debug, Clone, Copy)]
+pub struct RemoteHost {
+    table: &'static HostTable,
+}
+
+impl RemoteHost {
+    /// The host behind the table, which has to live as long as the process.
+    #[must_use]
+    pub fn new(table: &'static HostTable) -> Self {
+        Self { table }
+    }
+
+    fn log(self, level: i32, text: &str) {
+        (self.table.log)(self.table.context, level, Text::new(text));
+    }
+}
+
+fn done(code: i32) -> Result<(), HostError> {
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(HostError::EngineUnavailable)
+    }
+}
+
+impl Host for RemoteHost {
+    fn cvar(&self, name: &str) -> Result<Option<String>, HostError> {
+        let mut value = String::new();
+        let code = (self.table.cvar)(
+            self.table.context,
+            Text::new(name),
+            TextSink::appending_to(&mut value),
+        );
+        match code {
+            0 => Ok(Some(value)),
+            NONE => Ok(None),
+            _ => Err(HostError::EngineUnavailable),
+        }
+    }
+
+    fn set_cvar(&self, name: &str, value: &str) -> Result<(), HostError> {
+        done((self.table.set_cvar)(
+            self.table.context,
+            Text::new(name),
+            Text::new(value),
+        ))
+    }
+
+    fn execute(&self, command: &str) -> Result<(), HostError> {
+        done((self.table.execute)(self.table.context, Text::new(command)))
+    }
+
+    fn print(&self, text: &str) -> Result<(), HostError> {
+        done((self.table.print)(self.table.context, Text::new(text)))
+    }
+
+    fn broadcast(&self, command: &str) -> Result<(), HostError> {
+        done((self.table.broadcast)(
+            self.table.context,
+            Text::new(command),
+        ))
+    }
+
+    fn player(&self, client_id: ClientId) -> Option<PlayerInfo> {
+        let mut found = Vec::new();
+        let code = (self.table.player)(
+            self.table.context,
+            client_id.get(),
+            PlayerSink::collecting_in(&mut found),
+        );
+        if code == 0 { found.pop() } else { None }
+    }
+
+    fn players(&self) -> Vec<PlayerInfo> {
+        let mut found = Vec::new();
+        let _ = (self.table.players)(self.table.context, PlayerSink::collecting_in(&mut found));
+        found
+    }
+
+    fn register_command(
+        &self,
+        spec: CommandSpec,
+        handler: Arc<dyn CommandHandler>,
+    ) -> Result<CommandId, CommandError> {
+        let names = spec
+            .names
+            .iter()
+            .map(|name| Text::new(name))
+            .collect::<Vec<_>>();
+        let channels = spec
+            .channels
+            .iter()
+            .copied()
+            .map(channel_code)
+            .collect::<Vec<_>>();
+        let excluded = spec
+            .exclude_channels
+            .iter()
+            .copied()
+            .map(channel_code)
+            .collect::<Vec<_>>();
+        let record = SpecRecord {
+            names: names.as_ptr(),
+            name_count: names.len(),
+            permission: spec.permission,
+            channels: channels.as_ptr(),
+            channel_count: channels.len(),
+            exclude_channels: excluded.as_ptr(),
+            exclude_channel_count: excluded.len(),
+            client_cmd_pass: spec.client_cmd_pass,
+            client_cmd_perm: spec.client_cmd_perm,
+            prefix: spec.prefix,
+            usage: Text::new(&spec.usage),
+            priority: priority_code(spec.priority),
+        };
+        let slot = Box::into_raw(Box::new(HandlerSlot {
+            handler,
+            host: *self,
+        }));
+        let handler_record = HandlerRecord {
+            data: slot.cast(),
+            run: run_handler,
+            release: release_handler,
+        };
+        let mut id = 0_u64;
+        let mut taken = String::new();
+
+        let code = (self.table.register_command)(
+            self.table.context,
+            &raw const record,
+            handler_record,
+            &raw mut id,
+            TextSink::appending_to(&mut taken),
+        );
+        match code {
+            0 => Ok(CommandId::new(id)),
+            COMMAND_NO_NAME => Err(CommandError::NoName),
+            COMMAND_REGISTERED => Err(CommandError::AlreadyRegistered(taken)),
+            _ => Err(CommandError::Failed),
+        }
+    }
+
+    fn unregister_command(&self, id: CommandId) -> bool {
+        (self.table.unregister_command)(self.table.context, id.get()) == 0
+    }
+}
+
+struct HandlerSlot {
+    handler: Arc<dyn CommandHandler>,
+    host: RemoteHost,
+}
+
+extern "C" fn run_handler(data: *mut c_void, call: *const CallRecord) -> i32 {
+    // SAFETY: `data` is the slot that `register_command` made, which lives until `release_handler`.
+    let Some(slot) = (unsafe { data.cast::<HandlerSlot>().as_ref() }) else {
+        return PANICKED;
+    };
+    // SAFETY: the server passes a record that is valid for this call.
+    let Some(call) = (unsafe { call.as_ref() }) else {
+        return PANICKED;
+    };
+    let run = || {
+        let words = if call.words.is_null() {
+            Vec::new()
+        } else {
+            // SAFETY: the server passes `word_count` texts that are valid for this call.
+            unsafe { slice::from_raw_parts(call.words, call.word_count) }
+                .iter()
+                // SAFETY: each word is valid for this call.
+                .map(|word| unsafe { word.as_str() })
+                .collect()
+        };
+        let reply = |message: &str| (call.reply)(call.reply_context, Text::new(message));
+        let context = CommandContext::new(
+            ClientId::new(call.caller),
+            channel_from_code(call.channel).unwrap_or(Channel::Chat),
+            words,
+            &slot.host,
+            &reply,
+        );
+        outcome_code(slot.handler.run(&context))
+    };
+    panic::catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|payload| {
+        slot.host.log(
+            level::ERROR,
+            &format!("A command panicked: {}", panic_message(payload.as_ref())),
+        );
+        PANICKED
+    })
+}
+
+extern "C" fn release_handler(data: *mut c_void) {
+    // SAFETY: `data` is the slot that `register_command` made, and the server releases it once.
+    let slot = unsafe { Box::from_raw(data.cast::<HandlerSlot>()) };
+    let _ = panic::catch_unwind(AssertUnwindSafe(|| drop(slot)));
+}
+
+fn panic_message(payload: &(dyn Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|message| (*message).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "without a message".to_owned())
+}
+
+struct Slot {
+    plugin: Arc<dyn Plugin>,
+    host: RemoteHost,
+}
+
+/// Hands the plugin that `build` makes to the server: the code behind the entry point of a library.
+///
+/// Returns `0` if the table is filled, [`VERSION_MISMATCH`] if the server speaks another version of
+/// the interface, [`UNAVAILABLE`] for a table that is not there and [`PANICKED`] if `build` panics.
+///
+/// # Safety
+///
+/// `host` must point to a table that stays valid and unchanged as long as the process lives, and
+/// `out` must be valid for a write of a [`PluginTable`].
+pub unsafe fn entry(
+    host: *const HostTable,
+    out: *mut PluginTable,
+    build: impl FnOnce() -> Arc<dyn Plugin>,
+) -> i32 {
+    // SAFETY: the caller promises that the table lives as long as the process.
+    let table: Option<&'static HostTable> = unsafe { host.as_ref() };
+    let Some(table) = table else {
+        return UNAVAILABLE;
+    };
+    if table.abi_version != ABI_VERSION {
+        return VERSION_MISMATCH;
+    }
+    let host = RemoteHost::new(table);
+    match panic::catch_unwind(AssertUnwindSafe(build)) {
+        Ok(plugin) => {
+            let state = Box::into_raw(Box::new(Slot { plugin, host }));
+            let plugin_table = PluginTable {
+                abi_version: ABI_VERSION,
+                state: state.cast(),
+                name,
+                init,
+                chat,
+                client_connect,
+                client_disconnect,
+                new_game,
+                damage,
+                death,
+                kill,
+                release,
+            };
+            // SAFETY: the caller promises that `out` is valid for a write.
+            unsafe { out.write(plugin_table) };
+            0
+        }
+        Err(payload) => {
+            host.log(
+                level::ERROR,
+                &format!(
+                    "The plugin could not be made: {}",
+                    panic_message(payload.as_ref())
+                ),
+            );
+            PANICKED
+        }
+    }
+}
+
+fn guarded(state: *mut c_void, event: &str, run: impl FnOnce(&Slot) -> i32) -> i32 {
+    // SAFETY: `state` is the slot that `entry` made, which lives until `release`.
+    let Some(slot) = (unsafe { state.cast::<Slot>().as_ref() }) else {
+        return PANICKED;
+    };
+    panic::catch_unwind(AssertUnwindSafe(|| run(slot))).unwrap_or_else(|payload| {
+        slot.host.log(
+            level::ERROR,
+            &format!(
+                "Panic at the event {event}: {}",
+                panic_message(payload.as_ref())
+            ),
+        );
+        PANICKED
+    })
+}
+
+extern "C" fn name(state: *mut c_void, out: TextSink) -> i32 {
+    guarded(state, "name", |slot| {
+        out.push(slot.plugin.name());
+        0
+    })
+}
+
+extern "C" fn init(state: *mut c_void) -> i32 {
+    guarded(state, "init", |slot| {
+        slot.plugin.init(&slot.host);
+        0
+    })
+}
+
+extern "C" fn chat(state: *mut c_void, record: *const ChatRecord) -> i32 {
+    guarded(state, "chat", |slot| {
+        // SAFETY: the server passes a record that is valid for this call.
+        let Some(record) = (unsafe { record.as_ref() }) else {
+            return PANICKED;
+        };
+        // SAFETY: the message is valid for this call.
+        let message = unsafe { record.message.as_str() };
+        let event = ChatEvent::new(
+            ClientId::new(record.client_id),
+            scope_from_code(record.scope),
+            message,
+        );
+        match slot.plugin.chat(&slot.host, &event) {
+            ChatVerdict::Allow => 0,
+            ChatVerdict::Block => 1,
+        }
+    })
+}
+
+extern "C" fn client_connect(
+    state: *mut c_void,
+    record: *const ConnectRecord,
+    reason: TextSink,
+) -> i32 {
+    guarded(state, "client_connect", |slot| {
+        // SAFETY: the server passes a record that is valid for this call.
+        let Some(record) = (unsafe { record.as_ref() }) else {
+            return PANICKED;
+        };
+        let event = ConnectEvent::new(ClientId::new(record.client_id), kind_from_code(record.kind));
+        match slot.plugin.client_connect(&slot.host, &event) {
+            ConnectVerdict::Allow => 0,
+            ConnectVerdict::Reject(text) => {
+                reason.push(&text);
+                1
+            }
+        }
+    })
+}
+
+extern "C" fn client_disconnect(state: *mut c_void, record: *const DisconnectRecord) -> i32 {
+    guarded(state, "client_disconnect", |slot| {
+        // SAFETY: the server passes a record that is valid for this call.
+        let Some(record) = (unsafe { record.as_ref() }) else {
+            return PANICKED;
+        };
+        // SAFETY: the reason is valid for this call.
+        let reason = unsafe { record.reason.as_str() };
+        let event = DisconnectEvent::new(ClientId::new(record.client_id), reason);
+        slot.plugin.client_disconnect(&slot.host, &event);
+        0
+    })
+}
+
+extern "C" fn new_game(state: *mut c_void, start: i32) -> i32 {
+    guarded(state, "new_game", |slot| {
+        slot.plugin
+            .new_game(&slot.host, &NewGameEvent::new(start_from_code(start)));
+        0
+    })
+}
+
+extern "C" fn damage(state: *mut c_void, record: *const DamageRecord) -> i32 {
+    guarded(state, "damage", |slot| {
+        // SAFETY: the server passes a record that is valid for this call.
+        let Some(record) = (unsafe { record.as_ref() }) else {
+            return PANICKED;
+        };
+        let event = DamageEvent::new(
+            ClientId::new(record.target),
+            record.has_attacker.then(|| ClientId::new(record.attacker)),
+            record.amount,
+            record.flags,
+            cause_from_code(record.cause),
+        );
+        slot.plugin.damage(&slot.host, &event);
+        0
+    })
+}
+
+fn death_event(record: &DeathRecord) -> DeathEvent<'_> {
+    DeathEvent::new(
+        ClientId::new(record.victim),
+        record.has_killer.then(|| ClientId::new(record.killer)),
+        // SAFETY: the cause is valid as long as the record is.
+        unsafe { record.cause.as_str() },
+        death_kind_from_code(record.kind),
+    )
+}
+
+extern "C" fn death(state: *mut c_void, record: *const DeathRecord) -> i32 {
+    guarded(state, "death", |slot| {
+        // SAFETY: the server passes a record that is valid for this call.
+        let Some(record) = (unsafe { record.as_ref() }) else {
+            return PANICKED;
+        };
+        slot.plugin.death(&slot.host, &death_event(record));
+        0
+    })
+}
+
+extern "C" fn kill(state: *mut c_void, record: *const DeathRecord) -> i32 {
+    guarded(state, "kill", |slot| {
+        // SAFETY: the server passes a record that is valid for this call.
+        let Some(record) = (unsafe { record.as_ref() }) else {
+            return PANICKED;
+        };
+        slot.plugin.kill(&slot.host, &death_event(record));
+        0
+    })
+}
+
+extern "C" fn release(state: *mut c_void) {
+    if state.is_null() {
+        return;
+    }
+    // SAFETY: `state` is the slot that `entry` made, and the server releases it once.
+    let slot = unsafe { Box::from_raw(state.cast::<Slot>()) };
+    let _ = panic::catch_unwind(AssertUnwindSafe(|| drop(slot)));
+}
+
+/// Exports a plugin from a library, as the entry point that the server looks up.
+///
+/// The expression builds the plugin, once, when the server loads the library:
+///
+/// ```ignore
+/// shinqlx_plugin_api::export_plugin!(WordFilter::default());
+/// ```
+///
+/// The library has to be built as a `cdylib` and depends on `shinqlx_plugin_api` only.
+#[macro_export]
+macro_rules! export_plugin {
+    ($build:expr) => {
+        /// The entry point of the library: hands the plugin to the server.
+        ///
+        /// # Safety
+        ///
+        /// Only the server calls it, with its table of functions and a place for the table of the
+        /// plugin.
+        #[unsafe(no_mangle)]
+        pub unsafe extern "C" fn shinqlx_plugin_entry(
+            host: *const $crate::abi::HostTable,
+            out: *mut $crate::abi::PluginTable,
+        ) -> i32 {
+            // SAFETY: the server passes a table that lives as long as the process, and a place for
+            // the table of the plugin.
+            unsafe {
+                $crate::abi::plugin::entry(host, out, || {
+                    ::std::sync::Arc::new($build) as ::std::sync::Arc<dyn $crate::Plugin>
+                })
+            }
+        }
+    };
+}

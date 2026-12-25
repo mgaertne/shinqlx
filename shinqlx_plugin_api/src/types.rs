@@ -131,6 +131,46 @@ pub enum MeansOfDeath {
     RailgunHeadshot,
 }
 
+impl MeansOfDeath {
+    /// All the causes, in the order of the numbers that the game gives them.
+    pub const ALL: [Self; 34] = [
+        Self::Unknown,
+        Self::Shotgun,
+        Self::Gauntlet,
+        Self::Machinegun,
+        Self::Grenade,
+        Self::GrenadeSplash,
+        Self::Rocket,
+        Self::RocketSplash,
+        Self::Plasma,
+        Self::PlasmaSplash,
+        Self::Railgun,
+        Self::Lightning,
+        Self::Bfg,
+        Self::BfgSplash,
+        Self::Water,
+        Self::Slime,
+        Self::Lava,
+        Self::Crush,
+        Self::Telefrag,
+        Self::Falling,
+        Self::Suicide,
+        Self::TargetLaser,
+        Self::TriggerHurt,
+        Self::Nail,
+        Self::Chaingun,
+        Self::ProximityMine,
+        Self::Kamikaze,
+        Self::Juiced,
+        Self::Grapple,
+        Self::SwitchTeams,
+        Self::Thaw,
+        Self::LightningDischarge,
+        Self::Hmg,
+        Self::RailgunHeadshot,
+    ];
+}
+
 /// What the server knows about a player.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]

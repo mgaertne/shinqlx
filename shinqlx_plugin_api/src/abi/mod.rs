@@ -1,0 +1,681 @@
+//! The binary interface between the server and a plugin that is loaded from a library.
+//!
+//! A library has its own copy of the standard library and its own allocator, so no Rust type and no
+//! owned memory may cross the border. Everything that does is plain data: numbers, texts as a pointer
+//! and a length that are valid for the one call that gets them, and function pointers. Whoever
+//! returns a text hands it to a [`TextSink`] of the caller, which copies it into memory of its own.
+//!
+//! Plugin authors do not use this module directly: [`export_plugin!`](crate::export_plugin) builds
+//! the entry point of a library, and the server loads it with [`host::connect`].
+
+use core::ffi::c_void;
+use core::slice;
+
+use crate::command::{Channel, Priority};
+use crate::plugin::{ClientKind, DeathKind, GameStart};
+use crate::types::{ChatScope, MeansOfDeath, Team};
+
+pub mod host;
+pub mod plugin;
+
+/// The version of the interface. A library that was built for another version is not loaded.
+pub const ABI_VERSION: u32 = 1;
+
+/// The name of the function that a library exports to hand its plugin to the server.
+pub const ENTRY_SYMBOL: &str = "shinqlx_plugin_entry";
+
+/// The call asked for something that does not exist, for example a cvar that is not set.
+pub const NONE: i32 = 1;
+/// The engine is not available, so nothing was read or done.
+pub const UNAVAILABLE: i32 = -1;
+/// The plugin panicked in the call.
+pub const PANICKED: i32 = -2;
+/// The entry point of a library refuses a table of another version of the interface.
+pub const VERSION_MISMATCH: i32 = 2;
+
+/// The levels of a log line, as the numbers that cross the border.
+pub mod level {
+    /// A failure.
+    pub const ERROR: i32 = 0;
+    /// Something that is wrong, but the server goes on.
+    pub const WARN: i32 = 1;
+    /// Something that is good to know.
+    pub const INFO: i32 = 2;
+    /// Something for the one who looks for a problem.
+    pub const DEBUG: i32 = 3;
+}
+
+/// A text that is borrowed for the duration of one call.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct Text {
+    ptr: *const u8,
+    len: usize,
+}
+
+impl Text {
+    /// Borrows the text.
+    #[must_use]
+    pub fn new(text: &str) -> Self {
+        Self {
+            ptr: text.as_ptr(),
+            len: text.len(),
+        }
+    }
+
+    /// The text, or an empty one if it is not valid UTF-8.
+    ///
+    /// # Safety
+    ///
+    /// The pointer and the length must describe memory that is valid for `'a`, as when the text was
+    /// made with [`Text::new`] from a `&'a str` or received in a call that is still running.
+    #[must_use]
+    pub unsafe fn as_str<'a>(self) -> &'a str {
+        if self.ptr.is_null() {
+            return "";
+        }
+        // SAFETY: the caller promises that the memory is valid for `'a`.
+        let bytes = unsafe { slice::from_raw_parts(self.ptr, self.len) };
+        str::from_utf8(bytes).unwrap_or("")
+    }
+}
+
+/// Where a call puts a text it returns: the caller copies it into memory of its own.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct TextSink {
+    data: *mut c_void,
+    push: extern "C" fn(*mut c_void, Text),
+}
+
+impl TextSink {
+    /// A sink that appends to the string, for as long as the borrow lasts.
+    pub fn appending_to(out: &mut String) -> Self {
+        extern "C" fn push(data: *mut c_void, text: Text) {
+            // SAFETY: `data` comes from `appending_to` and the string outlives the call.
+            let out = unsafe { &mut *data.cast::<String>() };
+            // SAFETY: the text is valid during the call that pushes it.
+            out.push_str(unsafe { text.as_str() });
+        }
+        Self {
+            data: core::ptr::from_mut(out).cast(),
+            push,
+        }
+    }
+
+    /// Hands the text to the caller.
+    pub fn push(self, text: &str) {
+        (self.push)(self.data, Text::new(text));
+    }
+}
+
+/// A player as it crosses the border.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct PlayerRecord {
+    /// The slot of the player.
+    pub client_id: i32,
+    /// The Steam ID of the player.
+    pub steam_id: u64,
+    /// The team, as [`team_code`] numbers it.
+    pub team: i32,
+    /// The name with its color codes.
+    pub name: Text,
+}
+
+/// Where a call puts the players it returns.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct PlayerSink {
+    data: *mut c_void,
+    push: extern "C" fn(*mut c_void, *const PlayerRecord),
+}
+
+impl PlayerSink {
+    /// A sink that collects the players, for as long as the borrow lasts.
+    pub fn collecting_in(out: &mut Vec<crate::types::PlayerInfo>) -> Self {
+        extern "C" fn push(data: *mut c_void, record: *const PlayerRecord) {
+            // SAFETY: `data` comes from `collecting_in` and the vector outlives the call.
+            let out = unsafe { &mut *data.cast::<Vec<crate::types::PlayerInfo>>() };
+            // SAFETY: the record is valid during the call that pushes it.
+            let Some(record) = (unsafe { record.as_ref() }) else {
+                return;
+            };
+            out.push(crate::types::PlayerInfo::new(
+                crate::types::ClientId::new(record.client_id),
+                // SAFETY: the name is valid during the call that pushes it.
+                unsafe { record.name.as_str() },
+                record.steam_id,
+                team_from_code(record.team),
+            ));
+        }
+        Self {
+            data: core::ptr::from_mut(out).cast(),
+            push,
+        }
+    }
+
+    /// Hands the player to the caller.
+    pub fn push(self, record: &PlayerRecord) {
+        (self.push)(self.data, record);
+    }
+}
+
+/// What a command is called and where it runs, as it crosses the border.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct SpecRecord {
+    /// The name of the command and its aliases.
+    pub names: *const Text,
+    /// How many names there are.
+    pub name_count: usize,
+    /// The permission level a player needs.
+    pub permission: i32,
+    /// The channels the command runs in, as [`channel_code`] numbers them.
+    pub channels: *const i32,
+    /// How many channels there are.
+    pub channel_count: usize,
+    /// The channels the command does not run in.
+    pub exclude_channels: *const i32,
+    /// How many excluded channels there are.
+    pub exclude_channel_count: usize,
+    /// Whether a client command goes on to the game afterwards.
+    pub client_cmd_pass: bool,
+    /// The permission level a player needs to run it as a client command.
+    pub client_cmd_perm: i32,
+    /// Whether the name needs the command prefix.
+    pub prefix: bool,
+    /// The usage that is shown when the command answers with the outcome usage.
+    pub usage: Text,
+    /// The priority, as [`priority_code`] numbers it.
+    pub priority: i32,
+}
+
+/// The code of a command and what belongs to it: the server calls `run` and `release`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct HandlerRecord {
+    /// What `run` and `release` get as their first argument.
+    pub data: *mut c_void,
+    /// Runs the command and returns the outcome as [`outcome_code`] numbers it, or [`PANICKED`].
+    pub run: extern "C" fn(*mut c_void, *const CallRecord) -> i32,
+    /// Frees `data`. Called once, when the server no longer needs the command.
+    pub release: extern "C" fn(*mut c_void),
+}
+
+/// What a command handler gets to know about a call.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct CallRecord {
+    /// The client that ran the command.
+    pub caller: i32,
+    /// Where it was typed, as [`channel_code`] numbers it.
+    pub channel: i32,
+    /// The words of the message, the name of the command first.
+    pub words: *const Text,
+    /// How many words there are.
+    pub word_count: usize,
+    /// What `reply` gets as its first argument.
+    pub reply_context: *const c_void,
+    /// Answers in the channel the command was typed in.
+    pub reply: extern "C" fn(*const c_void, Text),
+}
+
+/// The server as the library sees it: function pointers that all get `context` first.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct HostTable {
+    /// Must be [`ABI_VERSION`].
+    pub abi_version: u32,
+    /// What every function gets as its first argument.
+    pub context: *const c_void,
+    /// Writes a line to the log, at a [`level`].
+    pub log: extern "C" fn(*const c_void, i32, Text),
+    /// Reads a cvar: `0` and the value in the sink, [`NONE`] if there is no such cvar.
+    pub cvar: extern "C" fn(*const c_void, Text, TextSink) -> i32,
+    /// Sets a cvar.
+    pub set_cvar: extern "C" fn(*const c_void, Text, Text) -> i32,
+    /// Runs a command in the console of the server.
+    pub execute: extern "C" fn(*const c_void, Text) -> i32,
+    /// Prints a text on the console of the server.
+    pub print: extern "C" fn(*const c_void, Text) -> i32,
+    /// Sends a server command to every client.
+    pub broadcast: extern "C" fn(*const c_void, Text) -> i32,
+    /// Reads one player: `0` and the player in the sink, [`NONE`] if the slot is free.
+    pub player: extern "C" fn(*const c_void, i32, PlayerSink) -> i32,
+    /// Reads all the players.
+    pub players: extern "C" fn(*const c_void, PlayerSink) -> i32,
+    /// Registers a command: `0` and its id, [`COMMAND_NO_NAME`] or [`COMMAND_REGISTERED`] with the
+    /// name in the sink. The server owns the handler from the call on, whatever the result is.
+    pub register_command:
+        extern "C" fn(*const c_void, *const SpecRecord, HandlerRecord, *mut u64, TextSink) -> i32,
+    /// Removes a command: `0` if it was removed, [`NONE`] if there is none with that id.
+    pub unregister_command: extern "C" fn(*const c_void, u64) -> i32,
+}
+
+// SAFETY: the table holds a context that the server made for use from any thread, and plain
+// function pointers.
+unsafe impl Send for HostTable {}
+// SAFETY: see above, nothing in the table changes after it is made.
+unsafe impl Sync for HostTable {}
+
+/// The command has no name.
+pub const COMMAND_NO_NAME: i32 = 2;
+/// The command is registered already, the sink has the name.
+pub const COMMAND_REGISTERED: i32 = 3;
+
+/// A chat message as it crosses the border.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct ChatRecord {
+    /// The slot of the player.
+    pub client_id: i32,
+    /// Who it is meant for, as [`scope_code`] numbers it.
+    pub scope: i32,
+    /// The message.
+    pub message: Text,
+}
+
+/// A client that wants to connect, as it crosses the border.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct ConnectRecord {
+    /// The slot of the client.
+    pub client_id: i32,
+    /// Human or bot, as [`kind_code`] numbers it.
+    pub kind: i32,
+}
+
+/// A client that left, as it crosses the border.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct DisconnectRecord {
+    /// The slot of the client.
+    pub client_id: i32,
+    /// Why the client left.
+    pub reason: Text,
+}
+
+/// A hit, as it crosses the border.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct DamageRecord {
+    /// The player who was hurt.
+    pub target: i32,
+    /// Whether `attacker` is set.
+    pub has_attacker: bool,
+    /// The player who did it.
+    pub attacker: i32,
+    /// The damage.
+    pub amount: i32,
+    /// The damage flags of the game.
+    pub flags: i32,
+    /// What did it, as [`cause_code`] numbers it.
+    pub cause: i32,
+}
+
+/// A death, as it crosses the border.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct DeathRecord {
+    /// The player who died.
+    pub victim: i32,
+    /// Whether `killer` is set.
+    pub has_killer: bool,
+    /// The player who killed them.
+    pub killer: i32,
+    /// What killed them, in the words of the stats.
+    pub cause: Text,
+    /// How they died, as [`death_kind_code`] numbers it.
+    pub kind: i32,
+}
+
+/// What a plugin is for the server: function pointers that all get `state` first.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct PluginTable {
+    /// Must be [`ABI_VERSION`].
+    pub abi_version: u32,
+    /// What every function gets as its first argument.
+    pub state: *mut c_void,
+    /// Puts the name of the plugin into the sink.
+    pub name: extern "C" fn(*mut c_void, TextSink) -> i32,
+    /// The plugin starts.
+    pub init: extern "C" fn(*mut c_void) -> i32,
+    /// A chat message: `0` lets it go on, `1` blocks it.
+    pub chat: extern "C" fn(*mut c_void, *const ChatRecord) -> i32,
+    /// A client connects: `0` lets it in, `1` turns it away with the reason in the sink.
+    pub client_connect: extern "C" fn(*mut c_void, *const ConnectRecord, TextSink) -> i32,
+    /// A client left.
+    pub client_disconnect: extern "C" fn(*mut c_void, *const DisconnectRecord) -> i32,
+    /// A game starts, `1` if the map restarts.
+    pub new_game: extern "C" fn(*mut c_void, i32) -> i32,
+    /// A player was hurt.
+    pub damage: extern "C" fn(*mut c_void, *const DamageRecord) -> i32,
+    /// A player died.
+    pub death: extern "C" fn(*mut c_void, *const DeathRecord) -> i32,
+    /// A player killed another one.
+    pub kill: extern "C" fn(*mut c_void, *const DeathRecord) -> i32,
+    /// Frees `state`. Called once.
+    pub release: extern "C" fn(*mut c_void),
+}
+
+// SAFETY: the state belongs to a plugin, which is `Send` and `Sync`.
+unsafe impl Send for PluginTable {}
+// SAFETY: see above.
+unsafe impl Sync for PluginTable {}
+
+/// The numbers of the teams.
+#[must_use]
+pub fn team_code(team: Team) -> i32 {
+    match team {
+        Team::Free => 0,
+        Team::Red => 1,
+        Team::Blue => 2,
+        Team::Spectator => 3,
+    }
+}
+
+/// The team of a number, the free team for one that is unknown.
+#[must_use]
+pub fn team_from_code(code: i32) -> Team {
+    match code {
+        1 => Team::Red,
+        2 => Team::Blue,
+        3 => Team::Spectator,
+        _ => Team::Free,
+    }
+}
+
+const CHANNELS: [Channel; 8] = [
+    Channel::Chat,
+    Channel::RedTeamChat,
+    Channel::BlueTeamChat,
+    Channel::FreeChat,
+    Channel::SpectatorChat,
+    Channel::Tell,
+    Channel::Console,
+    Channel::ClientCommand,
+];
+
+/// The numbers of the channels.
+#[must_use]
+pub fn channel_code(channel: Channel) -> i32 {
+    let position = CHANNELS.iter().position(|known| *known == channel);
+    position.map_or(0, |index| i32::try_from(index).unwrap_or(0))
+}
+
+/// The channel of a number, `None` for one that is unknown.
+#[must_use]
+pub fn channel_from_code(code: i32) -> Option<Channel> {
+    usize::try_from(code)
+        .ok()
+        .and_then(|index| CHANNELS.get(index))
+        .copied()
+}
+
+const PRIORITIES: [Priority; 5] = [
+    Priority::Highest,
+    Priority::High,
+    Priority::Normal,
+    Priority::Low,
+    Priority::Lowest,
+];
+
+/// The numbers of the priorities.
+#[must_use]
+pub fn priority_code(priority: Priority) -> i32 {
+    let position = PRIORITIES.iter().position(|known| *known == priority);
+    position.map_or(2, |index| i32::try_from(index).unwrap_or(2))
+}
+
+/// The priority of a number, the normal one for a number that is unknown.
+#[must_use]
+pub fn priority_from_code(code: i32) -> Priority {
+    usize::try_from(code)
+        .ok()
+        .and_then(|index| PRIORITIES.get(index))
+        .copied()
+        .unwrap_or_default()
+}
+
+/// The numbers of the outcomes of a command.
+#[must_use]
+pub fn outcome_code(outcome: crate::command::CommandOutcome) -> i32 {
+    use crate::command::CommandOutcome;
+
+    match outcome {
+        CommandOutcome::Done => 0,
+        CommandOutcome::Stop => 1,
+        CommandOutcome::StopAll => 2,
+        CommandOutcome::StopEvent => 3,
+        CommandOutcome::Usage => 4,
+    }
+}
+
+/// The outcome of a number, `None` for one that is unknown.
+#[must_use]
+pub fn outcome_from_code(code: i32) -> Option<crate::command::CommandOutcome> {
+    use crate::command::CommandOutcome;
+
+    match code {
+        0 => Some(CommandOutcome::Done),
+        1 => Some(CommandOutcome::Stop),
+        2 => Some(CommandOutcome::StopAll),
+        3 => Some(CommandOutcome::StopEvent),
+        4 => Some(CommandOutcome::Usage),
+        _ => None,
+    }
+}
+
+/// The numbers of the chat scopes.
+#[must_use]
+pub fn scope_code(scope: ChatScope) -> i32 {
+    match scope {
+        ChatScope::Everybody => 0,
+        ChatScope::Team => 1,
+    }
+}
+
+/// The scope of a number, everybody for one that is unknown.
+#[must_use]
+pub fn scope_from_code(code: i32) -> ChatScope {
+    if code == 1 {
+        ChatScope::Team
+    } else {
+        ChatScope::Everybody
+    }
+}
+
+/// The numbers of the kinds of clients.
+#[must_use]
+pub fn kind_code(kind: ClientKind) -> i32 {
+    match kind {
+        ClientKind::Human => 0,
+        ClientKind::Bot => 1,
+    }
+}
+
+/// The kind of a number, human for one that is unknown.
+#[must_use]
+pub fn kind_from_code(code: i32) -> ClientKind {
+    if code == 1 {
+        ClientKind::Bot
+    } else {
+        ClientKind::Human
+    }
+}
+
+/// The numbers of the starts of a game.
+#[must_use]
+pub fn start_code(start: GameStart) -> i32 {
+    match start {
+        GameStart::NewMap => 0,
+        GameStart::Restart => 1,
+    }
+}
+
+/// The start of a number, a new map for one that is unknown.
+#[must_use]
+pub fn start_from_code(code: i32) -> GameStart {
+    if code == 1 {
+        GameStart::Restart
+    } else {
+        GameStart::NewMap
+    }
+}
+
+/// The numbers of the kinds of death.
+#[must_use]
+pub fn death_kind_code(kind: DeathKind) -> i32 {
+    match kind {
+        DeathKind::Kill => 0,
+        DeathKind::TeamKill => 1,
+        DeathKind::Suicide => 2,
+        DeathKind::World => 3,
+    }
+}
+
+/// The kind of death of a number, a world death for one that is unknown.
+#[must_use]
+pub fn death_kind_from_code(code: i32) -> DeathKind {
+    match code {
+        0 => DeathKind::Kill,
+        1 => DeathKind::TeamKill,
+        2 => DeathKind::Suicide,
+        _ => DeathKind::World,
+    }
+}
+
+/// The numbers of the causes, the position in the list of the causes.
+#[must_use]
+pub fn cause_code(cause: MeansOfDeath) -> i32 {
+    let position = MeansOfDeath::ALL.iter().position(|known| *known == cause);
+    position.map_or(0, |index| i32::try_from(index).unwrap_or(0))
+}
+
+/// The cause of a number, unknown for one that is not in the list.
+#[must_use]
+pub fn cause_from_code(code: i32) -> MeansOfDeath {
+    usize::try_from(code)
+        .ok()
+        .and_then(|index| MeansOfDeath::ALL.get(index))
+        .copied()
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod abi_tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::{
+        CHANNELS, PRIORITIES, Text, TextSink, cause_code, cause_from_code, channel_code,
+        channel_from_code, death_kind_code, death_kind_from_code, kind_code, kind_from_code,
+        outcome_code, outcome_from_code, priority_code, priority_from_code, scope_code,
+        scope_from_code, start_code, start_from_code, team_code, team_from_code,
+    };
+    use crate::command::CommandOutcome;
+    use crate::plugin::{ClientKind, DeathKind, GameStart};
+    use crate::types::{ChatScope, MeansOfDeath, Team};
+
+    #[test]
+    fn a_text_is_read_back_and_an_invalid_one_is_empty() {
+        let text = Text::new("grüße ^1bob");
+        let bytes = [0xff_u8, 0xfe];
+        let invalid = Text {
+            ptr: bytes.as_ptr(),
+            len: bytes.len(),
+        };
+        let null = Text {
+            ptr: core::ptr::null(),
+            len: 4,
+        };
+
+        // SAFETY: the texts borrow memory that lives through the test.
+        unsafe {
+            assert_eq!(text.as_str(), "grüße ^1bob");
+            assert_eq!(invalid.as_str(), "");
+            assert_eq!(null.as_str(), "");
+        }
+    }
+
+    #[test]
+    fn a_sink_appends_what_it_is_given() {
+        let mut out = String::from("a");
+
+        let sink = TextSink::appending_to(&mut out);
+        sink.push("b");
+        sink.push("ç");
+
+        assert_eq!(out, "abç");
+    }
+
+    #[test]
+    fn every_team_survives_the_trip() {
+        for team in [Team::Free, Team::Red, Team::Blue, Team::Spectator] {
+            assert_eq!(team_from_code(team_code(team)), team);
+        }
+        assert_eq!(team_from_code(99), Team::Free);
+    }
+
+    #[test]
+    fn every_channel_and_priority_survives_the_trip() {
+        for channel in CHANNELS {
+            assert_eq!(channel_from_code(channel_code(channel)), Some(channel));
+        }
+        for priority in PRIORITIES {
+            assert_eq!(priority_from_code(priority_code(priority)), priority);
+        }
+        assert_eq!(channel_from_code(-1), None);
+        assert_eq!(channel_from_code(8), None);
+        assert_eq!(priority_from_code(9), crate::command::Priority::Normal);
+    }
+
+    #[rstest]
+    #[case(CommandOutcome::Done)]
+    #[case(CommandOutcome::Stop)]
+    #[case(CommandOutcome::StopAll)]
+    #[case(CommandOutcome::StopEvent)]
+    #[case(CommandOutcome::Usage)]
+    fn every_outcome_survives_the_trip(#[case] outcome: CommandOutcome) {
+        assert_eq!(outcome_from_code(outcome_code(outcome)), Some(outcome));
+    }
+
+    #[test]
+    fn an_unknown_outcome_is_none() {
+        assert_eq!(outcome_from_code(-2), None);
+        assert_eq!(outcome_from_code(5), None);
+    }
+
+    #[test]
+    fn the_small_enums_survive_the_trip() {
+        for scope in [ChatScope::Everybody, ChatScope::Team] {
+            assert_eq!(scope_from_code(scope_code(scope)), scope);
+        }
+        for kind in [ClientKind::Human, ClientKind::Bot] {
+            assert_eq!(kind_from_code(kind_code(kind)), kind);
+        }
+        for start in [GameStart::NewMap, GameStart::Restart] {
+            assert_eq!(start_from_code(start_code(start)), start);
+        }
+        for kind in [
+            DeathKind::Kill,
+            DeathKind::TeamKill,
+            DeathKind::Suicide,
+            DeathKind::World,
+        ] {
+            assert_eq!(death_kind_from_code(death_kind_code(kind)), kind);
+        }
+        assert_eq!(death_kind_from_code(77), DeathKind::World);
+    }
+
+    #[test]
+    fn every_cause_survives_the_trip() {
+        for cause in MeansOfDeath::ALL {
+            assert_eq!(cause_from_code(cause_code(cause)), cause);
+        }
+        assert_eq!(cause_from_code(-1), MeansOfDeath::Unknown);
+        assert_eq!(cause_from_code(999), MeansOfDeath::Unknown);
+    }
+}
