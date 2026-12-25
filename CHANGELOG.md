@@ -22,9 +22,9 @@ Changes since 0.9.3.
 * **PyPI and the GitHub release no longer wait for the macOS jobs.** GitHub often has no free macOS runner and cancels
   the job after 15 minutes. The new job `build macOS` (QL Deck checks, the tools and `QL Deck.app`) runs next to the
   release; `attach-macos` adds its files and the checksums to the release as soon as they exist. After a cancelled
-  macOS job, a rerun of the failed jobs is enough, no new tag. The job also runs on `macos-26-intel`, which has
-  always found a runner so far and cross-compiles the Apple silicon tools; `macos-latest` is optional and does not
-  fail the run.
+  macOS job, a rerun of the failed jobs is enough, no new tag. The job also runs on `macos-15-intel` and
+  `macos-26-intel`, which have always found a runner so far and cross-compile the Apple silicon tools, each with its
+  own cache; `macos-latest` is optional and does not fail the run.
 
 ## 0.9.3 (2026-12-24)
 
