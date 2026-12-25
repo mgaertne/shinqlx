@@ -13,6 +13,7 @@ use parking_lot::RwLock;
 
 use super::cvar::CvarStore;
 use super::permission_levels::PermissionLevels;
+use super::priority::Priority;
 
 /// Where a command was typed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,37 +50,6 @@ impl ChannelKind {
             "client_command" => Some(Self::ClientCommand),
             _ => None,
         }
-    }
-}
-
-/// The order in which the commands are tried, the highest first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Priority {
-    /// Tried first.
-    Highest,
-    /// Tried before the normal commands.
-    High,
-    /// The default.
-    Normal,
-    /// Tried after the normal commands.
-    Low,
-    /// Tried last.
-    Lowest,
-}
-
-impl Priority {
-    /// All priorities in the order in which their commands are tried.
-    pub(crate) const ALL: [Self; 5] = [
-        Self::Highest,
-        Self::High,
-        Self::Normal,
-        Self::Low,
-        Self::Lowest,
-    ];
-
-    /// The priority at the position of the Python priority levels, `None` beyond the lowest.
-    pub(crate) fn from_index(index: usize) -> Option<Self> {
-        Self::ALL.get(index).copied()
     }
 }
 
@@ -493,14 +463,6 @@ mod command_spec_tests {
         #[case] kind: Option<ChannelKind>,
     ) {
         assert_eq!(ChannelKind::from_name(name), kind);
-    }
-
-    #[test]
-    fn the_priorities_follow_the_python_levels() {
-        assert_eq!(Priority::from_index(0), Some(Priority::Highest));
-        assert_eq!(Priority::from_index(2), Some(Priority::Normal));
-        assert_eq!(Priority::from_index(4), Some(Priority::Lowest));
-        assert_eq!(Priority::from_index(5), None);
     }
 
     #[test]

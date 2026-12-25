@@ -7,9 +7,8 @@ use pyo3::types::{PyList, PyTuple};
 use pyo3::{PyTraverseError, PyVisit, intern};
 
 use super::{COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, is_false, log_exception, owner};
-use crate::domain::commands::{
-    Caller, ChannelKind, CommandCall, CommandEntry, CommandEnvironment, Priority,
-};
+use crate::domain::commands::{Caller, ChannelKind, CommandCall, CommandEntry, CommandEnvironment};
+use crate::domain::priority::Priority;
 use crate::python::Plugin;
 use crate::python::events::CommandDispatcherMethods;
 use crate::python::plugin::PluginMethods;
@@ -3026,10 +3025,9 @@ mod native_command_tests {
 
     use super::CommandPriorities;
     use crate::composition;
-    use crate::domain::commands::{
-        CommandContext, CommandOutcome, CommandRegistry, CommandSpec, Priority,
-    };
+    use crate::domain::commands::{CommandContext, CommandOutcome, CommandRegistry, CommandSpec};
     use crate::domain::permission_levels::memory::MemoryPermissionLevels;
+    use crate::domain::priority::Priority;
     use crate::python::events::{
         CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
     };

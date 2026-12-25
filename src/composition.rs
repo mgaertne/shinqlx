@@ -18,11 +18,13 @@ use crate::domain::console::Console;
 use crate::domain::cvar::CvarStore;
 use crate::domain::entities::Entities;
 use crate::domain::entity_control::EntityControl;
+use crate::domain::event_hub::{EventHub, SubscriptionId};
 use crate::domain::game_events::GameEvents;
 use crate::domain::level::Level;
 use crate::domain::permission_levels::PermissionLevels;
 use crate::domain::player_control::PlayerControl;
 use crate::domain::players::Players;
+use crate::domain::priority::Priority;
 use crate::domain::scripting::{PythonInitializationError, Scripting};
 use crate::domain::workshop_mounts::WorkshopMounts;
 #[cfg(test)]
@@ -250,12 +252,41 @@ pub(crate) fn replace_configstrings(
     CONFIGSTRINGS.replace(Arc::new(store))
 }
 
-static GAME_EVENTS: LazyLock<Port<dyn GameEvents>> =
-    LazyLock::new(|| Port::new(Arc::new(PythonGameEvents)));
+static EVENT_HUB: LazyLock<Arc<EventHub>> = LazyLock::new(|| {
+    let hub = Arc::new(EventHub::default());
+    hub.subscribe(Priority::Normal, Arc::new(PythonGameEvents));
+    hub
+});
 
-/// The events of the game; the Python plugins unless a test replaced them.
+static GAME_EVENTS: LazyLock<Port<dyn GameEvents>> =
+    LazyLock::new(|| Port::new(Arc::clone(&*EVENT_HUB) as Arc<dyn GameEvents>));
+
+/// The events of the game: the hub of the subscribers, the Python plugins among them, unless a
+/// test replaced it.
 pub(crate) fn game_events() -> Arc<dyn GameEvents> {
     GAME_EVENTS.get()
+}
+
+/// Lets `subscriber` see the events of the game after the subscribers with a higher priority, and
+/// after the Python plugins when it has the priority `Normal`.
+#[allow(
+    dead_code,
+    reason = "the plugin crate that subscribes without Python follows"
+)]
+pub(crate) fn subscribe_events(
+    priority: Priority,
+    subscriber: Arc<dyn GameEvents>,
+) -> SubscriptionId {
+    EVENT_HUB.subscribe(priority, subscriber)
+}
+
+/// Stops the events for the subscription, `false` if there was none with that id.
+#[allow(
+    dead_code,
+    reason = "the plugin crate that subscribes without Python follows"
+)]
+pub(crate) fn unsubscribe_events(id: SubscriptionId) -> bool {
+    EVENT_HUB.unsubscribe(id)
 }
 
 /// Puts `events` in place of the Python plugins until the returned guard is dropped.
@@ -432,4 +463,43 @@ pub(crate) fn cvars() -> Arc<dyn CvarStore> {
 #[cfg(test)]
 pub(crate) fn replace_cvars(store: impl CvarStore + 'static) -> Reset<dyn CvarStore> {
     CVARS.replace(Arc::new(store))
+}
+
+#[cfg(test)]
+mod event_subscription_tests {
+    use alloc::sync::Arc;
+
+    use pretty_assertions::assert_eq;
+
+    use super::{game_events, subscribe_events, unsubscribe_events};
+    use crate::domain::game_events::memory::{GameEvent, MemoryGameEvents};
+    use crate::domain::priority::Priority;
+    use crate::test_prelude::*;
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_subscriber_sees_the_events_until_it_is_cancelled() {
+        let events = MemoryGameEvents::default();
+        let id = subscribe_events(Priority::Highest, Arc::new(events.clone()));
+
+        game_events().client_loaded(7);
+        assert!(unsubscribe_events(id));
+        game_events().client_loaded(8);
+
+        assert_eq!(events.events(), [GameEvent::ClientLoaded(7)]);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_subscriber_can_drop_a_client_command_of_the_game() {
+        let events = MemoryGameEvents::default().swallowing_client_commands();
+        let id = subscribe_events(Priority::Highest, Arc::new(events));
+
+        let result = game_events().client_command(3, "kill");
+        unsubscribe_events(id);
+
+        assert_eq!(result, None);
+    }
 }

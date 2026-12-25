@@ -5,84 +5,112 @@ use alloc::borrow::Cow;
 #[cfg(feature = "demo-recording")]
 use crate::demo_capture::catalog::RecordingInfo;
 
+/// Who a chat message is meant for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ChatScope {
+    /// Everybody on the server.
+    Everybody,
+    /// The team of the player.
+    Team,
+}
+
 /// Tells the plugins what happens in the game.
 ///
 /// Events that the plugins may veto or change return what the game is to do with the original:
-/// `None` stops the original, `Some` is what goes on instead.
+/// `None` stops the original, `Some` is what goes on instead. Every method has a default that
+/// ignores the event and lets it go on, so a subscriber implements the events it cares about.
+#[allow(
+    unused_variables,
+    reason = "the defaults ignore the events, the names document the arguments"
+)]
 pub(crate) trait GameEvents: Send + Sync {
     /// A command was typed in the console by an administrator.
-    fn rcon(&self, command: &str);
+    fn rcon(&self, command: &str) {}
 
     /// A client sent a command to the server.
-    fn client_command<'a>(&self, client_id: i32, command: &'a str) -> Option<Cow<'a, str>>;
+    fn client_command<'a>(&self, client_id: i32, command: &'a str) -> Option<Cow<'a, str>> {
+        Some(Cow::Borrowed(command))
+    }
 
     /// The server is about to send a command to a client, or to all of them without client id.
-    fn server_command<'a>(&self, client_id: Option<i32>, command: &'a str) -> Option<Cow<'a, str>>;
+    fn server_command<'a>(&self, client_id: Option<i32>, command: &'a str) -> Option<Cow<'a, str>> {
+        Some(Cow::Borrowed(command))
+    }
 
     /// A client finished loading the map.
-    fn client_loaded(&self, client_id: i32);
+    fn client_loaded(&self, client_id: i32) {}
 
     /// The game is about to change a configstring.
-    fn set_configstring<'a>(&self, index: u32, value: &'a str) -> Option<Cow<'a, str>>;
+    fn set_configstring<'a>(&self, index: u32, value: &'a str) -> Option<Cow<'a, str>> {
+        Some(Cow::Borrowed(value))
+    }
 
     /// A client left the server.
-    fn client_disconnect(&self, client_id: i32, reason: &str);
+    fn client_disconnect(&self, client_id: i32, reason: &str) {}
 
     /// The server is about to print the text on its console.
-    fn console_print<'a>(&self, text: &'a str) -> Option<Cow<'a, str>>;
+    fn console_print<'a>(&self, text: &'a str) -> Option<Cow<'a, str>> {
+        Some(Cow::Borrowed(text))
+    }
 
     /// A game starts, `restart` tells a restart of the running map from a new map.
-    fn new_game(&self, restart: bool);
+    fn new_game(&self, restart: bool) {}
 
     /// A server frame starts.
-    fn frame(&self);
+    fn frame(&self) {}
 
     /// A client wants to connect; `Some` is the reason to reject the connection.
-    fn client_connect(&self, client_id: i32, is_bot: bool) -> Option<String>;
+    fn client_connect(&self, client_id: i32, is_bot: bool) -> Option<String> {
+        None
+    }
 
     /// A client spawned.
-    fn client_spawn(&self, client_id: i32);
+    fn client_spawn(&self, client_id: i32) {}
 
     /// A client used a kamikaze.
-    fn kamikaze_use(&self, client_id: i32);
+    fn kamikaze_use(&self, client_id: i32) {}
 
     /// A client fired a weapon.
-    fn weapon_fired(&self, client_id: i32, weapon: i32);
+    fn weapon_fired(&self, client_id: i32, weapon: i32) {}
 
     /// A client got closer to an objective.
-    fn objective(&self, client_id: i32, kind: &str, count: i32);
+    fn objective(&self, client_id: i32, kind: &str, count: i32) {}
 
     /// A client earned a medal, `total` is how many of them the client has now.
-    fn medal(&self, client_id: i32, medal: &str, total: i32);
+    fn medal(&self, client_id: i32, medal: &str, total: i32) {}
 
     /// The stats of the game are ready to be read.
-    fn stats_feed(&self);
+    fn stats_feed(&self) {}
 
     /// The status of a flag changed.
-    fn flag_status(&self, team: i32, status: i32, carrier_id: Option<i32>);
+    fn flag_status(&self, team: i32, status: i32, carrier_id: Option<i32>) {}
 
     /// A cvar changed its value.
-    fn cvar_changed(&self, name: &str, old_value: &str, new_value: &str);
+    fn cvar_changed(&self, name: &str, old_value: &str, new_value: &str) {}
 
     /// A client picked an item up.
-    fn item_pickup(&self, client_id: i32, entity_id: i32, classname: &str);
+    fn item_pickup(&self, client_id: i32, entity_id: i32, classname: &str) {}
 
     /// A client touches an item; `false` keeps the client from picking it up.
-    fn item_touch(&self, client_id: i32, entity_id: i32, classname: &str) -> bool;
+    fn item_touch(&self, client_id: i32, entity_id: i32, classname: &str) -> bool {
+        true
+    }
 
     /// A kamikaze explodes.
-    fn kamikaze_explode(&self, client_id: i32, is_used_on_demand: bool);
+    fn kamikaze_explode(&self, client_id: i32, is_used_on_demand: bool) {}
 
     /// The server is told to change the map with `map` or `devmap`, before the engine looks for it;
     /// `false` keeps the engine from changing it.
-    fn map_change_attempt(&self, mapname: &str, factory: Option<&str>) -> bool;
+    fn map_change_attempt(&self, mapname: &str, factory: Option<&str>) -> bool {
+        true
+    }
 
     /// A scan of the maps has finished and its catalog can be read.
-    fn catalog_ready(&self);
+    fn catalog_ready(&self) {}
 
     /// The file of a recording is written.
     #[cfg(feature = "demo-recording")]
-    fn demo_finished(&self, recording: &RecordingInfo);
+    fn demo_finished(&self, recording: &RecordingInfo) {}
 
     /// A client was damaged, the attacker is unknown for damage from the world.
     fn damage(
@@ -92,7 +120,14 @@ pub(crate) trait GameEvents: Send + Sync {
         damage: i32,
         dflags: i32,
         means_of_death: i32,
-    );
+    ) {
+    }
+
+    /// A player said something. The hub derives this from the client commands `say` and
+    /// `say_team` for the Rust subscribers; `false` drops the message.
+    fn chat(&self, client_id: i32, scope: ChatScope, message: &str) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]

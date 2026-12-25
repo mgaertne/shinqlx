@@ -18,11 +18,17 @@ pub(crate) mod console;
 pub(crate) mod cvar;
 pub(crate) mod entities;
 pub(crate) mod entity_control;
+#[allow(
+    dead_code,
+    reason = "the plugin crate that subscribes without Python follows"
+)]
+pub(crate) mod event_hub;
 pub(crate) mod game_events;
 pub(crate) mod level;
 pub(crate) mod permission_levels;
 pub(crate) mod player_control;
 pub(crate) mod players;
+pub(crate) mod priority;
 pub(crate) mod scripting;
 pub(crate) mod workshop_mounts;
 
