@@ -64,6 +64,12 @@ Changes since 0.9.3.
   subscriber of them, so the parsing in `stats_listener` is gone. The stats listener of the feature `zmq-stats` only
   queues what it receives from the socket, which reaches the Rust plugins now too. The events are still handed to the
   Python plugins in the next frame, as before; the data of `kill`, `death` and the round and match events is the same.
+* **The Python handlers and dispatchers are slimmer.** Looking up the dispatcher of an event, logging an error of a
+  plugin and falling back to "let it pass" are done in one place each, and the check whether Python is up in
+  `with_python`, with `with_free_client` around the two dispatchers that need `ALLOW_FREE_CLIENT`. This takes about 300
+  lines out of `handlers.rs` and `dispatchers.rs` without changing what the plugins see. The server command of the
+  engine is handed over as `Option` of the client instead of `-1`, which the Python function `handle_server_command`
+  still takes for minqlx.
 * **The CI publishes to PyPI with `uv publish`** instead of `maturin upload`, which maturin has deprecated. Files that
   are already on PyPI are still skipped (`--check-url`).
 * **PyPI and the GitHub release no longer wait for the macOS jobs.** GitHub often has no free macOS runner and cancels
