@@ -550,7 +550,7 @@ mod event_hub_tests {
 
     use super::{EventHub, chat_of};
     use crate::domain::game_events::memory::{GameEvent, MemoryGameEvents};
-    use crate::domain::game_events::{ChatScope, GameEvents};
+    use crate::domain::game_events::{ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision};
     use crate::domain::player_death::PlayerDeath;
     use crate::domain::priority::Priority;
 
@@ -992,6 +992,93 @@ mod event_hub_tests {
                     cause: "ROCKET".to_owned()
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn the_hub_hands_the_derived_events_to_its_subscribers() {
+        let hub = EventHub::default();
+        let events = MemoryGameEvents::default();
+        hub.subscribe(Priority::Normal, Arc::new(events.clone()));
+
+        let vote_allowed = hub.vote_called(1, "map", "campgrounds");
+        let voted = hub.vote(2, true);
+        let switch_allowed = hub.team_switch_attempt(3, Team::Spectator, TeamChoice::Any);
+        let userinfo = hub.userinfo(4, &[("name".to_owned(), "bob".to_owned())]);
+        hub.vote_started(Some(5), "kick", "bob");
+        hub.vote_ended(true);
+        hub.game_countdown();
+        hub.round_countdown(2);
+        hub.round_start(3);
+        hub.map("campgrounds", "ca");
+
+        assert_eq!(
+            (vote_allowed, voted, switch_allowed, userinfo),
+            (true, true, true, UserinfoDecision::Keep)
+        );
+        assert_eq!(
+            events.events(),
+            [
+                GameEvent::VoteCalled {
+                    client_id: 1,
+                    vote: "map".to_owned(),
+                    args: "campgrounds".to_owned()
+                },
+                GameEvent::Vote {
+                    client_id: 2,
+                    yes: true
+                },
+                GameEvent::TeamSwitchAttempt {
+                    client_id: 3,
+                    current: Team::Spectator,
+                    target: TeamChoice::Any
+                },
+                GameEvent::Userinfo {
+                    client_id: 4,
+                    changed: vec![("name".to_owned(), "bob".to_owned())]
+                },
+                GameEvent::VoteStarted {
+                    caller: Some(5),
+                    vote: "kick".to_owned(),
+                    args: "bob".to_owned()
+                },
+                GameEvent::VoteEnded(true),
+                GameEvent::GameCountdown,
+                GameEvent::RoundCountdown(2),
+                GameEvent::RoundStart(3),
+                GameEvent::Map {
+                    mapname: "campgrounds".to_owned(),
+                    factory: "ca".to_owned()
+                },
+            ]
+        );
+    }
+
+    struct ChatBlocker;
+
+    impl GameEvents for ChatBlocker {
+        fn chat(&self, _client_id: i32, _scope: ChatScope, _message: &str) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn a_subscriber_that_blocks_chat_drops_a_team_message_but_not_other_commands() {
+        let hub = EventHub::default();
+        hub.subscribe(Priority::Normal, Arc::new(ChatBlocker));
+
+        assert_eq!(hub.client_command(1, "say_team \"hello\""), None);
+        assert_eq!(hub.client_command(1, "kill"), Some(Cow::Borrowed("kill")));
+    }
+
+    #[test]
+    fn quotes_in_a_team_message_become_apostrophes() {
+        let hub = EventHub::default();
+        hub.subscribe(Priority::Normal, Arc::new(MemoryGameEvents::default()));
+
+        assert_eq!(
+            hub.client_command(1, "say_team \"a \"b\" c\"").as_deref(),
+            Some("say_team \"a 'b' c\"")
         );
     }
 

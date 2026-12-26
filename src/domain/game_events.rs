@@ -790,8 +790,25 @@ mod memory_game_events_tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::GameEvents;
     use super::memory::{GameEvent, MemoryGameEvents};
+    use super::{GameEvents, Team};
+
+    #[test]
+    fn a_team_number_names_its_team_and_an_unknown_number_names_none() {
+        let teams = (0..=3).map(Team::from_code).collect::<Vec<_>>();
+
+        assert_eq!(
+            teams,
+            [
+                Some(Team::Free),
+                Some(Team::Red),
+                Some(Team::Blue),
+                Some(Team::Spectator)
+            ]
+        );
+        assert_eq!(Team::from_code(4), None);
+        assert_eq!(Team::from_code(-1), None);
+    }
 
     #[test]
     fn events_are_remembered_in_order() {
