@@ -95,7 +95,7 @@ pyo3 = { version = ">=0.30, <0.31", default-features = false, features = ["macro
 detour = { version = ">=0.10.0, <0.12", default-features = false, features = ["no_std"] }
 derive_builder = { version = ">=0.20", default-features = false, features = ["clippy", "alloc"] }
 arc-swap = { version = ">=1.9", default-features = false }
-libloading = { version = ">=0.8", default-features = false }
+libloading = { version = ">=0.8" }
 tap = { version = ">=1.0.1", default-features = false }
 rayon = { workspace = true }
 derive_more = { workspace = true, features = ["try_from"] }

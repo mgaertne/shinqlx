@@ -119,7 +119,7 @@ fn locate(folder: &Path, name: &str) -> Result<PathBuf, LoadError> {
 fn load(path: &Path) -> Result<Arc<dyn api::Plugin>, LoadError> {
     // SAFETY: loading a library runs its initializers. The server names the library in a cvar,
     // the way it names the Python plugins that run their code as well.
-    let library = unsafe { Library::new(path) }.map_err(LoadError::Library)?;
+    let library = unsafe { Library::new(path.as_os_str()) }.map_err(LoadError::Library)?;
     // SAFETY: the symbol has the type that `export_plugin!` gives it.
     let entry: EntryFn =
         *unsafe { library.get::<EntryFn>(entry_name().as_bytes()) }.map_err(LoadError::Library)?;
