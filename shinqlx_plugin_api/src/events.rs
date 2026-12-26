@@ -584,6 +584,36 @@ impl<'a> StatsEvent<'a> {
     }
 }
 
+/// A recording of the match is finished and described, which the server does only if it is built
+/// with the feature `demo-recording`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DemoFinishedEvent<'a> {
+    /// The file name of the recording without its extension, which identifies it.
+    pub name: &'a str,
+    /// The path of the recording on the server.
+    pub path: &'a str,
+    /// Whether a match was played, not only the warmup.
+    pub match_played: bool,
+    /// The recording as JSON text: its `name`, `path` and `size` in bytes and the `sidecar`, which
+    /// holds the map, the factory, the times, the players, the result, the scores and the findings
+    /// of the review.
+    pub json: &'a str,
+}
+
+impl<'a> DemoFinishedEvent<'a> {
+    /// The event for a finished recording.
+    #[must_use]
+    pub fn new(name: &'a str, path: &'a str, match_played: bool, json: &'a str) -> Self {
+        Self {
+            name,
+            path,
+            match_played,
+            json,
+        }
+    }
+}
+
 #[cfg(test)]
 mod events_tests {
     use pretty_assertions::assert_eq;

@@ -17,6 +17,8 @@ use parking_lot::Mutex;
 use shinqlx_plugin_api as api;
 
 use crate::composition;
+#[cfg(feature = "demo-recording")]
+use crate::demo_capture::catalog::RecordingInfo;
 use crate::domain::EngineUnavailable;
 use crate::domain::commands::{
     ChannelKind, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
@@ -736,6 +738,27 @@ impl GameEvents for PluginSubscriber {
     fn stats(&self, kind: &str, message: &str) {
         let event = api::StatsEvent::new(kind, message);
         self.guarded("stats", (), |plugin| plugin.stats(&PluginHost, &event));
+    }
+
+    #[cfg(feature = "demo-recording")]
+    fn demo_finished(&self, recording: &RecordingInfo) {
+        let path = recording.path.to_string_lossy();
+        let json = serde_json::json!({
+            "name": recording.name,
+            "path": path,
+            "size": recording.size,
+            "sidecar": serde_json::to_value(&recording.sidecar).unwrap_or_default(),
+        })
+        .to_string();
+        let event = api::DemoFinishedEvent::new(
+            &recording.name,
+            &path,
+            recording.sidecar.match_played,
+            &json,
+        );
+        self.guarded("demo_finished", (), |plugin| {
+            plugin.demo_finished(&PluginHost, &event);
+        });
     }
 
     fn game_start(&self, start: &GameStart) {
@@ -2102,6 +2125,13 @@ mod derived_events_tests {
         fn stats(&self, _host: &dyn Host, event: &api::StatsEvent<'_>) {
             self.note(format!("stats {} {}", event.kind, event.json));
         }
+
+        fn demo_finished(&self, _host: &dyn Host, event: &api::DemoFinishedEvent<'_>) {
+            self.note(format!(
+                "demo_finished {} {} {} {}",
+                event.name, event.path, event.match_played, event.json
+            ));
+        }
     }
 
     fn subscriber(observer: &Arc<Observer>) -> PluginSubscriber {
@@ -2146,6 +2176,43 @@ mod derived_events_tests {
                 "game_end true campgrounds done {}",
             ]
         );
+    }
+
+    #[cfg(feature = "demo-recording")]
+    #[test]
+    fn a_finished_recording_reaches_a_plugin_with_its_sidecar() {
+        use ql_sqx::sidecar::Sidecar;
+
+        use crate::demo_capture::catalog::RecordingInfo;
+
+        let observer = Arc::new(Observer::default());
+        let subscriber = subscriber(&observer);
+
+        subscriber.demo_finished(&RecordingInfo {
+            name: "ca-1".into(),
+            path: "/nowhere/ca-1.dm_sqx".into(),
+            size: 42,
+            sidecar: Sidecar {
+                map: "campgrounds".into(),
+                match_played: true,
+                ..Sidecar::default()
+            },
+        });
+
+        let seen = observer.seen();
+        let [line] = seen.as_slice() else {
+            panic!("the plugin should have been told once, but was told {seen:?}");
+        };
+        let mut parts = line.splitn(5, ' ');
+        assert_eq!(
+            parts.by_ref().take(4).collect::<Vec<_>>(),
+            ["demo_finished", "ca-1", "/nowhere/ca-1.dm_sqx", "true"]
+        );
+        let json: serde_json::Value =
+            serde_json::from_str(parts.next().unwrap_or_default()).expect("the event holds JSON");
+        assert_eq!(json["name"], "ca-1");
+        assert_eq!(json["size"], 42);
+        assert_eq!(json["sidecar"]["map"], "campgrounds");
     }
 
     #[test]

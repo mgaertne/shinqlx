@@ -280,7 +280,15 @@ frame after the thing they tell about, and they need neither ZMQ nor ``zmq_stats
    Every stats message with its ``kind``, for example ``PLAYER_MEDAL``, and the whole message as ``json``. The game
    sends many of them at the end of a match, so keep the method short.
 
-The event for the end of a recording (``demo_finished``) is not there yet.
+Recordings
+----------
+
+``demo_finished(host, &DemoFinishedEvent)``
+   A recording of the match is finished and described. Only a server built with the Cargo feature ``demo-recording`` that
+   records tells this. The event has the ``name`` of the recording, its ``path`` and whether a ``match_played``. The
+   ``json`` has the ``name``, the ``path``, the ``size`` in bytes and the ``sidecar`` with the map, the factory, the
+   times, the players, the result, the scores and what the review found, in the same names as the file next to the
+   recording.
 
 How the events reach the plugins
 --------------------------------
@@ -356,6 +364,5 @@ Things to know
   of the methods of a plugin and answer a ``HostError`` instead, because the plugin is silent after its first panic.
 * The plugins run on the thread of the game. A plugin that blocks stops the server, so it does long work on a thread
   of its own.
-* The events that Python works out from the others are not there yet: the votes, the changes of team, the rounds, the
-  start and end of a game, ``userinfo``, ``stats`` and ``command``. They need the logic of the Python layer and may
-  follow in later versions.
+* The ``command`` event of the Python plugins is not there: a Rust plugin registers its commands with the host and
+  gets them called, and it hears the client commands that pass the server.

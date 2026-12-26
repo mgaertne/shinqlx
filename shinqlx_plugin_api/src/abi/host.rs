@@ -20,10 +20,11 @@ use super::{
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
 use crate::events::{
     ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent,
-    MapEvent, MedalEvent, ObjectiveEvent, RconEvent, RoundEndEvent, RoundEvent, ServerCommandEvent,
-    StatsEvent, TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict,
-    VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent, WeaponFiredEvent,
+    DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
+    KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent,
+    RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent,
+    TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
+    VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 use crate::host::Host;
 use crate::plugin::{
@@ -805,6 +806,17 @@ impl Plugin for RemotePlugin {
         };
         self.notify("stats", &record);
     }
+
+    fn demo_finished(&self, _host: &dyn Host, event: &DemoFinishedEvent<'_>) {
+        let record = EventRecord {
+            a: i32::from(event.match_played),
+            first: Text::new(event.name),
+            second: Text::new(event.path),
+            third: Text::new(event.json),
+            ..EventRecord::of(event::DEMO_FINISHED)
+        };
+        self.notify("demo_finished", &record);
+    }
 }
 
 fn with_client(kind: u32, client_id: ClientId) -> EventRecord {
@@ -1454,11 +1466,11 @@ mod event_bridge_tests {
     use crate::abi::{EventRecord, HostTable, PASS, PluginTable, TextSink};
     use crate::events::{
         ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-        FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent, KamikazeExplodeEvent,
-        MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent, RoundEndEvent, RoundEvent,
-        ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict,
-        UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent,
-        WeaponFiredEvent,
+        DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
+        KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent,
+        RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent,
+        TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
+        VoteEvent, VoteStartedEvent, WeaponFiredEvent,
     };
     use crate::host::Host;
     use crate::plugin::Plugin;
@@ -1688,6 +1700,13 @@ mod event_bridge_tests {
         fn stats(&self, host: &dyn Host, event: &StatsEvent<'_>) {
             let _ = host.print(&format!("stats {} {}", event.kind, event.json));
         }
+
+        fn demo_finished(&self, host: &dyn Host, event: &DemoFinishedEvent<'_>) {
+            let _ = host.print(&format!(
+                "demo_finished {} {} {} {}",
+                event.name, event.path, event.match_played, event.json
+            ));
+        }
     }
 
     unsafe extern "C" fn recorder_entry(host: *const HostTable, out: *mut PluginTable) -> i32 {
@@ -1853,6 +1872,10 @@ mod event_bridge_tests {
             &host,
             &StatsEvent::new("PLAYER_MEDAL", r#"{"TYPE":"PLAYER_MEDAL"}"#),
         );
+        plugin.demo_finished(
+            &host,
+            &DemoFinishedEvent::new("ca-1", "/demos/ca-1.sqx", true, r#"{"size":9}"#),
+        );
 
         assert_eq!(
             server.printed(),
@@ -1863,6 +1886,7 @@ mod event_bridge_tests {
                 "game_end true campgrounds done {}",
                 "team_switch 4 Spectator Red",
                 r#"stats PLAYER_MEDAL {"TYPE":"PLAYER_MEDAL"}"#,
+                r#"demo_finished ca-1 /demos/ca-1.sqx true {"size":9}"#,
             ]
         );
         assert!(!plugin.is_stopped());

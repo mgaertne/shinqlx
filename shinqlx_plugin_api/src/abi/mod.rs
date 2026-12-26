@@ -408,6 +408,9 @@ pub mod event {
     pub const TEAM_SWITCH: u32 = 33;
     /// A stats message; `first` is its type and `second` the whole message as JSON.
     pub const STATS: u32 = 34;
+    /// A recording is finished; `a` is `1` if a match was played, `first` is the name, `second` the
+    /// path and `third` the recording as JSON.
+    pub const DEMO_FINISHED: u32 = 35;
 }
 
 /// What `b` of a [`event::TEAM_SWITCH_ATTEMPT`] holds if the player leaves the team to the server,

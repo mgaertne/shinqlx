@@ -21,10 +21,11 @@ use crate::command::{
 };
 use crate::events::{
     ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent,
-    MapEvent, MedalEvent, ObjectiveEvent, RconEvent, RoundEndEvent, RoundEvent, ServerCommandEvent,
-    StatsEvent, TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict,
-    VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent, WeaponFiredEvent,
+    DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
+    KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent,
+    RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent,
+    TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
+    VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 use crate::host::{Host, HostError};
 use crate::plugin::{
@@ -504,6 +505,7 @@ fn event_name(kind: u32) -> &'static str {
         event::GAME_END => "game_end",
         event::TEAM_SWITCH => "team_switch",
         event::STATS => "stats",
+        event::DEMO_FINISHED => "demo_finished",
         _ => "an unknown event",
     }
 }
@@ -665,6 +667,10 @@ fn dispatch_stats(slot: &Slot, record: &EventRecord) {
             plugin.team_switch(host, &event);
         }
         event::STATS => plugin.stats(host, &StatsEvent::new(first, second)),
+        event::DEMO_FINISHED => {
+            let event = DemoFinishedEvent::new(first, second, record.a == 1, third);
+            plugin.demo_finished(host, &event);
+        }
         _ => {}
     }
 }

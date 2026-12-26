@@ -2,10 +2,11 @@
 
 use crate::events::{
     ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent,
-    MapEvent, MedalEvent, ObjectiveEvent, RconEvent, RoundEndEvent, RoundEvent, ServerCommandEvent,
-    StatsEvent, TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict,
-    VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent, WeaponFiredEvent,
+    DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
+    KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent,
+    RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent,
+    TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
+    VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 use crate::host::Host;
 use crate::types::{ChatScope, ClientId, MeansOfDeath};
@@ -453,6 +454,12 @@ pub trait Plugin: Send + Sync {
     fn stats(&self, host: &dyn Host, event: &StatsEvent<'_>) {
         let _ = (host, event);
     }
+
+    /// A recording of the match is finished and described. Only a server built with the feature
+    /// `demo-recording` records, and only one that records tells this.
+    fn demo_finished(&self, host: &dyn Host, event: &DemoFinishedEvent<'_>) {
+        let _ = (host, event);
+    }
 }
 
 #[cfg(test)]
@@ -465,11 +472,11 @@ mod plugin_tests {
     };
     use crate::events::{
         ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-        FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent, KamikazeExplodeEvent,
-        MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent, RoundEndEvent, RoundEvent,
-        ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict,
-        UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent,
-        WeaponFiredEvent,
+        DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
+        KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent,
+        RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent,
+        TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
+        VoteEvent, VoteStartedEvent, WeaponFiredEvent,
     };
     use crate::testing::MemoryHost;
     use crate::types::{ChatScope, ClientId, MeansOfDeath, Team, TeamChoice};
@@ -598,6 +605,10 @@ mod plugin_tests {
             &TeamSwitchEvent::new(id, Team::Spectator, Team::Blue),
         );
         Quiet.stats(&host, &StatsEvent::new("PLAYER_MEDAL", "{}"));
+        Quiet.demo_finished(
+            &host,
+            &DemoFinishedEvent::new("ca-1", "/demos/ca-1.sqx", true, "{}"),
+        );
     }
 
     #[test]
@@ -609,7 +620,12 @@ mod plugin_tests {
         let end = GameEndEvent::new(true, "campgrounds", "done", "{}");
         let switch = TeamSwitchEvent::new(id, Team::Red, Team::Free);
         let stats = StatsEvent::new("PLAYER_DEATH", "{}");
+        let demo = DemoFinishedEvent::new("ca-1", "/demos/ca-1.sqx", false, "{}");
 
+        assert_eq!(
+            (demo.name, demo.path, demo.match_played, demo.json),
+            ("ca-1", "/demos/ca-1.sqx", false, "{}")
+        );
         assert_eq!(
             (start.map, start.factory, start.json),
             ("campgrounds", "ca", r#"{"MAP":"campgrounds"}"#)
