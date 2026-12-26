@@ -47,6 +47,18 @@ pub(crate) enum TeamChoice {
     Any,
 }
 
+/// What a subscriber makes of a change of the userinfo of a player.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum UserinfoDecision {
+    /// The change goes on as it is.
+    Keep,
+    /// The change is dropped.
+    Drop,
+    /// The change goes on with these values instead; a key that the userinfo does not have yet is
+    /// added.
+    Update(Vec<(String, String)>),
+}
+
 /// Tells the plugins what happens in the game.
 ///
 /// Events that the plugins may veto or change return what the game is to do with the original:
@@ -185,9 +197,10 @@ pub(crate) trait GameEvents: Send + Sync {
     }
 
     /// The userinfo of a player changes, `changed` holds the values that are new or differ. The hub
-    /// derives this from the client command `userinfo`; `false` drops the change.
-    fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> bool {
-        true
+    /// derives this from the client command `userinfo`; the subscriber may drop the change or
+    /// change the values.
+    fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> UserinfoDecision {
+        UserinfoDecision::Keep
     }
 
     /// A vote started, `caller` is the player who called it if the hub saw the call.
@@ -237,7 +250,7 @@ pub(crate) mod memory {
 
     use parking_lot::Mutex;
 
-    use super::{GameEvents, Team, TeamChoice};
+    use super::{GameEvents, Team, TeamChoice, UserinfoDecision};
     #[cfg(feature = "demo-recording")]
     use crate::demo_capture::catalog::RecordingInfo;
     use crate::domain::player_death::PlayerDeath;
@@ -707,12 +720,16 @@ pub(crate) mod memory {
             self.state.lock().derived_allowed
         }
 
-        fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> bool {
+        fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> UserinfoDecision {
             self.record(GameEvent::Userinfo {
                 client_id,
                 changed: changed.to_vec(),
             });
-            self.state.lock().derived_allowed
+            if self.state.lock().derived_allowed {
+                UserinfoDecision::Keep
+            } else {
+                UserinfoDecision::Drop
+            }
         }
 
         fn vote_started(&self, caller: Option<i32>, vote: &str, args: &str) {

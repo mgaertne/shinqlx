@@ -7,6 +7,8 @@
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicI32, Ordering};
 
+use log::warn;
+
 use super::game_events::{Team, TeamChoice};
 
 /// The configstring with the serverinfo cvars.
@@ -17,6 +19,15 @@ pub(crate) const CS_VOTE_STRING: u32 = 9;
 pub(crate) const CS_ROUND_STATUS: u32 = 661;
 
 const NO_CALLER: i32 = -1;
+
+/// The changes of the state of the game that the server is known to make.
+const KNOWN_STATE_CHANGES: [(&str, &str); 5] = [
+    ("PRE_GAME", "IN_PROGRESS"),
+    ("PRE_GAME", "COUNT_DOWN"),
+    ("COUNT_DOWN", "IN_PROGRESS"),
+    ("IN_PROGRESS", "PRE_GAME"),
+    ("COUNT_DOWN", "PRE_GAME"),
+];
 
 /// What the derivation reads from the game.
 pub(crate) trait GameState: Send + Sync {
@@ -52,7 +63,10 @@ pub(crate) enum Derived {
     },
     Userinfo {
         client_id: i32,
+        /// What is new or differs.
         changed: Vec<(String, String)>,
+        /// Everything the new userinfo says.
+        all: Vec<(String, String)>,
     },
     VoteStarted {
         caller: Option<i32>,
@@ -217,16 +231,22 @@ impl Deriver {
         let new_info = rest.strip_prefix('"')?.strip_suffix('"')?;
         let old_info = self.state.as_ref()?.user_info(client_id)?;
         let old_pairs = parse_pairs(&old_info);
-        let changed = parse_pairs(new_info)
-            .into_iter()
+        let all = parse_pairs(new_info);
+        let changed = all
+            .iter()
             .filter(|(key, value)| {
                 old_pairs
                     .iter()
                     .find(|(old_key, _)| old_key == key)
                     .is_none_or(|(_, old_value)| old_value != value)
             })
+            .cloned()
             .collect::<Vec<_>>();
-        (!changed.is_empty()).then_some(Derived::Userinfo { client_id, changed })
+        (!changed.is_empty()).then_some(Derived::Userinfo {
+            client_id,
+            changed,
+            all,
+        })
     }
 
     fn vote_started(&self, vote_string: &str) -> Derived {
@@ -246,11 +266,15 @@ impl Deriver {
         }
         let old_state = value_of(&parse_pairs(&old_serverinfo), "g_gameState")?;
         let new_state = value_of(&parse_pairs(new_serverinfo), "g_gameState")?;
-        if (old_state.as_str(), new_state.as_str()) != ("PRE_GAME", "COUNT_DOWN") {
-            return None;
+        let states = (old_state.as_str(), new_state.as_str());
+        if states == ("PRE_GAME", "COUNT_DOWN") {
+            self.attack_defend_round.store(1, Ordering::Release);
+            return Some(Derived::GameCountdown);
         }
-        self.attack_defend_round.store(1, Ordering::Release);
-        Some(Derived::GameCountdown)
+        if states.0 != states.1 && !KNOWN_STATE_CHANGES.contains(&states) {
+            warn!(target: "shinqlx", "UNKNOWN GAME STATES: {old_state} - {new_state}");
+        }
+        None
     }
 
     fn round_status(&self, value: &str) -> Option<Derived> {
@@ -542,7 +566,12 @@ mod derived_events_tests {
                 changed: vec![
                     ("rate".to_owned(), "8000".to_owned()),
                     ("color".to_owned(), "4".to_owned()),
-                ]
+                ],
+                all: vec![
+                    ("name".to_owned(), "Anna".to_owned()),
+                    ("rate".to_owned(), "8000".to_owned()),
+                    ("color".to_owned(), "4".to_owned()),
+                ],
             })
         );
     }

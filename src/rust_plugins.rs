@@ -25,7 +25,7 @@ use crate::domain::commands::{
     CommandSpec,
 };
 use crate::domain::event_hub::SubscriptionId;
-use crate::domain::game_events::{ChatScope, GameEvents, Team, TeamChoice};
+use crate::domain::game_events::{ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision};
 use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
 use crate::domain::priority::Priority;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
@@ -685,15 +685,20 @@ impl GameEvents for PluginSubscriber {
         })
     }
 
-    fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> bool {
+    fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> UserinfoDecision {
         let changed: String = changed
             .iter()
             .map(|(key, value)| format!("\\{key}\\{value}"))
             .collect();
         let event = api::UserinfoEvent::new(api::ClientId::new(client_id), &changed);
-        self.guarded("userinfo", true, |plugin| {
+        let allowed = self.guarded("userinfo", true, |plugin| {
             plugin.userinfo(&PluginHost, &event) != api::Verdict::Block
-        })
+        });
+        if allowed {
+            UserinfoDecision::Keep
+        } else {
+            UserinfoDecision::Drop
+        }
     }
 
     fn vote_started(&self, caller: Option<i32>, vote: &str, args: &str) {
@@ -2000,7 +2005,7 @@ mod derived_events_tests {
 
     use super::PluginSubscriber;
     use crate::composition;
-    use crate::domain::game_events::{GameEvents, Team, TeamChoice};
+    use crate::domain::game_events::{GameEvents, Team, TeamChoice, UserinfoDecision};
     use crate::domain::player_death::StatsPlayer;
     use crate::domain::players::CLIENT_ACTIVE;
     use crate::domain::players::memory::MemoryPlayers;
@@ -2249,10 +2254,13 @@ mod derived_events_tests {
         assert!(subscriber.vote(4, true));
         assert!(subscriber.team_switch_attempt(5, Team::Blue, TeamChoice::Team(Team::Spectator)));
         assert!(subscriber.team_switch_attempt(5, Team::Free, TeamChoice::Any));
-        assert!(subscriber.userinfo(
-            6,
-            &[("name".into(), "Anna".into()), ("rate".into(), "9".into())]
-        ));
+        assert_eq!(
+            subscriber.userinfo(
+                6,
+                &[("name".into(), "Anna".into()), ("rate".into(), "9".into())]
+            ),
+            UserinfoDecision::Keep
+        );
         subscriber.vote_started(Some(3), "map", "campgrounds ca");
         subscriber.vote_started(None, "shuffle", "");
         subscriber.vote_ended(false);
@@ -2291,7 +2299,7 @@ mod derived_events_tests {
         assert!(!subscriber.vote_called(3, "kick", "Anna"));
         assert!(!subscriber.vote(4, false));
         assert!(!subscriber.team_switch_attempt(5, Team::Red, TeamChoice::Any));
-        assert!(!subscriber.userinfo(6, &[]));
+        assert_eq!(subscriber.userinfo(6, &[]), UserinfoDecision::Drop);
     }
 
     #[test]

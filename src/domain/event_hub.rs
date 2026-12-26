@@ -14,7 +14,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use arc_swap::ArcSwap;
 
 use super::derived_events::{Derived, Deriver, GameState};
-use super::game_events::{ChatScope, GameEvents, Team, TeamChoice};
+use super::game_events::{ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision};
 use super::player_death::PlayerDeath;
 use super::priority::Priority;
 use super::stats_events::{GameEnd, GameStart, MatchEvent, MatchReader, RoundEnd, TeamSwitch};
@@ -111,51 +111,92 @@ impl EventHub {
         allowed
     }
 
-    /// Hands an event that follows from a command or a configstring to the subscribers. `false` if
-    /// one of them vetoed it, which only the events that can be vetoed do.
-    fn announce(&self, derived: &Derived) -> bool {
+    /// Hands an event that follows from a command or a configstring to the subscribers. The
+    /// answer says whether one of them vetoed it, which only the events that can be vetoed do, or
+    /// changed the command.
+    fn announce(&self, derived: &Derived) -> Announcement {
+        let allowed = |allowed| {
+            if allowed {
+                Announcement::Went
+            } else {
+                Announcement::Vetoed
+            }
+        };
         match derived {
             Derived::VoteCalled {
                 client_id,
                 vote,
                 args,
-            } => self.every(|subscriber| subscriber.vote_called(*client_id, vote, args)),
+            } => allowed(self.every(|subscriber| subscriber.vote_called(*client_id, vote, args))),
             Derived::Vote { client_id, yes } => {
-                self.every(|subscriber| subscriber.vote(*client_id, *yes))
+                allowed(self.every(|subscriber| subscriber.vote(*client_id, *yes)))
             }
             Derived::TeamSwitchAttempt {
                 client_id,
                 current,
                 target,
-            } => self
-                .every(|subscriber| subscriber.team_switch_attempt(*client_id, *current, *target)),
-            Derived::Userinfo { client_id, changed } => {
-                self.every(|subscriber| subscriber.userinfo(*client_id, changed))
+            } => {
+                allowed(self.every(|subscriber| {
+                    subscriber.team_switch_attempt(*client_id, *current, *target)
+                }))
             }
+            Derived::Userinfo {
+                client_id,
+                changed,
+                all,
+            } => match self.userinfo_decision(*client_id, changed) {
+                UserinfoDecision::Keep => Announcement::Went,
+                UserinfoDecision::Drop => Announcement::Vetoed,
+                UserinfoDecision::Update(updates) => {
+                    Announcement::Rewritten(userinfo_command(all, &updates))
+                }
+            },
             Derived::VoteStarted { caller, vote, args } => {
                 self.each(|subscriber| subscriber.vote_started(*caller, vote, args));
-                true
+                Announcement::Went
             }
             Derived::VoteEnded { passed } => {
                 self.each(|subscriber| subscriber.vote_ended(*passed));
-                true
+                Announcement::Went
             }
             Derived::GameCountdown => {
                 self.each(|subscriber| subscriber.game_countdown());
-                true
+                Announcement::Went
             }
             Derived::RoundCountdown { round } => {
                 self.each(|subscriber| subscriber.round_countdown(*round));
-                true
+                Announcement::Went
             }
             Derived::RoundStart { round } => {
                 self.each(|subscriber| subscriber.round_start(*round));
-                true
+                Announcement::Went
             }
             Derived::Map { mapname, factory } => {
                 self.each(|subscriber| subscriber.map(mapname, factory));
-                true
+                Announcement::Went
             }
+        }
+    }
+
+    /// Asks every subscriber about the change of the userinfo: one that drops it wins, otherwise
+    /// the updates of all of them are put together, a later one over an earlier one.
+    fn userinfo_decision(&self, client_id: i32, changed: &[(String, String)]) -> UserinfoDecision {
+        let mut updates: Option<Vec<(String, String)>> = None;
+        let mut dropped = false;
+        for subscription in self.subscriptions.load().iter() {
+            match subscription.subscriber.userinfo(client_id, changed) {
+                UserinfoDecision::Keep => (),
+                UserinfoDecision::Drop => dropped = true,
+                UserinfoDecision::Update(more) => {
+                    let merged = updates.get_or_insert_with(Vec::new);
+                    merge_pairs(merged, &more);
+                }
+            }
+        }
+        match (dropped, updates) {
+            (true, _) => UserinfoDecision::Drop,
+            (false, Some(updates)) => UserinfoDecision::Update(updates),
+            (false, None) => UserinfoDecision::Keep,
         }
     }
 
@@ -182,6 +223,37 @@ impl EventHub {
             Some(changed.map_or(Cow::Borrowed(original), Cow::Owned))
         }
     }
+}
+
+/// What the subscribers made of an event that follows from a command or a configstring.
+enum Announcement {
+    /// The event went on.
+    Went,
+    /// A subscriber vetoed the event.
+    Vetoed,
+    /// The event went on with this command instead of the original.
+    Rewritten(String),
+}
+
+/// Sets the values of `updates` in `pairs`, a key that is there keeps its place.
+fn merge_pairs(pairs: &mut Vec<(String, String)>, updates: &[(String, String)]) {
+    for (key, value) in updates {
+        match pairs.iter_mut().find(|(name, _)| name == key) {
+            Some((_, old)) => old.clone_from(value),
+            None => pairs.push((key.clone(), value.clone())),
+        }
+    }
+}
+
+/// The `userinfo` command with everything the new userinfo says, with the updates put in.
+fn userinfo_command(all: &[(String, String)], updates: &[(String, String)]) -> String {
+    let mut pairs = all.to_vec();
+    merge_pairs(&mut pairs, updates);
+    let values = pairs
+        .iter()
+        .map(|(key, value)| format!(r"\{key}\{value}"))
+        .collect::<String>();
+    format!(r#"userinfo "{values}""#)
 }
 
 /// The message of a `say` or `say_team` command.
@@ -221,12 +293,15 @@ impl GameEvents for EventHub {
         {
             return None;
         }
-        if let Some(derived) = self.deriver.on_client_command(client_id, &result)
-            && !self.announce(&derived)
+        match self
+            .deriver
+            .on_client_command(client_id, &result)
+            .map(|derived| self.announce(&derived))
         {
-            return None;
+            Some(Announcement::Vetoed) => None,
+            Some(Announcement::Rewritten(command)) => Some(Cow::Owned(command)),
+            Some(Announcement::Went) | None => Some(result),
         }
-        Some(result)
     }
 
     fn server_command<'a>(&self, client_id: Option<i32>, command: &'a str) -> Option<Cow<'a, str>> {
@@ -425,8 +500,8 @@ impl GameEvents for EventHub {
         self.every(|subscriber| subscriber.team_switch_attempt(client_id, current, target))
     }
 
-    fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> bool {
-        self.every(|subscriber| subscriber.userinfo(client_id, changed))
+    fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> UserinfoDecision {
+        self.userinfo_decision(client_id, changed)
     }
 
     fn vote_started(&self, caller: Option<i32>, vote: &str, args: &str) {
@@ -928,7 +1003,7 @@ mod derived_event_tests {
     use crate::domain::derived_events::memory::MemoryGameState;
     use crate::domain::derived_events::{CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING};
     use crate::domain::game_events::memory::{GameEvent, MemoryGameEvents};
-    use crate::domain::game_events::{GameEvents, Team, TeamChoice};
+    use crate::domain::game_events::{GameEvents, Team, TeamChoice, UserinfoDecision};
     use crate::domain::priority::Priority;
 
     fn hub_in(state: &MemoryGameState) -> (EventHub, MemoryGameEvents) {
@@ -952,6 +1027,49 @@ mod derived_event_tests {
                 )
             })
             .collect()
+    }
+
+    struct Rewriting(Vec<(String, String)>);
+
+    impl GameEvents for Rewriting {
+        fn userinfo(&self, _client_id: i32, _changed: &[(String, String)]) -> UserinfoDecision {
+            UserinfoDecision::Update(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn a_subscriber_can_change_the_values_of_a_userinfo_change() {
+        let state = MemoryGameState::default().with_player(2, Team::Blue, r"\name\Anna\rate\100");
+        let (hub, _events) = hub_in(&state);
+        hub.subscribe(
+            Priority::Low,
+            Arc::new(Rewriting(vec![
+                ("rate".into(), "25000".into()),
+                ("color".into(), "5".into()),
+            ])),
+        );
+
+        assert_eq!(
+            hub.client_command(2, r#"userinfo "\name\Anna\rate\200""#)
+                .as_deref(),
+            Some(r#"userinfo "\name\Anna\rate\25000\color\5""#)
+        );
+    }
+
+    #[test]
+    fn a_dropped_userinfo_change_wins_over_a_changed_one() {
+        let state = MemoryGameState::default().with_player(2, Team::Blue, r"\name\Anna");
+        let (hub, _events) = hub_in(&state);
+        hub.subscribe(
+            Priority::Low,
+            Arc::new(Rewriting(vec![("rate".into(), "1".into())])),
+        );
+        hub.subscribe(
+            Priority::Lowest,
+            Arc::new(MemoryGameEvents::default().vetoing_derived_events()),
+        );
+
+        assert_eq!(hub.client_command(2, r#"userinfo "\name\Berta""#), None);
     }
 
     #[test]
@@ -1215,7 +1333,7 @@ mod derived_event_tests {
         assert!(silent.vote_called(1, "map", "ca"));
         assert!(silent.vote(1, true));
         assert!(silent.team_switch_attempt(1, Team::Free, TeamChoice::Any));
-        assert!(silent.userinfo(1, &[]));
+        assert_eq!(silent.userinfo(1, &[]), UserinfoDecision::Keep);
         silent.vote_started(None, "map", "ca");
         silent.vote_ended(true);
         silent.game_countdown();
