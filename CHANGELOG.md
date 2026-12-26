@@ -76,6 +76,10 @@ Changes since 0.9.3.
   privileges of a player and the weapon in use are enums now, not the raw numbers of the engine. The engine adapter
   turns the numbers into them and the Python `PlayerInfo` and `PlayerState` turn them back, so the plugins see the same
   numbers. A number that names no state, team or privilege reads as free, spectator or none.
+* **The ports that change players and entities say why a change did not happen.** `apply` of the player control and of
+  the entity control returns a `Result` with the cause (no such player or entity, nothing to change, not an item, not a
+  player, not linked, engine not ready) instead of a `bool`. The Python functions still return `True` or `False` as
+  before.
 * **The CI publishes to PyPI with `uv publish`** instead of `maturin upload`, which maturin has deprecated. Files that
   are already on PyPI are still skipped (`--check-url`).
 * **PyPI and the GitHub release no longer wait for the macOS jobs.** GitHub often has no free macOS runner and cancels

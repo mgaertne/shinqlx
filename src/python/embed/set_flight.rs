@@ -15,7 +15,9 @@ pub(crate) fn pyshinqlx_set_flight(
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(composition::player_control().apply(client_id, PlayerChange::Flight((*flight).into())))
+        Ok(composition::player_control()
+            .apply(client_id, PlayerChange::Flight((*flight).into()))
+            .is_ok())
     })
 }
 

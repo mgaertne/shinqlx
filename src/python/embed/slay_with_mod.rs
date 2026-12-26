@@ -29,7 +29,8 @@ pub(crate) fn pyshinqlx_slay_with_mod(
             },
             |_| {
                 Ok(composition::entity_control()
-                    .apply(client_id, EntityChange::Slay(mean_of_death)))
+                    .apply(client_id, EntityChange::Slay(mean_of_death))
+                    .is_ok())
             },
         )
     })

@@ -132,18 +132,21 @@ pub extern "C" fn cmd_slap() {
         rng.random_range(-1.0..=1.0) * 200.0,
         300.0,
     ];
-    if !player_control.apply(client_id, PlayerChange::Velocity(velocity)) {
+    if player_control
+        .apply(client_id, PlayerChange::Velocity(velocity))
+        .is_err()
+    {
         cold_path();
         return;
     }
     if dmg > 0 {
-        player_control.apply(client_id, PlayerChange::Health(old_health - dmg));
+        let _ = player_control.apply(client_id, PlayerChange::Health(old_health - dmg));
         if old_health <= dmg {
-            player_control.apply(client_id, PlayerChange::Event(PlayerEvent::Death));
+            let _ = player_control.apply(client_id, PlayerChange::Event(PlayerEvent::Death));
             return;
         }
     }
-    player_control.apply(client_id, PlayerChange::Event(PlayerEvent::Pain));
+    let _ = player_control.apply(client_id, PlayerChange::Event(PlayerEvent::Pain));
 }
 
 #[unsafe(no_mangle)]
@@ -171,8 +174,8 @@ pub extern "C" fn cmd_slay() {
     broadcast(&format!("print \"{}^7 was slain!\n\"\n", client.get_name()));
 
     let player_control = composition::player_control();
-    player_control.apply(client_id, PlayerChange::Health(-40));
-    player_control.apply(client_id, PlayerChange::Event(PlayerEvent::Gib));
+    let _ = player_control.apply(client_id, PlayerChange::Health(-40));
+    let _ = player_control.apply(client_id, PlayerChange::Event(PlayerEvent::Gib));
 }
 
 /// Executes a pyshinqlx command as if it were the owner executing it.

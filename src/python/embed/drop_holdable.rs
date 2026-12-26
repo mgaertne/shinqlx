@@ -10,7 +10,9 @@ pub(crate) fn pyshinqlx_drop_holdable(py: Python<'_>, client_id: i32) -> PyResul
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(composition::player_control().apply(client_id, PlayerChange::DropHoldable))
+        Ok(composition::player_control()
+            .apply(client_id, PlayerChange::DropHoldable)
+            .is_ok())
     })
 }
 

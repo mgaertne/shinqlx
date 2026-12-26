@@ -1675,7 +1675,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
             (false, true) => embed::pyshinqlx_player_spawn(self.py(), self.get().id).map(|_| ()),
             (true, false) => {
                 self.set_health(0)?;
-                composition::player_control()
+                let _ = composition::player_control()
                     .apply(self.get().id, PlayerChange::Event(PlayerEvent::Death));
                 Ok(())
             }

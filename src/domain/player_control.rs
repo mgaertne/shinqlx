@@ -35,11 +35,26 @@ pub(crate) enum PlayerChange {
     Vote(bool),
 }
 
+/// Why a change of a player did not happen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(crate) enum PlayerChangeError {
+    /// The slot holds no player.
+    NoSuchPlayer,
+    /// The player is as the change wants it already, or has nothing the change could act on.
+    NothingToChange,
+    /// The engine is not ready to show the event.
+    EngineUnavailable,
+}
+
 /// Changes the players of the server.
 pub(crate) trait PlayerControl: Send + Sync {
-    /// Applies the change to the player in the slot; `false` if there was no such player or nothing
-    /// had to be changed.
-    fn apply(&self, client_id: i32, change: PlayerChange) -> bool;
+    /// Applies the change to the player in the slot.
+    ///
+    /// # Errors
+    ///
+    /// [`PlayerChangeError`] says why nothing was changed.
+    fn apply(&self, client_id: i32, change: PlayerChange) -> Result<(), PlayerChangeError>;
 }
 
 #[cfg(test)]
@@ -49,7 +64,7 @@ pub(crate) mod memory {
 
     use parking_lot::Mutex;
 
-    use super::{PlayerChange, PlayerControl};
+    use super::{PlayerChange, PlayerChangeError, PlayerControl};
 
     #[derive(Debug, Default)]
     struct State {
@@ -78,13 +93,13 @@ pub(crate) mod memory {
     }
 
     impl PlayerControl for MemoryPlayerControl {
-        fn apply(&self, client_id: i32, change: PlayerChange) -> bool {
+        fn apply(&self, client_id: i32, change: PlayerChange) -> Result<(), PlayerChangeError> {
             let mut state = self.state.lock();
-            let exists = state.players.contains(&client_id);
-            if exists {
-                state.applied.push((client_id, change));
+            if !state.players.contains(&client_id) {
+                return Err(PlayerChangeError::NoSuchPlayer);
             }
-            exists
+            state.applied.push((client_id, change));
+            Ok(())
         }
     }
 }
@@ -94,14 +109,14 @@ mod memory_player_control_tests {
     use pretty_assertions::assert_eq;
 
     use super::memory::MemoryPlayerControl;
-    use super::{PlayerChange, PlayerControl};
+    use super::{PlayerChange, PlayerChangeError, PlayerControl};
 
     #[test]
     fn changes_of_existing_players_are_remembered_in_order() {
         let control = MemoryPlayerControl::default().with_player(2);
 
-        assert!(control.apply(2, PlayerChange::Health(100)));
-        assert!(control.apply(2, PlayerChange::Spawn));
+        assert_eq!(control.apply(2, PlayerChange::Health(100)), Ok(()));
+        assert_eq!(control.apply(2, PlayerChange::Spawn), Ok(()));
 
         assert_eq!(
             control.applied(),
@@ -113,7 +128,10 @@ mod memory_player_control_tests {
     fn changes_of_unknown_players_are_refused_and_not_remembered() {
         let control = MemoryPlayerControl::default().with_player(2);
 
-        assert!(!control.apply(3, PlayerChange::Score(5)));
+        assert_eq!(
+            control.apply(3, PlayerChange::Score(5)),
+            Err(PlayerChangeError::NoSuchPlayer)
+        );
         assert_eq!(control.applied(), []);
     }
 }

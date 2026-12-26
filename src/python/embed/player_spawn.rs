@@ -10,7 +10,9 @@ pub(crate) fn pyshinqlx_player_spawn(py: Python<'_>, client_id: i32) -> PyResult
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(composition::player_control().apply(client_id, PlayerChange::Spawn))
+        Ok(composition::player_control()
+            .apply(client_id, PlayerChange::Spawn)
+            .is_ok())
     })
 }
 

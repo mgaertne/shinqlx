@@ -10,7 +10,9 @@ pub(crate) fn pyshinqlx_set_health(py: Python<'_>, client_id: i32, health: i32) 
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(composition::player_control().apply(client_id, PlayerChange::Health(health)))
+        Ok(composition::player_control()
+            .apply(client_id, PlayerChange::Health(health))
+            .is_ok())
     })
 }
 

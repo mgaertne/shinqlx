@@ -3,7 +3,7 @@ use tap::TryConv;
 use super::qagame::game_entity::entity_id_limit;
 use super::types::{entityType_t, meansOfDeath_t};
 use super::{GameEntity, GameItem};
-use crate::domain::entity_control::{EntityChange, EntityControl};
+use crate::domain::entity_control::{EntityChange, EntityChangeError, EntityControl};
 
 /// Adapter of the entity control port: changes the entities of the running game, looked up on each
 /// call.
@@ -16,27 +16,40 @@ fn in_use_entities() -> impl Iterator<Item = GameEntity> {
         .filter(|game_entity| game_entity.in_use())
 }
 
+/// Checks that the entity is what the change wants it to be.
+fn accepts(game_entity: &GameEntity, change: EntityChange) -> Result<(), EntityChangeError> {
+    match change {
+        EntityChange::Free | EntityChange::Move(_) if !game_entity.in_use() => {
+            Err(EntityChangeError::NoSuchEntity)
+        }
+        EntityChange::ReplaceItem(_) if !game_entity.in_use() => {
+            Err(EntityChangeError::NoSuchEntity)
+        }
+        EntityChange::ReplaceItem(_) if !game_entity.is_game_item(entityType_t::ET_ITEM) => {
+            Err(EntityChangeError::NotAnItem)
+        }
+        EntityChange::Slay(_) if game_entity.get_game_client().is_err() => {
+            Err(EntityChangeError::NotAPlayer)
+        }
+        _ => Ok(()),
+    }
+}
+
 impl EntityControl for EngineEntityControl {
-    fn apply(&self, entity_id: i32, change: EntityChange) -> bool {
-        let Some(mut game_entity) = entity_id
+    fn apply(&self, entity_id: i32, change: EntityChange) -> Result<(), EntityChangeError> {
+        let mut game_entity = entity_id
             .try_conv::<GameEntity>()
-            .ok()
-            .filter(|game_entity| match change {
-                EntityChange::Free | EntityChange::Move(_) => game_entity.in_use(),
-                EntityChange::ReplaceItem(_) => {
-                    game_entity.in_use() && game_entity.is_game_item(entityType_t::ET_ITEM)
-                }
-                EntityChange::Slay(_) => game_entity.get_game_client().is_ok(),
-            })
-        else {
-            return false;
-        };
+            .map_err(|_| EntityChangeError::NoSuchEntity)?;
+        accepts(&game_entity, change)?;
 
         match change {
             EntityChange::Free => game_entity.free_entity(),
             EntityChange::Move(position) => {
                 game_entity.set_origin(position);
-                return game_entity.link();
+                return game_entity
+                    .link()
+                    .then_some(())
+                    .ok_or(EntityChangeError::NotLinked);
             }
             EntityChange::ReplaceItem(item_id) => game_entity.replace_item(item_id),
             EntityChange::Slay(means_of_death) => {
@@ -47,7 +60,7 @@ impl EntityControl for EngineEntityControl {
                 }
             }
         }
-        true
+        Ok(())
     }
 
     fn remove_dropped_items(&self) {
@@ -104,9 +117,11 @@ impl EntityControl for EngineEntityControl {
 #[cfg(test)]
 mod engine_entity_control_tests {
     use mockall::predicate;
+    use rstest::rstest;
 
-    use super::{EngineEntityControl, EntityControl};
-    use crate::prelude::*;
+    use super::{EngineEntityControl, EntityChange, EntityChangeError, EntityControl};
+    use crate::engine::types::meansOfDeath_t;
+    use crate::engine::{MockGameClient, QuakeLiveEngineError};
     use crate::test_prelude::*;
 
     #[test]
@@ -471,5 +486,145 @@ mod engine_entity_control_tests {
         });
 
         EngineEntityControl.set_weapon_respawn_time(123);
+    }
+
+    #[rstest]
+    #[case(EntityChange::Free)]
+    #[case(EntityChange::Move([1.0, 2.0, 3.0]))]
+    #[case(EntityChange::ReplaceItem(7))]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
+    #[serial]
+    fn changes_of_entities_that_are_not_in_use_are_refused(#[case] change: EntityChange) {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| false);
+            mock_game_entity.expect_free_entity().times(0);
+            mock_game_entity.expect_link().times(0);
+            mock_game_entity.expect_replace_item().times(0);
+            mock_game_entity
+        });
+
+        assert_eq!(
+            EngineEntityControl.apply(5, change),
+            Err(EntityChangeError::NoSuchEntity)
+        );
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
+    #[serial]
+    fn an_entity_in_use_is_freed() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| true);
+            mock_game_entity.expect_free_entity().times(1);
+            mock_game_entity
+        });
+
+        assert_eq!(EngineEntityControl.apply(5, EntityChange::Free), Ok(()));
+    }
+
+    #[rstest]
+    #[case(true, Ok(()))]
+    #[case(false, Err(EntityChangeError::NotLinked))]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
+    #[serial]
+    fn a_moved_entity_must_be_linked_again(
+        #[case] linked: bool,
+        #[case] expected: Result<(), EntityChangeError>,
+    ) {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx.expect().returning(move |_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| true);
+            mock_game_entity
+                .expect_set_origin()
+                .with(predicate::eq([1.0_f32, 2.0, 3.0]))
+                .times(1);
+            mock_game_entity.expect_link().returning(move || linked);
+            mock_game_entity
+        });
+
+        assert_eq!(
+            EngineEntityControl.apply(5, EntityChange::Move([1.0, 2.0, 3.0])),
+            expected
+        );
+    }
+
+    #[rstest]
+    #[case(true, Ok(()), 1)]
+    #[case(false, Err(EntityChangeError::NotAnItem), 0)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
+    #[serial]
+    fn only_items_are_replaced(
+        #[case] is_item: bool,
+        #[case] expected: Result<(), EntityChangeError>,
+        #[case] replaced: usize,
+    ) {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx.expect().returning(move |_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity.expect_in_use().returning(|| true);
+            mock_game_entity
+                .expect_is_game_item()
+                .returning(move |_| is_item);
+            mock_game_entity
+                .expect_replace_item()
+                .with(predicate::eq(7))
+                .times(replaced);
+            mock_game_entity
+        });
+
+        assert_eq!(
+            EngineEntityControl.apply(5, EntityChange::ReplaceItem(7)),
+            expected
+        );
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
+    #[serial]
+    fn only_players_are_slain() {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx.expect().returning(|_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity
+                .expect_get_game_client()
+                .returning(|| Err(QuakeLiveEngineError::MainEngineNotInitialized));
+            mock_game_entity.expect_slay_with_mod().times(0);
+            mock_game_entity
+        });
+
+        assert_eq!(
+            EngineEntityControl.apply(5, EntityChange::Slay(10)),
+            Err(EntityChangeError::NotAPlayer)
+        );
+    }
+
+    #[rstest]
+    #[case(100, 1)]
+    #[case(0, 0)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
+    #[serial]
+    fn only_a_living_player_is_slain(#[case] health: i32, #[case] slain: usize) {
+        let game_entity_from_ctx = MockGameEntity::from_context();
+        game_entity_from_ctx.expect().returning(move |_| {
+            let mut mock_game_entity = MockGameEntity::new();
+            mock_game_entity
+                .expect_get_game_client()
+                .returning(|| Ok(MockGameClient::new()));
+            mock_game_entity
+                .expect_get_health()
+                .returning(move || health);
+            mock_game_entity
+                .expect_slay_with_mod()
+                .with(predicate::eq(meansOfDeath_t::MOD_RAILGUN))
+                .times(slain);
+            mock_game_entity
+        });
+
+        assert_eq!(EngineEntityControl.apply(5, EntityChange::Slay(10)), Ok(()));
     }
 }

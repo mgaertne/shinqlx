@@ -10,7 +10,9 @@ pub(crate) fn pyshinqlx_set_armor(py: Python<'_>, client_id: i32, armor: i32) ->
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(composition::player_control().apply(client_id, PlayerChange::Armor(armor)))
+        Ok(composition::player_control()
+            .apply(client_id, PlayerChange::Armor(armor))
+            .is_ok())
     })
 }
 

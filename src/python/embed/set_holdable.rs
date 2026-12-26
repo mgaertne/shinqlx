@@ -15,10 +15,12 @@ pub(crate) fn pyshinqlx_set_holdable(
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(composition::player_control().apply(
-            client_id,
-            PlayerChange::Holdable(Holdable::from(holdable).into()),
-        ))
+        Ok(composition::player_control()
+            .apply(
+                client_id,
+                PlayerChange::Holdable(Holdable::from(holdable).into()),
+            )
+            .is_ok())
     })
 }
 

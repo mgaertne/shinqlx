@@ -1,7 +1,7 @@
-use tap::{TapOptional, TryConv};
+use tap::TryConv;
 
 use crate::MAIN_ENGINE;
-use crate::domain::player_control::{PlayerChange, PlayerControl, PlayerEvent};
+use crate::domain::player_control::{PlayerChange, PlayerChangeError, PlayerControl, PlayerEvent};
 use crate::engine::types::{entity_event_t, voteState_t};
 use crate::engine::{GameAddEvent, GameClient, GameEntity};
 #[cfg(test)]
@@ -15,12 +15,11 @@ use crate::hooks::shinqlx_client_spawn;
 pub(crate) struct EnginePlayerControl;
 
 impl PlayerControl for EnginePlayerControl {
-    fn apply(&self, client_id: i32, change: PlayerChange) -> bool {
+    fn apply(&self, client_id: i32, change: PlayerChange) -> Result<(), PlayerChangeError> {
         match change {
-            PlayerChange::Health(health) => with_entity(client_id, |entity| {
-                entity.set_health(health);
-                true
-            }),
+            PlayerChange::Health(health) => {
+                with_entity(client_id, |entity| entity.set_health(health))
+            }
             PlayerChange::Event(event) => show_event(client_id, event),
             PlayerChange::DropHoldable => drop_holdable(client_id),
             PlayerChange::Spawn => spawn(client_id),
@@ -30,7 +29,6 @@ impl PlayerControl for EnginePlayerControl {
                 } else {
                     voteState_t::VOTE_NO
                 });
-                true
             }),
             PlayerChange::Noclip(activate) => with_game_client(client_id, |game_client| {
                 let differs = game_client.get_noclip() != activate;
@@ -38,28 +36,39 @@ impl PlayerControl for EnginePlayerControl {
                     game_client.set_noclip(activate);
                 }
                 differs
+            })
+            .and_then(|differs| {
+                differs
+                    .then_some(())
+                    .ok_or(PlayerChangeError::NothingToChange)
             }),
             client_change => with_game_client(client_id, |game_client| {
                 change_game_client(game_client, client_change);
-                true
             }),
         }
     }
 }
 
-fn with_entity(client_id: i32, action: impl FnOnce(&mut GameEntity) -> bool) -> bool {
+fn with_entity<T>(
+    client_id: i32,
+    action: impl FnOnce(&mut GameEntity) -> T,
+) -> Result<T, PlayerChangeError> {
     client_id
         .try_conv::<GameEntity>()
-        .ok()
-        .is_some_and(|mut entity| action(&mut entity))
+        .map(|mut entity| action(&mut entity))
+        .map_err(|_| PlayerChangeError::NoSuchPlayer)
 }
 
-fn with_game_client(client_id: i32, action: impl FnOnce(&mut GameClient) -> bool) -> bool {
+fn with_game_client<T>(
+    client_id: i32,
+    action: impl FnOnce(&mut GameClient) -> T,
+) -> Result<T, PlayerChangeError> {
     client_id
         .try_conv::<GameEntity>()
         .ok()
         .and_then(|entity| entity.get_game_client().ok())
-        .is_some_and(|mut game_client| action(&mut game_client))
+        .map(|mut game_client| action(&mut game_client))
+        .ok_or(PlayerChangeError::NoSuchPlayer)
 }
 
 fn change_game_client(game_client: &mut GameClient, change: PlayerChange) {
@@ -91,9 +100,9 @@ fn change_game_client(game_client: &mut GameClient, change: PlayerChange) {
 
 const PAIN_EVENT_PARAMETER: i32 = 99;
 
-fn show_event(client_id: i32, event: PlayerEvent) -> bool {
+fn show_event(client_id: i32, event: PlayerEvent) -> Result<(), PlayerChangeError> {
     let Some(main_engine) = MAIN_ENGINE.load().as_ref().map(|engine| engine.clone()) else {
-        return false;
+        return Err(PlayerChangeError::EngineUnavailable);
     };
     with_entity(client_id, |entity| {
         let client_number = entity.get_client_number();
@@ -103,41 +112,37 @@ fn show_event(client_id: i32, event: PlayerEvent) -> bool {
             PlayerEvent::Gib => (entity_event_t::EV_GIB_PLAYER, client_number),
         };
         main_engine.game_add_event(entity, event, parameter);
-        true
     })
 }
 
-fn drop_holdable(client_id: i32) -> bool {
-    with_game_client(client_id, |game_client| {
-        game_client.remove_kamikaze_flag();
-        true
-    });
+fn drop_holdable(client_id: i32) -> Result<(), PlayerChangeError> {
+    with_game_client(client_id, |game_client| game_client.remove_kamikaze_flag())?;
 
-    client_id
+    let mut entity = client_id
         .try_conv::<GameEntity>()
+        .map_err(|_| PlayerChangeError::NoSuchPlayer)?;
+    let carries = entity
+        .get_game_client()
         .ok()
-        .filter(|entity| {
-            entity
-                .get_game_client()
-                .ok()
-                .is_some_and(|game_client| game_client.get_holdable() != HOLDABLE_NONE)
-        })
-        .tap_some_mut(|entity| entity.drop_holdable())
-        .is_some()
+        .is_some_and(|game_client| game_client.get_holdable() != HOLDABLE_NONE);
+    if !carries {
+        return Err(PlayerChangeError::NothingToChange);
+    }
+    entity.drop_holdable();
+    Ok(())
 }
 
-fn spawn(client_id: i32) -> bool {
-    client_id
+fn spawn(client_id: i32) -> Result<(), PlayerChangeError> {
+    let mut entity = client_id
         .try_conv::<GameEntity>()
         .ok()
         .filter(|entity| entity.get_game_client().is_ok())
-        .tap_some_mut(|entity| {
-            if let Ok(mut game_client) = entity.get_game_client() {
-                game_client.spawn();
-            }
-            shinqlx_client_spawn(entity);
-        })
-        .is_some()
+        .ok_or(PlayerChangeError::NoSuchPlayer)?;
+    if let Ok(mut game_client) = entity.get_game_client() {
+        game_client.spawn();
+    }
+    shinqlx_client_spawn(&mut entity);
+    Ok(())
 }
 
 const HOLDABLE_NONE: i32 = 0;
@@ -148,7 +153,7 @@ mod engine_player_control_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{EnginePlayerControl, PlayerChange, PlayerControl, PlayerEvent};
+    use super::{EnginePlayerControl, PlayerChange, PlayerChangeError, PlayerControl, PlayerEvent};
     use crate::engine::types::entity_event_t;
     use crate::engine::{MockGameClient, QuakeLiveEngineError};
     use crate::hooks::mock_hooks;
@@ -160,7 +165,10 @@ mod engine_player_control_tests {
         MockGameEntityBuilder::default()
             .with_game_client(|| Err(QuakeLiveEngineError::MainEngineNotInitialized))
             .run(predicate::always(), || {
-                assert!(!EnginePlayerControl.apply(2, PlayerChange::Score(5)));
+                assert_eq!(
+                    EnginePlayerControl.apply(2, PlayerChange::Score(5)),
+                    Err(PlayerChangeError::NoSuchPlayer)
+                );
             });
     }
 
@@ -206,9 +214,14 @@ mod engine_player_control_tests {
                 mock_game_entity
             });
 
+        let expected = if dropped {
+            Ok(())
+        } else {
+            Err(PlayerChangeError::NothingToChange)
+        };
         assert_eq!(
             EnginePlayerControl.apply(2, PlayerChange::DropHoldable),
-            dropped
+            expected
         );
     }
 
@@ -239,14 +252,20 @@ mod engine_player_control_tests {
                     .times(1);
             })
             .run(|| {
-                assert!(EnginePlayerControl.apply(2, PlayerChange::Event(event)));
+                assert_eq!(
+                    EnginePlayerControl.apply(2, PlayerChange::Event(event)),
+                    Ok(())
+                );
             });
     }
 
     #[test]
     #[serial]
     fn events_without_engine_are_refused() {
-        assert!(!EnginePlayerControl.apply(2, PlayerChange::Event(PlayerEvent::Death)));
+        assert_eq!(
+            EnginePlayerControl.apply(2, PlayerChange::Event(PlayerEvent::Death)),
+            Err(PlayerChangeError::EngineUnavailable)
+        );
     }
 
     #[rstest]
@@ -262,7 +281,7 @@ mod engine_player_control_tests {
                 Ok(mock_game_client)
             })
             .run(predicate::always(), || {
-                assert!(EnginePlayerControl.apply(2, PlayerChange::Spawn));
+                assert_eq!(EnginePlayerControl.apply(2, PlayerChange::Spawn), Ok(()));
             });
     }
 
@@ -288,9 +307,14 @@ mod engine_player_control_tests {
                 Ok(mock_game_client)
             })
             .run(predicate::always(), || {
+                let expected = if changes {
+                    Ok(())
+                } else {
+                    Err(PlayerChangeError::NothingToChange)
+                };
                 assert_eq!(
                     EnginePlayerControl.apply(2, PlayerChange::Noclip(activate)),
-                    changes
+                    expected
                 );
             });
     }

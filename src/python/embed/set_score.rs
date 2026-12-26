@@ -10,7 +10,9 @@ pub(crate) fn pyshinqlx_set_score(py: Python<'_>, client_id: i32, score: i32) ->
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(composition::player_control().apply(client_id, PlayerChange::Score(score)))
+        Ok(composition::player_control()
+            .apply(client_id, PlayerChange::Score(score))
+            .is_ok())
     })
 }
 

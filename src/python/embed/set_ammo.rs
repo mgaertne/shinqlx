@@ -15,7 +15,9 @@ pub(crate) fn pyshinqlx_set_ammo(
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(composition::player_control().apply(client_id, PlayerChange::Ammos((*ammos).into())))
+        Ok(composition::player_control()
+            .apply(client_id, PlayerChange::Ammos((*ammos).into()))
+            .is_ok())
     })
 }
 

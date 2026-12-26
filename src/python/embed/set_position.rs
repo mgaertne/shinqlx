@@ -15,10 +15,12 @@ pub(crate) fn pyshinqlx_set_position(
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(composition::player_control().apply(
-            client_id,
-            PlayerChange::Position([position.0 as f32, position.1 as f32, position.2 as f32]),
-        ))
+        Ok(composition::player_control()
+            .apply(
+                client_id,
+                PlayerChange::Position([position.0 as f32, position.1 as f32, position.2 as f32]),
+            )
+            .is_ok())
     })
 }
 

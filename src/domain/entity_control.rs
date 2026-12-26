@@ -13,10 +13,28 @@ pub(crate) enum EntityChange {
     Slay(i32),
 }
 
+/// Why a change of an entity did not happen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(crate) enum EntityChangeError {
+    /// There is no such entity, or it is not in use.
+    NoSuchEntity,
+    /// Replacing wants an item, and the entity is none.
+    NotAnItem,
+    /// Slaying wants a player, and the entity is none.
+    NotAPlayer,
+    /// The moved entity could not be linked into the world again.
+    NotLinked,
+}
+
 /// Changes the entities of the game.
 pub(crate) trait EntityControl: Send + Sync {
-    /// Applies the change to the entity; `false` if there was nothing it could be applied to.
-    fn apply(&self, entity_id: i32, change: EntityChange) -> bool;
+    /// Applies the change to the entity.
+    ///
+    /// # Errors
+    ///
+    /// [`EntityChangeError`] says why nothing was changed.
+    fn apply(&self, entity_id: i32, change: EntityChange) -> Result<(), EntityChangeError>;
 
     /// Frees all items that players dropped.
     fn remove_dropped_items(&self);
@@ -41,7 +59,7 @@ pub(crate) mod memory {
 
     use parking_lot::Mutex;
 
-    use super::{EntityChange, EntityControl};
+    use super::{EntityChange, EntityChangeError, EntityControl};
     use crate::domain::entities::memory::MemoryEntities;
 
     /// A call that was made on the entity control.
@@ -106,13 +124,13 @@ pub(crate) mod memory {
     }
 
     impl EntityControl for MemoryEntityControl {
-        fn apply(&self, entity_id: i32, change: EntityChange) -> bool {
+        fn apply(&self, entity_id: i32, change: EntityChange) -> Result<(), EntityChangeError> {
             let mut state = self.state.lock();
-            let exists = state.entities.contains(&entity_id);
-            if exists {
-                state.calls.push(EntityCall::Change(entity_id, change));
+            if !state.entities.contains(&entity_id) {
+                return Err(EntityChangeError::NoSuchEntity);
             }
-            exists
+            state.calls.push(EntityCall::Change(entity_id, change));
+            Ok(())
         }
 
         fn remove_dropped_items(&self) {
@@ -156,14 +174,17 @@ mod memory_entity_control_tests {
     use pretty_assertions::assert_eq;
 
     use super::memory::{EntityCall, MemoryEntityControl};
-    use super::{EntityChange, EntityControl};
+    use super::{EntityChange, EntityChangeError, EntityControl};
 
     #[test]
     fn changes_of_existing_entities_are_remembered_in_order() {
         let control = MemoryEntityControl::default().with_entity(100);
 
-        assert!(control.apply(100, EntityChange::Free));
-        assert!(!control.apply(101, EntityChange::Free));
+        assert_eq!(control.apply(100, EntityChange::Free), Ok(()));
+        assert_eq!(
+            control.apply(101, EntityChange::Free),
+            Err(EntityChangeError::NoSuchEntity)
+        );
         control.remove_dropped_items();
 
         assert_eq!(

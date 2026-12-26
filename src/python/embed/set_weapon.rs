@@ -21,7 +21,9 @@ pub(crate) fn pyshinqlx_set_weapon(py: Python<'_>, client_id: i32, weapon: i32) 
             ));
         }
 
-        Ok(composition::player_control().apply(client_id, PlayerChange::Weapon(weapon)))
+        Ok(composition::player_control()
+            .apply(client_id, PlayerChange::Weapon(weapon))
+            .is_ok())
     })
 }
 

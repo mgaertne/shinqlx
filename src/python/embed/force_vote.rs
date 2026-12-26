@@ -19,7 +19,7 @@ pub(crate) fn pyshinqlx_force_vote(py: Python<'_>, _pass: bool) -> PyResult<bool
                 .client(client_id)
                 .is_some_and(|client| client.is_active())
             {
-                control.apply(client_id, PlayerChange::Vote(_pass));
+                let _ = control.apply(client_id, PlayerChange::Vote(_pass));
             }
         }
         Ok(true)

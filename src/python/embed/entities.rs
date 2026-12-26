@@ -41,7 +41,11 @@ pub(crate) fn pyshinqlx_remove_entity(py: Python<'_>, entity_id: i32) -> PyResul
         )));
     }
 
-    py.detach(|| Ok(composition::entity_control().apply(entity_id, EntityChange::Free)))
+    py.detach(|| {
+        Ok(composition::entity_control()
+            .apply(entity_id, EntityChange::Free)
+            .is_ok())
+    })
 }
 
 /// Puts an entity at a standstill at a new position, e.g. an item or a trigger.
@@ -67,7 +71,11 @@ pub(crate) fn pyshinqlx_move_entity(
         return Err(PyValueError::new_err("the position needs finite numbers."));
     }
 
-    py.detach(|| Ok(composition::entity_control().apply(entity_id, EntityChange::Move([x, y, z]))))
+    py.detach(|| {
+        Ok(composition::entity_control()
+            .apply(entity_id, EntityChange::Move([x, y, z]))
+            .is_ok())
+    })
 }
 
 fn entity_ids_in_use() -> Vec<i32> {

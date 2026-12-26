@@ -16,7 +16,8 @@ pub(crate) fn pyshinqlx_set_powerups(
         validate_client_id(client_id)?;
 
         Ok(composition::player_control()
-            .apply(client_id, PlayerChange::Powerups((*powerups).into())))
+            .apply(client_id, PlayerChange::Powerups((*powerups).into()))
+            .is_ok())
     })
 }
 

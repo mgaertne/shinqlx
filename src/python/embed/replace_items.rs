@@ -55,7 +55,10 @@ pub(crate) fn pyshinqlx_replace_items(
 
     match item1.extract::<i32>() {
         Ok(item1_id) if (0..MAX_GENTITIES as i32).contains(&item1_id) => py.detach(|| {
-            if composition::entity_control().apply(item1_id, EntityChange::ReplaceItem(item2_id)) {
+            if composition::entity_control()
+                .apply(item1_id, EntityChange::ReplaceItem(item2_id))
+                .is_ok()
+            {
                 Ok(true)
             } else {
                 cold_path();
@@ -80,7 +83,11 @@ pub(crate) fn pyshinqlx_replace_items(
                     .filter(|entity| {
                         entity.in_use && entity.is_item() && entity.classname == item1_classname
                     })
-                    .filter(|entity| control.apply(entity.id, EntityChange::ReplaceItem(item2_id)))
+                    .filter(|entity| {
+                        control
+                            .apply(entity.id, EntityChange::ReplaceItem(item2_id))
+                            .is_ok()
+                    })
                     .count();
 
                 Ok(replaced > 0)

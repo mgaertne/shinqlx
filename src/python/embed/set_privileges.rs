@@ -14,7 +14,9 @@ pub(crate) fn pyshinqlx_set_privileges(
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(composition::player_control().apply(client_id, PlayerChange::Privileges(privileges)))
+        Ok(composition::player_control()
+            .apply(client_id, PlayerChange::Privileges(privileges))
+            .is_ok())
     })
 }
 

@@ -14,10 +14,12 @@ pub(crate) fn pyshinqlx_set_velocity(
     py.detach(|| {
         validate_client_id(client_id)?;
 
-        Ok(composition::player_control().apply(
-            client_id,
-            PlayerChange::Velocity([velocity.0 as f32, velocity.1 as f32, velocity.2 as f32]),
-        ))
+        Ok(composition::player_control()
+            .apply(
+                client_id,
+                PlayerChange::Velocity([velocity.0 as f32, velocity.1 as f32, velocity.2 as f32]),
+            )
+            .is_ok())
     })
 }
 
