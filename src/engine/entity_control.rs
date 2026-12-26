@@ -110,7 +110,7 @@ mod engine_entity_control_tests {
     use crate::test_prelude::*;
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn destroy_kamikaze_timers_for_not_in_use_game_entity() {
         let game_entity_from_ctx = MockGameEntity::from_context();
@@ -147,7 +147,7 @@ mod engine_entity_control_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn destroy_kamikaze_timers_for_in_use_non_kamikaze_timer() {
         let game_entity_from_ctx = MockGameEntity::from_context();
@@ -184,7 +184,7 @@ mod engine_entity_control_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn destroy_kamikaze_timers_for_in_use_kamikaze_timer_with_health() {
         let game_entity_from_ctx = MockGameEntity::from_context();
@@ -221,7 +221,7 @@ mod engine_entity_control_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn destroy_kamikaze_timers_for_in_use_kamikaze_timer_with_no_health_but_no_game_client() {
         let game_entity_from_ctx = MockGameEntity::from_context();
@@ -260,7 +260,7 @@ mod engine_entity_control_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn destroy_kamikaze_timers_for_in_use_kamikaze_timer_with_no_health_but_game_client() {
         let game_entity_from_ctx = MockGameEntity::from_context();
@@ -284,7 +284,7 @@ mod engine_entity_control_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn remove_dropped_items_for_unused_entity() {
         let game_entity_from_ctx = MockGameEntity::from_context();
@@ -314,7 +314,7 @@ mod engine_entity_control_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn remove_dropped_items_for_entity_without_flags() {
         let game_entity_from_ctx = MockGameEntity::from_context();
@@ -344,7 +344,7 @@ mod engine_entity_control_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn remove_dropped_items_for_non_dropped_entity() {
         let game_entity_from_ctx = MockGameEntity::from_context();
@@ -376,7 +376,7 @@ mod engine_entity_control_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn remove_dropped_items_for_removable_dropped_entities() {
         let game_entity_from_ctx = MockGameEntity::from_context();
@@ -393,7 +393,7 @@ mod engine_entity_control_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn force_weapon_respawn_time_with_non_in_use_weapon() {
         let game_entity_from_ctx = MockGameEntity::from_context();
@@ -423,7 +423,7 @@ mod engine_entity_control_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn force_weapon_respawn_time_with_non_respawning_weapon() {
         let game_entity_from_ctx = MockGameEntity::from_context();
@@ -453,7 +453,7 @@ mod engine_entity_control_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "takes about a minute per test under Miri")]
     #[serial]
     fn force_weapon_respawn_time_sets_respawn_time_on_in_use_respawning_weapons() {
         let game_entity_from_ctx = MockGameEntity::from_context();
