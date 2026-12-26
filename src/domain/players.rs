@@ -195,15 +195,25 @@ pub(crate) struct EntityView {
     pub(crate) privileges: PrivilegeLevel,
 }
 
+bitflags::bitflags! {
+    /// What is the case with a player in the game at the moment.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) struct PlayerCondition: u8 {
+        const ALIVE = 1;
+        const NOCLIP = 1 << 1;
+        const CHATTING = 1 << 2;
+        const FROZEN = 1 << 3;
+    }
+}
+
 /// What the game knows about the state of a player in the game.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PlayerStateView {
-    pub(crate) is_alive: bool,
+    pub(crate) condition: PlayerCondition,
     pub(crate) position: (f32, f32, f32),
     pub(crate) velocity: (f32, f32, f32),
     pub(crate) health: i32,
     pub(crate) armor: i32,
-    pub(crate) noclip: bool,
     /// The weapon in use, `None` if the player holds none.
     pub(crate) weapon: Option<Weapon>,
     pub(crate) weapons: [i32; 15],
@@ -215,8 +225,6 @@ pub(crate) struct PlayerStateView {
     pub(crate) flight_max_fuel: i32,
     pub(crate) flight_thrust: i32,
     pub(crate) flight_refuel: i32,
-    pub(crate) is_chatting: bool,
-    pub(crate) is_frozen: bool,
 }
 
 /// What the game knows about the score of a player.

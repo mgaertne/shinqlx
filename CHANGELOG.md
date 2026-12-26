@@ -80,6 +80,9 @@ Changes since 0.9.3.
   the entity control returns a `Result` with the cause (no such player or entity, nothing to change, not an item, not a
   player, not linked, engine not ready) instead of a `bool`. The Python functions still return `True` or `False` as
   before.
+* **The four flags of the player state are one `PlayerCondition`.** Alive, noclip, chatting and frozen were four `bool`
+  fields of the state the port hands out; they are the flags of one value now, and the Python `PlayerState` and the
+  Rust plugins read them from it.
 * **The CI publishes to PyPI with `uv publish`** instead of `maturin upload`, which maturin has deprecated. Files that
   are already on PyPI are still skipped (`--check-url`).
 * **PyPI and the GitHub release no longer wait for the macOS jobs.** GitHub often has no free macOS runner and cancels

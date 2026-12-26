@@ -10,7 +10,7 @@ use super::{NonexistentPlayerError, PlayerMethods};
 use crate::domain::entity_control::EntityChange;
 use crate::domain::entity_control::memory::EntityCall;
 use crate::domain::player_control::PlayerChange;
-use crate::domain::players::{PlayerStateView, PlayerStatsView, Weapon};
+use crate::domain::players::{PlayerCondition, PlayerStateView, PlayerStatsView, Weapon};
 use crate::engine::types::{
     CS_PLAYERS, clientState_t, meansOfDeath_t, privileges_t, team_t, weapon_t,
 };
@@ -3691,10 +3691,7 @@ fn flight_sets_players_flight_with_no_game_client(_pyshinqlx_setup: ()) {
 fn get_noclip_returns_players_noclip_state(_pyshinqlx_setup: (), #[case] noclip_state: bool) {
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
         2,
-        PlayerStateView {
-            noclip: noclip_state,
-            ..pyshinqlx_test_support::default_player_state_view()
-        },
+        pyshinqlx_test_support::player_state_view_with(PlayerCondition::NOCLIP, noclip_state),
     ));
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
@@ -3981,10 +3978,7 @@ fn set_armor_set_players_armor(_pyshinqlx_setup: ()) {
 fn get_is_alive_returns_players_is_alive_state(_pyshinqlx_setup: (), #[case] is_alive: bool) {
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
         2,
-        PlayerStateView {
-            is_alive,
-            ..pyshinqlx_test_support::default_player_state_view()
-        },
+        pyshinqlx_test_support::player_state_view_with(PlayerCondition::ALIVE, is_alive),
     ));
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
@@ -4041,10 +4035,7 @@ fn set_is_alive_with_no_main_engine(_pyshinqlx_setup: ()) {
 fn set_is_alive_for_alive_player_with_false(_pyshinqlx_setup: ()) {
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
         2,
-        PlayerStateView {
-            is_alive: true,
-            ..pyshinqlx_test_support::default_player_state_view()
-        },
+        pyshinqlx_test_support::player_state_view_with(PlayerCondition::ALIVE, true),
     ));
     let control = MemoryPlayerControl::default().with_player(2);
     let _control = replace_player_control(control.clone());
@@ -4070,10 +4061,7 @@ fn set_is_alive_for_alive_player_with_false(_pyshinqlx_setup: ()) {
 fn set_is_alive_for_dead_player_with_false(_pyshinqlx_setup: ()) {
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
         2,
-        PlayerStateView {
-            is_alive: false,
-            ..pyshinqlx_test_support::default_player_state_view()
-        },
+        pyshinqlx_test_support::player_state_view_with(PlayerCondition::ALIVE, false),
     ));
     let control = MemoryPlayerControl::default().with_player(2);
     let _control = replace_player_control(control.clone());
@@ -4093,10 +4081,7 @@ fn set_is_alive_for_dead_player_with_false(_pyshinqlx_setup: ()) {
 fn set_is_alive_for_alive_player_with_true(_pyshinqlx_setup: ()) {
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
         2,
-        PlayerStateView {
-            is_alive: true,
-            ..pyshinqlx_test_support::default_player_state_view()
-        },
+        pyshinqlx_test_support::player_state_view_with(PlayerCondition::ALIVE, true),
     ));
     let control = MemoryPlayerControl::default().with_player(2);
     let _control = replace_player_control(control.clone());
@@ -4116,10 +4101,7 @@ fn set_is_alive_for_alive_player_with_true(_pyshinqlx_setup: ()) {
 fn set_is_alive_for_dead_player_with_true(_pyshinqlx_setup: ()) {
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
         2,
-        PlayerStateView {
-            is_alive: false,
-            ..pyshinqlx_test_support::default_player_state_view()
-        },
+        pyshinqlx_test_support::player_state_view_with(PlayerCondition::ALIVE, false),
     ));
     let control = MemoryPlayerControl::default().with_player(2);
     let _control = replace_player_control(control.clone());
@@ -4141,10 +4123,7 @@ fn set_is_alive_for_dead_player_with_true(_pyshinqlx_setup: ()) {
 fn get_is_frozen_returns_players_is_frozen_state(_pyshinqlx_setup: (), #[case] is_frozen: bool) {
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
         2,
-        PlayerStateView {
-            is_frozen,
-            ..pyshinqlx_test_support::default_player_state_view()
-        },
+        pyshinqlx_test_support::player_state_view_with(PlayerCondition::FROZEN, is_frozen),
     ));
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
@@ -4193,10 +4172,7 @@ fn get_is_chatting_returns_players_is_chatting_state(
 ) {
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
         2,
-        PlayerStateView {
-            is_chatting,
-            ..pyshinqlx_test_support::default_player_state_view()
-        },
+        pyshinqlx_test_support::player_state_view_with(PlayerCondition::CHATTING, is_chatting),
     ));
     Python::attach(|py| {
         let player = Bound::new(py, pyshinqlx_test_support::default_test_player())

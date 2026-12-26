@@ -7,8 +7,8 @@ use crate::MAIN_ENGINE;
 use crate::domain::EngineUnavailable;
 use crate::domain::game_events::Team;
 use crate::domain::players::{
-    ClientView, ConnectionState, EntityView, PlayerStateView, PlayerStatsView, Players,
-    PrivilegeLevel, Weapon,
+    ClientView, ConnectionState, EntityView, PlayerCondition, PlayerStateView, PlayerStatsView,
+    Players, PrivilegeLevel, Weapon,
 };
 
 /// Adapter of the players port: the clients and entities of the running engine, looked up on each
@@ -55,13 +55,17 @@ impl Players for EnginePlayers {
     fn state(&self, client_id: i32) -> Option<PlayerStateView> {
         let game_entity = client_id.try_conv::<GameEntity>().ok()?;
         let game_client = game_entity.get_game_client().ok()?;
+        let mut condition = PlayerCondition::empty();
+        condition.set(PlayerCondition::ALIVE, game_client.is_alive());
+        condition.set(PlayerCondition::NOCLIP, game_client.get_noclip());
+        condition.set(PlayerCondition::CHATTING, game_client.is_chatting());
+        condition.set(PlayerCondition::FROZEN, game_client.is_frozen());
         Some(PlayerStateView {
-            is_alive: game_client.is_alive(),
+            condition,
             position: game_client.get_position(),
             velocity: game_client.get_velocity(),
             health: game_entity.get_health(),
             armor: game_client.get_armor(),
-            noclip: game_client.get_noclip(),
             weapon: Weapon::from_code(game_client.get_weapon().into()),
             weapons: game_client.get_weapons(),
             ammo: game_client.get_ammos(),
@@ -71,8 +75,6 @@ impl Players for EnginePlayers {
             flight_max_fuel: game_client.get_max_flight_fuel(),
             flight_thrust: game_client.get_flight_thrust(),
             flight_refuel: game_client.get_flight_refuel(),
-            is_chatting: game_client.is_chatting(),
-            is_frozen: game_client.is_frozen(),
         })
     }
 
@@ -98,11 +100,13 @@ impl Players for EnginePlayers {
 mod engine_players_tests {
     use mockall::predicate;
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::{EnginePlayers, EngineUnavailable, Players};
     use crate::domain::game_events::Team;
     use crate::domain::players::{
-        CLIENT_ACTIVE, CLIENT_FREE, ClientView, ConnectionState, EntityView, PrivilegeLevel, Weapon,
+        CLIENT_ACTIVE, CLIENT_FREE, ClientView, ConnectionState, EntityView, PlayerCondition,
+        PrivilegeLevel, Weapon,
     };
     use crate::engine::types::{clientState_t, privileges_t, team_t, weapon_t};
     use crate::prelude::*;
@@ -124,56 +128,73 @@ mod engine_players_tests {
     }
 
     fn game_entity_with_client() -> MockGameEntity {
+        game_entity_with_flags(true, true, true, true)
+    }
+
+    fn game_entity_with_flags(
+        alive: bool,
+        noclip: bool,
+        chatting: bool,
+        frozen: bool,
+    ) -> MockGameEntity {
         let mut mock_game_entity = MockGameEntity::new();
-        mock_game_entity.expect_get_game_client().returning(|| {
-            let mut mock_game_client = MockGameClient::new();
-            mock_game_client
-                .expect_get_position()
-                .returning(|| (1.0, 2.0, 3.0));
-            mock_game_client
-                .expect_get_velocity()
-                .returning(|| (4.0, 5.0, 6.0));
-            mock_game_client.expect_is_alive().returning(|| true);
-            mock_game_client.expect_get_armor().returning(|| 456);
-            mock_game_client.expect_get_noclip().returning(|| true);
-            mock_game_client
-                .expect_get_weapon()
-                .returning(|| weapon_t::WP_NAILGUN);
-            mock_game_client
-                .expect_get_weapons()
-                .returning(|| [1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1]);
-            mock_game_client
-                .expect_get_ammos()
-                .returning(|| [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-            mock_game_client
-                .expect_get_powerups()
-                .returning(|| [12, 34, 56, 78, 90, 24]);
-            mock_game_client
-                .expect_get_holdable()
-                .returning(|| Holdable::Kamikaze.into());
-            mock_game_client
-                .expect_get_current_flight_fuel()
-                .returning(|| 12);
-            mock_game_client
-                .expect_get_max_flight_fuel()
-                .returning(|| 34);
-            mock_game_client.expect_get_flight_thrust().returning(|| 56);
-            mock_game_client.expect_get_flight_refuel().returning(|| 78);
-            mock_game_client.expect_is_chatting().returning(|| true);
-            mock_game_client.expect_is_frozen().returning(|| true);
-            mock_game_client.expect_get_score().returning(|| 42);
-            mock_game_client.expect_get_kills().returning(|| 7);
-            mock_game_client.expect_get_deaths().returning(|| 9);
-            mock_game_client
-                .expect_get_damage_dealt()
-                .returning(|| 5000);
-            mock_game_client
-                .expect_get_damage_taken()
-                .returning(|| 4200);
-            mock_game_client.expect_get_time_on_team().returning(|| 123);
-            mock_game_client.expect_get_ping().returning(|| 9);
-            Ok(mock_game_client)
-        });
+        mock_game_entity
+            .expect_get_game_client()
+            .returning(move || {
+                let mut mock_game_client = MockGameClient::new();
+                mock_game_client
+                    .expect_get_position()
+                    .returning(|| (1.0, 2.0, 3.0));
+                mock_game_client
+                    .expect_get_velocity()
+                    .returning(|| (4.0, 5.0, 6.0));
+                mock_game_client.expect_is_alive().returning(move || alive);
+                mock_game_client.expect_get_armor().returning(|| 456);
+                mock_game_client
+                    .expect_get_noclip()
+                    .returning(move || noclip);
+                mock_game_client
+                    .expect_get_weapon()
+                    .returning(|| weapon_t::WP_NAILGUN);
+                mock_game_client
+                    .expect_get_weapons()
+                    .returning(|| [1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1]);
+                mock_game_client
+                    .expect_get_ammos()
+                    .returning(|| [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+                mock_game_client
+                    .expect_get_powerups()
+                    .returning(|| [12, 34, 56, 78, 90, 24]);
+                mock_game_client
+                    .expect_get_holdable()
+                    .returning(|| Holdable::Kamikaze.into());
+                mock_game_client
+                    .expect_get_current_flight_fuel()
+                    .returning(|| 12);
+                mock_game_client
+                    .expect_get_max_flight_fuel()
+                    .returning(|| 34);
+                mock_game_client.expect_get_flight_thrust().returning(|| 56);
+                mock_game_client.expect_get_flight_refuel().returning(|| 78);
+                mock_game_client
+                    .expect_is_chatting()
+                    .returning(move || chatting);
+                mock_game_client
+                    .expect_is_frozen()
+                    .returning(move || frozen);
+                mock_game_client.expect_get_score().returning(|| 42);
+                mock_game_client.expect_get_kills().returning(|| 7);
+                mock_game_client.expect_get_deaths().returning(|| 9);
+                mock_game_client
+                    .expect_get_damage_dealt()
+                    .returning(|| 5000);
+                mock_game_client
+                    .expect_get_damage_taken()
+                    .returning(|| 4200);
+                mock_game_client.expect_get_time_on_team().returning(|| 123);
+                mock_game_client.expect_get_ping().returning(|| 9);
+                Ok(mock_game_client)
+            });
         mock_game_entity.expect_get_health().returning(|| 123);
         mock_game_entity
     }
@@ -190,6 +211,32 @@ mod engine_players_tests {
         assert_eq!(
             EnginePlayers.state(2),
             Some(pyshinqlx_test_support::default_player_state_view())
+        );
+    }
+
+    #[rstest]
+    #[case(true, false, false, false, PlayerCondition::ALIVE)]
+    #[case(false, true, false, false, PlayerCondition::NOCLIP)]
+    #[case(false, false, true, false, PlayerCondition::CHATTING)]
+    #[case(false, false, false, true, PlayerCondition::FROZEN)]
+    #[case(false, false, false, false, PlayerCondition::empty())]
+    #[serial]
+    fn every_flag_of_the_condition_comes_from_its_own_question(
+        #[case] alive: bool,
+        #[case] noclip: bool,
+        #[case] chatting: bool,
+        #[case] frozen: bool,
+        #[case] expected: PlayerCondition,
+    ) {
+        let from_ctx = MockGameEntity::from_context();
+        from_ctx
+            .expect()
+            .with(predicate::eq(2))
+            .returning(move |_| game_entity_with_flags(alive, noclip, chatting, frozen));
+
+        assert_eq!(
+            EnginePlayers.state(2).map(|view| view.condition),
+            Some(expected)
         );
     }
 

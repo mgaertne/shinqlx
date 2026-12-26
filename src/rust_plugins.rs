@@ -31,7 +31,7 @@ use crate::domain::game_events::{
 use crate::domain::game_info::{self, GameInfo, GameState, RoundState};
 use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
 use crate::domain::players::{
-    ConnectionState, PlayerStateView, PlayerStatsView, PrivilegeLevel, Weapon,
+    ConnectionState, PlayerCondition, PlayerStateView, PlayerStatsView, PrivilegeLevel, Weapon,
 };
 use crate::domain::priority::Priority;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
@@ -239,8 +239,8 @@ fn api_player_state(
     privilege: PrivilegeLevel,
 ) -> api::PlayerState {
     let mut state = api::PlayerState::new();
-    state.alive = view.is_alive;
-    state.frozen = view.is_frozen;
+    state.alive = view.condition.contains(PlayerCondition::ALIVE);
+    state.frozen = view.condition.contains(PlayerCondition::FROZEN);
     state.health = view.health;
     state.armor = view.armor;
     state.weapon = view.weapon.map(api_weapon);
@@ -1078,8 +1078,8 @@ mod rust_plugins_tests {
     use crate::domain::player_death::{DeathKind, PlayerDeath};
     use crate::domain::players::memory::MemoryPlayers;
     use crate::domain::players::{
-        CLIENT_ACTIVE, CLIENT_FREE, ConnectionState, PlayerStateView, PlayerStatsView,
-        PrivilegeLevel, Weapon,
+        CLIENT_ACTIVE, CLIENT_FREE, ConnectionState, PlayerCondition, PlayerStateView,
+        PlayerStatsView, PrivilegeLevel, Weapon,
     };
     use crate::domain::priority::Priority;
     use crate::engine::types::meansOfDeath_t;
@@ -1539,12 +1539,11 @@ mod rust_plugins_tests {
 
     fn view_of_a_player() -> PlayerStateView {
         PlayerStateView {
-            is_alive: true,
+            condition: PlayerCondition::ALIVE | PlayerCondition::FROZEN,
             position: (1.5, -2.5, 3.0),
             velocity: (0.5, 0.0, -9.75),
             health: 80,
             armor: 25,
-            noclip: false,
             weapon: Some(Weapon::RocketLauncher),
             weapons: [0; 15],
             ammo: [0; 15],
@@ -1554,8 +1553,6 @@ mod rust_plugins_tests {
             flight_max_fuel: 0,
             flight_thrust: 0,
             flight_refuel: 0,
-            is_chatting: false,
-            is_frozen: true,
         }
     }
 
