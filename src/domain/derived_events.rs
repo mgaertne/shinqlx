@@ -7,14 +7,18 @@
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicI32, Ordering};
 
-use log::warn;
+use log::{debug, warn};
 
-use super::game_events::{Team, TeamChoice};
+use super::game_events::{Team, TeamChoice, VoteResult};
 
 /// The configstring with the serverinfo cvars.
 pub(crate) const CS_SERVERINFO: u32 = 0;
 /// The configstring with the running vote, empty without one.
 pub(crate) const CS_VOTE_STRING: u32 = 9;
+/// The configstring with the votes for the running vote.
+pub(crate) const CS_VOTE_YES: u32 = 10;
+/// The configstring with the votes against the running vote.
+pub(crate) const CS_VOTE_NO: u32 = 11;
 /// The configstring with the state of the round.
 pub(crate) const CS_ROUND_STATUS: u32 = 661;
 
@@ -73,9 +77,7 @@ pub(crate) enum Derived {
         vote: String,
         args: String,
     },
-    VoteEnded {
-        passed: bool,
-    },
+    VoteEnded(VoteResult),
     GameCountdown,
     RoundCountdown {
         round: i32,
@@ -140,11 +142,13 @@ impl Deriver {
         let result = command
             .strip_prefix("print \"Vote ")?
             .strip_suffix(".\n\"")?;
-        match result {
-            "passed" => Some(Derived::VoteEnded { passed: true }),
-            "failed" => Some(Derived::VoteEnded { passed: false }),
-            _ => None,
-        }
+        let passed = match result {
+            "passed" => true,
+            "failed" => false,
+            _ => return None,
+        };
+        let state = self.state.as_ref()?;
+        vote_result(|index| state.configstring(index), passed).map(Derived::VoteEnded)
     }
 
     /// What the change of a configstring means. The game has not stored `value` yet.
@@ -250,7 +254,7 @@ impl Deriver {
     }
 
     fn vote_started(&self, vote_string: &str) -> Derived {
-        let (vote, args) = vote_string.split_once(' ').unwrap_or((vote_string, ""));
+        let (vote, args) = split_vote(vote_string);
         let caller = self.vote_caller.swap(NO_CALLER, Ordering::AcqRel);
         Derived::VoteStarted {
             caller: (caller != NO_CALLER).then_some(caller),
@@ -307,6 +311,44 @@ impl Deriver {
             Derived::RoundStart { round }
         })
     }
+}
+
+/// What a vote string like `map campgrounds ca` is about and its arguments. One quote around the
+/// arguments is dropped.
+fn split_vote(vote_string: &str) -> (&str, &str) {
+    let (vote, args) = vote_string.split_once(' ').unwrap_or((vote_string, ""));
+    let args = args.strip_prefix('"').unwrap_or(args);
+    (vote, args.strip_suffix('"').unwrap_or(args))
+}
+
+/// The vote that just ended, read from the configstrings of the vote. `None` if there is no vote
+/// string or it names no vote.
+pub(crate) fn vote_result(
+    configstring: impl Fn(u32) -> Option<String>,
+    passed: bool,
+) -> Option<VoteResult> {
+    let vote_string = configstring(CS_VOTE_STRING).unwrap_or_default();
+    if vote_string.is_empty() {
+        debug!(target: "shinqlx", "vote_ended went off without configstring CS_VOTE_STRING.");
+        return None;
+    }
+    let (vote, args) = split_vote(&vote_string);
+    if vote.is_empty() {
+        warn!(target: "shinqlx", "invalid vote called: {vote_string}");
+        return None;
+    }
+    let votes = |index| {
+        configstring(index)
+            .and_then(|text| text.parse::<i32>().ok())
+            .unwrap_or(0)
+    };
+    Some(VoteResult {
+        vote: vote.to_owned(),
+        args: args.to_owned(),
+        yes_votes: votes(CS_VOTE_YES),
+        no_votes: votes(CS_VOTE_NO),
+        passed,
+    })
 }
 
 /// The pairs of a string like `\key\value\key\value`. A key without a value is dropped.
@@ -420,8 +462,11 @@ mod derived_events_tests {
     use rstest::rstest;
 
     use super::memory::MemoryGameState;
-    use super::{CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING, Derived, Deriver, parse_pairs};
-    use crate::domain::game_events::{Team, TeamChoice};
+    use super::{
+        CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, Derived, Deriver,
+        parse_pairs,
+    };
+    use crate::domain::game_events::{Team, TeamChoice, VoteResult};
 
     fn deriver(state: &MemoryGameState) -> Deriver {
         Deriver::new(Arc::new(state.clone()))
@@ -596,9 +641,76 @@ mod derived_events_tests {
         #[case] command: &str,
         #[case] passed: Option<bool>,
     ) {
+        let state = MemoryGameState::default()
+            .with_configstring(CS_VOTE_STRING, "map campgrounds ca")
+            .with_configstring(CS_VOTE_YES, "7")
+            .with_configstring(CS_VOTE_NO, "2");
+
         assert_eq!(
-            Deriver::default().on_server_command(command),
-            passed.map(|passed| Derived::VoteEnded { passed })
+            deriver(&state).on_server_command(command),
+            passed.map(|passed| Derived::VoteEnded(VoteResult {
+                vote: "map".to_owned(),
+                args: "campgrounds ca".to_owned(),
+                yes_votes: 7,
+                no_votes: 2,
+                passed
+            }))
+        );
+    }
+
+    #[test]
+    fn a_finished_vote_without_counts_has_none() {
+        let state = MemoryGameState::default().with_configstring(CS_VOTE_STRING, "shuffle");
+
+        assert_eq!(
+            deriver(&state).on_server_command("print \"Vote failed.\n\""),
+            Some(Derived::VoteEnded(VoteResult {
+                vote: "shuffle".to_owned(),
+                args: String::new(),
+                yes_votes: 0,
+                no_votes: 0,
+                passed: false
+            }))
+        );
+    }
+
+    #[test]
+    fn the_quotes_around_the_arguments_of_a_finished_vote_are_dropped() {
+        let state = MemoryGameState::default()
+            .with_configstring(CS_VOTE_STRING, "map \"campgrounds ca\"")
+            .with_configstring(CS_VOTE_YES, "x");
+
+        let derived = deriver(&state).on_server_command("print \"Vote passed.\n\"");
+
+        assert_eq!(
+            derived,
+            Some(Derived::VoteEnded(VoteResult {
+                vote: "map".to_owned(),
+                args: "campgrounds ca".to_owned(),
+                yes_votes: 0,
+                no_votes: 0,
+                passed: true
+            }))
+        );
+    }
+
+    #[rstest]
+    #[case("")]
+    #[case(" map")]
+    fn no_vote_ends_without_a_vote_that_is_named(#[case] vote_string: &str) {
+        let state = MemoryGameState::default().with_configstring(CS_VOTE_STRING, vote_string);
+
+        assert_eq!(
+            deriver(&state).on_server_command("print \"Vote passed.\n\""),
+            None
+        );
+    }
+
+    #[test]
+    fn without_a_game_no_vote_ends() {
+        assert_eq!(
+            Deriver::default().on_server_command("print \"Vote passed.\n\""),
+            None
         );
     }
 

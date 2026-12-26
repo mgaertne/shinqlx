@@ -14,7 +14,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use arc_swap::ArcSwap;
 
 use super::derived_events::{Derived, Deriver, GameState};
-use super::game_events::{ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision};
+use super::game_events::{ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult};
 use super::player_death::PlayerDeath;
 use super::priority::Priority;
 use super::stats_events::{GameEnd, GameStart, MatchEvent, MatchReader, RoundEnd, TeamSwitch};
@@ -155,8 +155,8 @@ impl EventHub {
                 self.each(|subscriber| subscriber.vote_started(*caller, vote, args));
                 Announcement::Went
             }
-            Derived::VoteEnded { passed } => {
-                self.each(|subscriber| subscriber.vote_ended(*passed));
+            Derived::VoteEnded(result) => {
+                self.each(|subscriber| subscriber.vote_ended(result));
                 Announcement::Went
             }
             Derived::GameCountdown => {
@@ -518,8 +518,8 @@ impl GameEvents for EventHub {
         self.each(|subscriber| subscriber.vote_started(caller, vote, args));
     }
 
-    fn vote_ended(&self, passed: bool) {
-        self.each(|subscriber| subscriber.vote_ended(passed));
+    fn vote_ended(&self, result: &VoteResult) {
+        self.each(|subscriber| subscriber.vote_ended(result));
     }
 
     fn game_countdown(&self) {
@@ -550,7 +550,9 @@ mod event_hub_tests {
 
     use super::{EventHub, chat_of};
     use crate::domain::game_events::memory::{GameEvent, MemoryGameEvents};
-    use crate::domain::game_events::{ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision};
+    use crate::domain::game_events::{
+        ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult,
+    };
     use crate::domain::player_death::PlayerDeath;
     use crate::domain::priority::Priority;
 
@@ -1006,7 +1008,7 @@ mod event_hub_tests {
         let switch_allowed = hub.team_switch_attempt(3, Team::Spectator, TeamChoice::Any);
         let userinfo = hub.userinfo(4, &[("name".to_owned(), "bob".to_owned())]);
         hub.vote_started(Some(5), "kick", "bob");
-        hub.vote_ended(true);
+        hub.vote_ended(&map_vote(true));
         hub.game_countdown();
         hub.round_countdown(2);
         hub.round_start(3);
@@ -1042,7 +1044,7 @@ mod event_hub_tests {
                     vote: "kick".to_owned(),
                     args: "bob".to_owned()
                 },
-                GameEvent::VoteEnded(true),
+                GameEvent::VoteEnded(map_vote(true)),
                 GameEvent::GameCountdown,
                 GameEvent::RoundCountdown(2),
                 GameEvent::RoundStart(3),
@@ -1082,6 +1084,16 @@ mod event_hub_tests {
         );
     }
 
+    pub(super) fn map_vote(passed: bool) -> VoteResult {
+        VoteResult {
+            vote: "map".to_owned(),
+            args: "campgrounds ca".to_owned(),
+            yes_votes: 3,
+            no_votes: 1,
+            passed,
+        }
+    }
+
     fn death() -> PlayerDeath {
         PlayerDeath::from_message(
             r#"{"DATA":{"KILLER":{"NAME":"Alice"},"MOD":"ROCKET","VICTIM":{"NAME":"Bob"}},"TYPE":"PLAYER_DEATH"}"#,
@@ -1119,8 +1131,11 @@ mod derived_event_tests {
     use pretty_assertions::assert_eq;
 
     use super::EventHub;
+    use super::event_hub_tests::map_vote;
     use crate::domain::derived_events::memory::MemoryGameState;
-    use crate::domain::derived_events::{CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING};
+    use crate::domain::derived_events::{
+        CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES,
+    };
     use crate::domain::game_events::memory::{GameEvent, MemoryGameEvents};
     use crate::domain::game_events::{GameEvents, Team, TeamChoice, UserinfoDecision};
     use crate::domain::priority::Priority;
@@ -1201,6 +1216,8 @@ mod derived_event_tests {
                 .is_some()
         );
         state.set_configstring(CS_VOTE_STRING, "map campgrounds ca");
+        state.set_configstring(CS_VOTE_YES, "3");
+        state.set_configstring(CS_VOTE_NO, "1");
         assert!(
             hub.set_configstring(CS_VOTE_STRING, "map campgrounds ca")
                 .is_some()
@@ -1228,7 +1245,7 @@ mod derived_event_tests {
                     client_id: 4,
                     yes: true
                 },
-                GameEvent::VoteEnded(true),
+                GameEvent::VoteEnded(map_vote(true)),
             ]
         );
     }
@@ -1351,7 +1368,7 @@ mod derived_event_tests {
     }
 
     #[test]
-    fn without_a_game_the_hub_derives_only_what_the_text_tells() {
+    fn without_a_game_the_hub_derives_nothing_that_needs_one() {
         let hub = EventHub::default();
         let events = MemoryGameEvents::default();
         hub.subscribe(Priority::Normal, Arc::new(events.clone()));
@@ -1360,7 +1377,7 @@ mod derived_event_tests {
         hub.server_command(None, "print \"Vote failed.\n\"");
         hub.new_game(false);
 
-        assert_eq!(derived(&events), [GameEvent::VoteEnded(false)]);
+        assert!(derived(&events).is_empty());
     }
 
     fn stats(kind: &str, data: &str) -> String {
@@ -1454,7 +1471,7 @@ mod derived_event_tests {
         assert!(silent.team_switch_attempt(1, Team::Free, TeamChoice::Any));
         assert_eq!(silent.userinfo(1, &[]), UserinfoDecision::Keep);
         silent.vote_started(None, "map", "ca");
-        silent.vote_ended(true);
+        silent.vote_ended(&map_vote(true));
         silent.game_countdown();
         silent.round_countdown(1);
         silent.round_start(1);

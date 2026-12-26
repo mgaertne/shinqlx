@@ -6,7 +6,9 @@ use pyo3::types::{PyBool, PyString};
 
 use super::events_enum::EventName;
 use super::{events, stats_listener};
-use crate::domain::game_events::{ChatScope, Team as DomainTeam, TeamChoice, UserinfoDecision};
+use crate::domain::game_events::{
+    ChatScope, Team as DomainTeam, TeamChoice, UserinfoDecision, VoteResult,
+};
 use crate::domain::player_death::PlayerDeath;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 use crate::python;
@@ -105,8 +107,8 @@ pub(crate) fn vote_started_dispatcher(caller: Option<i32>, vote: &str, args: &st
     with_python(|py| python::handle_vote_started(py, caller, vote, args));
 }
 
-pub(crate) fn vote_ended_dispatcher(passed: bool) {
-    with_python(|py| python::handle_vote_ended(py, passed));
+pub(crate) fn vote_ended_dispatcher(result: &VoteResult) {
+    with_python(|py| python::handle_vote_ended(py, result));
 }
 
 pub(crate) fn game_countdown_dispatcher() {

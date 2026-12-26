@@ -422,16 +422,30 @@ impl<'a> VoteStartedEvent<'a> {
 /// The running vote ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct VoteEndedEvent {
+pub struct VoteEndedEvent<'a> {
+    /// What the vote was about.
+    pub vote: &'a str,
+    /// The arguments of the vote, empty if it has none.
+    pub args: &'a str,
+    /// How many players voted for it.
+    pub yes_votes: i32,
+    /// How many players voted against it.
+    pub no_votes: i32,
     /// Whether the vote passed.
     pub passed: bool,
 }
 
-impl VoteEndedEvent {
+impl<'a> VoteEndedEvent<'a> {
     /// The event for the end of a vote.
     #[must_use]
-    pub fn new(passed: bool) -> Self {
-        Self { passed }
+    pub fn new(vote: &'a str, args: &'a str, yes_votes: i32, no_votes: i32, passed: bool) -> Self {
+        Self {
+            vote,
+            args,
+            yes_votes,
+            no_votes,
+            passed,
+        }
     }
 }
 

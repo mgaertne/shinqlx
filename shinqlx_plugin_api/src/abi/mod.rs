@@ -616,6 +616,8 @@ pub struct EventRecord {
     pub a: i32,
     /// The second number of the event.
     pub b: i32,
+    /// The third number of the event.
+    pub c: i32,
     /// The first text of the event.
     pub first: Text,
     /// The second text of the event.
@@ -634,6 +636,7 @@ impl EventRecord {
             client_id: 0,
             a: 0,
             b: 0,
+            c: 0,
             first: Text::new(""),
             second: Text::new(""),
             third: Text::new(""),

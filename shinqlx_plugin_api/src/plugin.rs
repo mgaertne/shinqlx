@@ -401,7 +401,7 @@ pub trait Plugin: Send + Sync {
     }
 
     /// The running vote ended.
-    fn vote_ended(&self, host: &dyn Host, event: &VoteEndedEvent) {
+    fn vote_ended(&self, host: &dyn Host, event: &VoteEndedEvent<'_>) {
         let _ = (host, event);
     }
 
@@ -565,7 +565,10 @@ mod plugin_tests {
         let round = RoundEvent::new(2);
 
         Quiet.vote_started(&host, &VoteStartedEvent::new(Some(id), "map", "ca"));
-        Quiet.vote_ended(&host, &VoteEndedEvent::new(true));
+        Quiet.vote_ended(
+            &host,
+            &VoteEndedEvent::new("map", "campgrounds", 3, 1, true),
+        );
         Quiet.game_countdown(&host);
         Quiet.round_countdown(&host, &round);
         Quiet.round_start(&host, &round);
@@ -667,7 +670,7 @@ mod plugin_tests {
         );
         assert_eq!((map.map, map.factory), ("campgrounds", "ca"));
         assert_eq!(RoundEvent::new(3).round, 3);
-        assert!(VoteEndedEvent::new(true).passed);
+        assert!(VoteEndedEvent::new("map", "campgrounds", 3, 1, true).passed);
     }
 
     #[test]

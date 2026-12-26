@@ -1531,7 +1531,7 @@ impl Drop for InitializedReset {
 
 #[cfg(feature = "demo-recording")]
 use crate::demo_capture::catalog::RecordingInfo;
-use crate::domain::game_events::{ChatScope, GameEvents, TeamChoice, UserinfoDecision};
+use crate::domain::game_events::{ChatScope, GameEvents, TeamChoice, UserinfoDecision, VoteResult};
 use crate::domain::player_death::PlayerDeath;
 pub(crate) use crate::domain::scripting::PythonInitializationError;
 use crate::domain::scripting::Scripting;
@@ -1682,8 +1682,8 @@ impl GameEvents for PythonGameEvents {
         dispatchers::vote_started_dispatcher(caller, vote, args);
     }
 
-    fn vote_ended(&self, passed: bool) {
-        dispatchers::vote_ended_dispatcher(passed);
+    fn vote_ended(&self, result: &VoteResult) {
+        dispatchers::vote_ended_dispatcher(result);
     }
 
     fn game_countdown(&self) {

@@ -15,7 +15,7 @@ use super::{
     RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, dispatcher_of, is_false, late_init, log_debug,
     log_exception, set_map_subtitles,
 };
-use crate::domain::game_events::{ChatScope, Team, TeamChoice, UserinfoDecision};
+use crate::domain::game_events::{ChatScope, Team, TeamChoice, UserinfoDecision, VoteResult};
 use crate::engine::types::MAX_CLIENTS;
 use crate::python::commands::CommandInvokerMethods;
 use crate::python::events::{
@@ -517,16 +517,16 @@ pub(crate) fn handle_vote_started(py: Python<'_>, caller: Option<i32>, vote: &st
     logged(py, try_handle_vote_started(py, caller, vote, args));
 }
 
-fn try_handle_vote_ended(py: Python<'_>, passed: bool) -> PyResult<()> {
+fn try_handle_vote_ended(py: Python<'_>, result: &VoteResult) -> PyResult<()> {
     dispatcher_of(py, EventName::VoteEnded).and_then(|vote_ended_dispatcher| {
-        VoteEndedDispatcherMethods::dispatch(vote_ended_dispatcher.cast()?, passed)
+        VoteEndedDispatcherMethods::dispatch_result(vote_ended_dispatcher.cast()?, result)
     })?;
     Ok(())
 }
 
 /// The running vote ended.
-pub(crate) fn handle_vote_ended(py: Python<'_>, passed: bool) {
-    logged(py, try_handle_vote_ended(py, passed));
+pub(crate) fn handle_vote_ended(py: Python<'_>, result: &VoteResult) {
+    logged(py, try_handle_vote_ended(py, result));
 }
 
 fn try_handle_game_countdown(py: Python<'_>) -> PyResult<()> {
@@ -1144,8 +1144,8 @@ mod derived_event_handler_tests {
         try_handle_team_switch_attempt, try_handle_userinfo_change, try_handle_vote,
         try_handle_vote_called, try_handle_vote_ended, try_handle_vote_started,
     };
-    use crate::domain::game_events::{ChatScope, Team, TeamChoice, UserinfoDecision};
-    use crate::engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, team_t};
+    use crate::domain::game_events::{ChatScope, Team, TeamChoice, UserinfoDecision, VoteResult};
+    use crate::engine::types::{CS_VOTE_STRING, team_t};
     use crate::python::PythonReturnCodes::RET_STOP_EVENT;
     use crate::python::channels::TeamChatChannel;
     use crate::python::commands::CommandPriorities;
@@ -1618,22 +1618,26 @@ mod derived_event_handler_tests {
         });
     }
 
+    fn tally(passed: bool) -> VoteResult {
+        VoteResult {
+            vote: "map".to_owned(),
+            args: "thunderstruck".to_owned(),
+            yes_votes: 42,
+            no_votes: 1,
+            passed,
+        }
+    }
+
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
     fn a_vote_that_ended_reaches_the_hooks_with_the_tally(_pyshinqlx_setup: ()) {
         let _engine = mocked_engine();
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default()
-                .with(CS_VOTE_STRING as u16, "map thunderstruck")
-                .with(CS_VOTE_YES as u16, "42")
-                .with(CS_VOTE_NO as u16, "1"),
-        );
         Python::attach(|py| {
             let capturing = capturing_hook(py);
             store_dispatcher::<VoteEndedDispatcher>(py, "vote_ended", Some(&hook_of(&capturing)));
 
-            assert!(try_handle_vote_ended(py, true).is_ok());
+            assert!(try_handle_vote_ended(py, &tally(true)).is_ok());
             assert_called_with(&capturing, ((42, 1), "map", "thunderstruck", true));
         });
     }
@@ -1704,14 +1708,14 @@ mod derived_event_handler_tests {
                 result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py))
             };
             assert!(failed(try_handle_vote_started(py, Some(42), "map", "")));
-            assert!(failed(try_handle_vote_ended(py, true)));
+            assert!(failed(try_handle_vote_ended(py, &tally(true))));
             assert!(failed(try_handle_game_countdown(py)));
             assert!(failed(try_handle_round_countdown(py, 1)));
             assert!(failed(try_handle_round_start(py, 1)));
             assert!(failed(try_handle_map(py, "campgrounds", "ca")));
 
             handle_vote_started(py, Some(42), "map", "");
-            handle_vote_ended(py, true);
+            handle_vote_ended(py, &tally(true));
             handle_game_countdown(py);
             handle_round_countdown(py, 1);
             handle_round_start(py, 1);

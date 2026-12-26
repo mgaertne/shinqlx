@@ -641,7 +641,10 @@ fn dispatch_derived(slot: &Slot, record: &EventRecord) -> i32 {
                 &VoteStartedEvent::new(client_of(record), first, second),
             );
         }
-        event::VOTE_ENDED => plugin.vote_ended(host, &VoteEndedEvent::new(record.a == 1)),
+        event::VOTE_ENDED => plugin.vote_ended(
+            host,
+            &VoteEndedEvent::new(first, second, record.b, record.c, record.a == 1),
+        ),
         event::GAME_COUNTDOWN => plugin.game_countdown(host),
         event::ROUND_COUNTDOWN => plugin.round_countdown(host, &RoundEvent::new(record.a)),
         event::ROUND_START => plugin.round_start(host, &RoundEvent::new(record.a)),

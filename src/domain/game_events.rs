@@ -47,6 +47,18 @@ pub(crate) enum TeamChoice {
     Any,
 }
 
+/// A vote that is over: what it was about, how the players voted and whether it passed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct VoteResult {
+    /// What the vote is about, for example `map`.
+    pub(crate) vote: String,
+    /// The arguments of the vote, empty if it has none.
+    pub(crate) args: String,
+    pub(crate) yes_votes: i32,
+    pub(crate) no_votes: i32,
+    pub(crate) passed: bool,
+}
+
 /// What a subscriber makes of a change of the userinfo of a player.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum UserinfoDecision {
@@ -203,8 +215,9 @@ pub(crate) trait GameEvents: Send + Sync {
     /// A vote started, `caller` is the player who called it if the hub saw the call.
     fn vote_started(&self, caller: Option<i32>, vote: &str, args: &str) {}
 
-    /// The running vote ended.
-    fn vote_ended(&self, passed: bool) {}
+    /// The running vote ended. The hub reads the result from the configstrings of the vote when the
+    /// server tells the players, and stays quiet if there is no vote to read.
+    fn vote_ended(&self, result: &VoteResult) {}
 
     /// The countdown before the game starts.
     fn game_countdown(&self) {}
@@ -247,7 +260,7 @@ pub(crate) mod memory {
 
     use parking_lot::Mutex;
 
-    use super::{GameEvents, Team, TeamChoice, UserinfoDecision};
+    use super::{GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult};
     #[cfg(feature = "demo-recording")]
     use crate::demo_capture::catalog::RecordingInfo;
     use crate::domain::player_death::PlayerDeath;
@@ -365,7 +378,7 @@ pub(crate) mod memory {
             vote: String,
             args: String,
         },
-        VoteEnded(bool),
+        VoteEnded(VoteResult),
         GameCountdown,
         RoundCountdown(i32),
         RoundStart(i32),
@@ -732,8 +745,8 @@ pub(crate) mod memory {
             });
         }
 
-        fn vote_ended(&self, passed: bool) {
-            self.record(GameEvent::VoteEnded(passed));
+        fn vote_ended(&self, result: &VoteResult) {
+            self.record(GameEvent::VoteEnded(result.clone()));
         }
 
         fn game_countdown(&self) {

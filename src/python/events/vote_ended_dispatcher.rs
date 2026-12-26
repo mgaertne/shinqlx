@@ -1,19 +1,10 @@
-use core::hint::cold_path;
-use std::sync::LazyLock;
-
 use pyo3::types::{PyBool, PyString, PyTuple};
-use regex_lite::Regex;
 
-use super::dispatcher_debug_log;
-use crate::engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES};
+use crate::domain::derived_events;
+use crate::domain::game_events::VoteResult;
 use crate::python;
 use crate::python::events_enum::EventName;
 use crate::python::prelude::*;
-
-static RE_VOTE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^(?P<cmd>[^ ]+)(?: "?(?P<args>.*?)"?)?$"#)
-        .expect("the pattern of RE_VOTE is a valid regex")
-});
 
 /// Event that goes off whenever a vote either passes or fails.
 #[pyclass(module = "_events", name = "VoteEndedDispatcher", extends = EventDispatcher, frozen)]
@@ -46,54 +37,29 @@ impl VoteEndedDispatcher {
 
 pub(crate) trait VoteEndedDispatcherMethods<'py> {
     fn dispatch(&self, passed: bool) -> PyResult<()>;
+    fn dispatch_result(&self, result: &VoteResult) -> PyResult<()>;
 }
 
 impl<'py> VoteEndedDispatcherMethods<'py> for Bound<'py, VoteEndedDispatcher> {
     fn dispatch(&self, passed: bool) -> PyResult<()> {
-        let configstring = python::with_configstrings(|configstrings| {
-            Ok(configstrings.get(CS_VOTE_STRING as u16)?)
-        })?;
+        let result = derived_events::vote_result(
+            |index| {
+                python::with_configstrings(|configstrings| Ok(configstrings.get(index as u16)?))
+                    .ok()
+            },
+            passed,
+        );
+        result.map_or(Ok(()), |result| self.dispatch_result(&result))
+    }
 
-        if configstring.is_empty() {
-            cold_path();
-            dispatcher_debug_log("vote_ended went off without configstring CS_VOTE_STRING.");
-            return Ok(());
-        }
-
-        let Some(captures) = RE_VOTE.captures(&configstring) else {
-            cold_path();
-            let warning_str = format!("invalid vote called: {}", configstring);
-            dispatcher_debug_log(&warning_str);
-            return Ok(());
-        };
-        let vote = captures
-            .name("cmd")
-            .map(|value| value.as_str())
-            .unwrap_or("");
-        let args = captures
-            .name("args")
-            .map(|value| value.as_str())
-            .unwrap_or("");
-        let (yes_votes, no_votes) = python::with_configstrings(|configstrings| {
-            Ok((
-                configstrings
-                    .get(CS_VOTE_YES as u16)?
-                    .parse::<i32>()
-                    .unwrap_or(0),
-                configstrings
-                    .get(CS_VOTE_NO as u16)?
-                    .parse::<i32>()
-                    .unwrap_or(0),
-            ))
-        })?;
-
+    fn dispatch_result(&self, result: &VoteResult) -> PyResult<()> {
         let args_tuple = PyTuple::new(
             self.py(),
             [
-                PyTuple::new(self.py(), [yes_votes, no_votes])?.into_any(),
-                PyString::intern(self.py(), vote).into_any(),
-                PyString::intern(self.py(), args).into_any(),
-                PyBool::new(self.py(), passed).to_owned().into_any(),
+                PyTuple::new(self.py(), [result.yes_votes, result.no_votes])?.into_any(),
+                PyString::intern(self.py(), &result.vote).into_any(),
+                PyString::intern(self.py(), &result.args).into_any(),
+                PyBool::new(self.py(), result.passed).to_owned().into_any(),
             ],
         )?;
 

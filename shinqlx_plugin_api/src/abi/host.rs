@@ -780,9 +780,13 @@ impl Plugin for RemotePlugin {
         self.notify("vote_started", &record);
     }
 
-    fn vote_ended(&self, _host: &dyn Host, event: &VoteEndedEvent) {
+    fn vote_ended(&self, _host: &dyn Host, event: &VoteEndedEvent<'_>) {
         let record = EventRecord {
             a: i32::from(event.passed),
+            b: event.yes_votes,
+            c: event.no_votes,
+            first: Text::new(event.vote),
+            second: Text::new(event.args),
             ..EventRecord::of(event::VOTE_ENDED)
         };
         self.notify("vote_ended", &record);
@@ -1798,8 +1802,11 @@ mod event_bridge_tests {
             ));
         }
 
-        fn vote_ended(&self, host: &dyn Host, event: &VoteEndedEvent) {
-            let _ = host.print(&format!("vote_ended {}", event.passed));
+        fn vote_ended(&self, host: &dyn Host, event: &VoteEndedEvent<'_>) {
+            let _ = host.print(&format!(
+                "vote_ended {} {:?} {} {} {}",
+                event.vote, event.args, event.yes_votes, event.no_votes, event.passed
+            ));
         }
 
         fn game_countdown(&self, host: &dyn Host) {
@@ -1980,7 +1987,10 @@ mod event_bridge_tests {
             &VoteStartedEvent::new(Some(id), "map", "campgrounds ca"),
         );
         plugin.vote_started(&host, &VoteStartedEvent::new(None, "shuffle", ""));
-        plugin.vote_ended(&host, &VoteEndedEvent::new(true));
+        plugin.vote_ended(
+            &host,
+            &VoteEndedEvent::new("map", "campgrounds ca", 7, 2, true),
+        );
         plugin.game_countdown(&host);
         plugin.round_countdown(&host, &RoundEvent::new(2));
         plugin.round_start(&host, &RoundEvent::new(2));
@@ -1991,7 +2001,7 @@ mod event_bridge_tests {
             [
                 "vote_started Some(ClientId(4)) map \"campgrounds ca\"",
                 "vote_started None shuffle \"\"",
-                "vote_ended true",
+                "vote_ended map \"campgrounds ca\" 7 2 true",
                 "game_countdown",
                 "round_countdown 2",
                 "round_start 2",

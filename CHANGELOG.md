@@ -22,8 +22,8 @@ Changes since 0.9.3.
   frame, a player that loaded or spawned, kamikaze use and explosion, weapon fired, objective, medal, flag status,
   changed cvars, item pickup and touch, map change attempt, catalog ready and the `qlx` console command, and it can
   drop or replace the client commands, server commands, console texts and configstrings that pass the server. It also
-  hears what Python works out from them: a vote that is called, cast, started and ended, a player who asks for
-  another team, a change of the `userinfo`, the countdown of the game and of a round, a round that starts and a new
+  hears what Python works out from them: a vote that is called, cast, started and ended (with what it was about and the
+  tally), a player who asks for another team, a change of the `userinfo`, the countdown of the game and of a round, a round that starts and a new
   map; the first four can be vetoed. The stats of the game give it the start and end of a match, the end of a round, a
   player who went to another team and every stats message, each with its JSON text, without ZMQ. A server built with
   the feature `demo-recording` also tells it about every finished recording. The `Host` reads the running game with

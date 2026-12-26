@@ -244,7 +244,9 @@ happened.
    and ``pairs()`` reads them as pairs of key and value. ``Block`` drops the change.
 
 ``vote_started(host, &VoteStartedEvent)`` and ``vote_ended(host, &VoteEndedEvent)``
-   A vote started, with the ``caller`` if the server saw the call, or ended, and ``passed`` tells how.
+   A vote started, with the ``caller`` if the server saw the call, or ended: the ``vote`` and its ``args``, the
+   ``yes_votes`` and ``no_votes`` and whether it ``passed``. A vote that ends without a vote string to read is not
+   told.
 
 ``game_countdown(host)``, ``round_countdown(host, &RoundEvent)`` and ``round_start(host, &RoundEvent)``
    The countdown before the game starts, and the countdown before a round and the start of the round, with the

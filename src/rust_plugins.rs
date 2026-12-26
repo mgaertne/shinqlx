@@ -25,7 +25,9 @@ use crate::domain::commands::{
     CommandSpec,
 };
 use crate::domain::event_hub::SubscriptionId;
-use crate::domain::game_events::{ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision};
+use crate::domain::game_events::{
+    ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult,
+};
 use crate::domain::game_info::{self, GameInfo, GameState, RoundState};
 use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
 use crate::domain::players::{PlayerStateView, PlayerStatsView};
@@ -789,8 +791,14 @@ impl GameEvents for PluginSubscriber {
         });
     }
 
-    fn vote_ended(&self, passed: bool) {
-        let event = api::VoteEndedEvent::new(passed);
+    fn vote_ended(&self, result: &VoteResult) {
+        let event = api::VoteEndedEvent::new(
+            &result.vote,
+            &result.args,
+            result.yes_votes,
+            result.no_votes,
+            result.passed,
+        );
         self.guarded("vote_ended", (), |plugin| {
             plugin.vote_ended(&PluginHost, &event);
         });
@@ -2215,7 +2223,7 @@ mod derived_events_tests {
 
     use super::PluginSubscriber;
     use crate::composition;
-    use crate::domain::game_events::{GameEvents, Team, TeamChoice, UserinfoDecision};
+    use crate::domain::game_events::{GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult};
     use crate::domain::player_death::StatsPlayer;
     use crate::domain::players::CLIENT_ACTIVE;
     use crate::domain::players::memory::MemoryPlayers;
@@ -2289,8 +2297,11 @@ mod derived_events_tests {
             ));
         }
 
-        fn vote_ended(&self, _host: &dyn Host, event: &api::VoteEndedEvent) {
-            self.note(format!("vote_ended {}", event.passed));
+        fn vote_ended(&self, _host: &dyn Host, event: &api::VoteEndedEvent<'_>) {
+            self.note(format!(
+                "vote_ended {} {:?} {}:{} {}",
+                event.vote, event.args, event.yes_votes, event.no_votes, event.passed
+            ));
         }
 
         fn game_countdown(&self, _host: &dyn Host) {
@@ -2473,7 +2484,13 @@ mod derived_events_tests {
         );
         subscriber.vote_started(Some(3), "map", "campgrounds ca");
         subscriber.vote_started(None, "shuffle", "");
-        subscriber.vote_ended(false);
+        subscriber.vote_ended(&VoteResult {
+            vote: "shuffle".to_owned(),
+            args: String::new(),
+            yes_votes: 1,
+            no_votes: 4,
+            passed: false,
+        });
         subscriber.game_countdown();
         subscriber.round_countdown(2);
         subscriber.round_start(2);
@@ -2489,7 +2506,7 @@ mod derived_events_tests {
                 "userinfo 6 \\name\\Anna\\rate\\9",
                 "vote_started Some(ClientId(3)) map campgrounds ca",
                 "vote_started None shuffle ",
-                "vote_ended false",
+                "vote_ended shuffle \"\" 1:4 false",
                 "game_countdown",
                 "round_countdown 2",
                 "round_start 2",
