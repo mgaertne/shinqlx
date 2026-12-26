@@ -68,7 +68,8 @@ The server names the libraries in two cvars. Nothing is loaded unless ``qlx_rust
    is empty.
 
 ``qlx_rustPluginsPath``
-   The folder of the libraries, ``shinqlx-rust-plugins`` by default.
+   The folder of the libraries, ``shinqlx-rust-plugins`` by default. A relative folder is relative to the working
+   directory of the server, not to ``fs_homepath``.
 
 The libraries load when the first game starts, and the plugins start at once. A library that cannot be loaded, that
 speaks another version of the interface or whose entry point fails is written to the log, and the server goes on

@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! cargo build --release -p shinqlx_example_library
-//! cp target/release/libshinqlx_example_library.so <homepath>/shinqlx-rust-plugins/
+//! cp target/release/libshinqlx_example_library.so <working directory of the server>/shinqlx-rust-plugins/
 //! +set qlx_rustPlugins shinqlx_example_library
 //! ```
 
