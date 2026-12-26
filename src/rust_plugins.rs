@@ -23,7 +23,7 @@ use crate::domain::commands::{
     CommandSpec,
 };
 use crate::domain::event_hub::SubscriptionId;
-use crate::domain::game_events::{ChatScope, GameEvents};
+use crate::domain::game_events::{ChatScope, GameEvents, Team, TeamChoice};
 use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
 use crate::domain::priority::Priority;
 
@@ -205,6 +205,15 @@ fn api_team(team: i32) -> api::Team {
         TEAM_BLUE => api::Team::Blue,
         TEAM_SPECTATOR => api::Team::Spectator,
         _ => api::Team::Free,
+    }
+}
+
+fn api_domain_team(team: Team) -> api::Team {
+    match team {
+        Team::Free => api::Team::Free,
+        Team::Red => api::Team::Red,
+        Team::Blue => api::Team::Blue,
+        Team::Spectator => api::Team::Spectator,
     }
 }
 
@@ -642,6 +651,85 @@ impl GameEvents for PluginSubscriber {
     fn rcon(&self, command: &str) {
         let event = api::RconEvent::new(command);
         self.guarded("rcon", (), |plugin| plugin.rcon(&PluginHost, &event));
+    }
+
+    fn vote_called(&self, client_id: i32, vote: &str, args: &str) -> bool {
+        let event = api::VoteCalledEvent::new(api::ClientId::new(client_id), vote, args);
+        self.guarded("vote_called", true, |plugin| {
+            plugin.vote_called(&PluginHost, &event) != api::Verdict::Block
+        })
+    }
+
+    fn vote(&self, client_id: i32, yes: bool) -> bool {
+        let event = api::VoteEvent::new(api::ClientId::new(client_id), yes);
+        self.guarded("vote", true, |plugin| {
+            plugin.vote(&PluginHost, &event) != api::Verdict::Block
+        })
+    }
+
+    fn team_switch_attempt(&self, client_id: i32, current: Team, target: TeamChoice) -> bool {
+        let target = match target {
+            TeamChoice::Team(team) => api::TeamChoice::Team(api_domain_team(team)),
+            TeamChoice::Any => api::TeamChoice::Any,
+        };
+        let event = api::TeamSwitchAttemptEvent::new(
+            api::ClientId::new(client_id),
+            api_domain_team(current),
+            target,
+        );
+        self.guarded("team_switch_attempt", true, |plugin| {
+            plugin.team_switch_attempt(&PluginHost, &event) != api::Verdict::Block
+        })
+    }
+
+    fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> bool {
+        let changed: String = changed
+            .iter()
+            .map(|(key, value)| format!("\\{key}\\{value}"))
+            .collect();
+        let event = api::UserinfoEvent::new(api::ClientId::new(client_id), &changed);
+        self.guarded("userinfo", true, |plugin| {
+            plugin.userinfo(&PluginHost, &event) != api::Verdict::Block
+        })
+    }
+
+    fn vote_started(&self, caller: Option<i32>, vote: &str, args: &str) {
+        let event = api::VoteStartedEvent::new(caller.map(api::ClientId::new), vote, args);
+        self.guarded("vote_started", (), |plugin| {
+            plugin.vote_started(&PluginHost, &event);
+        });
+    }
+
+    fn vote_ended(&self, passed: bool) {
+        let event = api::VoteEndedEvent::new(passed);
+        self.guarded("vote_ended", (), |plugin| {
+            plugin.vote_ended(&PluginHost, &event);
+        });
+    }
+
+    fn game_countdown(&self) {
+        self.guarded("game_countdown", (), |plugin| {
+            plugin.game_countdown(&PluginHost);
+        });
+    }
+
+    fn round_countdown(&self, round: i32) {
+        let event = api::RoundEvent::new(round);
+        self.guarded("round_countdown", (), |plugin| {
+            plugin.round_countdown(&PluginHost, &event);
+        });
+    }
+
+    fn round_start(&self, round: i32) {
+        let event = api::RoundEvent::new(round);
+        self.guarded("round_start", (), |plugin| {
+            plugin.round_start(&PluginHost, &event);
+        });
+    }
+
+    fn map(&self, mapname: &str, factory: &str) {
+        let event = api::MapEvent::new(mapname, factory);
+        self.guarded("map", (), |plugin| plugin.map(&PluginHost, &event));
     }
 
     fn client_command<'a>(&self, client_id: i32, command: &'a str) -> Option<Cow<'a, str>> {
@@ -1829,5 +1917,181 @@ mod more_events_tests {
         subscriber.frame();
 
         assert_eq!(watcher.seen(), Vec::<String>::new());
+    }
+}
+
+#[cfg(test)]
+mod derived_events_tests {
+    use alloc::sync::Arc;
+
+    use parking_lot::Mutex;
+    use pretty_assertions::assert_eq;
+    use shinqlx_plugin_api as api;
+    use shinqlx_plugin_api::Host;
+
+    use super::PluginSubscriber;
+    use crate::domain::game_events::{GameEvents, Team, TeamChoice};
+
+    #[derive(Default)]
+    struct Observer {
+        seen: Mutex<Vec<String>>,
+        blocks: bool,
+        panics: bool,
+    }
+
+    impl Observer {
+        fn note(&self, line: String) {
+            assert!(!self.panics, "the plugin broke");
+            self.seen.lock().push(line);
+        }
+
+        fn seen(&self) -> Vec<String> {
+            self.seen.lock().clone()
+        }
+
+        fn verdict(&self) -> api::Verdict {
+            if self.blocks {
+                api::Verdict::Block
+            } else {
+                api::Verdict::Allow
+            }
+        }
+    }
+
+    impl api::Plugin for Observer {
+        fn name(&self) -> &str {
+            "observer"
+        }
+
+        fn vote_called(&self, _host: &dyn Host, event: &api::VoteCalledEvent<'_>) -> api::Verdict {
+            self.note(format!(
+                "vote_called {} {} {}",
+                event.caller, event.vote, event.args
+            ));
+            self.verdict()
+        }
+
+        fn vote(&self, _host: &dyn Host, event: &api::VoteEvent) -> api::Verdict {
+            self.note(format!("vote {} {}", event.client_id, event.yes));
+            self.verdict()
+        }
+
+        fn team_switch_attempt(
+            &self,
+            _host: &dyn Host,
+            event: &api::TeamSwitchAttemptEvent,
+        ) -> api::Verdict {
+            self.note(format!(
+                "team_switch_attempt {} {:?} {:?}",
+                event.client_id, event.current, event.target
+            ));
+            self.verdict()
+        }
+
+        fn userinfo(&self, _host: &dyn Host, event: &api::UserinfoEvent<'_>) -> api::Verdict {
+            self.note(format!("userinfo {} {}", event.client_id, event.changed));
+            self.verdict()
+        }
+
+        fn vote_started(&self, _host: &dyn Host, event: &api::VoteStartedEvent<'_>) {
+            self.note(format!(
+                "vote_started {:?} {} {}",
+                event.caller, event.vote, event.args
+            ));
+        }
+
+        fn vote_ended(&self, _host: &dyn Host, event: &api::VoteEndedEvent) {
+            self.note(format!("vote_ended {}", event.passed));
+        }
+
+        fn game_countdown(&self, _host: &dyn Host) {
+            self.note("game_countdown".to_owned());
+        }
+
+        fn round_countdown(&self, _host: &dyn Host, event: &api::RoundEvent) {
+            self.note(format!("round_countdown {}", event.round));
+        }
+
+        fn round_start(&self, _host: &dyn Host, event: &api::RoundEvent) {
+            self.note(format!("round_start {}", event.round));
+        }
+
+        fn map(&self, _host: &dyn Host, event: &api::MapEvent<'_>) {
+            self.note(format!("map {} {}", event.map, event.factory));
+        }
+    }
+
+    fn subscriber(observer: &Arc<Observer>) -> PluginSubscriber {
+        PluginSubscriber::new(Arc::clone(observer) as Arc<dyn api::Plugin>)
+    }
+
+    #[test]
+    fn the_derived_events_reach_a_plugin_with_what_they_hold() {
+        let observer = Arc::new(Observer::default());
+        let subscriber = subscriber(&observer);
+
+        assert!(subscriber.vote_called(3, "map", "campgrounds ca"));
+        assert!(subscriber.vote(4, true));
+        assert!(subscriber.team_switch_attempt(5, Team::Blue, TeamChoice::Team(Team::Spectator)));
+        assert!(subscriber.team_switch_attempt(5, Team::Free, TeamChoice::Any));
+        assert!(subscriber.userinfo(
+            6,
+            &[("name".into(), "Anna".into()), ("rate".into(), "9".into())]
+        ));
+        subscriber.vote_started(Some(3), "map", "campgrounds ca");
+        subscriber.vote_started(None, "shuffle", "");
+        subscriber.vote_ended(false);
+        subscriber.game_countdown();
+        subscriber.round_countdown(2);
+        subscriber.round_start(2);
+        subscriber.map("campgrounds", "ca");
+
+        assert_eq!(
+            observer.seen(),
+            [
+                "vote_called 3 map campgrounds ca",
+                "vote 4 true",
+                "team_switch_attempt 5 Blue Team(Spectator)",
+                "team_switch_attempt 5 Free Any",
+                "userinfo 6 \\name\\Anna\\rate\\9",
+                "vote_started Some(ClientId(3)) map campgrounds ca",
+                "vote_started None shuffle ",
+                "vote_ended false",
+                "game_countdown",
+                "round_countdown 2",
+                "round_start 2",
+                "map campgrounds ca",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_plugin_can_stop_a_vote_call_a_vote_a_team_switch_and_a_userinfo_change() {
+        let observer = Arc::new(Observer {
+            blocks: true,
+            ..Observer::default()
+        });
+        let subscriber = subscriber(&observer);
+
+        assert!(!subscriber.vote_called(3, "kick", "Anna"));
+        assert!(!subscriber.vote(4, false));
+        assert!(!subscriber.team_switch_attempt(5, Team::Red, TeamChoice::Any));
+        assert!(!subscriber.userinfo(6, &[]));
+    }
+
+    #[test]
+    fn a_panic_in_a_derived_event_lets_it_go_on_and_stops_the_plugin() {
+        let observer = Arc::new(Observer {
+            panics: true,
+            blocks: true,
+            ..Observer::default()
+        });
+        let subscriber = subscriber(&observer);
+
+        assert!(subscriber.vote_called(3, "map", ""));
+        subscriber.round_start(1);
+        assert!(subscriber.vote(4, true));
+
+        assert_eq!(observer.seen(), Vec::<String>::new());
     }
 }

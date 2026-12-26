@@ -21,9 +21,11 @@ Changes since 0.9.3.
   toolchain ran on a server that was built with nightly. Besides chat, deaths and the rest above, a plugin hears the
   frame, a player that loaded or spawned, kamikaze use and explosion, weapon fired, objective, medal, flag status,
   changed cvars, item pickup and touch, map change attempt, catalog ready and the `qlx` console command, and it can
-  drop or replace the client commands, server commands, console texts and configstrings that pass the server. The
-  events that Python works out itself (votes, changes of team, rounds, game start and end, `userinfo`, `stats`) are not
-  there yet. See the page "Plugins in Rust" of the documentation.
+  drop or replace the client commands, server commands, console texts and configstrings that pass the server. It also
+  hears what Python works out from them: a vote that is called, cast, started and ended, a player who asks for
+  another team, a change of the `userinfo`, the countdown of the game and of a round, a round that starts and a new
+  map; the first four can be vetoed. The events that follow from the stats of the game (game start and end, round end,
+  team switch, `stats`) are not there yet. See the page "Plugins in Rust" of the documentation.
 * **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
   distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
   found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,

@@ -10,25 +10,27 @@ use core::{fmt, slice};
 use std::panic;
 
 use super::{
-    ABI_VERSION, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord, ConnectRecord,
-    DamageRecord, DeathRecord, DisconnectRecord, EventRecord, HandlerRecord, HostTable, NONE,
-    PANICKED, PlayerRecord, PlayerSink, PluginTable, REPLACE, SpecRecord, Text, TextSink,
-    UNAVAILABLE, VERSION_MISMATCH, cause_code, channel_code, channel_from_code, death_kind_code,
-    event, kind_code, level, outcome_from_code, priority_from_code, scope_code, start_code,
-    team_code,
+    ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
+    ConnectRecord, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, HandlerRecord,
+    HostTable, NONE, PANICKED, PlayerRecord, PlayerSink, PluginTable, REPLACE, SpecRecord, Text,
+    TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_code, channel_code, channel_from_code,
+    death_kind_code, event, kind_code, level, outcome_from_code, priority_from_code, scope_code,
+    start_code, team_code,
 };
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
 use crate::events::{
     ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent, ObjectiveEvent,
-    RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
+    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent,
+    ObjectiveEvent, RconEvent, RoundEvent, ServerCommandEvent, TeamSwitchAttemptEvent, TextVerdict,
+    UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent,
+    WeaponFiredEvent,
 };
 use crate::host::Host;
 use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
 };
-use crate::types::{ClientId, PlayerInfo};
+use crate::types::{ClientId, PlayerInfo, TeamChoice};
 
 /// Where the log lines of a library go: the level as [`level`] numbers it, and the line.
 pub type LogFn = fn(i32, &str);
@@ -669,6 +671,91 @@ impl Plugin for RemotePlugin {
         };
         self.notify("rcon", &record);
     }
+
+    fn vote_called(&self, _host: &dyn Host, event: &VoteCalledEvent<'_>) -> Verdict {
+        let record = EventRecord {
+            first: Text::new(event.vote),
+            second: Text::new(event.args),
+            ..with_client(event::VOTE_CALLED, event.caller)
+        };
+        self.verdict("vote_called", &record)
+    }
+
+    fn vote(&self, _host: &dyn Host, event: &VoteEvent) -> Verdict {
+        let record = EventRecord {
+            a: i32::from(event.yes),
+            ..with_client(event::VOTE, event.client_id)
+        };
+        self.verdict("vote", &record)
+    }
+
+    fn team_switch_attempt(&self, _host: &dyn Host, event: &TeamSwitchAttemptEvent) -> Verdict {
+        let record = EventRecord {
+            a: team_code(event.current),
+            b: match event.target {
+                TeamChoice::Team(team) => team_code(team),
+                _ => ANY_TEAM,
+            },
+            ..with_client(event::TEAM_SWITCH_ATTEMPT, event.client_id)
+        };
+        self.verdict("team_switch_attempt", &record)
+    }
+
+    fn userinfo(&self, _host: &dyn Host, event: &UserinfoEvent<'_>) -> Verdict {
+        let record = EventRecord {
+            first: Text::new(event.changed),
+            ..with_client(event::USERINFO, event.client_id)
+        };
+        self.verdict("userinfo", &record)
+    }
+
+    fn vote_started(&self, _host: &dyn Host, event: &VoteStartedEvent<'_>) {
+        let record = EventRecord {
+            has_client: event.caller.is_some(),
+            client_id: event.caller.map_or(0, ClientId::get),
+            first: Text::new(event.vote),
+            second: Text::new(event.args),
+            ..EventRecord::of(event::VOTE_STARTED)
+        };
+        self.notify("vote_started", &record);
+    }
+
+    fn vote_ended(&self, _host: &dyn Host, event: &VoteEndedEvent) {
+        let record = EventRecord {
+            a: i32::from(event.passed),
+            ..EventRecord::of(event::VOTE_ENDED)
+        };
+        self.notify("vote_ended", &record);
+    }
+
+    fn game_countdown(&self, _host: &dyn Host) {
+        self.notify("game_countdown", &EventRecord::of(event::GAME_COUNTDOWN));
+    }
+
+    fn round_countdown(&self, _host: &dyn Host, event: &RoundEvent) {
+        let record = EventRecord {
+            a: event.round,
+            ..EventRecord::of(event::ROUND_COUNTDOWN)
+        };
+        self.notify("round_countdown", &record);
+    }
+
+    fn round_start(&self, _host: &dyn Host, event: &RoundEvent) {
+        let record = EventRecord {
+            a: event.round,
+            ..EventRecord::of(event::ROUND_START)
+        };
+        self.notify("round_start", &record);
+    }
+
+    fn map(&self, _host: &dyn Host, event: &MapEvent<'_>) {
+        let record = EventRecord {
+            first: Text::new(event.map),
+            second: Text::new(event.factory),
+            ..EventRecord::of(event::MAP)
+        };
+        self.notify("map", &record);
+    }
 }
 
 fn with_client(kind: u32, client_id: ClientId) -> EventRecord {
@@ -700,6 +787,13 @@ impl RemotePlugin {
 
     fn notify(&self, name: &str, record: &EventRecord) {
         let _ = self.ask(name, record, &mut String::new());
+    }
+
+    fn verdict(&self, name: &str, record: &EventRecord) -> Verdict {
+        match self.ask(name, record, &mut String::new()) {
+            Some(BLOCK) => Verdict::Block,
+            _ => Verdict::Allow,
+        }
     }
 
     fn text_verdict(&self, name: &str, record: &EventRecord) -> TextVerdict {
@@ -1311,13 +1405,15 @@ mod event_bridge_tests {
     use crate::abi::{EventRecord, HostTable, PASS, PluginTable, TextSink};
     use crate::events::{
         ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-        FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent,
-        ObjectiveEvent, RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
+        FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent,
+        ObjectiveEvent, RconEvent, RoundEvent, ServerCommandEvent, TeamSwitchAttemptEvent,
+        TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent,
+        VoteStartedEvent, WeaponFiredEvent,
     };
     use crate::host::Host;
     use crate::plugin::Plugin;
     use crate::testing::MemoryHost;
-    use crate::types::{ClientId, Team};
+    use crate::types::{ClientId, Team, TeamChoice};
 
     fn quiet(_level: i32, _text: &str) {}
 
@@ -1441,6 +1537,75 @@ mod event_bridge_tests {
         fn rcon(&self, host: &dyn Host, event: &RconEvent<'_>) {
             let _ = host.print(&format!("rcon {}", event.command));
         }
+
+        fn vote_called(&self, host: &dyn Host, event: &VoteCalledEvent<'_>) -> Verdict {
+            let _ = host.print(&format!(
+                "vote_called {} {} {:?}",
+                event.caller, event.vote, event.args
+            ));
+            if event.vote == "kick" {
+                Verdict::Block
+            } else {
+                Verdict::Allow
+            }
+        }
+
+        fn vote(&self, host: &dyn Host, event: &VoteEvent) -> Verdict {
+            let _ = host.print(&format!("vote {} {}", event.client_id, event.yes));
+            if event.yes {
+                Verdict::Allow
+            } else {
+                Verdict::Block
+            }
+        }
+
+        fn team_switch_attempt(&self, host: &dyn Host, event: &TeamSwitchAttemptEvent) -> Verdict {
+            let _ = host.print(&format!(
+                "team_switch_attempt {} {:?} {:?}",
+                event.client_id, event.current, event.target
+            ));
+            if event.target == TeamChoice::Team(Team::Spectator) {
+                Verdict::Block
+            } else {
+                Verdict::Allow
+            }
+        }
+
+        fn userinfo(&self, host: &dyn Host, event: &UserinfoEvent<'_>) -> Verdict {
+            let _ = host.print(&format!("userinfo {} {}", event.client_id, event.changed));
+            if event.pairs().any(|(key, _)| key == "model") {
+                Verdict::Block
+            } else {
+                Verdict::Allow
+            }
+        }
+
+        fn vote_started(&self, host: &dyn Host, event: &VoteStartedEvent<'_>) {
+            let _ = host.print(&format!(
+                "vote_started {:?} {} {:?}",
+                event.caller, event.vote, event.args
+            ));
+        }
+
+        fn vote_ended(&self, host: &dyn Host, event: &VoteEndedEvent) {
+            let _ = host.print(&format!("vote_ended {}", event.passed));
+        }
+
+        fn game_countdown(&self, host: &dyn Host) {
+            let _ = host.print("game_countdown");
+        }
+
+        fn round_countdown(&self, host: &dyn Host, event: &RoundEvent) {
+            let _ = host.print(&format!("round_countdown {}", event.round));
+        }
+
+        fn round_start(&self, host: &dyn Host, event: &RoundEvent) {
+            let _ = host.print(&format!("round_start {}", event.round));
+        }
+
+        fn map(&self, host: &dyn Host, event: &MapEvent<'_>) {
+            let _ = host.print(&format!("map {} {:?}", event.map, event.factory));
+        }
     }
 
     unsafe extern "C" fn recorder_entry(host: *const HostTable, out: *mut PluginTable) -> i32 {
@@ -1550,6 +1715,84 @@ mod event_bridge_tests {
                 "touch item_health",
                 "map blocked None",
                 "map campgrounds Some(\"ca\")",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_derived_events_reach_the_library_with_what_they_hold() {
+        let (server, plugin) = connected();
+        let host = MemoryHost::default();
+        let id = ClientId::new(4);
+
+        plugin.vote_started(
+            &host,
+            &VoteStartedEvent::new(Some(id), "map", "campgrounds ca"),
+        );
+        plugin.vote_started(&host, &VoteStartedEvent::new(None, "shuffle", ""));
+        plugin.vote_ended(&host, &VoteEndedEvent::new(true));
+        plugin.game_countdown(&host);
+        plugin.round_countdown(&host, &RoundEvent::new(2));
+        plugin.round_start(&host, &RoundEvent::new(2));
+        plugin.map(&host, &MapEvent::new("campgrounds", "ca"));
+
+        assert_eq!(
+            server.printed(),
+            [
+                "vote_started Some(ClientId(4)) map \"campgrounds ca\"",
+                "vote_started None shuffle \"\"",
+                "vote_ended true",
+                "game_countdown",
+                "round_countdown 2",
+                "round_start 2",
+                "map campgrounds \"ca\"",
+            ]
+        );
+        assert!(!plugin.is_stopped());
+    }
+
+    #[test]
+    fn a_plugin_can_stop_a_vote_call_a_vote_a_team_switch_and_a_userinfo_change() {
+        let (server, plugin) = connected();
+        let host = MemoryHost::default();
+        let id = ClientId::new(1);
+        let attempt = |target| {
+            plugin.team_switch_attempt(&host, &TeamSwitchAttemptEvent::new(id, Team::Red, target))
+        };
+
+        let kick = plugin.vote_called(&host, &VoteCalledEvent::new(id, "kick", "Anna"));
+        let map = plugin.vote_called(&host, &VoteCalledEvent::new(id, "map", ""));
+        let no = plugin.vote(&host, &VoteEvent::new(id, false));
+        let yes = plugin.vote(&host, &VoteEvent::new(id, true));
+        let spectate = attempt(TeamChoice::Team(Team::Spectator));
+        let any = attempt(TeamChoice::Any);
+        let model = plugin.userinfo(&host, &UserinfoEvent::new(id, "\\model\\sarge"));
+        let name = plugin.userinfo(&host, &UserinfoEvent::new(id, "\\name\\Anna"));
+
+        assert_eq!(
+            (kick, map, no, yes, spectate, any, model, name),
+            (
+                Verdict::Block,
+                Verdict::Allow,
+                Verdict::Block,
+                Verdict::Allow,
+                Verdict::Block,
+                Verdict::Allow,
+                Verdict::Block,
+                Verdict::Allow
+            )
+        );
+        assert_eq!(
+            server.printed(),
+            [
+                "vote_called 1 kick \"Anna\"",
+                "vote_called 1 map \"\"",
+                "vote 1 false",
+                "vote 1 true",
+                "team_switch_attempt 1 Red Team(Spectator)",
+                "team_switch_attempt 1 Red Any",
+                "userinfo 1 \\model\\sarge",
+                "userinfo 1 \\name\\Anna",
             ]
         );
     }

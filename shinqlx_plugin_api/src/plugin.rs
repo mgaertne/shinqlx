@@ -2,8 +2,10 @@
 
 use crate::events::{
     ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent, ObjectiveEvent,
-    RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
+    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent,
+    ObjectiveEvent, RconEvent, RoundEvent, ServerCommandEvent, TeamSwitchAttemptEvent, TextVerdict,
+    UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent,
+    WeaponFiredEvent,
 };
 use crate::host::Host;
 use crate::types::{ChatScope, ClientId, MeansOfDeath};
@@ -365,6 +367,63 @@ pub trait Plugin: Send + Sync {
     fn rcon(&self, host: &dyn Host, event: &RconEvent<'_>) {
         let _ = (host, event);
     }
+
+    /// A player calls a vote; [`Verdict::Block`] drops the call. Only calls that the server
+    /// accepts as a start of a vote come here, that is when no vote is running.
+    fn vote_called(&self, host: &dyn Host, event: &VoteCalledEvent<'_>) -> Verdict {
+        let _ = (host, event);
+        Verdict::Allow
+    }
+
+    /// A player votes in the running vote; [`Verdict::Block`] drops the vote.
+    fn vote(&self, host: &dyn Host, event: &VoteEvent) -> Verdict {
+        let _ = (host, event);
+        Verdict::Allow
+    }
+
+    /// A player asks for another team than the current one; [`Verdict::Block`] keeps the player
+    /// where they are.
+    fn team_switch_attempt(&self, host: &dyn Host, event: &TeamSwitchAttemptEvent) -> Verdict {
+        let _ = (host, event);
+        Verdict::Allow
+    }
+
+    /// The userinfo of a player changes; [`Verdict::Block`] drops the change.
+    fn userinfo(&self, host: &dyn Host, event: &UserinfoEvent<'_>) -> Verdict {
+        let _ = (host, event);
+        Verdict::Allow
+    }
+
+    /// A vote started.
+    fn vote_started(&self, host: &dyn Host, event: &VoteStartedEvent<'_>) {
+        let _ = (host, event);
+    }
+
+    /// The running vote ended.
+    fn vote_ended(&self, host: &dyn Host, event: &VoteEndedEvent) {
+        let _ = (host, event);
+    }
+
+    /// The countdown before the game starts.
+    fn game_countdown(&self, host: &dyn Host) {
+        let _ = host;
+    }
+
+    /// The countdown before a round starts.
+    fn round_countdown(&self, host: &dyn Host, event: &RoundEvent) {
+        let _ = (host, event);
+    }
+
+    /// A round starts.
+    fn round_start(&self, host: &dyn Host, event: &RoundEvent) {
+        let _ = (host, event);
+    }
+
+    /// A new map is loaded. A restart of the map does not come here, it comes as a
+    /// [`NewGameEvent`] with [`GameStart::Restart`].
+    fn map(&self, host: &dyn Host, event: &MapEvent<'_>) {
+        let _ = (host, event);
+    }
 }
 
 #[cfg(test)]
@@ -377,11 +436,13 @@ mod plugin_tests {
     };
     use crate::events::{
         ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-        FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent,
-        ObjectiveEvent, RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
+        FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent,
+        ObjectiveEvent, RconEvent, RoundEvent, ServerCommandEvent, TeamSwitchAttemptEvent,
+        TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent,
+        VoteStartedEvent, WeaponFiredEvent,
     };
     use crate::testing::MemoryHost;
-    use crate::types::{ChatScope, ClientId, MeansOfDeath, Team};
+    use crate::types::{ChatScope, ClientId, MeansOfDeath, Team, TeamChoice};
 
     struct Quiet;
 
@@ -458,6 +519,80 @@ mod plugin_tests {
             Quiet.set_configstring(&host, &ConfigstringEvent::new(3, "value")),
             TextVerdict::Pass
         );
+    }
+
+    #[test]
+    fn a_plugin_that_implements_nothing_lets_the_derived_events_go_on() {
+        let host = MemoryHost::default();
+        let id = ClientId::new(1);
+        let round = RoundEvent::new(2);
+
+        Quiet.vote_started(&host, &VoteStartedEvent::new(Some(id), "map", "ca"));
+        Quiet.vote_ended(&host, &VoteEndedEvent::new(true));
+        Quiet.game_countdown(&host);
+        Quiet.round_countdown(&host, &round);
+        Quiet.round_start(&host, &round);
+        Quiet.map(&host, &MapEvent::new("campgrounds", "ca"));
+
+        assert_eq!(
+            Quiet.vote_called(&host, &VoteCalledEvent::new(id, "map", "ca")),
+            Verdict::Allow
+        );
+        assert_eq!(Quiet.vote(&host, &VoteEvent::new(id, true)), Verdict::Allow);
+        assert_eq!(
+            Quiet.team_switch_attempt(
+                &host,
+                &TeamSwitchAttemptEvent::new(id, Team::Free, TeamChoice::Any)
+            ),
+            Verdict::Allow
+        );
+        assert_eq!(
+            Quiet.userinfo(&host, &UserinfoEvent::new(id, "\\name\\Anna")),
+            Verdict::Allow
+        );
+    }
+
+    #[test]
+    fn the_derived_events_keep_what_they_are_given() {
+        let id = ClientId::new(2);
+
+        let called = VoteCalledEvent::new(id, "kick", "Anna");
+        let vote = VoteEvent::new(id, false);
+        let attempt = TeamSwitchAttemptEvent::new(id, Team::Red, TeamChoice::Team(Team::Blue));
+        let started = VoteStartedEvent::new(None, "shuffle", "");
+        let map = MapEvent::new("campgrounds", "ca");
+
+        assert_eq!(
+            (called.caller, called.vote, called.args),
+            (id, "kick", "Anna")
+        );
+        assert_eq!((vote.client_id, vote.yes), (id, false));
+        assert_eq!(
+            (attempt.client_id, attempt.current, attempt.target),
+            (id, Team::Red, TeamChoice::Team(Team::Blue))
+        );
+        assert_eq!(
+            (started.caller, started.vote, started.args),
+            (None, "shuffle", "")
+        );
+        assert_eq!((map.map, map.factory), ("campgrounds", "ca"));
+        assert_eq!(RoundEvent::new(3).round, 3);
+        assert!(VoteEndedEvent::new(true).passed);
+    }
+
+    #[test]
+    fn the_userinfo_event_reads_the_changed_values_as_pairs() {
+        let id = ClientId::new(2);
+
+        let event = UserinfoEvent::new(id, "\\name\\Anna\\rate\\25000\\odd");
+        let empty = UserinfoEvent::new(id, "");
+
+        assert_eq!(event.client_id, id);
+        assert_eq!(
+            event.pairs().collect::<Vec<_>>(),
+            [("name", "Anna"), ("rate", "25000")]
+        );
+        assert_eq!(empty.pairs().count(), 0);
     }
 
     #[test]

@@ -9,27 +9,29 @@ use core::slice;
 use std::panic;
 
 use super::{
-    ABI_VERSION, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord, ConnectRecord,
-    DamageRecord, DeathRecord, DisconnectRecord, EventRecord, HandlerRecord, HostTable, NONE,
-    PANICKED, PASS, PlayerSink, PluginTable, REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE,
-    VERSION_MISMATCH, cause_from_code, channel_code, channel_from_code, death_kind_from_code,
-    event, kind_from_code, level, outcome_code, priority_code, scope_from_code, start_from_code,
-    team_from_code,
+    ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
+    ConnectRecord, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, HandlerRecord,
+    HostTable, NONE, PANICKED, PASS, PlayerSink, PluginTable, REPLACE, SpecRecord, Text, TextSink,
+    UNAVAILABLE, VERSION_MISMATCH, cause_from_code, channel_code, channel_from_code,
+    death_kind_from_code, event, kind_from_code, level, outcome_code, priority_code,
+    scope_from_code, start_from_code, team_from_code,
 };
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec,
 };
 use crate::events::{
     ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent, ObjectiveEvent,
-    RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
+    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent,
+    ObjectiveEvent, RconEvent, RoundEvent, ServerCommandEvent, TeamSwitchAttemptEvent, TextVerdict,
+    UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent,
+    WeaponFiredEvent,
 };
 use crate::host::{Host, HostError};
 use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
 };
-use crate::types::{ClientId, PlayerInfo};
+use crate::types::{ClientId, PlayerInfo, TeamChoice};
 
 /// The server as a library sees it, a [`Host`] that calls the table of the server.
 #[derive(Debug, Clone, Copy)]
@@ -487,6 +489,16 @@ fn event_name(kind: u32) -> &'static str {
         event::CONSOLE_PRINT => "console_print",
         event::SET_CONFIGSTRING => "set_configstring",
         event::RCON => "rcon",
+        event::VOTE_CALLED => "vote_called",
+        event::VOTE => "vote",
+        event::TEAM_SWITCH_ATTEMPT => "team_switch_attempt",
+        event::USERINFO => "userinfo",
+        event::VOTE_STARTED => "vote_started",
+        event::VOTE_ENDED => "vote_ended",
+        event::GAME_COUNTDOWN => "game_countdown",
+        event::ROUND_COUNTDOWN => "round_countdown",
+        event::ROUND_START => "round_start",
+        event::MAP => "map",
         _ => "an unknown event",
     }
 }
@@ -567,6 +579,50 @@ fn dispatch(slot: &Slot, record: &EventRecord, out: TextSink) -> i32 {
             return text_code(verdict, out);
         }
         event::RCON => plugin.rcon(host, &RconEvent::new(first)),
+        _ => return dispatch_derived(slot, record),
+    }
+    PASS
+}
+
+fn dispatch_derived(slot: &Slot, record: &EventRecord) -> i32 {
+    let plugin = slot.plugin.as_ref();
+    let host = &slot.host;
+    // SAFETY: the texts are valid as long as the record is.
+    let (first, second) = unsafe { (record.first.as_str(), record.second.as_str()) };
+    let client = ClientId::new(record.client_id);
+    match record.kind {
+        event::VOTE_CALLED => {
+            let verdict = plugin.vote_called(host, &VoteCalledEvent::new(client, first, second));
+            return verdict_code(verdict);
+        }
+        event::VOTE => {
+            let verdict = plugin.vote(host, &VoteEvent::new(client, record.a == 1));
+            return verdict_code(verdict);
+        }
+        event::TEAM_SWITCH_ATTEMPT => {
+            let target = if record.b == ANY_TEAM {
+                TeamChoice::Any
+            } else {
+                TeamChoice::Team(team_from_code(record.b))
+            };
+            let event = TeamSwitchAttemptEvent::new(client, team_from_code(record.a), target);
+            return verdict_code(plugin.team_switch_attempt(host, &event));
+        }
+        event::USERINFO => {
+            let verdict = plugin.userinfo(host, &UserinfoEvent::new(client, first));
+            return verdict_code(verdict);
+        }
+        event::VOTE_STARTED => {
+            plugin.vote_started(
+                host,
+                &VoteStartedEvent::new(client_of(record), first, second),
+            );
+        }
+        event::VOTE_ENDED => plugin.vote_ended(host, &VoteEndedEvent::new(record.a == 1)),
+        event::GAME_COUNTDOWN => plugin.game_countdown(host),
+        event::ROUND_COUNTDOWN => plugin.round_countdown(host, &RoundEvent::new(record.a)),
+        event::ROUND_START => plugin.round_start(host, &RoundEvent::new(record.a)),
+        event::MAP => plugin.map(host, &MapEvent::new(first, second)),
         _ => {}
     }
     PASS

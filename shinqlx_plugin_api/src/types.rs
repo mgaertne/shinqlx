@@ -46,6 +46,16 @@ pub enum Team {
     Spectator,
 }
 
+/// The team a player asks for with the `team` command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum TeamChoice {
+    /// A team the player named.
+    Team(Team),
+    /// The player leaves the choice to the server.
+    Any,
+}
+
 /// Who a chat message is meant for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]

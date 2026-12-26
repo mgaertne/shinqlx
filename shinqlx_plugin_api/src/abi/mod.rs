@@ -371,7 +371,34 @@ pub mod event {
     pub const SET_CONFIGSTRING: u32 = 18;
     /// A console command of an administrator; `first` is the command.
     pub const RCON: u32 = 19;
+    /// A vote is called; the client is the caller, `first` the vote and `second` its arguments;
+    /// `1` as the answer drops the call.
+    pub const VOTE_CALLED: u32 = 20;
+    /// A player votes; `a` is `1` for yes and `0` for no; `1` as the answer drops the vote.
+    pub const VOTE: u32 = 21;
+    /// A player asks for a team; `a` is the current team (as `team_code` numbers it), `b` the one
+    /// asked for or `-1` for any; `1` as the answer keeps the player where they are.
+    pub const TEAM_SWITCH_ATTEMPT: u32 = 22;
+    /// The userinfo of a player changes; `first` is what changed as userinfo text; `1` as the answer
+    /// drops the change.
+    pub const USERINFO: u32 = 23;
+    /// A vote started; the client is the caller, if the server saw the call, `first` is the vote and
+    /// `second` its arguments.
+    pub const VOTE_STARTED: u32 = 24;
+    /// A vote ended; `a` is `1` if it passed.
+    pub const VOTE_ENDED: u32 = 25;
+    /// The countdown before the game starts.
+    pub const GAME_COUNTDOWN: u32 = 26;
+    /// The countdown before a round; `a` is the round.
+    pub const ROUND_COUNTDOWN: u32 = 27;
+    /// A round starts; `a` is the round.
+    pub const ROUND_START: u32 = 28;
+    /// A map was loaded; `first` is the map and `second` the factory.
+    pub const MAP: u32 = 29;
 }
+
+/// What `b` of a [`event::TEAM_SWITCH_ATTEMPT`] holds if the player leaves the team to the server.
+pub const ANY_TEAM: i32 = -1;
 
 /// The event goes on as it is.
 pub const PASS: i32 = 0;

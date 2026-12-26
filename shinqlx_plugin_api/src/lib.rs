@@ -51,12 +51,14 @@ pub use command::{
 };
 pub use events::{
     ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent, ObjectiveEvent,
-    RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
+    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent,
+    ObjectiveEvent, RconEvent, RoundEvent, ServerCommandEvent, TeamSwitchAttemptEvent, TextVerdict,
+    UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent,
+    WeaponFiredEvent,
 };
 pub use host::{Host, HostError};
 pub use plugin::{
     ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
     DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,
 };
-pub use types::{ChatScope, ClientId, MeansOfDeath, PlayerInfo, Team};
+pub use types::{ChatScope, ClientId, MeansOfDeath, PlayerInfo, Team, TeamChoice};

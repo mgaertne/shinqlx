@@ -219,6 +219,43 @@ each one sees the text of the one before.
 
 All of these types are ``#[non_exhaustive]`` and have a constructor, so that they can grow without breaking a plugin.
 
+Votes, teams, rounds and maps
+-----------------------------
+
+The engine only passes on commands and configstrings. These events are what the server makes of them, with the same
+rules as the Python events of the same name. Four of them can be vetoed with ``Verdict::Block``, the others tell what
+happened.
+
+``vote_called(host, &VoteCalledEvent) -> Verdict``
+   A player called a vote with ``callvote`` (or ``cv``): the ``caller``, the ``vote`` such as ``map`` or ``kick`` and its
+   ``args``. Only a call while no vote runs comes here. ``Block`` drops the call.
+
+``vote(host, &VoteEvent) -> Verdict``
+   A player voted in the running vote with ``yes`` or ``no``. ``Block`` drops the vote.
+
+``team_switch_attempt(host, &TeamSwitchAttemptEvent) -> Verdict``
+   A player asks for a team with the ``team`` command: the ``current`` team and the ``target``, which is a
+   ``TeamChoice::Team`` or ``TeamChoice::Any`` for ``auto``. Asking for the team the player is in is no attempt.
+   ``Block`` keeps the player where they are.
+
+``userinfo(host, &UserinfoEvent) -> Verdict``
+   The userinfo of a player changes. ``changed`` holds the values that are new or differ, as ``\name\Anna\rate\25000``,
+   and ``pairs()`` reads them as pairs of key and value. ``Block`` drops the change.
+
+``vote_started(host, &VoteStartedEvent)`` and ``vote_ended(host, &VoteEndedEvent)``
+   A vote started, with the ``caller`` if the server saw the call, or ended, and ``passed`` tells how.
+
+``game_countdown(host)``, ``round_countdown(host, &RoundEvent)`` and ``round_start(host, &RoundEvent)``
+   The countdown before the game starts, and the countdown before a round and the start of the round, with the
+   ``round`` counted from one. In Attack and Defend every turn counts as a round.
+
+``map(host, &MapEvent)``
+   A new map is loaded, with the ``map`` and the ``factory``. A restart of the map is no new map, it comes as a
+   ``NewGameEvent`` with ``GameStart::Restart``.
+
+The events of the game that follow from the stats of the game (``game_start``, ``round_end``, ``game_end``,
+``team_switch``, ``stats``) are not there yet.
+
 How the events reach the plugins
 --------------------------------
 

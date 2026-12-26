@@ -1,7 +1,7 @@
 //! The events that follow the game more closely than chat and deaths: the lifecycle of a player,
 //! items, objectives, cvars and the texts that pass between the server and its clients.
 
-use crate::types::{ClientId, Team};
+use crate::types::{ClientId, Team, TeamChoice};
 
 /// What a plugin decides about something that is about to happen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -303,6 +303,169 @@ impl<'a> RconEvent<'a> {
     #[must_use]
     pub fn new(command: &'a str) -> Self {
         Self { command }
+    }
+}
+
+/// A player calls a vote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct VoteCalledEvent<'a> {
+    /// The player who calls the vote.
+    pub caller: ClientId,
+    /// What the vote is about, for example `map` or `kick`.
+    pub vote: &'a str,
+    /// The arguments of the vote, empty if it has none.
+    pub args: &'a str,
+}
+
+impl<'a> VoteCalledEvent<'a> {
+    /// The event for a call of a vote.
+    #[must_use]
+    pub fn new(caller: ClientId, vote: &'a str, args: &'a str) -> Self {
+        Self { caller, vote, args }
+    }
+}
+
+/// A player votes in the running vote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct VoteEvent {
+    /// The player.
+    pub client_id: ClientId,
+    /// Whether the player votes for the vote and not against it.
+    pub yes: bool,
+}
+
+impl VoteEvent {
+    /// The event for a vote of a player.
+    #[must_use]
+    pub fn new(client_id: ClientId, yes: bool) -> Self {
+        Self { client_id, yes }
+    }
+}
+
+/// A player wants to change the team.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TeamSwitchAttemptEvent {
+    /// The player.
+    pub client_id: ClientId,
+    /// The team the player plays in now.
+    pub current: Team,
+    /// The team the player asks for.
+    pub target: TeamChoice,
+}
+
+impl TeamSwitchAttemptEvent {
+    /// The event for a player who wants to change the team.
+    #[must_use]
+    pub fn new(client_id: ClientId, current: Team, target: TeamChoice) -> Self {
+        Self {
+            client_id,
+            current,
+            target,
+        }
+    }
+}
+
+/// The userinfo of a player changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct UserinfoEvent<'a> {
+    /// The player.
+    pub client_id: ClientId,
+    /// The values that are new or differ, in the form of the userinfo: `\name\Anna\rate\25000`.
+    pub changed: &'a str,
+}
+
+impl<'a> UserinfoEvent<'a> {
+    /// The event for a change of the userinfo.
+    #[must_use]
+    pub fn new(client_id: ClientId, changed: &'a str) -> Self {
+        Self { client_id, changed }
+    }
+
+    /// The changed values as pairs of key and value. A key without a value is left out.
+    pub fn pairs(&self) -> impl Iterator<Item = (&'a str, &'a str)> + use<'a> {
+        let mut parts = self
+            .changed
+            .strip_prefix('\\')
+            .unwrap_or(self.changed)
+            .split('\\');
+        core::iter::from_fn(move || {
+            let key = parts.next().filter(|key| !key.is_empty())?;
+            parts.next().map(|value| (key, value))
+        })
+    }
+}
+
+/// A vote started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct VoteStartedEvent<'a> {
+    /// The player who called the vote, if the server saw the call.
+    pub caller: Option<ClientId>,
+    /// What the vote is about.
+    pub vote: &'a str,
+    /// The arguments of the vote, empty if it has none.
+    pub args: &'a str,
+}
+
+impl<'a> VoteStartedEvent<'a> {
+    /// The event for a vote that started.
+    #[must_use]
+    pub fn new(caller: Option<ClientId>, vote: &'a str, args: &'a str) -> Self {
+        Self { caller, vote, args }
+    }
+}
+
+/// The running vote ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct VoteEndedEvent {
+    /// Whether the vote passed.
+    pub passed: bool,
+}
+
+impl VoteEndedEvent {
+    /// The event for the end of a vote.
+    #[must_use]
+    pub fn new(passed: bool) -> Self {
+        Self { passed }
+    }
+}
+
+/// A round of the game is about to start or starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RoundEvent {
+    /// The number of the round in the game, counted from one.
+    pub round: i32,
+}
+
+impl RoundEvent {
+    /// The event for a round.
+    #[must_use]
+    pub fn new(round: i32) -> Self {
+        Self { round }
+    }
+}
+
+/// A new map is loaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct MapEvent<'a> {
+    /// The name of the map.
+    pub map: &'a str,
+    /// The factory the server runs on it, empty if the cvar is not set.
+    pub factory: &'a str,
+}
+
+impl<'a> MapEvent<'a> {
+    /// The event for a map that was loaded.
+    #[must_use]
+    pub fn new(map: &'a str, factory: &'a str) -> Self {
+        Self { map, factory }
     }
 }
 
