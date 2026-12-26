@@ -814,15 +814,15 @@ mod handle_client_command_tests {
     }
 }
 
-fn server_command_outcome(py: Python<'_>, client_id: i32, cmd: &str) -> PyResult<Outcome> {
+fn server_command_outcome(py: Python<'_>, client_id: Option<i32>, cmd: &str) -> PyResult<Outcome> {
     let server_command_dispatcher = dispatcher_of(py, EventName::ServerCommand)?;
 
     let return_value = if server_command_dispatcher
         .cast::<EventDispatcher>()?
         .has_hooks()
     {
-        let Ok(player) = (0..MAX_CLIENTS as i32)
-            .find(|&id| id == client_id)
+        let Ok(player) = client_id
+            .filter(|id| (0..MAX_CLIENTS as i32).contains(id))
             .map_or(Ok(py.None().bind(py).to_owned()), |id| {
                 Bound::new(py, Player::from_client_id(id, None)).map(Bound::into_any)
             })
@@ -860,18 +860,22 @@ fn try_handle_server_command<'py>(
     client_id: i32,
     cmd: &str,
 ) -> PyResult<Bound<'py, PyAny>> {
-    server_command_outcome(py, client_id, cmd).map(|outcome| outcome.into_py(py, cmd))
+    server_command_outcome(py, Some(client_id), cmd).map(|outcome| outcome.into_py(py, cmd))
 }
 
 /// Passes a server command on to the event dispatcher, for the dispatcher of the engine.
-pub(crate) fn handle_server_command_outcome(py: Python<'_>, client_id: i32, cmd: &str) -> Outcome {
+pub(crate) fn handle_server_command_outcome(
+    py: Python<'_>,
+    client_id: Option<i32>,
+    cmd: &str,
+) -> Outcome {
     logged(py, server_command_outcome(py, client_id, cmd)).unwrap_or(Outcome::Accepted)
 }
 
 /// Handles commands sent by the server.
 #[pyfunction]
 pub(crate) fn handle_server_command(py: Python<'_>, client_id: i32, cmd: &str) -> Py<PyAny> {
-    handle_server_command_outcome(py, client_id, cmd)
+    handle_server_command_outcome(py, Some(client_id), cmd)
         .into_py(py, cmd)
         .unbind()
 }

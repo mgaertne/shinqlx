@@ -19,10 +19,8 @@ pub(crate) fn client_command_dispatcher(client_id: i32, cmd: &str) -> Option<Cow
 }
 
 pub(crate) fn server_command_dispatcher(client_id: Option<i32>, cmd: &str) -> Option<Cow<'_, str>> {
-    with_python(|py| {
-        python::handle_server_command_outcome(py, client_id.unwrap_or(-1), cmd).into_text(cmd)
-    })
-    .unwrap_or(Some(Cow::Borrowed(cmd)))
+    with_python(|py| python::handle_server_command_outcome(py, client_id, cmd).into_text(cmd))
+        .unwrap_or(Some(Cow::Borrowed(cmd)))
 }
 
 pub(crate) fn frame_dispatcher() {
