@@ -115,28 +115,23 @@ impl EventHub {
     /// answer says whether one of them vetoed it, which only the events that can be vetoed do, or
     /// changed the command.
     fn announce(&self, derived: &Derived) -> Announcement {
-        let allowed = |allowed| {
-            if allowed {
-                Announcement::Went
-            } else {
-                Announcement::Vetoed
-            }
-        };
         match derived {
             Derived::VoteCalled {
                 client_id,
                 vote,
                 args,
-            } => allowed(self.every(|subscriber| subscriber.vote_called(*client_id, vote, args))),
+            } => Announcement::from(
+                self.every(|subscriber| subscriber.vote_called(*client_id, vote, args)),
+            ),
             Derived::Vote { client_id, yes } => {
-                allowed(self.every(|subscriber| subscriber.vote(*client_id, *yes)))
+                Announcement::from(self.every(|subscriber| subscriber.vote(*client_id, *yes)))
             }
             Derived::TeamSwitchAttempt {
                 client_id,
                 current,
                 target,
             } => {
-                allowed(self.every(|subscriber| {
+                Announcement::from(self.every(|subscriber| {
                     subscriber.team_switch_attempt(*client_id, *current, *target)
                 }))
             }
@@ -233,6 +228,12 @@ enum Announcement {
     Vetoed,
     /// The event went on with this command instead of the original.
     Rewritten(String),
+}
+
+impl From<bool> for Announcement {
+    fn from(allowed: bool) -> Self {
+        if allowed { Self::Went } else { Self::Vetoed }
+    }
 }
 
 /// Sets the values of `updates` in `pairs`, a key that is there keeps its place.
