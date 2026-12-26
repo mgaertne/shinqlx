@@ -252,7 +252,7 @@ fn userinfo_command(all: &[(String, String)], updates: &[(String, String)]) -> S
     merge_pairs(&mut pairs, updates);
     let values = pairs
         .iter()
-        .map(|(key, value)| format!(r"\{key}\{value}"))
+        .flat_map(|(key, value)| [r"\", key.as_str(), r"\", value.as_str()])
         .collect::<String>();
     format!(r#"userinfo "{values}""#)
 }
