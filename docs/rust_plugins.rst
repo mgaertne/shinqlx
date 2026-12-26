@@ -311,9 +311,11 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
 * ``cvar``, ``set_cvar``
 * ``execute`` (a console command), ``print`` (text on the console), ``broadcast`` (a server command to every client)
 * ``player(client_id)`` and ``players()``, with the name, the SteamID64 and the team of a player
-* ``player_state(client_id)``, how a player is doing: alive or frozen, health, armor, the weapon in use (as the game
-  numbers it), the position and the velocity, and the score, kills, deaths, damage dealt and taken, the time on the team
-  and the ping. It is ``None`` for a free slot. A test gives a ``MemoryHost`` the state of a player with
+* ``player_state(client_id)``, how a player is doing: alive or frozen, health, armor, the weapon in use
+  (``Weapon``, ``None`` for none), how far the client is connected (``ConnectionState``) and its ``PrivilegeLevel``, the
+  position and the velocity, and the score, kills, deaths, damage dealt and taken, the time on the team and the ping.
+  It is ``None`` for a free slot. ``Weapon``, ``ConnectionState`` and ``PrivilegeLevel`` are ``#[non_exhaustive]`` and
+  know the numbers of the game with ``number()`` and ``from_number()``. A test gives a ``MemoryHost`` the state of a player with
   ``with_player_state``.
 * ``game()``, the game that runs: the map, the factory, the state of the game and of the round, the scores of both teams
   and the limits (``timelimit``, ``fraglimit``, ``roundlimit``, ``roundtimelimit``, ``scorelimit``, ``capturelimit``,

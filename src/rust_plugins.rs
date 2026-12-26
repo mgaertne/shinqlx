@@ -241,13 +241,21 @@ fn api_game(game: GameInfo) -> api::GameInfo {
     info
 }
 
-fn api_player_state(view: &PlayerStateView, stats: Option<&PlayerStatsView>) -> api::PlayerState {
+fn api_player_state(
+    view: &PlayerStateView,
+    stats: Option<&PlayerStatsView>,
+    connection_state: i32,
+    privilege: i32,
+) -> api::PlayerState {
     let mut state = api::PlayerState::new();
     state.alive = view.is_alive;
     state.frozen = view.is_frozen;
     state.health = view.health;
     state.armor = view.armor;
-    state.weapon = view.weapon;
+    state.weapon = api::Weapon::from_number(view.weapon);
+    state.connection_state =
+        api::ConnectionState::from_number(connection_state).unwrap_or_default();
+    state.privilege = api::PrivilegeLevel::from_number(privilege).unwrap_or_default();
     state.position = [view.position.0, view.position.1, view.position.2];
     state.velocity = [view.velocity.0, view.velocity.1, view.velocity.2];
     if let Some(stats) = stats {
@@ -461,9 +469,15 @@ impl api::Host for PluginHost {
     fn player_state(&self, client_id: api::ClientId) -> Option<api::PlayerState> {
         let players = composition::players();
         let id = client_id.get();
-        players.client(id).filter(|client| !client.is_free())?;
+        let client = players.client(id).filter(|client| !client.is_free())?;
         let view = players.state(id)?;
-        Some(api_player_state(&view, players.stats(id).as_ref()))
+        let privilege = players.entity(id).map_or(0, |entity| entity.privileges);
+        Some(api_player_state(
+            &view,
+            players.stats(id).as_ref(),
+            client.connection_state,
+            privilege,
+        ))
     }
 
     fn game(&self) -> Option<api::GameInfo> {
@@ -1438,6 +1452,7 @@ mod rust_plugins_tests {
         let players = MemoryPlayers::default()
             .with_max_clients(4)
             .with_client(1, CLIENT_ACTIVE, r"\name\bob", 11)
+            .with_entity(1, "bob", 1, 2)
             .with_state(1, view_of_a_player())
             .with_stats(
                 1,
@@ -1456,7 +1471,8 @@ mod rust_plugins_tests {
         expected.frozen = true;
         expected.health = 80;
         expected.armor = 25;
-        expected.weapon = 5;
+        expected.weapon = Some(api::Weapon::RocketLauncher);
+        expected.privilege = api::PrivilegeLevel::Admin;
         expected.position = [1.5, -2.5, 3.0];
         expected.velocity = [0.5, 0.0, -9.75];
         expected.score = 12;

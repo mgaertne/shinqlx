@@ -209,8 +209,12 @@ pub struct PlayerState {
     pub health: i32,
     /// The armor of the player.
     pub armor: i32,
-    /// The weapon in use, as the game numbers the weapons (`0` for none, `1` for the gauntlet).
-    pub weapon: i32,
+    /// The weapon in use, `None` if the player holds none.
+    pub weapon: Option<Weapon>,
+    /// How far the player is connected.
+    pub connection_state: ConnectionState,
+    /// What the server lets the player do, apart from the permission levels of the commands.
+    pub privilege: PrivilegeLevel,
     /// Where the player is.
     pub position: [f32; 3],
     /// How fast the player moves.
@@ -232,12 +236,185 @@ pub struct PlayerState {
 }
 
 impl PlayerState {
-    /// A player that is alive, with no health, no score and no ping yet.
+    /// A player that is alive and in the game, with no health, no score and no ping yet.
     #[must_use]
     pub fn new() -> Self {
         Self {
             alive: true,
+            connection_state: ConnectionState::Active,
             ..Self::default()
+        }
+    }
+}
+
+/// The weapons of the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Weapon {
+    /// The gauntlet.
+    Gauntlet,
+    /// The machine gun.
+    MachineGun,
+    /// The shotgun.
+    Shotgun,
+    /// The grenade launcher.
+    GrenadeLauncher,
+    /// The rocket launcher.
+    RocketLauncher,
+    /// The lightning gun.
+    Lightning,
+    /// The railgun.
+    Railgun,
+    /// The plasma gun.
+    PlasmaGun,
+    /// The BFG.
+    Bfg,
+    /// The grappling hook.
+    GrapplingHook,
+    /// The nail gun.
+    NailGun,
+    /// The proximity mine launcher.
+    ProxLauncher,
+    /// The chain gun.
+    ChainGun,
+    /// The heavy machine gun.
+    Hmg,
+    /// No weapon, the bare hands.
+    Hands,
+}
+
+impl Weapon {
+    /// The number the game gives the weapon.
+    #[must_use]
+    pub const fn number(self) -> i32 {
+        match self {
+            Self::Gauntlet => 1,
+            Self::MachineGun => 2,
+            Self::Shotgun => 3,
+            Self::GrenadeLauncher => 4,
+            Self::RocketLauncher => 5,
+            Self::Lightning => 6,
+            Self::Railgun => 7,
+            Self::PlasmaGun => 8,
+            Self::Bfg => 9,
+            Self::GrapplingHook => 10,
+            Self::NailGun => 11,
+            Self::ProxLauncher => 12,
+            Self::ChainGun => 13,
+            Self::Hmg => 14,
+            Self::Hands => 15,
+        }
+    }
+
+    /// The weapon with the number of the game, `None` for no weapon (`0`) and for a number that is
+    /// unknown.
+    #[must_use]
+    pub const fn from_number(number: i32) -> Option<Self> {
+        match number {
+            1 => Some(Self::Gauntlet),
+            2 => Some(Self::MachineGun),
+            3 => Some(Self::Shotgun),
+            4 => Some(Self::GrenadeLauncher),
+            5 => Some(Self::RocketLauncher),
+            6 => Some(Self::Lightning),
+            7 => Some(Self::Railgun),
+            8 => Some(Self::PlasmaGun),
+            9 => Some(Self::Bfg),
+            10 => Some(Self::GrapplingHook),
+            11 => Some(Self::NailGun),
+            12 => Some(Self::ProxLauncher),
+            13 => Some(Self::ChainGun),
+            14 => Some(Self::Hmg),
+            15 => Some(Self::Hands),
+            _ => None,
+        }
+    }
+}
+
+/// How far a client is connected to the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum ConnectionState {
+    /// The slot is not used.
+    #[default]
+    Free,
+    /// The client has gone and the slot is not reused for a moment.
+    Zombie,
+    /// The client is connecting and has no game state yet.
+    Connected,
+    /// The game state has been sent, but the client has not played yet.
+    Primed,
+    /// The client is in the game.
+    Active,
+}
+
+impl ConnectionState {
+    /// The number the server gives the state.
+    #[must_use]
+    pub const fn number(self) -> i32 {
+        match self {
+            Self::Free => 0,
+            Self::Zombie => 1,
+            Self::Connected => 2,
+            Self::Primed => 3,
+            Self::Active => 4,
+        }
+    }
+
+    /// The state with the number of the server, `None` for a number that is unknown.
+    #[must_use]
+    pub const fn from_number(number: i32) -> Option<Self> {
+        match number {
+            0 => Some(Self::Free),
+            1 => Some(Self::Zombie),
+            2 => Some(Self::Connected),
+            3 => Some(Self::Primed),
+            4 => Some(Self::Active),
+            _ => None,
+        }
+    }
+}
+
+/// What the server lets a player do, as the game keeps it for the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum PrivilegeLevel {
+    /// The player is banned.
+    Banned,
+    /// The player has no privileges.
+    #[default]
+    None,
+    /// The player is a moderator.
+    Moderator,
+    /// The player is an admin.
+    Admin,
+    /// The player is the owner of the server.
+    Root,
+}
+
+impl PrivilegeLevel {
+    /// The number the game gives the level.
+    #[must_use]
+    pub const fn number(self) -> i32 {
+        match self {
+            Self::Banned => -1,
+            Self::None => 0,
+            Self::Moderator => 1,
+            Self::Admin => 2,
+            Self::Root => 3,
+        }
+    }
+
+    /// The level with the number of the game, `None` for a number that is unknown.
+    #[must_use]
+    pub const fn from_number(number: i32) -> Option<Self> {
+        match number {
+            -1 => Some(Self::Banned),
+            0 => Some(Self::None),
+            1 => Some(Self::Moderator),
+            2 => Some(Self::Admin),
+            3 => Some(Self::Root),
+            _ => None,
         }
     }
 }
@@ -348,7 +525,65 @@ impl PlayerInfo {
 mod types_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{ClientId, PlayerInfo, Team};
+    use super::{ClientId, ConnectionState, PlayerInfo, PlayerState, PrivilegeLevel, Team, Weapon};
+
+    #[test]
+    fn every_weapon_has_its_own_number_and_is_found_by_it() {
+        let numbers = (1..=15)
+            .map(|number| Weapon::from_number(number).map(Weapon::number))
+            .collect::<Vec<_>>();
+
+        assert_eq!(numbers, (1..=15).map(Some).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn no_weapon_and_unknown_numbers_are_no_weapon() {
+        assert_eq!(Weapon::from_number(0), None);
+        assert_eq!(Weapon::from_number(16), None);
+        assert_eq!(Weapon::from_number(-1), None);
+    }
+
+    #[test]
+    fn the_connection_states_and_the_privilege_levels_keep_their_numbers() {
+        let states = (0..=4)
+            .map(ConnectionState::from_number)
+            .collect::<Vec<_>>();
+        let levels = (-1..=3)
+            .map(PrivilegeLevel::from_number)
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            states
+                .iter()
+                .map(|state| state.map(ConnectionState::number))
+                .collect::<Vec<_>>(),
+            (0..=4).map(Some).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            levels
+                .iter()
+                .map(|level| level.map(PrivilegeLevel::number))
+                .collect::<Vec<_>>(),
+            (-1..=3).map(Some).collect::<Vec<_>>()
+        );
+        assert_eq!(ConnectionState::from_number(5), None);
+        assert_eq!(PrivilegeLevel::from_number(4), None);
+    }
+
+    #[test]
+    fn a_new_player_state_is_alive_and_in_the_game_without_privileges() {
+        let state = PlayerState::new();
+
+        assert_eq!(
+            (
+                state.alive,
+                state.connection_state,
+                state.privilege,
+                state.weapon
+            ),
+            (true, ConnectionState::Active, PrivilegeLevel::None, None)
+        );
+    }
 
     #[test]
     fn a_client_id_is_the_number_of_its_slot() {

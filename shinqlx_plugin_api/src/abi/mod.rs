@@ -13,7 +13,10 @@ use core::slice;
 
 use crate::command::{Channel, Priority};
 use crate::plugin::{ClientKind, DeathKind, GameStart};
-use crate::types::{ChatScope, GameInfo, GameState, MeansOfDeath, PlayerState, RoundState, Team};
+use crate::types::{
+    ChatScope, ConnectionState, GameInfo, GameState, MeansOfDeath, PlayerState, PrivilegeLevel,
+    RoundState, Team, Weapon,
+};
 
 pub mod host;
 pub mod plugin;
@@ -255,8 +258,12 @@ pub struct PlayerStateRecord {
     pub health: i32,
     /// The armor of the player.
     pub armor: i32,
-    /// The weapon in use, as the game numbers it.
+    /// The weapon in use, as [`Weapon::number`] numbers it, `0` for none.
     pub weapon: i32,
+    /// How far the player is connected, as [`ConnectionState::number`] numbers it.
+    pub connection_state: i32,
+    /// What the server lets the player do, as [`PrivilegeLevel::number`] numbers it.
+    pub privilege: i32,
     /// Where the player is.
     pub position: [f32; 3],
     /// How fast the player moves.
@@ -300,7 +307,10 @@ impl PlayerStateSink {
             state.frozen = record.frozen;
             state.health = record.health;
             state.armor = record.armor;
-            state.weapon = record.weapon;
+            state.weapon = Weapon::from_number(record.weapon);
+            state.connection_state =
+                ConnectionState::from_number(record.connection_state).unwrap_or_default();
+            state.privilege = PrivilegeLevel::from_number(record.privilege).unwrap_or_default();
             state.position = record.position;
             state.velocity = record.velocity;
             state.score = record.score;

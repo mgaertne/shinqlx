@@ -32,7 +32,7 @@ use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
 };
-use crate::types::{ClientId, PlayerInfo, PlayerState, TeamChoice};
+use crate::types::{ClientId, PlayerInfo, PlayerState, TeamChoice, Weapon};
 
 /// Where the log lines of a library go: the level as [`level`] numbers it, and the line.
 pub type LogFn = fn(i32, &str);
@@ -165,7 +165,9 @@ fn player_state_record(state: &PlayerState) -> PlayerStateRecord {
         frozen: state.frozen,
         health: state.health,
         armor: state.armor,
-        weapon: state.weapon,
+        weapon: state.weapon.map_or(0, Weapon::number),
+        connection_state: state.connection_state.number(),
+        privilege: state.privilege.number(),
         position: state.position,
         velocity: state.velocity,
         score: state.score,
@@ -965,8 +967,8 @@ mod bridge_tests {
     };
     use crate::testing::MemoryHost;
     use crate::types::{
-        ChatScope, ClientId, GameInfo, GameState, MeansOfDeath, PlayerInfo, PlayerState,
-        RoundState, Team,
+        ChatScope, ClientId, ConnectionState, GameInfo, GameState, MeansOfDeath, PlayerInfo,
+        PlayerState, PrivilegeLevel, RoundState, Team, Weapon,
     };
 
     static LOG: Mutex<Vec<(thread::ThreadId, i32, String)>> = Mutex::new(Vec::new());
@@ -1501,7 +1503,9 @@ mod bridge_tests {
         state.frozen = true;
         state.health = 80;
         state.armor = 25;
-        state.weapon = 5;
+        state.weapon = Some(Weapon::RocketLauncher);
+        state.connection_state = ConnectionState::Primed;
+        state.privilege = PrivilegeLevel::Admin;
         state.position = [1.5, -2.5, 3.0];
         state.velocity = [0.5, 0.0, -9.75];
         state.score = 12;
