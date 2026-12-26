@@ -14,32 +14,19 @@ use crate::python::prelude::*;
 use crate::python::{ALLOW_FREE_CLIENT, handle_frame};
 
 pub(crate) fn client_command_dispatcher(client_id: i32, cmd: &str) -> Option<Cow<'_, str>> {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return Some(Cow::Borrowed(cmd));
-    }
-
-    Python::attach(|py| python::handle_client_command_outcome(py, client_id, cmd).into_text(cmd))
+    with_python(|py| python::handle_client_command_outcome(py, client_id, cmd).into_text(cmd))
+        .unwrap_or(Some(Cow::Borrowed(cmd)))
 }
 
 pub(crate) fn server_command_dispatcher(client_id: Option<i32>, cmd: &str) -> Option<Cow<'_, str>> {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return Some(Cow::Borrowed(cmd));
-    }
-
-    Python::attach(|py| {
+    with_python(|py| {
         python::handle_server_command_outcome(py, client_id.unwrap_or(-1), cmd).into_text(cmd)
     })
+    .unwrap_or(Some(Cow::Borrowed(cmd)))
 }
 
 pub(crate) fn frame_dispatcher() {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    let _ = Python::attach(handle_frame);
+    with_python(handle_frame);
 }
 
 /// The reason to refuse a connection, if the handlers of the event gave one.
@@ -107,48 +94,23 @@ where
 }
 
 pub(crate) fn client_loaded_dispatcher(client_id: i32) {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| python::handle_player_loaded(py, client_id));
+    with_python(|py| python::handle_player_loaded(py, client_id));
 }
 
 pub(crate) fn new_game_dispatcher(restart: bool) {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    let _ = Python::attach(|py| python::handle_new_game(py, restart));
+    with_python(|py| python::handle_new_game(py, restart));
 }
 
 pub(crate) fn chat_dispatcher(client_id: i32, scope: ChatScope, message: &str) -> bool {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return true;
-    }
-
-    Python::attach(|py| python::handle_chat(py, client_id, scope, message))
+    with_python(|py| python::handle_chat(py, client_id, scope, message)).unwrap_or(true)
 }
 
 pub(crate) fn vote_called_dispatcher(client_id: i32, vote: &str, args: &str) -> bool {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return true;
-    }
-
-    Python::attach(|py| python::handle_vote_called(py, client_id, vote, args))
+    with_python(|py| python::handle_vote_called(py, client_id, vote, args)).unwrap_or(true)
 }
 
 pub(crate) fn vote_dispatcher(client_id: i32, yes: bool) -> bool {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return true;
-    }
-
-    Python::attach(|py| python::handle_vote(py, client_id, yes))
+    with_python(|py| python::handle_vote(py, client_id, yes)).unwrap_or(true)
 }
 
 pub(crate) fn team_switch_attempt_dispatcher(
@@ -156,122 +118,66 @@ pub(crate) fn team_switch_attempt_dispatcher(
     current: DomainTeam,
     target: TeamChoice,
 ) -> bool {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return true;
-    }
-
-    Python::attach(|py| python::handle_team_switch_attempt(py, client_id, current, target))
+    with_python(|py| python::handle_team_switch_attempt(py, client_id, current, target))
+        .unwrap_or(true)
 }
 
 pub(crate) fn userinfo_dispatcher(
     client_id: i32,
     changed: &[(String, String)],
 ) -> UserinfoDecision {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return UserinfoDecision::Keep;
-    }
-
-    Python::attach(|py| python::handle_userinfo_change(py, client_id, changed))
+    with_python(|py| python::handle_userinfo_change(py, client_id, changed))
+        .unwrap_or(UserinfoDecision::Keep)
 }
 
 pub(crate) fn vote_started_dispatcher(caller: Option<i32>, vote: &str, args: &str) {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| python::handle_vote_started(py, caller, vote, args));
+    with_python(|py| python::handle_vote_started(py, caller, vote, args));
 }
 
 pub(crate) fn vote_ended_dispatcher(passed: bool) {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| python::handle_vote_ended(py, passed));
+    with_python(|py| python::handle_vote_ended(py, passed));
 }
 
 pub(crate) fn game_countdown_dispatcher() {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(python::handle_game_countdown);
+    with_python(python::handle_game_countdown);
 }
 
 pub(crate) fn round_countdown_dispatcher(round: i32) {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| python::handle_round_countdown(py, round));
+    with_python(|py| python::handle_round_countdown(py, round));
 }
 
 pub(crate) fn round_start_dispatcher(round: i32) {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| python::handle_round_start(py, round));
+    with_python(|py| python::handle_round_start(py, round));
 }
 
 pub(crate) fn map_dispatcher(mapname: &str, factory: &str) {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| python::handle_map(py, mapname, factory));
+    with_python(|py| python::handle_map(py, mapname, factory));
 }
 
 pub(crate) fn set_configstring_dispatcher<T>(index: T, value: &str) -> Option<Cow<'_, str>>
 where
     T: Into<u32>,
 {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return Some(Cow::Borrowed(value));
-    }
-
-    Python::attach(|py| {
+    with_python(|py| {
         python::handle_set_configstring_outcome(py, index.into(), value).into_text(value)
     })
+    .unwrap_or(Some(Cow::Borrowed(value)))
 }
 
 pub(crate) fn rcon_dispatcher<T>(cmd: T)
 where
     T: AsRef<str>,
 {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| python::handle_rcon(py, cmd.as_ref()));
+    with_python(|py| python::handle_rcon(py, cmd.as_ref()));
 }
 
 pub(crate) fn console_print_dispatcher(text: &str) -> Option<Cow<'_, str>> {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return Some(Cow::Borrowed(text));
-    }
-
-    Python::attach(|py| python::handle_console_print_outcome(py, text).into_text(text))
+    with_python(|py| python::handle_console_print_outcome(py, text).into_text(text))
+        .unwrap_or(Some(Cow::Borrowed(text)))
 }
 
 pub(crate) fn client_spawn_dispatcher(client_id: i32) {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| python::handle_player_spawn(py, client_id));
+    with_python(|py| python::handle_player_spawn(py, client_id));
 }
 
 pub(crate) fn kamikaze_use_dispatcher(client_id: i32) {
@@ -279,22 +185,17 @@ pub(crate) fn kamikaze_use_dispatcher(client_id: i32) {
         return;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| python::handle_kamikaze_use(py, client_id));
+    with_python(|py| python::handle_kamikaze_use(py, client_id));
 }
 
-/// Runs `handle` with Python, unless the Python plugins are not running.
-fn with_python(handle: impl FnOnce(Python<'_>)) {
+/// Runs `handle` with Python, or gives `None` if the Python plugins are not running.
+fn with_python<T>(handle: impl FnOnce(Python<'_>) -> T) -> Option<T> {
     if !pyshinqlx_is_initialized() {
         cold_path();
-        return;
+        return None;
     }
 
-    Python::attach(handle);
+    Some(Python::attach(handle))
 }
 
 pub(crate) fn stats_dispatcher(message: &str) {
@@ -326,12 +227,7 @@ pub(crate) fn weapon_fired_dispatcher(client_id: i32, weapon: i32) {
         return;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| {
+    with_python(|py| {
         let _ = python::handle_weapon_fired(py, client_id, weapon);
     });
 }
@@ -341,12 +237,7 @@ pub(crate) fn medal_dispatcher(client_id: i32, medal: &str, total: i32) {
         return;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| {
+    with_python(|py| {
         let _ = python::handle_medal(py, client_id, medal, total);
     });
 }
@@ -356,12 +247,7 @@ pub(crate) fn flag_status_dispatcher(team: i32, status: i32, carrier_id: Option<
         return;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| {
+    with_python(|py| {
         let _ = python::handle_flag_status(py, team, status, carrier_id);
     });
 }
@@ -371,12 +257,7 @@ pub(crate) fn objective_dispatcher(client_id: i32, kind: &str, count: i32) {
         return;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| {
+    with_python(|py| {
         let _ = python::handle_objective(py, client_id, kind, count);
     });
 }
@@ -386,12 +267,7 @@ pub(crate) fn cvar_changed_dispatcher(cvar_name: &str, old_value: &str, new_valu
         return;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| {
+    with_python(|py| {
         let _ = python::handle_cvar_changed(py, cvar_name, old_value, new_value);
     });
 }
@@ -401,12 +277,7 @@ pub(crate) fn item_pickup_dispatcher(client_id: i32, entity_id: i32, classname: 
         return;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| {
+    with_python(|py| {
         let _ = python::handle_item_pickup(py, client_id, entity_id, classname);
     });
 }
@@ -417,17 +288,13 @@ pub(crate) fn item_touch_dispatcher(client_id: i32, entity_id: i32, classname: &
         return true;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return true;
-    }
-
-    Python::attach(|py| {
+    with_python(|py| {
         let result = python::handle_item_touch(py, client_id, entity_id, classname).into_bound(py);
         !result
             .cast::<PyBool>()
             .is_ok_and(|py_bool| !py_bool.is_true())
     })
+    .unwrap_or(true)
 }
 
 /// Whether the engine may change the map, `false` if a handler stopped the event.
@@ -436,17 +303,13 @@ pub(crate) fn map_change_attempt_dispatcher(mapname: &str, factory: Option<&str>
         return true;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return true;
-    }
-
-    Python::attach(|py| {
+    with_python(|py| {
         let result = python::handle_map_change_attempt(py, mapname, factory).into_bound(py);
         !result
             .cast::<PyBool>()
             .is_ok_and(|py_bool| !py_bool.is_true())
     })
+    .unwrap_or(true)
 }
 
 pub(crate) fn catalog_ready_dispatcher() {
@@ -454,12 +317,7 @@ pub(crate) fn catalog_ready_dispatcher() {
         return;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    let _ = Python::attach(python::handle_catalog_ready);
+    with_python(python::handle_catalog_ready);
 }
 
 pub(crate) fn kamikaze_explode_dispatcher(client_id: i32, is_used_on_demand: bool) {
@@ -467,12 +325,7 @@ pub(crate) fn kamikaze_explode_dispatcher(client_id: i32, is_used_on_demand: boo
         return;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| python::handle_kamikaze_explode(py, client_id, is_used_on_demand));
+    with_python(|py| python::handle_kamikaze_explode(py, client_id, is_used_on_demand));
 }
 
 pub(crate) fn damage_dispatcher(

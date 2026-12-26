@@ -212,6 +212,26 @@ pub(crate) fn event_dispatcher<'py>(
         })
 }
 
+/// Returns the dispatcher of the event, or an environment error if there is none.
+pub(crate) fn dispatcher_of(py: Python<'_>, event: EventName) -> PyResult<Bound<'_, PyAny>> {
+    EVENT_DISPATCHERS
+        .load()
+        .as_ref()
+        .and_then(|event_dispatchers| {
+            event_dispatchers
+                .bind(py)
+                .get_item(PyString::intern(py, event.as_str()))
+                .ok()
+        })
+        .ok_or_else(|| {
+            cold_path();
+            PyEnvironmentError::new_err(format!(
+                "could not get access to {} dispatcher",
+                event.as_str().replace('_', " ")
+            ))
+        })
+}
+
 /// Return codes of Python handlers, defined here and added to the module using `PyModule_AddIntMacro()`.
 #[allow(
     non_camel_case_types,

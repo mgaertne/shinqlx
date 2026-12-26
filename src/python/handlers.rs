@@ -12,7 +12,7 @@ use tap::{TapFallible, TapOptional};
 
 use super::{
     BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, EVENT_DISPATCHERS,
-    FREE_CHAT_CHANNEL, RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, event_dispatcher, is_false,
+    FREE_CHAT_CHANNEL, RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, dispatcher_of, is_false,
     late_init, log_debug, log_exception, set_map_subtitles,
 };
 use crate::domain::game_events::{ChatScope, Team, TeamChoice, UserinfoDecision};
@@ -60,10 +60,7 @@ fn try_handle_rcon(py: Python<'_>, cmd: &str) -> PyResult<Option<bool>> {
 /// Console commands that are processed as regular shinqlx commands as if the owner executes them.
 #[pyfunction]
 pub(crate) fn handle_rcon(py: Python<'_>, cmd: &str) -> Option<bool> {
-    try_handle_rcon(py, cmd).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        Some(true)
-    })
+    logged(py, try_handle_rcon(py, cmd)).unwrap_or(Some(true))
 }
 
 #[cfg(test)]
@@ -317,11 +314,7 @@ fn try_handle_chat(
     message: &str,
 ) -> PyResult<bool> {
     let player = client_player(py, client_id)?;
-    let chat_dispatcher = event_dispatcher(
-        py,
-        intern!(py, EventName::Chat.as_str()),
-        "could not get access to chat dispatcher",
-    )?;
+    let chat_dispatcher = dispatcher_of(py, EventName::Chat)?;
     let channel = match scope {
         ChatScope::Everybody => &CHAT_CHANNEL,
         ChatScope::Team => match player.get().get_team(py)?.as_str() {
@@ -349,10 +342,22 @@ fn try_handle_chat(
 
 /// A player says something, in the chat of everybody or of the team.
 pub(crate) fn handle_chat(py: Python<'_>, client_id: i32, scope: ChatScope, message: &str) -> bool {
-    try_handle_chat(py, client_id, scope, message).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        true
-    })
+    logged(py, try_handle_chat(py, client_id, scope, message)).unwrap_or(true)
+}
+
+/// Logs the error of a handler that failed and gives the value of one that did not.
+fn logged<T>(py: Python<'_>, result: PyResult<T>) -> Option<T> {
+    result
+        .inspect_err(|e| {
+            cold_path();
+            log_exception(py, e);
+        })
+        .ok()
+}
+
+/// What Python receives from a handler that failed: the event goes on.
+fn accepted(py: Python<'_>) -> Py<PyAny> {
+    PyBool::new(py, true).to_owned().into_any().unbind()
 }
 
 fn client_player(py: Python<'_>, client_id: i32) -> PyResult<Bound<'_, Player>> {
@@ -375,12 +380,7 @@ fn try_handle_vote_called(
     args: &str,
 ) -> PyResult<bool> {
     let player = client_player(py, client_id)?;
-    let result = event_dispatcher(
-        py,
-        intern!(py, EventName::VoteCalled.as_str()),
-        "could not get access to vote called dispatcher",
-    )
-    .and_then(|vote_called_dispatcher| {
+    let result = dispatcher_of(py, EventName::VoteCalled).and_then(|vote_called_dispatcher| {
         VoteCalledDispatcherMethods::dispatch(
             vote_called_dispatcher.cast()?,
             &player,
@@ -394,20 +394,12 @@ fn try_handle_vote_called(
 
 /// A player called a vote; `false` if the handlers of the event dropped the call.
 pub(crate) fn handle_vote_called(py: Python<'_>, client_id: i32, vote: &str, args: &str) -> bool {
-    try_handle_vote_called(py, client_id, vote, args).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        true
-    })
+    logged(py, try_handle_vote_called(py, client_id, vote, args)).unwrap_or(true)
 }
 
 fn try_handle_vote(py: Python<'_>, client_id: i32, yes: bool) -> PyResult<bool> {
     let player = client_player(py, client_id)?;
-    let result = event_dispatcher(
-        py,
-        intern!(py, EventName::Vote.as_str()),
-        "could not get access to vote dispatcher",
-    )
-    .and_then(|vote_dispatcher| {
+    let result = dispatcher_of(py, EventName::Vote).and_then(|vote_dispatcher| {
         VoteDispatcherMethods::dispatch(vote_dispatcher.cast()?, &player, yes)
     })?;
 
@@ -416,10 +408,7 @@ fn try_handle_vote(py: Python<'_>, client_id: i32, yes: bool) -> PyResult<bool> 
 
 /// A player voted; `false` if the handlers of the event dropped the vote.
 pub(crate) fn handle_vote(py: Python<'_>, client_id: i32, yes: bool) -> bool {
-    try_handle_vote(py, client_id, yes).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        true
-    })
+    logged(py, try_handle_vote(py, client_id, yes)).unwrap_or(true)
 }
 
 fn try_handle_team_switch_attempt(
@@ -433,19 +422,16 @@ fn try_handle_team_switch_attempt(
         TeamChoice::Team(team) => team_name(team),
         TeamChoice::Any => "any",
     };
-    let result = event_dispatcher(
-        py,
-        intern!(py, EventName::TeamSwitchAttempt.as_str()),
-        "could not get access to team switch attempt dispatcher",
-    )
-    .and_then(|team_switch_attempt_dispatcher| {
-        TeamSwitchAttemptDispatcherMethods::dispatch(
-            team_switch_attempt_dispatcher.cast()?,
-            &player,
-            team_name(current),
-            target_team,
-        )
-    })?;
+    let result = dispatcher_of(py, EventName::TeamSwitchAttempt).and_then(
+        |team_switch_attempt_dispatcher| {
+            TeamSwitchAttemptDispatcherMethods::dispatch(
+                team_switch_attempt_dispatcher.cast()?,
+                &player,
+                team_name(current),
+                target_team,
+            )
+        },
+    )?;
 
     Ok(!is_false(&result))
 }
@@ -458,10 +444,11 @@ pub(crate) fn handle_team_switch_attempt(
     current: Team,
     target: TeamChoice,
 ) -> bool {
-    try_handle_team_switch_attempt(py, client_id, current, target).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        true
-    })
+    logged(
+        py,
+        try_handle_team_switch_attempt(py, client_id, current, target),
+    )
+    .unwrap_or(true)
 }
 
 fn try_handle_userinfo_change(
@@ -470,12 +457,7 @@ fn try_handle_userinfo_change(
     changed: &[(String, String)],
 ) -> PyResult<UserinfoDecision> {
     let player = client_player(py, client_id)?;
-    let result = event_dispatcher(
-        py,
-        intern!(py, EventName::Userinfo.as_str()),
-        "could not get access to userinfo dispatcher",
-    )
-    .and_then(|userinfo_dispatcher| {
+    let result = dispatcher_of(py, EventName::Userinfo).and_then(|userinfo_dispatcher| {
         UserinfoDispatcherMethods::dispatch(
             userinfo_dispatcher.cast()?,
             &player,
@@ -508,10 +490,7 @@ pub(crate) fn handle_userinfo_change(
     client_id: i32,
     changed: &[(String, String)],
 ) -> UserinfoDecision {
-    try_handle_userinfo_change(py, client_id, changed).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        UserinfoDecision::Keep
-    })
+    logged(py, try_handle_userinfo_change(py, client_id, changed)).unwrap_or(UserinfoDecision::Keep)
 }
 
 fn try_handle_vote_started(
@@ -520,11 +499,7 @@ fn try_handle_vote_started(
     vote: &str,
     args: &str,
 ) -> PyResult<()> {
-    let vote_started_dispatcher = event_dispatcher(
-        py,
-        intern!(py, EventName::VoteStarted.as_str()),
-        "could not get access to vote started dispatcher",
-    )?;
+    let vote_started_dispatcher = dispatcher_of(py, EventName::VoteStarted)?;
     if let Some(client_id) = caller {
         let player = client_player(py, client_id)?;
         VoteStartedDispatcherMethods::caller(vote_started_dispatcher.cast()?, player.as_any());
@@ -539,18 +514,11 @@ fn try_handle_vote_started(
 
 /// A vote started.
 pub(crate) fn handle_vote_started(py: Python<'_>, caller: Option<i32>, vote: &str, args: &str) {
-    if let Err(e) = try_handle_vote_started(py, caller, vote, args) {
-        log_exception(py, &e);
-    }
+    logged(py, try_handle_vote_started(py, caller, vote, args));
 }
 
 fn try_handle_vote_ended(py: Python<'_>, passed: bool) -> PyResult<()> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::VoteEnded.as_str()),
-        "could not get access to vote ended dispatcher",
-    )
-    .and_then(|vote_ended_dispatcher| {
+    dispatcher_of(py, EventName::VoteEnded).and_then(|vote_ended_dispatcher| {
         VoteEndedDispatcherMethods::dispatch(vote_ended_dispatcher.cast()?, passed)
     })?;
     Ok(())
@@ -558,18 +526,11 @@ fn try_handle_vote_ended(py: Python<'_>, passed: bool) -> PyResult<()> {
 
 /// The running vote ended.
 pub(crate) fn handle_vote_ended(py: Python<'_>, passed: bool) {
-    if let Err(e) = try_handle_vote_ended(py, passed) {
-        log_exception(py, &e);
-    }
+    logged(py, try_handle_vote_ended(py, passed));
 }
 
 fn try_handle_game_countdown(py: Python<'_>) -> PyResult<()> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::GameCountdown.as_str()),
-        "could not get access to game countdown dispatcher",
-    )
-    .and_then(|game_countdown_dispatcher| {
+    dispatcher_of(py, EventName::GameCountdown).and_then(|game_countdown_dispatcher| {
         GameCountdownDispatcherMethods::dispatch(game_countdown_dispatcher.cast()?)
     })?;
     Ok(())
@@ -577,18 +538,11 @@ fn try_handle_game_countdown(py: Python<'_>) -> PyResult<()> {
 
 /// The countdown before the game starts.
 pub(crate) fn handle_game_countdown(py: Python<'_>) {
-    if let Err(e) = try_handle_game_countdown(py) {
-        log_exception(py, &e);
-    }
+    logged(py, try_handle_game_countdown(py));
 }
 
 fn try_handle_round_countdown(py: Python<'_>, round: i32) -> PyResult<()> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::RoundCountdown.as_str()),
-        "could not get access to round countdown dispatcher",
-    )
-    .and_then(|round_dispatcher| {
+    dispatcher_of(py, EventName::RoundCountdown).and_then(|round_dispatcher| {
         RoundCountdownDispatcherMethods::dispatch(round_dispatcher.cast()?, round)
     })?;
     Ok(())
@@ -596,18 +550,11 @@ fn try_handle_round_countdown(py: Python<'_>, round: i32) -> PyResult<()> {
 
 /// The countdown before a round starts.
 pub(crate) fn handle_round_countdown(py: Python<'_>, round: i32) {
-    if let Err(e) = try_handle_round_countdown(py, round) {
-        log_exception(py, &e);
-    }
+    logged(py, try_handle_round_countdown(py, round));
 }
 
 fn try_handle_round_start(py: Python<'_>, round: i32) -> PyResult<()> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::RoundStart.as_str()),
-        "could not get access to round start dispatcher",
-    )
-    .and_then(|round_dispatcher| {
+    dispatcher_of(py, EventName::RoundStart).and_then(|round_dispatcher| {
         RoundStartDispatcherMethods::dispatch(round_dispatcher.cast()?, round)
     })?;
     Ok(())
@@ -615,22 +562,20 @@ fn try_handle_round_start(py: Python<'_>, round: i32) -> PyResult<()> {
 
 /// A round starts.
 pub(crate) fn handle_round_start(py: Python<'_>, round: i32) {
-    if let Err(e) = try_handle_round_start(py, round) {
-        log_exception(py, &e);
-    }
+    logged(py, try_handle_round_start(py, round));
 }
 
 fn client_command_outcome(py: Python<'_>, client_id: i32, cmd: &str) -> PyResult<Outcome> {
     let player = Bound::new(py, Player::from_client_id(client_id, None))?;
 
-    let return_value = event_dispatcher(
-        py,
-        intern!(py, EventName::ClientCommand.as_str()),
-        "could not get access to client command dispatcher",
-    )
-    .and_then(|client_command_dispatcher| {
-        ClientCommandDispatcherMethods::dispatch(client_command_dispatcher.cast()?, &player, cmd)
-    })?;
+    let return_value =
+        dispatcher_of(py, EventName::ClientCommand).and_then(|client_command_dispatcher| {
+            ClientCommandDispatcherMethods::dispatch(
+                client_command_dispatcher.cast()?,
+                &player,
+                cmd,
+            )
+        })?;
     if is_false(&return_value) {
         return Ok(Outcome::Blocked);
     };
@@ -650,10 +595,7 @@ fn try_handle_client_command(py: Python<'_>, client_id: i32, cmd: &str) -> PyRes
 
 /// Parses a client command and passes it on to the event dispatcher, for the dispatcher of the engine.
 pub(crate) fn handle_client_command_outcome(py: Python<'_>, client_id: i32, cmd: &str) -> Outcome {
-    client_command_outcome(py, client_id, cmd).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        Outcome::Accepted
-    })
+    logged(py, client_command_outcome(py, client_id, cmd)).unwrap_or(Outcome::Accepted)
 }
 
 /// Parses a client command and passes it on to the event dispatcher.
@@ -873,19 +815,7 @@ mod handle_client_command_tests {
 }
 
 fn server_command_outcome(py: Python<'_>, client_id: i32, cmd: &str) -> PyResult<Outcome> {
-    let server_command_dispatcher = EVENT_DISPATCHERS
-        .load()
-        .as_ref()
-        .and_then(|event_dispatchers| {
-            event_dispatchers
-                .bind(py)
-                .get_item(intern!(py, "server_command"))
-                .ok()
-        })
-        .ok_or_else(|| {
-            cold_path();
-            PyEnvironmentError::new_err("could not get access to server command dispatcher")
-        })?;
+    let server_command_dispatcher = dispatcher_of(py, EventName::ServerCommand)?;
 
     let return_value = if server_command_dispatcher
         .cast::<EventDispatcher>()?
@@ -935,10 +865,7 @@ fn try_handle_server_command<'py>(
 
 /// Passes a server command on to the event dispatcher, for the dispatcher of the engine.
 pub(crate) fn handle_server_command_outcome(py: Python<'_>, client_id: i32, cmd: &str) -> Outcome {
-    server_command_outcome(py, client_id, cmd).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        Outcome::Accepted
-    })
+    logged(py, server_command_outcome(py, client_id, cmd)).unwrap_or(Outcome::Accepted)
 }
 
 /// Handles commands sent by the server.
@@ -1804,12 +1731,7 @@ fn try_run_frame_tasks(py: Python<'_>) -> PyResult<()> {
 }
 
 fn try_handle_frame(py: Python<'_>) -> PyResult<()> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::Frame.as_str()),
-        "could not get access to frame dispatcher",
-    )
-    .and_then(|frame_dispatcher| {
+    dispatcher_of(py, EventName::Frame).and_then(|frame_dispatcher| {
         if !frame_dispatcher.cast::<EventDispatcher>()?.has_hooks() {
             return Ok(Ok(()));
         }
@@ -1837,7 +1759,7 @@ fn try_transfer_next_frame_tasks(py: Python<'_>) -> PyResult<()> {
 }
 
 fn transfer_next_frame_tasks(py: Python<'_>) {
-    try_transfer_next_frame_tasks(py).unwrap_or_else(|e| log_exception(py, &e));
+    logged(py, try_transfer_next_frame_tasks(py));
 }
 
 /// This will be called every frame.
@@ -2340,12 +2262,7 @@ fn late_init_once<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyModule>> {
 
 fn try_handle_map(py: Python<'_>, mapname: &str, factory: &str) -> PyResult<()> {
     late_init_once(py)?;
-    event_dispatcher(
-        py,
-        intern!(py, EventName::Map.as_str()),
-        "could not get access to map dispatcher",
-    )
-    .and_then(|map_dispatcher| {
+    dispatcher_of(py, EventName::Map).and_then(|map_dispatcher| {
         MapDispatcherMethods::dispatch(map_dispatcher.cast()?, mapname, factory)
     })?;
     Ok(())
@@ -2353,10 +2270,7 @@ fn try_handle_map(py: Python<'_>, mapname: &str, factory: &str) -> PyResult<()> 
 
 /// A new map is loaded.
 pub(crate) fn handle_map(py: Python<'_>, mapname: &str, factory: &str) {
-    if let Err(e) = try_handle_map(py, mapname, factory) {
-        cold_path();
-        log_exception(py, &e);
-    }
+    logged(py, try_handle_map(py, mapname, factory));
 }
 
 fn try_handle_new_game(py: Python<'_>) -> PyResult<()> {
@@ -2364,12 +2278,7 @@ fn try_handle_new_game(py: Python<'_>) -> PyResult<()> {
 
     set_map_subtitles(&shinqlx_module)?;
 
-    event_dispatcher(
-        py,
-        intern!(py, EventName::NewGame.as_str()),
-        "could not get access to new game dispatcher",
-    )
-    .and_then(|new_game_dispatcher| {
+    dispatcher_of(py, EventName::NewGame).and_then(|new_game_dispatcher| {
         NewGameDispatcherMethods::dispatch(new_game_dispatcher.cast()?)
     })?;
 
@@ -2656,26 +2565,22 @@ mod handle_new_game_tests {
 }
 
 fn set_configstring_outcome(py: Python<'_>, index: u32, value: &str) -> PyResult<Outcome> {
-    let result = event_dispatcher(
-        py,
-        intern!(py, EventName::SetConfigstring.as_str()),
-        "could not get access to set configstring dispatcher",
-    )
-    .and_then(|set_configstring_dispatcher| {
-        if !set_configstring_dispatcher
-            .cast::<EventDispatcher>()?
-            .has_hooks()
-        {
-            return Ok(None);
-        }
+    let result =
+        dispatcher_of(py, EventName::SetConfigstring).and_then(|set_configstring_dispatcher| {
+            if !set_configstring_dispatcher
+                .cast::<EventDispatcher>()?
+                .has_hooks()
+            {
+                return Ok(None);
+            }
 
-        SetConfigstringDispatcherMethods::dispatch(
-            set_configstring_dispatcher.cast()?,
-            index,
-            value,
-        )
-        .map(Some)
-    })?;
+            SetConfigstringDispatcherMethods::dispatch(
+                set_configstring_dispatcher.cast()?,
+                index,
+                value,
+            )
+            .map(Some)
+        })?;
 
     if result
         .as_ref()
@@ -2697,10 +2602,7 @@ fn try_handle_set_configstring(py: Python<'_>, index: u32, value: &str) -> PyRes
 
 /// Passes a configstring on to the event dispatcher, for the dispatcher of the engine.
 pub(crate) fn handle_set_configstring_outcome(py: Python<'_>, index: u32, value: &str) -> Outcome {
-    set_configstring_outcome(py, index, value).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        Outcome::Accepted
-    })
+    logged(py, set_configstring_outcome(py, index, value)).unwrap_or(Outcome::Accepted)
 }
 
 /// Called whenever the server tries to set a configstring.
@@ -2884,12 +2786,7 @@ mod handle_set_configstring_tests {
 }
 
 fn try_handle_player_connect(py: Python<'_>, client_id: i32, _is_bot: bool) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::PlayerConnect.as_str()),
-        "could not get access to player connect dispatcher",
-    )
-    .and_then(|player_connect_dispatcher| {
+    dispatcher_of(py, EventName::PlayerConnect).and_then(|player_connect_dispatcher| {
         let player = Player::from_client_id(client_id, None);
 
         PlayerConnectDispatcherMethods::dispatch(
@@ -2903,10 +2800,7 @@ fn try_handle_player_connect(py: Python<'_>, client_id: i32, _is_bot: bool) -> P
 /// This will be called whenever a player tries to connect.
 #[pyfunction]
 pub(crate) fn handle_player_connect(py: Python<'_>, client_id: i32, is_bot: bool) -> Py<PyAny> {
-    try_handle_player_connect(py, client_id, is_bot).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(py, try_handle_player_connect(py, client_id, is_bot)).unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -3062,12 +2956,7 @@ mod handle_player_connect_tests {
 }
 
 fn try_handle_player_loaded(py: Python<'_>, client_id: i32) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::PlayerLoaded.as_str()),
-        "could not get access to player loaded dispatcher",
-    )
-    .and_then(|player_loaded_dispatcher| {
+    dispatcher_of(py, EventName::PlayerLoaded).and_then(|player_loaded_dispatcher| {
         let player = Player::from_client_id(client_id, None);
 
         PlayerLoadedDispatcherMethods::dispatch(
@@ -3081,10 +2970,7 @@ fn try_handle_player_loaded(py: Python<'_>, client_id: i32) -> PyResult<Py<PyAny
 /// This will be called whenever a player has connected and finished loading.
 #[pyfunction]
 pub(crate) fn handle_player_loaded(py: Python<'_>, client_id: i32) -> Py<PyAny> {
-    try_handle_player_loaded(py, client_id).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(py, try_handle_player_loaded(py, client_id)).unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -3203,12 +3089,7 @@ fn try_handle_player_disconnect(
     client_id: i32,
     reason: Option<String>,
 ) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::PlayerDisconnect.as_str()),
-        "could not get access to player disconnect dispatcher",
-    )
-    .and_then(|player_disconnect_dispatcher| {
+    dispatcher_of(py, EventName::PlayerDisconnect).and_then(|player_disconnect_dispatcher| {
         let player = Player::from_client_id(client_id, None);
 
         PlayerDisconnectDispatcherMethods::dispatch(
@@ -3228,10 +3109,7 @@ pub(crate) fn handle_player_disconnect(
     client_id: i32,
     reason: Option<String>,
 ) -> Py<PyAny> {
-    try_handle_player_disconnect(py, client_id, reason).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(py, try_handle_player_disconnect(py, client_id, reason)).unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -3346,12 +3224,7 @@ mod handle_player_disconnect_tests {
 }
 
 fn try_handle_player_spawn(py: Python<'_>, client_id: i32) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::PlayerSpawn.as_str()),
-        "could not get access to player spawn dispatcher",
-    )
-    .and_then(|player_spawn_dispatcher| {
+    dispatcher_of(py, EventName::PlayerSpawn).and_then(|player_spawn_dispatcher| {
         let player = Player::from_client_id(client_id, None);
 
         PlayerSpawnDispatcherMethods::dispatch(
@@ -3365,10 +3238,7 @@ fn try_handle_player_spawn(py: Python<'_>, client_id: i32) -> PyResult<Py<PyAny>
 /// Called when a player spawns.
 #[pyfunction]
 pub(crate) fn handle_player_spawn(py: Python<'_>, client_id: i32) -> Py<PyAny> {
-    try_handle_player_spawn(py, client_id).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(py, try_handle_player_spawn(py, client_id)).unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -3488,12 +3358,7 @@ fn try_handle_cvar_changed(
     old_value: &str,
     new_value: &str,
 ) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::CvarChanged.as_str()),
-        "could not get access to cvar changed dispatcher",
-    )
-    .and_then(|cvar_changed_dispatcher| {
+    dispatcher_of(py, EventName::CvarChanged).and_then(|cvar_changed_dispatcher| {
         CvarChangedDispatcherMethods::dispatch(
             cvar_changed_dispatcher.cast()?,
             cvar_name,
@@ -3512,10 +3377,11 @@ pub(crate) fn handle_cvar_changed(
     old_value: &str,
     new_value: &str,
 ) -> Py<PyAny> {
-    try_handle_cvar_changed(py, cvar_name, old_value, new_value).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(
+        py,
+        try_handle_cvar_changed(py, cvar_name, old_value, new_value),
+    )
+    .unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -3549,12 +3415,7 @@ mod handle_cvar_changed_tests {
 }
 
 fn try_handle_weapon_fired(py: Python<'_>, client_id: i32, weapon: i32) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::WeaponFired.as_str()),
-        "could not get access to weapon fired dispatcher",
-    )
-    .and_then(|weapon_fired_dispatcher| {
+    dispatcher_of(py, EventName::WeaponFired).and_then(|weapon_fired_dispatcher| {
         let player = Player::from_client_id(client_id, None);
 
         WeaponFiredDispatcherMethods::dispatch(
@@ -3569,10 +3430,7 @@ fn try_handle_weapon_fired(py: Python<'_>, client_id: i32, weapon: i32) -> PyRes
 /// This will be called whenever a player fires a weapon.
 #[pyfunction]
 pub(crate) fn handle_weapon_fired(py: Python<'_>, client_id: i32, weapon: i32) -> Py<PyAny> {
-    try_handle_weapon_fired(py, client_id, weapon).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(py, try_handle_weapon_fired(py, client_id, weapon)).unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -3611,12 +3469,7 @@ fn try_handle_objective(
     kind: &str,
     count: i32,
 ) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::Objective.as_str()),
-        "could not get access to objective dispatcher",
-    )
-    .and_then(|objective_dispatcher| {
+    dispatcher_of(py, EventName::Objective).and_then(|objective_dispatcher| {
         let player = Player::from_client_id(client_id, None);
 
         ObjectiveDispatcherMethods::dispatch(
@@ -3637,10 +3490,7 @@ pub(crate) fn handle_objective(
     kind: &str,
     count: i32,
 ) -> Py<PyAny> {
-    try_handle_objective(py, client_id, kind, count).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(py, try_handle_objective(py, client_id, kind, count)).unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -3679,12 +3529,7 @@ fn try_handle_medal(
     medal: &str,
     total: i32,
 ) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::Medal.as_str()),
-        "could not get access to medal dispatcher",
-    )
-    .and_then(|medal_dispatcher| {
+    dispatcher_of(py, EventName::Medal).and_then(|medal_dispatcher| {
         let player = Player::from_client_id(client_id, None);
 
         MedalDispatcherMethods::dispatch(
@@ -3700,10 +3545,7 @@ fn try_handle_medal(
 /// This will be called whenever a player is awarded a medal.
 #[pyfunction]
 pub(crate) fn handle_medal(py: Python<'_>, client_id: i32, medal: &str, total: i32) -> Py<PyAny> {
-    try_handle_medal(py, client_id, medal, total).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(py, try_handle_medal(py, client_id, medal, total)).unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -3760,12 +3602,7 @@ fn try_handle_flag_status(
     status: i32,
     carrier_id: Option<i32>,
 ) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::FlagStatus.as_str()),
-        "could not get access to flag status dispatcher",
-    )
-    .and_then(|flag_status_dispatcher| {
+    dispatcher_of(py, EventName::FlagStatus).and_then(|flag_status_dispatcher| {
         let carrier = carrier_id
             .map(|client_id| Bound::new(py, Player::from_client_id(client_id, None)))
             .transpose()?;
@@ -3788,10 +3625,7 @@ pub(crate) fn handle_flag_status(
     status: i32,
     carrier_id: Option<i32>,
 ) -> Py<PyAny> {
-    try_handle_flag_status(py, team, status, carrier_id).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(py, try_handle_flag_status(py, team, status, carrier_id)).unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -3848,12 +3682,7 @@ fn try_handle_item_pickup(
     entity_id: i32,
     classname: &str,
 ) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::ItemPickup.as_str()),
-        "could not get access to item pickup dispatcher",
-    )
-    .and_then(|item_pickup_dispatcher| {
+    dispatcher_of(py, EventName::ItemPickup).and_then(|item_pickup_dispatcher| {
         let player = Player::from_client_id(client_id, None);
 
         ItemPickupDispatcherMethods::dispatch(
@@ -3874,10 +3703,11 @@ pub(crate) fn handle_item_pickup(
     entity_id: i32,
     classname: &str,
 ) -> Py<PyAny> {
-    try_handle_item_pickup(py, client_id, entity_id, classname).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(
+        py,
+        try_handle_item_pickup(py, client_id, entity_id, classname),
+    )
+    .unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -3934,12 +3764,7 @@ mod handle_item_pickup_tests {
 }
 
 fn try_handle_catalog_ready(py: Python<'_>) -> PyResult<()> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::CatalogReady.as_str()),
-        "could not get access to catalog ready dispatcher",
-    )
-    .and_then(|catalog_ready_dispatcher| {
+    dispatcher_of(py, EventName::CatalogReady).and_then(|catalog_ready_dispatcher| {
         CatalogReadyDispatcherMethods::dispatch(catalog_ready_dispatcher.cast()?)
     })?;
 
@@ -4060,12 +3885,7 @@ fn try_handle_map_change_attempt(
     mapname: &str,
     factory: Option<&str>,
 ) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::MapChangeAttempt.as_str()),
-        "could not get access to map change dispatcher",
-    )
-    .and_then(|map_change_attempt_dispatcher| {
+    dispatcher_of(py, EventName::MapChangeAttempt).and_then(|map_change_attempt_dispatcher| {
         MapChangeAttemptDispatcherMethods::dispatch(
             map_change_attempt_dispatcher.cast()?,
             mapname,
@@ -4083,10 +3903,7 @@ pub(crate) fn handle_map_change_attempt(
     mapname: &str,
     factory: Option<&str>,
 ) -> Py<PyAny> {
-    try_handle_map_change_attempt(py, mapname, factory).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(py, try_handle_map_change_attempt(py, mapname, factory)).unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -4150,12 +3967,7 @@ fn try_handle_item_touch(
     entity_id: i32,
     classname: &str,
 ) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::ItemTouch.as_str()),
-        "could not get access to item touch dispatcher",
-    )
-    .and_then(|item_touch_dispatcher| {
+    dispatcher_of(py, EventName::ItemTouch).and_then(|item_touch_dispatcher| {
         let player = Player::from_client_id(client_id, None);
 
         ItemTouchDispatcherMethods::dispatch(
@@ -4176,10 +3988,11 @@ pub(crate) fn handle_item_touch(
     entity_id: i32,
     classname: &str,
 ) -> Py<PyAny> {
-    try_handle_item_touch(py, client_id, entity_id, classname).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(
+        py,
+        try_handle_item_touch(py, client_id, entity_id, classname),
+    )
+    .unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -4236,12 +4049,7 @@ mod handle_item_touch_tests {
 }
 
 fn try_handle_kamikaze_use(py: Python<'_>, client_id: i32) -> PyResult<Py<PyAny>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::KamikazeUse.as_str()),
-        "could not get access to kamikaze use dispatcher",
-    )
-    .and_then(|kamikaze_use_dispatcher| {
+    dispatcher_of(py, EventName::KamikazeUse).and_then(|kamikaze_use_dispatcher| {
         let player = Player::from_client_id(client_id, None);
 
         KamikazeUseDispatcherMethods::dispatch(
@@ -4255,10 +4063,7 @@ fn try_handle_kamikaze_use(py: Python<'_>, client_id: i32) -> PyResult<Py<PyAny>
 /// This will be called whenever a player uses the kamikaze item.
 #[pyfunction]
 pub(crate) fn handle_kamikaze_use(py: Python<'_>, client_id: i32) -> Py<PyAny> {
-    try_handle_kamikaze_use(py, client_id).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(py, try_handle_kamikaze_use(py, client_id)).unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -4411,10 +4216,11 @@ pub(crate) fn handle_kamikaze_explode(
     client_id: i32,
     is_used_on_demand: bool,
 ) -> Py<PyAny> {
-    try_handle_kamikaze_explode(py, client_id, is_used_on_demand).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        PyBool::new(py, true).to_owned().into_any().unbind()
-    })
+    logged(
+        py,
+        try_handle_kamikaze_explode(py, client_id, is_used_on_demand),
+    )
+    .unwrap_or_else(|| accepted(py))
 }
 
 #[cfg(test)]
@@ -4598,12 +4404,7 @@ fn try_handle_damage(
     dflags: i32,
     means_of_death: i32,
 ) -> PyResult<Option<bool>> {
-    event_dispatcher(
-        py,
-        intern!(py, EventName::Damage.as_str()),
-        "could not get access to damage dispatcher",
-    )
-    .and_then(|damage_dispatcher| {
+    dispatcher_of(py, EventName::Damage).and_then(|damage_dispatcher| {
         if !damage_dispatcher.cast::<EventDispatcher>()?.has_hooks() {
             return Ok(None);
         }
@@ -4921,21 +4722,18 @@ static PRINT_REDIRECTION: LazyLock<ArcSwapOption<Py<PrintRedirector>>> =
 fn console_print_outcome(py: Python<'_>, text: &str) -> PyResult<Outcome> {
     log_debug("handle_console_print", text.trim_end_matches('\n'));
 
-    let result = event_dispatcher(
-        py,
-        intern!(py, EventName::ConsolePrint.as_str()),
-        "could not get access to console print dispatcher",
-    )
-    .and_then(|console_print_dispatcher| {
-        if !console_print_dispatcher
-            .cast::<EventDispatcher>()?
-            .has_hooks()
-        {
-            return Ok(None);
-        }
+    let result =
+        dispatcher_of(py, EventName::ConsolePrint).and_then(|console_print_dispatcher| {
+            if !console_print_dispatcher
+                .cast::<EventDispatcher>()?
+                .has_hooks()
+            {
+                return Ok(None);
+            }
 
-        ConsolePrintDispatcherMethods::dispatch(console_print_dispatcher.cast()?, text).map(Some)
-    })?;
+            ConsolePrintDispatcherMethods::dispatch(console_print_dispatcher.cast()?, text)
+                .map(Some)
+        })?;
     if result.as_ref().is_some_and(|result| is_false(result)) {
         return Ok(Outcome::Blocked);
     }
@@ -4964,10 +4762,7 @@ pub(crate) fn handle_console_print_outcome(py: Python<'_>, text: &str) -> Outcom
         return Outcome::Ignored;
     }
 
-    console_print_outcome(py, text).unwrap_or_else(|e| {
-        log_exception(py, &e);
-        Outcome::Accepted
-    })
+    logged(py, console_print_outcome(py, text)).unwrap_or(Outcome::Accepted)
 }
 
 /// Called whenever the server prints something to the console and when rcon is used.
