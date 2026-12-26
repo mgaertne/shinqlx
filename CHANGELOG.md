@@ -36,6 +36,9 @@ Changes since 0.9.3.
   longer starts, copy the fixed script from `share/shinqlx`, or set `SHINQLX_LIBRARY` to the library.
 * The script no longer hides the errors of `python3` while it looks for the library, and its failure message names the
   `python3` that it used.
+* **Fixed:** `mount_workshop_item` mounted nothing and restarted the file system of the engine all the same while all
+  256 slots of its table of workshop items were taken. It now answers `False` at once, without the command
+  `steam_downloadugc`, if the item is not mounted already; a mounted item still answers `True`.
 
 ### Internal
 

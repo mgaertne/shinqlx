@@ -192,7 +192,7 @@ type FreeFileListFn = extern "C" fn(*mut *mut c_char);
 // The workshop items the engine has mounted sit in a fixed table (qzeroded 1069): 256 slots of a path (0x1000 bytes,
 // an empty first byte marks a free slot) and the item id behind it. The search path is built from it at every restart
 // of the file system.
-const WORKSHOP_SLOTS: usize = 256;
+pub(crate) const WORKSHOP_SLOTS: usize = 256;
 const WORKSHOP_SLOT_SIZE: usize = 0x1008;
 const WORKSHOP_SLOT_ID: usize = 0x1000;
 /// `mov eax, imm32` with the address of the table sits this many bytes into `Workshop_AddInstalledItem`.

@@ -1,5 +1,5 @@
 use crate::domain::workshop_mounts::WorkshopMounts;
-use crate::engine::qzeroded::fs::WorkshopTable;
+use crate::engine::qzeroded::fs::{WORKSHOP_SLOTS, WorkshopTable};
 
 /// Adapter of the workshop mounts port: the table of the running engine, found once with a byte pattern.
 ///
@@ -43,10 +43,20 @@ impl WorkshopMounts for EngineWorkshopMounts {
         // SAFETY: the table is the engine's, found by its pattern.
         table().is_some_and(|table| unsafe { table.unmount(id) })
     }
+
+    fn free_slots(&self) -> usize {
+        table().map_or(usize::MAX, |table| {
+            // SAFETY: the table is the engine's, found by its pattern.
+            let mounted = unsafe { table.items() };
+            WORKSHOP_SLOTS.saturating_sub(mounted.len())
+        })
+    }
 }
 
 #[cfg(test)]
 mod engine_workshop_mounts_tests {
+    use pretty_assertions::assert_eq;
+
     use super::{EngineWorkshopMounts, WorkshopMounts};
 
     #[test]
@@ -56,5 +66,6 @@ mod engine_workshop_mounts_tests {
         assert!(!mounts.available());
         assert!(mounts.mounted().is_empty());
         assert!(!mounts.unmount(1001));
+        assert_eq!(mounts.free_slots(), usize::MAX);
     }
 }

@@ -13,6 +13,10 @@ pub(crate) trait WorkshopMounts: Send + Sync {
     /// the next restart of the file system. Whether the item was in the table is the result, `false` as well if the
     /// table is not available.
     fn unmount(&self, id: u64) -> bool;
+
+    /// How many more items fit into the table of the engine. A mount into a full table fails, but restarts the file
+    /// system all the same. `usize::MAX` if the table is not available, so that nothing is held back then.
+    fn free_slots(&self) -> usize;
 }
 
 #[cfg(test)]
@@ -22,6 +26,9 @@ pub(crate) mod memory {
     use parking_lot::Mutex;
 
     use super::WorkshopMounts;
+
+    /// The slots of the engine's table.
+    pub(crate) const SLOTS: usize = 256;
 
     /// A table of mounted items in memory, so tests need no engine structures. Clones share their state.
     #[derive(Debug, Default, Clone)]
@@ -51,6 +58,10 @@ pub(crate) mod memory {
             let used = items.len();
             items.retain(|item| *item != id);
             items.len() < used
+        }
+
+        fn free_slots(&self) -> usize {
+            SLOTS.saturating_sub(self.items.lock().len())
         }
     }
 }

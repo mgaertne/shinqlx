@@ -11,7 +11,8 @@ pub(crate) fn pyshinqlx_mounted_workshop_items(py: Python<'_>) -> PyResult<Bound
     PyTuple::new(py, composition::workshop_mounts().mounted())
 }
 
-/// Mounts a workshop item that is installed, which restarts the file system of the engine.
+/// Mounts a workshop item that is installed, which restarts the file system of the engine. Fails without a command
+/// while all slots of the engine's table are taken, because the restart would not bring the item in either.
 #[pyfunction]
 #[pyo3(name = "mount_workshop_item", text_signature = "(item_id)")]
 pub(crate) fn pyshinqlx_mount_workshop_item(py: Python<'_>, item_id: u64) -> bool {
@@ -22,6 +23,9 @@ pub(crate) fn mount_workshop_item(item_id: u64) -> bool {
     let mounts = composition::workshop_mounts();
     if mounts.mounted().contains(&item_id) {
         return true;
+    }
+    if mounts.free_slots() == 0 {
+        return false;
     }
     composition::console()
         .execute(&format!("steam_downloadugc {item_id}"))
@@ -76,6 +80,44 @@ mod workshop_items_tests {
         let _console = replace_console(console);
 
         assert!(!Python::attach(|py| pyshinqlx_mount_workshop_item(py, 8)));
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn mounting_into_a_full_table_fails_without_a_command(_pyshinqlx_setup: ()) {
+        let ids = (1..=256).collect::<Vec<u64>>();
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&ids));
+        let _console = replace_console(MemoryConsole::default());
+
+        assert!(!Python::attach(|py| pyshinqlx_mount_workshop_item(
+            py, 1000
+        )));
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn mounting_an_item_that_is_mounted_works_in_a_full_table(_pyshinqlx_setup: ()) {
+        let ids = (1..=256).collect::<Vec<u64>>();
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&ids));
+        let _console = replace_console(MemoryConsole::default());
+
+        assert!(Python::attach(|py| pyshinqlx_mount_workshop_item(py, 256)));
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn mounting_into_a_table_with_one_free_slot_asks_the_engine(_pyshinqlx_setup: ()) {
+        let ids = (1..=255).collect::<Vec<u64>>();
+        let _mounts = replace_workshop_mounts(MemoryWorkshopMounts::with_items(&ids));
+        let console = MemoryConsole::default().expecting("steam_downloadugc 1000", 1);
+        let _console = replace_console(console);
+
+        assert!(!Python::attach(|py| pyshinqlx_mount_workshop_item(
+            py, 1000
+        )));
     }
 
     #[rstest]
