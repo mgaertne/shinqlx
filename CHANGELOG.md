@@ -26,8 +26,9 @@ Changes since 0.9.3.
   another team, a change of the `userinfo`, the countdown of the game and of a round, a round that starts and a new
   map; the first four can be vetoed. The stats of the game give it the start and end of a match, the end of a round, a
   player who went to another team and every stats message, each with its JSON text, without ZMQ. A server built with
-  the feature `demo-recording` also tells it about every finished recording. See the page "Plugins in Rust" of the
-  documentation.
+  the feature `demo-recording` also tells it about every finished recording. The `Host` reads the running game with
+  `game()`: the map, the factory, the state of the game and of the round, the scores and the limits. See the page
+  "Plugins in Rust" of the documentation.
 * **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
   distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
   found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,

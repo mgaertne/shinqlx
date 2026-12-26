@@ -62,4 +62,7 @@ pub use plugin::{
     ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
     DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,
 };
-pub use types::{ChatScope, ClientId, MeansOfDeath, PlayerInfo, Team, TeamChoice};
+pub use types::{
+    ChatScope, ClientId, GameInfo, GameState, MeansOfDeath, PlayerInfo, RoundState, Team,
+    TeamChoice,
+};

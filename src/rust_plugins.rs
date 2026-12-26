@@ -26,6 +26,7 @@ use crate::domain::commands::{
 };
 use crate::domain::event_hub::SubscriptionId;
 use crate::domain::game_events::{ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision};
+use crate::domain::game_info::{self, GameInfo, GameState, RoundState};
 use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
 use crate::domain::priority::Priority;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
@@ -209,6 +210,34 @@ fn api_team(team: i32) -> api::Team {
         TEAM_SPECTATOR => api::Team::Spectator,
         _ => api::Team::Free,
     }
+}
+
+fn api_game(game: GameInfo) -> api::GameInfo {
+    let mut info = api::GameInfo::new(game.map, game.factory);
+    info.state = game.state.map(|state| match state {
+        GameState::Warmup => api::GameState::Warmup,
+        GameState::Countdown => api::GameState::Countdown,
+        GameState::InProgress => api::GameState::InProgress,
+    });
+    info.round_state = game.round_state.map(|state| match state {
+        RoundState::Pregame => api::RoundState::Pregame,
+        RoundState::RoundWarmup => api::RoundState::RoundWarmup,
+        RoundState::RoundShuffle => api::RoundState::RoundShuffle,
+        RoundState::RoundBegun => api::RoundState::RoundBegun,
+        RoundState::RoundOver => api::RoundState::RoundOver,
+        RoundState::Postgame => api::RoundState::Postgame,
+    });
+    info.red_score = game.red_score;
+    info.blue_score = game.blue_score;
+    info.timelimit = game.timelimit;
+    info.fraglimit = game.fraglimit;
+    info.roundlimit = game.roundlimit;
+    info.roundtimelimit = game.roundtimelimit;
+    info.scorelimit = game.scorelimit;
+    info.capturelimit = game.capturelimit;
+    info.teamsize = game.teamsize;
+    info.maxclients = game.maxclients;
+    info
 }
 
 fn api_domain_team(team: Team) -> api::Team {
@@ -405,6 +434,14 @@ impl api::Host for PluginHost {
         (0..max_clients)
             .filter_map(|id| self.player(api::ClientId::new(id)))
             .collect()
+    }
+
+    fn game(&self) -> Option<api::GameInfo> {
+        game_info::read(
+            composition::configstrings().as_ref(),
+            composition::level().as_ref(),
+        )
+        .map(api_game)
     }
 
     fn register_command(
@@ -946,9 +983,11 @@ mod rust_plugins_tests {
     use crate::domain::commands::{
         Caller, ChannelKind, CommandContext, CommandOutcome, CommandRegistry,
     };
+    use crate::domain::configstring::memory::MemoryConfigstrings;
     use crate::domain::console::memory::MemoryConsole;
     use crate::domain::cvar::memory::MemoryCvars;
     use crate::domain::game_events::{ChatScope, GameEvents};
+    use crate::domain::level::memory::MemoryLevel;
     use crate::domain::player_death::{DeathKind, PlayerDeath};
     use crate::domain::players::memory::MemoryPlayers;
     use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE};
@@ -1339,6 +1378,37 @@ mod rust_plugins_tests {
         let _reset = composition::replace_players(MemoryPlayers::default());
 
         assert_eq!(PluginHost.players(), []);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_sees_the_game_that_runs() {
+        let serverinfo = r"\mapname\campgrounds\g_factory\ca\g_gameState\COUNT_DOWN\timelimit\15\sv_maxclients\16";
+        let _configstrings = composition::replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(0, serverinfo)
+                .with(6, "2")
+                .with(7, "5"),
+        );
+        let _level = composition::replace_level(MemoryLevel::running().with_round_state(4));
+        let mut game = api::GameInfo::new("campgrounds", "ca");
+        game.state = Some(api::GameState::Countdown);
+        game.round_state = Some(api::RoundState::RoundOver);
+        game.red_score = 2;
+        game.blue_score = 5;
+        game.timelimit = 15;
+        game.maxclients = 16;
+
+        assert_eq!(PluginHost.game(), Some(game));
+    }
+
+    #[test]
+    #[serial]
+    fn while_the_map_loads_there_is_no_game() {
+        let _configstrings = composition::replace_configstrings(MemoryConfigstrings::default());
+        let _level = composition::replace_level(MemoryLevel::default());
+
+        assert_eq!(PluginHost.game(), None);
     }
 
     #[test]

@@ -10,10 +10,7 @@ use super::{
     GameTypes, addadmin, addmod, addscore, addteamscore, ban, demote, engine_api, lock, mute,
     opsay, put, set_teamsize, tempban, unban, unlock, unmute,
 };
-use crate::engine::types::{
-    CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS, roundStateState_t,
-};
-use crate::python::game_enums::RoundState;
+use crate::engine::types::{CS_SCORES1, CS_SCORES2, CS_SERVERINFO, CS_STEAM_WORKSHOP_IDS};
 use crate::python::prelude::*;
 use crate::python::{MapInfo, MemberName, PlayerRef, embed};
 use crate::{composition, python};
@@ -686,24 +683,25 @@ impl<'py> GameMethods<'py> for Bound<'py, Game> {
     }
 
     fn get_state(&self) -> PyResult<String> {
-        match self.cvar("g_gameState")?.as_str() {
-            "PRE_GAME" => Ok("warmup".to_string()),
-            "COUNT_DOWN" => Ok("countdown".to_string()),
-            "IN_PROGRESS" => Ok("in_progress".to_string()),
-            game_state => {
-                warn!(target: "shinqlx", func = "state"; "Got unknown game state: {game_state}");
-                Ok(game_state.to_string())
-            }
-        }
+        let game_state = self.cvar("g_gameState")?;
+        Ok(
+            match crate::domain::game_info::GameState::from_cvar(&game_state) {
+                Some(state) => state.name().to_string(),
+                None => {
+                    warn!(target: "shinqlx", func = "state"; "Got unknown game state: {game_state}");
+                    game_state
+                }
+            },
+        )
     }
 
     fn get_round_state(&self) -> PyResult<String> {
         let round_state = composition::level()
             .round_state()
             .ok_or_else(|| PyEnvironmentError::new_err("could not access the current level"))?;
-        RoundState::try_from(roundStateState_t(round_state))
-            .map(|round_state| round_state.to_string())
-            .map_err(PyValueError::new_err)
+        crate::domain::game_info::RoundState::from_code(round_state)
+            .map(|round_state| round_state.name().to_string())
+            .ok_or_else(|| PyValueError::new_err("invalid round state value"))
     }
 
     fn get_factory(&self) -> PyResult<String> {

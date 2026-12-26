@@ -13,13 +13,13 @@ use core::slice;
 
 use crate::command::{Channel, Priority};
 use crate::plugin::{ClientKind, DeathKind, GameStart};
-use crate::types::{ChatScope, MeansOfDeath, Team};
+use crate::types::{ChatScope, GameInfo, GameState, MeansOfDeath, RoundState, Team};
 
 pub mod host;
 pub mod plugin;
 
 /// The version of the interface. A library that was built for another version is not loaded.
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 /// The name of the function that a library exports to hand its plugin to the server.
 pub const ENTRY_SYMBOL: &str = "shinqlx_plugin_entry";
@@ -161,6 +161,88 @@ impl PlayerSink {
     }
 }
 
+/// The running game as it crosses the border.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct GameRecord {
+    /// How far the game is, as [`game_state_code`] numbers it.
+    pub state: i32,
+    /// Where the round is, as [`round_state_code`] numbers it.
+    pub round_state: i32,
+    /// The score of the red team.
+    pub red_score: i32,
+    /// The score of the blue team.
+    pub blue_score: i32,
+    /// The time limit in minutes.
+    pub timelimit: i32,
+    /// The frag limit.
+    pub fraglimit: i32,
+    /// The number of rounds.
+    pub roundlimit: i32,
+    /// The time limit of a round in seconds.
+    pub roundtimelimit: i32,
+    /// The score limit.
+    pub scorelimit: i32,
+    /// The capture limit.
+    pub capturelimit: i32,
+    /// The size of a team.
+    pub teamsize: i32,
+    /// The number of slots on the server.
+    pub maxclients: i32,
+    /// The short name of the map.
+    pub map: Text,
+    /// The short name of the factory.
+    pub factory: Text,
+}
+
+/// Where a call puts the game it returns.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct GameSink {
+    data: *mut c_void,
+    push: extern "C" fn(*mut c_void, *const GameRecord),
+}
+
+impl GameSink {
+    /// A sink that keeps the game, for as long as the borrow lasts.
+    pub fn storing_in(out: &mut Option<GameInfo>) -> Self {
+        extern "C" fn push(data: *mut c_void, record: *const GameRecord) {
+            // SAFETY: `data` comes from `storing_in` and the option outlives the call.
+            let out = unsafe { &mut *data.cast::<Option<GameInfo>>() };
+            // SAFETY: the record is valid during the call that pushes it.
+            let Some(record) = (unsafe { record.as_ref() }) else {
+                return;
+            };
+            // SAFETY: the texts are valid during the call that pushes them.
+            let mut game = GameInfo::new(unsafe { record.map.as_str() }, unsafe {
+                record.factory.as_str()
+            });
+            game.state = game_state_from_code(record.state);
+            game.round_state = round_state_from_code(record.round_state);
+            game.red_score = record.red_score;
+            game.blue_score = record.blue_score;
+            game.timelimit = record.timelimit;
+            game.fraglimit = record.fraglimit;
+            game.roundlimit = record.roundlimit;
+            game.roundtimelimit = record.roundtimelimit;
+            game.scorelimit = record.scorelimit;
+            game.capturelimit = record.capturelimit;
+            game.teamsize = record.teamsize;
+            game.maxclients = record.maxclients;
+            *out = Some(game);
+        }
+        Self {
+            data: core::ptr::from_mut(out).cast(),
+            push,
+        }
+    }
+
+    /// Hands the game to the caller.
+    pub fn push(self, record: &GameRecord) {
+        (self.push)(self.data, record);
+    }
+}
+
 /// What a command is called and where it runs, as it crosses the border.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -245,6 +327,8 @@ pub struct HostTable {
     pub player: extern "C" fn(*const c_void, i32, PlayerSink) -> i32,
     /// Reads all the players.
     pub players: extern "C" fn(*const c_void, PlayerSink) -> i32,
+    /// Reads the running game: `0` and the game in the sink, [`NONE`] if there is none.
+    pub game: extern "C" fn(*const c_void, GameSink) -> i32,
     /// Registers a command: `0` and its id, [`COMMAND_NO_NAME`] or [`COMMAND_REGISTERED`] with the
     /// name in the sink. The server owns the handler from the call on, whatever the result is.
     pub register_command:
@@ -520,6 +604,59 @@ pub fn team_from_code(code: i32) -> Team {
         2 => Team::Blue,
         3 => Team::Spectator,
         _ => Team::Free,
+    }
+}
+
+/// The number that stands for a state the server does not tell.
+pub const NO_STATE: i32 = -1;
+
+/// The numbers of the game states, [`NO_STATE`] for none.
+#[must_use]
+pub fn game_state_code(state: Option<GameState>) -> i32 {
+    match state {
+        Some(GameState::Warmup) => 0,
+        Some(GameState::Countdown) => 1,
+        Some(GameState::InProgress) => 2,
+        None => NO_STATE,
+    }
+}
+
+/// The game state of a number, `None` for [`NO_STATE`] and for one that is unknown.
+#[must_use]
+pub fn game_state_from_code(code: i32) -> Option<GameState> {
+    match code {
+        0 => Some(GameState::Warmup),
+        1 => Some(GameState::Countdown),
+        2 => Some(GameState::InProgress),
+        _ => None,
+    }
+}
+
+/// The numbers of the round states, [`NO_STATE`] for none.
+#[must_use]
+pub fn round_state_code(state: Option<RoundState>) -> i32 {
+    match state {
+        Some(RoundState::Pregame) => 0,
+        Some(RoundState::RoundWarmup) => 1,
+        Some(RoundState::RoundShuffle) => 2,
+        Some(RoundState::RoundBegun) => 3,
+        Some(RoundState::RoundOver) => 4,
+        Some(RoundState::Postgame) => 5,
+        None => NO_STATE,
+    }
+}
+
+/// The round state of a number, `None` for [`NO_STATE`] and for one that is unknown.
+#[must_use]
+pub fn round_state_from_code(code: i32) -> Option<RoundState> {
+    match code {
+        0 => Some(RoundState::Pregame),
+        1 => Some(RoundState::RoundWarmup),
+        2 => Some(RoundState::RoundShuffle),
+        3 => Some(RoundState::RoundBegun),
+        4 => Some(RoundState::RoundOver),
+        5 => Some(RoundState::Postgame),
+        _ => None,
     }
 }
 

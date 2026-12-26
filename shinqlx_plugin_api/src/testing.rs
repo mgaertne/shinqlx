@@ -14,7 +14,7 @@ use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
 };
 use crate::host::{Host, HostError};
-use crate::types::{ClientId, PlayerInfo};
+use crate::types::{ClientId, GameInfo, PlayerInfo};
 
 struct Registered {
     id: CommandId,
@@ -26,6 +26,7 @@ struct Registered {
 struct State {
     cvars: BTreeMap<String, String>,
     players: Vec<PlayerInfo>,
+    game: Option<GameInfo>,
     executed: Vec<String>,
     printed: Vec<String>,
     broadcasts: Vec<String>,
@@ -71,6 +72,13 @@ impl MemoryHost {
     #[must_use]
     pub fn with_player(self, player: PlayerInfo) -> Self {
         self.state().players.push(player);
+        self
+    }
+
+    /// Lets a game run on the server.
+    #[must_use]
+    pub fn with_game(self, game: GameInfo) -> Self {
+        self.state().game = Some(game);
         self
     }
 
@@ -205,6 +213,10 @@ impl Host for MemoryHost {
         self.state().players.clone()
     }
 
+    fn game(&self) -> Option<GameInfo> {
+        self.state().game.clone()
+    }
+
     fn register_command(
         &self,
         spec: CommandSpec,
@@ -251,7 +263,7 @@ mod memory_host_tests {
         CommandSpec, Priority,
     };
     use crate::host::Host;
-    use crate::types::{ClientId, PlayerInfo, Team};
+    use crate::types::{ClientId, GameInfo, GameState, PlayerInfo, Team};
 
     const CALLER: ClientId = ClientId::new(2);
 
@@ -293,6 +305,19 @@ mod memory_host_tests {
         assert_eq!(host.player(ClientId::new(4)), Some(eve.clone()));
         assert_eq!(host.player(ClientId::new(2)), None);
         assert_eq!(host.players(), [bob, eve]);
+    }
+
+    #[test]
+    fn the_host_knows_the_game_that_runs() {
+        let mut game = GameInfo::new("campgrounds", "ca");
+        game.state = Some(GameState::InProgress);
+        game.red_score = 4;
+
+        assert_eq!(MemoryHost::default().game(), None);
+        assert_eq!(
+            MemoryHost::default().with_game(game.clone()).game(),
+            Some(game)
+        );
     }
 
     #[rstest]

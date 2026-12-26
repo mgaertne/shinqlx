@@ -195,6 +195,95 @@ pub struct PlayerInfo {
     pub team: Team,
 }
 
+/// Where a game is on its way from the warmup to its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum GameState {
+    /// The players are warming up and the game has not started.
+    Warmup,
+    /// The countdown to the start runs.
+    Countdown,
+    /// The game is on.
+    InProgress,
+}
+
+/// Where a round of a round based game is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum RoundState {
+    /// Before the first round.
+    Pregame,
+    /// The players get ready for the round.
+    RoundWarmup,
+    /// The teams are shuffled between the rounds.
+    RoundShuffle,
+    /// The round is on.
+    RoundBegun,
+    /// The round has been decided.
+    RoundOver,
+    /// After the last round.
+    Postgame,
+}
+
+/// The game that is running: the map, the factory, how far it is, the scores and the limits.
+///
+/// The fields are public to read and to set when a test builds one with [`GameInfo::new`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct GameInfo {
+    /// The short name of the map.
+    pub map: String,
+    /// The short name of the factory the game runs on.
+    pub factory: String,
+    /// How far the game is, `None` if the server does not tell.
+    pub state: Option<GameState>,
+    /// Where the round is, `None` if there is no level or no round.
+    pub round_state: Option<RoundState>,
+    /// The score of the red team.
+    pub red_score: i32,
+    /// The score of the blue team.
+    pub blue_score: i32,
+    /// The time limit in minutes, `0` for none.
+    pub timelimit: i32,
+    /// The frag limit, `0` for none.
+    pub fraglimit: i32,
+    /// The number of rounds, `0` for no limit.
+    pub roundlimit: i32,
+    /// The time limit of a round in seconds, `0` for none.
+    pub roundtimelimit: i32,
+    /// The score limit, `0` for none.
+    pub scorelimit: i32,
+    /// The capture limit, `0` for none.
+    pub capturelimit: i32,
+    /// The size of a team.
+    pub teamsize: i32,
+    /// The number of slots on the server.
+    pub maxclients: i32,
+}
+
+impl GameInfo {
+    /// A game on the map and the factory, with no state, no scores and no limits.
+    #[must_use]
+    pub fn new(map: impl Into<String>, factory: impl Into<String>) -> Self {
+        Self {
+            map: map.into(),
+            factory: factory.into(),
+            state: None,
+            round_state: None,
+            red_score: 0,
+            blue_score: 0,
+            timelimit: 0,
+            fraglimit: 0,
+            roundlimit: 0,
+            roundtimelimit: 0,
+            scorelimit: 0,
+            capturelimit: 0,
+            teamsize: 0,
+            maxclients: 0,
+        }
+    }
+}
+
 impl PlayerInfo {
     /// The information about the player in the slot `client_id`.
     #[must_use]

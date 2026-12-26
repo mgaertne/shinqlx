@@ -25,6 +25,7 @@ pub(crate) mod entity_control;
 )]
 pub(crate) mod event_hub;
 pub(crate) mod game_events;
+pub(crate) mod game_info;
 pub(crate) mod level;
 pub(crate) mod permission_levels;
 pub(crate) mod player_control;

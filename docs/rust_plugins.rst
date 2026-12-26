@@ -310,6 +310,10 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
 * ``cvar``, ``set_cvar``
 * ``execute`` (a console command), ``print`` (text on the console), ``broadcast`` (a server command to every client)
 * ``player(client_id)`` and ``players()``, with the name, the SteamID64 and the team of a player
+* ``game()``, the game that runs: the map, the factory, the state of the game and of the round, the scores of both teams
+  and the limits (``timelimit``, ``fraglimit``, ``roundlimit``, ``roundtimelimit``, ``scorelimit``, ``capturelimit``,
+  ``teamsize``, ``maxclients``). It is ``None`` while the server loads a map. ``GameInfo`` is ``#[non_exhaustive]``; a
+  test builds one with ``GameInfo::new(map, factory)`` and hands it to ``MemoryHost::with_game``.
 * ``register_command`` and ``unregister_command``
 
 Each call that needs the engine returns a ``Result``: ``HostError::EngineUnavailable`` means that the engine is not

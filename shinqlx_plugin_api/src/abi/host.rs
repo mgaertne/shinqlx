@@ -11,11 +11,11 @@ use std::panic;
 
 use super::{
     ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
-    ConnectRecord, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, HandlerRecord,
-    HostTable, NONE, PANICKED, PlayerRecord, PlayerSink, PluginTable, REPLACE, SpecRecord, Text,
-    TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_code, channel_code, channel_from_code,
-    death_kind_code, event, kind_code, level, outcome_from_code, priority_from_code, scope_code,
-    start_code, team_code,
+    ConnectRecord, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameRecord, GameSink,
+    HandlerRecord, HostTable, NONE, PANICKED, PlayerRecord, PlayerSink, PluginTable, REPLACE,
+    SpecRecord, Text, TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_code, channel_code,
+    channel_from_code, death_kind_code, event, game_state_code, kind_code, level,
+    outcome_from_code, priority_from_code, round_state_code, scope_code, start_code, team_code,
 };
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
 use crate::events::{
@@ -57,6 +57,7 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         broadcast,
         player,
         players,
+        game,
         register_command,
         unregister_command,
     }))
@@ -153,6 +154,30 @@ extern "C" fn players(context: *const c_void, out: PlayerSink) -> i32 {
             out.push(&player_record(&info));
         }
         0
+    })
+}
+
+extern "C" fn game(context: *const c_void, out: GameSink) -> i32 {
+    guarded(context, |slot| {
+        slot.host.game().map_or(NONE, |info| {
+            out.push(&GameRecord {
+                state: game_state_code(info.state),
+                round_state: round_state_code(info.round_state),
+                red_score: info.red_score,
+                blue_score: info.blue_score,
+                timelimit: info.timelimit,
+                fraglimit: info.fraglimit,
+                roundlimit: info.roundlimit,
+                roundtimelimit: info.roundtimelimit,
+                scorelimit: info.scorelimit,
+                capturelimit: info.capturelimit,
+                teamsize: info.teamsize,
+                maxclients: info.maxclients,
+                map: Text::new(&info.map),
+                factory: Text::new(&info.factory),
+            });
+            0
+        })
     })
 }
 
@@ -907,7 +932,9 @@ mod bridge_tests {
         DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,
     };
     use crate::testing::MemoryHost;
-    use crate::types::{ChatScope, ClientId, MeansOfDeath, PlayerInfo, Team};
+    use crate::types::{
+        ChatScope, ClientId, GameInfo, GameState, MeansOfDeath, PlayerInfo, RoundState, Team,
+    };
 
     static LOG: Mutex<Vec<(thread::ThreadId, i32, String)>> = Mutex::new(Vec::new());
 
@@ -1433,6 +1460,49 @@ mod bridge_tests {
             Err(CommandError::Failed)
         );
         assert!(!remote.unregister_command(CommandId::new(1)));
+    }
+
+    #[test]
+    fn the_game_crosses_the_table_with_all_its_values() {
+        let mut game = GameInfo::new("campgrounds", "ca");
+        game.state = Some(GameState::InProgress);
+        game.round_state = Some(RoundState::RoundBegun);
+        game.red_score = 7;
+        game.blue_score = 3;
+        game.timelimit = 15;
+        game.fraglimit = 50;
+        game.roundlimit = 10;
+        game.roundtimelimit = 120;
+        game.scorelimit = 150;
+        game.capturelimit = 8;
+        game.teamsize = 4;
+        game.maxclients = 16;
+        let host = Arc::new(MemoryHost::default().with_game(game.clone()));
+        let remote = RemoteHost::new(host_table(host, log));
+
+        assert_eq!(remote.game(), Some(game));
+    }
+
+    #[test]
+    fn a_game_without_states_crosses_the_table_without_them() {
+        let host = Arc::new(MemoryHost::default().with_game(GameInfo::new("thunderstruck", "ffa")));
+        let remote = RemoteHost::new(host_table(host, log));
+
+        assert_eq!(
+            remote.game().map(|game| (game.state, game.round_state)),
+            Some((None, None))
+        );
+    }
+
+    #[test]
+    fn there_is_no_game_on_a_host_without_one() {
+        let remote = RemoteHost::new(host_table(Arc::new(Down), log));
+
+        assert_eq!(remote.game(), None);
+        assert_eq!(
+            RemoteHost::new(host_table(Arc::new(MemoryHost::default()), log)).game(),
+            None
+        );
     }
 
     #[test]
