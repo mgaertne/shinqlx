@@ -272,6 +272,15 @@ fn chat_of(command: &str) -> Option<(ChatScope, &str)> {
     (!message.is_empty()).then_some((scope, message))
 }
 
+/// The `say` or `say_team` command that carries `message`.
+fn chat_command(scope: ChatScope, message: &str) -> String {
+    let verb = match scope {
+        ChatScope::Everybody => "say",
+        ChatScope::Team => "say_team",
+    };
+    format!(r#"{verb} "{message}""#)
+}
+
 /// Tells the new text apart from the old one by what it says, not by where it lives.
 fn changed_text(answer: Cow<'_, str>, text: &str) -> Option<String> {
     (answer.as_ref() != text).then(|| answer.into_owned())
@@ -283,15 +292,20 @@ impl GameEvents for EventHub {
     }
 
     fn client_command<'a>(&self, client_id: i32, command: &'a str) -> Option<Cow<'a, str>> {
-        let result = self.chain(command, |subscriber, text| {
+        let mut result = self.chain(command, |subscriber, text| {
             subscriber
                 .client_command(client_id, text)
                 .map(|answer| changed_text(answer, text))
         })?;
-        if let Some((scope, message)) = chat_of(&result)
-            && !self.every(|subscriber| subscriber.chat(client_id, scope, message))
-        {
-            return None;
+        if let Some((scope, message)) = chat_of(&result) {
+            let quoted = message.contains('"');
+            let message = message.replace('"', "'");
+            if !self.every(|subscriber| subscriber.chat(client_id, scope, &message)) {
+                return None;
+            }
+            if quoted {
+                result = Cow::Owned(chat_command(scope, &message));
+            }
         }
         match self
             .deriver
@@ -758,6 +772,31 @@ mod event_hub_tests {
                 "a:say_team \"hello team\"",
                 "a:chat Team hello team",
                 "a:tell 2 hi",
+            ]
+        );
+    }
+
+    #[test]
+    fn quotation_marks_in_a_chat_message_become_apostrophes_for_everybody() {
+        let (hub, log) = hub_with(&[("a", Priority::Normal, Reply::Keep)]);
+
+        assert_eq!(
+            hub.client_command(1, r#"say "test with "quotation marks"""#),
+            Some(Cow::Owned(
+                r#"say "test with 'quotation marks'""#.to_owned()
+            ))
+        );
+        assert_eq!(
+            hub.client_command(1, "say_team hello team"),
+            Some(Cow::Borrowed("say_team hello team"))
+        );
+        assert_eq!(
+            seen(&log),
+            [
+                r#"a:say "test with "quotation marks"""#,
+                "a:chat Everybody test with 'quotation marks'",
+                "a:say_team hello team",
+                "a:chat Team hello team",
             ]
         );
     }

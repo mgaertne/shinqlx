@@ -53,7 +53,9 @@ Changes since 0.9.3.
   `server_command`, `set_configstring`, `new_game`), and everything else reaches the plugins only through the hub.
   Derived events now follow after all the subscribers of the raw one, so a Rust plugin that changes a command is seen
   by them too, and `map` comes before `new_game`, with `set_map_subtitles` after it. The Rust plugins get the same
-  events, among them `demo_finished` with the feature `demo-recording`.
+  events, among them `demo_finished` with the feature `demo-recording`. The chat works the same way: the hub reads
+  `say` and `say_team`, replaces quotation marks in the message by apostrophes (as minqlx did) and rewrites the command
+  only if there were any, and the Python plugins get their `chat` event as a subscriber like the Rust plugins.
 * **The CI publishes to PyPI with `uv publish`** instead of `maturin upload`, which maturin has deprecated. Files that
   are already on PyPI are still skipped (`--check-url`).
 * **PyPI and the GitHub release no longer wait for the macOS jobs.** GitHub often has no free macOS runner and cancels

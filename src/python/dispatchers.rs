@@ -6,7 +6,7 @@ use pyo3::types::{PyBool, PyString};
 
 use super::events_enum::EventName;
 use super::{events, stats_listener};
-use crate::domain::game_events::{Team as DomainTeam, TeamChoice, UserinfoDecision};
+use crate::domain::game_events::{ChatScope, Team as DomainTeam, TeamChoice, UserinfoDecision};
 use crate::python;
 use crate::python::prelude::*;
 use crate::python::{ALLOW_FREE_CLIENT, handle_frame};
@@ -120,6 +120,15 @@ pub(crate) fn new_game_dispatcher(restart: bool) {
     }
 
     let _ = Python::attach(|py| python::handle_new_game(py, restart));
+}
+
+pub(crate) fn chat_dispatcher(client_id: i32, scope: ChatScope, message: &str) -> bool {
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return true;
+    }
+
+    Python::attach(|py| python::handle_chat(py, client_id, scope, message))
 }
 
 pub(crate) fn vote_called_dispatcher(client_id: i32, vote: &str, args: &str) -> bool {

@@ -8,7 +8,6 @@ use arc_swap::ArcSwapOption;
 use pyo3::exceptions::{PyEnvironmentError, PyValueError};
 use pyo3::types::{IntoPyDict, PyBool, PyDict, PyInt, PyString};
 use pyo3::{IntoPyObjectExt, PyTraverseError, PyVisit, intern};
-use regex_lite::{Regex, RegexBuilder};
 use tap::{TapFallible, TapOptional};
 
 use super::{
@@ -16,7 +15,7 @@ use super::{
     FREE_CHAT_CHANNEL, RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, event_dispatcher, is_false,
     late_init, log_debug, log_exception, set_map_subtitles,
 };
-use crate::domain::game_events::{Team, TeamChoice, UserinfoDecision};
+use crate::domain::game_events::{ChatScope, Team, TeamChoice, UserinfoDecision};
 use crate::engine::types::MAX_CLIENTS;
 use crate::python::commands::CommandInvokerMethods;
 use crate::python::events::{
@@ -190,38 +189,6 @@ mod handle_rcon_tests {
     }
 }
 
-static RE_SAY: LazyLock<Regex> = LazyLock::new(|| {
-    RegexBuilder::new(r#"^say +(?P<quote>"?)(?P<msg>.+)$"#)
-        .case_insensitive(true)
-        .multi_line(true)
-        .build()
-        .expect("the pattern of RE_SAY is a valid regex")
-});
-static RE_SAY_TEAM: LazyLock<Regex> = LazyLock::new(|| {
-    RegexBuilder::new(r#"^say_team +(?P<quote>"?)(?P<msg>.+)$"#)
-        .case_insensitive(true)
-        .multi_line(true)
-        .build()
-        .expect("the pattern of RE_SAY_TEAM is a valid regex")
-});
-/// Extracts the message of a say or say_team command and makes it safe to be put in quotes again.
-fn chat_message(command_regex: &Regex, command: &str) -> Option<String> {
-    command_regex.captures(command).and_then(|captures| {
-        captures.name("msg").map(|msg| {
-            captures
-                .name("quote")
-                .filter(|value| !value.as_str().is_empty())
-                .map(|quote| {
-                    msg.as_str()
-                        .strip_suffix(quote.as_str())
-                        .unwrap_or(msg.as_str())
-                })
-                .unwrap_or(msg.as_str())
-                .replace('"', "'")
-        })
-    })
-}
-
 /// What the handlers of an engine event decided for the text of the event.
 pub(crate) enum Outcome {
     /// A handler stopped the event.
@@ -264,15 +231,6 @@ impl Outcome {
             (Self::Unchanged, Some(text)) => Self::Replaced(text),
             (Self::Replaced(text), _) if text == original => Self::Unchanged,
             (outcome, _) => outcome,
-        }
-    }
-
-    /// Stops the event if a handler of the dispatcher returned `False`, otherwise `outcome`.
-    fn blocked_or(result: &Bound<'_, PyAny>, outcome: Self) -> Self {
-        if is_false(result) {
-            Self::Blocked
-        } else {
-            outcome
         }
     }
 }
@@ -352,65 +310,49 @@ mod outcome_tests {
     }
 }
 
-fn handle_say(py: Python<'_>, player: &Bound<'_, Player>, msg: &str) -> PyResult<Outcome> {
-    let result = event_dispatcher(
+fn try_handle_chat(
+    py: Python<'_>,
+    client_id: i32,
+    scope: ChatScope,
+    message: &str,
+) -> PyResult<bool> {
+    let player = client_player(py, client_id)?;
+    let chat_dispatcher = event_dispatcher(
         py,
         intern!(py, EventName::Chat.as_str()),
         "could not get access to chat dispatcher",
-    )
-    .and_then(|chat_dispatcher| {
-        let Some(ref main_chat_channel) = *CHAT_CHANNEL.load() else {
-            cold_path();
-            return Err(PyEnvironmentError::new_err(
-                "could not get access to main chat channel",
-            ));
-        };
-
-        ChatEventDispatcherMethods::dispatch(
-            chat_dispatcher.cast()?,
-            player,
-            msg,
-            main_chat_channel.bind(py),
-        )
-    })?;
-
-    Ok(Outcome::blocked_or(
-        &result,
-        Outcome::Replaced(format!("say \"{msg}\"")),
-    ))
-}
-
-fn handle_say_team(py: Python<'_>, player: &Bound<'_, Player>, msg: &str) -> PyResult<Outcome> {
-    let result = event_dispatcher(
-        py,
-        intern!(py, EventName::Chat.as_str()),
-        "could not get access to chat dispatcher",
-    )
-    .and_then(|chat_dispatcher| {
-        let channel = match player.get().get_team(py)?.as_str() {
+    )?;
+    let channel = match scope {
+        ChatScope::Everybody => &CHAT_CHANNEL,
+        ChatScope::Team => match player.get().get_team(py)?.as_str() {
             "free" => &FREE_CHAT_CHANNEL,
             "red" => &RED_TEAM_CHAT_CHANNEL,
             "blue" => &BLUE_TEAM_CHAT_CHANNEL,
             _ => &SPECTATOR_CHAT_CHANNEL,
-        };
-        let Some(ref chat_channel) = *channel.load() else {
-            cold_path();
-            return Err(PyEnvironmentError::new_err(
-                "could not get access to team chat channel",
-            ));
-        };
-        ChatEventDispatcherMethods::dispatch(
-            chat_dispatcher.cast()?,
-            player,
-            msg,
-            chat_channel.bind(py),
-        )
-    })?;
+        },
+    };
+    let Some(ref chat_channel) = *channel.load() else {
+        cold_path();
+        return Err(PyEnvironmentError::new_err(
+            "could not get access to chat channel",
+        ));
+    };
+    let result = ChatEventDispatcherMethods::dispatch(
+        chat_dispatcher.cast()?,
+        &player,
+        message,
+        chat_channel.bind(py),
+    )?;
 
-    Ok(Outcome::blocked_or(
-        &result,
-        Outcome::Replaced(format!("say_team \"{msg}\"")),
-    ))
+    Ok(!is_false(&result))
+}
+
+/// A player says something, in the chat of everybody or of the team.
+pub(crate) fn handle_chat(py: Python<'_>, client_id: i32, scope: ChatScope, message: &str) -> bool {
+    try_handle_chat(py, client_id, scope, message).unwrap_or_else(|e| {
+        log_exception(py, &e);
+        true
+    })
 }
 
 fn client_player(py: Python<'_>, client_id: i32) -> PyResult<Bound<'_, Player>> {
@@ -678,21 +620,6 @@ pub(crate) fn handle_round_start(py: Python<'_>, round: i32) {
     }
 }
 
-fn route_client_command(
-    py: Python<'_>,
-    player: &Bound<'_, Player>,
-    cmd: &str,
-) -> PyResult<Outcome> {
-    if let Some(msg) = chat_message(&RE_SAY, cmd) {
-        return handle_say(py, player, &msg);
-    }
-    if let Some(msg) = chat_message(&RE_SAY_TEAM, cmd) {
-        return handle_say_team(py, player, &msg);
-    }
-
-    Ok(Outcome::Unchanged)
-}
-
 fn client_command_outcome(py: Python<'_>, client_id: i32, cmd: &str) -> PyResult<Outcome> {
     let player = Bound::new(py, Player::from_client_id(client_id, None))?;
 
@@ -713,8 +640,7 @@ fn client_command_outcome(py: Python<'_>, client_id: i32, cmd: &str) -> PyResult
         .ok()
         .filter(|text| *text != cmd)
         .map(str::to_owned);
-    let outcome = route_client_command(py, &player, updated.as_deref().unwrap_or(cmd))?;
-    Ok(outcome.relative_to(updated, cmd))
+    Ok(Outcome::Unchanged.relative_to(updated, cmd))
 }
 
 #[cfg(test)]
@@ -740,10 +666,6 @@ pub(crate) fn handle_client_command(py: Python<'_>, client_id: i32, cmd: &str) -
 
 #[cfg(test)]
 mod handle_client_command_tests {
-
-    use std::sync::LazyLock;
-
-    use arc_swap::ArcSwapOption;
     use pyo3::exceptions::PyEnvironmentError;
     use pyo3::intern;
     use pyo3::types::PyBool;
@@ -752,19 +674,15 @@ mod handle_client_command_tests {
     use super::{handle_client_command, try_handle_client_command};
     use crate::engine::types::team_t;
     use crate::python::PythonReturnCodes::RET_STOP_EVENT;
-    use crate::python::channels::TeamChatChannel;
     use crate::python::commands::CommandPriorities;
     use crate::python::events::{
-        ChatEventDispatcher, ClientCommandDispatcher, EventDispatcher, EventDispatcherManager,
+        ClientCommandDispatcher, EventDispatcher, EventDispatcherManager,
         EventDispatcherManagerMethods, EventDispatcherMethods,
     };
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
-    use crate::python::pyshinqlx_test_support::{ReplacedGlobal, capturing_hook};
-    use crate::python::{
-        BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, EVENT_DISPATCHERS, FREE_CHAT_CHANNEL,
-        RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, pyshinqlx_test_support,
-    };
+    use crate::python::pyshinqlx_test_support::capturing_hook;
+    use crate::python::{EVENT_DISPATCHERS, pyshinqlx_test_support};
     use crate::test_prelude::*;
 
     #[rstest]
@@ -922,508 +840,6 @@ mod handle_client_command_tests {
                 value
                     .extract::<String>(py)
                     .is_ok_and(|str_value| str_value == "quit")
-            }));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_msg_send(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let channel = Bound::new(
-                py,
-                TeamChatChannel::py_new(
-                    py,
-                    "all",
-                    "chat",
-                    "print \"{}\n\"\n",
-                    py.None().bind(py),
-                    None,
-                ),
-            )
-            .expect("could not create TeamChatchannel in python");
-            let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
-
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                .expect("could not add chat dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "chat"))
-                .and_then(|chat_dispatcher| {
-                    chat_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to chat dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "say \"test with \"quotation marks\"\"");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == "say \"test with 'quotation marks'\"")
-            }),);
-            assert!(
-                capturing_hook
-                    .call_method1(
-                        intern!(py, "assert_called_with"),
-                        ("_", "test with 'quotation marks'", "_"),
-                    )
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_msg_that_caused_panic(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let channel = Bound::new(
-                py,
-                TeamChatChannel::py_new(
-                    py,
-                    "all",
-                    "chat",
-                    "print \"{}\n\"\n",
-                    py.None().bind(py),
-                    None,
-                ),
-            )
-            .expect("could not create TeamChatchannel in python");
-            let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
-
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                .expect("could not add chat dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "chat"))
-                .and_then(|chat_dispatcher| {
-                    chat_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to chat dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_client_command(py, 42, "say \"bob: долбоеб ты оказывается)\"\n");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == "say \"bob: долбоеб ты оказывается)\"")
-            }),);
-            assert!(
-                capturing_hook
-                    .call_method1(
-                        intern!(py, "assert_called_with"),
-                        ("_", "bob: долбоеб ты оказывается)", "_"),
-                    )
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_msg_with_no_chat_dispatcher(_pyshinqlx_setup: ()) {
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let channel = Bound::new(
-                py,
-                TeamChatChannel::py_new(
-                    py,
-                    "all",
-                    "chat",
-                    "print \"{}\n\"\n",
-                    py.None().bind(py),
-                    None,
-                ),
-            )
-            .expect("could not create TeamChatchannel in python");
-            let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
-
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "say \"hi @all\"");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_msg_with_no_chat_channel(_pyshinqlx_setup: ()) {
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, None);
-
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                .expect("could not add chat dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "say \"hi @all\"");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_msg_when_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let channel = Bound::new(
-                py,
-                TeamChatChannel::py_new(
-                    py,
-                    "all",
-                    "chat",
-                    "print \"{}\n\"\n",
-                    py.None().bind(py),
-                    None,
-                ),
-            )
-            .expect("could not create TeamChatchannel in python");
-            let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(channel.unbind()));
-
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                .expect("could not add chat dispatcher");
-            event_dispatcher
-                .get_item(intern!(py, "chat"))
-                .and_then(|chat_dispatcher| {
-                    chat_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &pyshinqlx_test_support::python_function_returning(
-                                py,
-                                &(RET_STOP_EVENT as i32),
-                            ),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to chat dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "say \"hi @all\"");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .bind(py)
-                    .cast::<PyBool>()
-                    .is_ok_and(|bool_value| !bool_value.is_true())
-            }));
-        });
-    }
-
-    #[rstest]
-    #[case(team_t::TEAM_FREE, "free", "free_chat", &FREE_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_RED, "red", "red_team_chat", &RED_TEAM_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_BLUE, "blue", "blue_team_chat", &BLUE_TEAM_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_SPECTATOR, "spectator", "spectator_chat", &SPECTATOR_CHAT_CHANNEL)]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_team_msg_send(
-        _pyshinqlx_setup: (),
-        #[case] team: team_t,
-        #[case] team_str: &str,
-        #[case] team_name: &str,
-        #[case] channel: &LazyLock<ArcSwapOption<Py<TeamChatChannel>>>,
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team.0, 0),
-        );
-        Python::attach(|py| {
-            let py_channel = Bound::new(
-                py,
-                TeamChatChannel::py_new(
-                    py,
-                    team_str,
-                    team_name,
-                    "print \"{}\n\"\n",
-                    py.None().bind(py),
-                    None,
-                ),
-            )
-            .expect("could not create TeamChatchannel in python");
-            channel.store(Some(py_channel.unbind().into()));
-
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                .expect("could not add chat dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "chat"))
-                .and_then(|chat_dispatcher| {
-                    chat_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to chat dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_client_command(py, 42, "say_team \"test with \"quotation marks\"\"");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == "say_team \"test with 'quotation marks'\"")
-            }));
-            assert!(
-                capturing_hook
-                    .call_method1(
-                        intern!(py, "assert_called_with"),
-                        ("_", "test with 'quotation marks'", "_"),
-                    )
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[case(team_t::TEAM_FREE, &FREE_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_RED, &RED_TEAM_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_BLUE, &BLUE_TEAM_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_SPECTATOR, &SPECTATOR_CHAT_CHANNEL)]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_team_msg_with_no_team_channel(
-        _pyshinqlx_setup: (),
-        #[case] team: team_t,
-        #[case] channel: &LazyLock<ArcSwapOption<Py<TeamChatChannel>>>,
-    ) {
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team.0, 0),
-        );
-        Python::attach(|py| {
-            channel.store(None);
-
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                .expect("could not add chat dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_client_command(py, 42, "say_team \"test with \"quotation marks\"\"");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[case(team_t::TEAM_FREE, "free", "free_chat", &FREE_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_RED, "red", "red_team_chat", &RED_TEAM_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_BLUE, "blue", "blue_team_chat", &BLUE_TEAM_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_SPECTATOR, "spectator", "spectator_chat", &SPECTATOR_CHAT_CHANNEL)]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_team_msg_with_no_chat_dispatcher(
-        _pyshinqlx_setup: (),
-        #[case] team: team_t,
-        #[case] team_str: &str,
-        #[case] team_name: &str,
-        #[case] channel: &LazyLock<ArcSwapOption<Py<TeamChatChannel>>>,
-    ) {
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team.0, 0),
-        );
-        Python::attach(|py| {
-            let py_channel = Bound::new(
-                py,
-                TeamChatChannel::py_new(
-                    py,
-                    team_str,
-                    team_name,
-                    "print \"{}\n\"\n",
-                    py.None().bind(py),
-                    None,
-                ),
-            )
-            .expect("could not create TeamChatchannel in python");
-            channel.store(Some(py_channel.unbind().into()));
-
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "say_team \"hi @all\"");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[case(team_t::TEAM_FREE, "free", "free_chat", &FREE_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_RED, "red", "red_team_chat", &RED_TEAM_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_BLUE, "blue", "blue_team_chat", &BLUE_TEAM_CHAT_CHANNEL)]
-    #[case(team_t::TEAM_SPECTATOR, "spectator", "spectator_chat", &SPECTATOR_CHAT_CHANNEL)]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_team_msg_when_dispatcher_returns_false(
-        _pyshinqlx_setup: (),
-        #[case] team: team_t,
-        #[case] team_str: &str,
-        #[case] team_name: &str,
-        #[case] channel: &LazyLock<ArcSwapOption<Py<TeamChatChannel>>>,
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team.0, 0),
-        );
-        Python::attach(|py| {
-            let py_channel = Bound::new(
-                py,
-                TeamChatChannel::py_new(
-                    py,
-                    team_str,
-                    team_name,
-                    "print \"{}\n\"\n",
-                    py.None().bind(py),
-                    None,
-                ),
-            )
-            .expect("could not create TeamChatchannel in python");
-            channel.store(Some(py_channel.unbind().into()));
-
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("This should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                .expect("could not add chat dispatcher");
-            event_dispatcher
-                .get_item(intern!(py, "chat"))
-                .and_then(|chat_dispatcher| {
-                    chat_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &pyshinqlx_test_support::python_function_returning(
-                                py,
-                                &(RET_STOP_EVENT as i32),
-                            ),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to chat dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "say_team \"hi @all\"");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .bind(py)
-                    .cast::<PyBool>()
-                    .is_ok_and(|bool_value| !bool_value.is_true())
             }));
         });
     }
@@ -1781,34 +1197,41 @@ mod handle_server_command_tests {
 #[cfg(test)]
 mod derived_event_handler_tests {
     use alloc::collections::BTreeMap;
+    use std::sync::LazyLock;
 
+    use arc_swap::ArcSwapOption;
     use pyo3::exceptions::PyEnvironmentError;
     use pyo3::intern;
     use pyo3::type_object::PyTypeInfo;
     use rstest::rstest;
 
     use super::{
-        handle_game_countdown, handle_map, handle_round_countdown, handle_round_start,
+        handle_chat, handle_game_countdown, handle_map, handle_round_countdown, handle_round_start,
         handle_team_switch_attempt, handle_userinfo_change, handle_vote, handle_vote_called,
-        handle_vote_ended, handle_vote_started, try_handle_game_countdown, try_handle_map,
-        try_handle_round_countdown, try_handle_round_start, try_handle_team_switch_attempt,
-        try_handle_userinfo_change, try_handle_vote, try_handle_vote_called, try_handle_vote_ended,
-        try_handle_vote_started,
+        handle_vote_ended, handle_vote_started, try_handle_chat, try_handle_game_countdown,
+        try_handle_map, try_handle_round_countdown, try_handle_round_start,
+        try_handle_team_switch_attempt, try_handle_userinfo_change, try_handle_vote,
+        try_handle_vote_called, try_handle_vote_ended, try_handle_vote_started,
     };
-    use crate::domain::game_events::{Team, TeamChoice, UserinfoDecision};
+    use crate::domain::game_events::{ChatScope, Team, TeamChoice, UserinfoDecision};
     use crate::engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, team_t};
-    use crate::python::EVENT_DISPATCHERS;
     use crate::python::PythonReturnCodes::RET_STOP_EVENT;
+    use crate::python::channels::TeamChatChannel;
     use crate::python::commands::CommandPriorities;
     use crate::python::events::{
-        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-        EventDispatcherMethods, GameCountdownDispatcher, MapDispatcher, RoundCountdownDispatcher,
-        RoundStartDispatcher, TeamSwitchAttemptDispatcher, UserinfoDispatcher,
-        VoteCalledDispatcher, VoteDispatcher, VoteEndedDispatcher, VoteStartedDispatcher,
+        ChatEventDispatcher, EventDispatcher, EventDispatcherManager,
+        EventDispatcherManagerMethods, EventDispatcherMethods, GameCountdownDispatcher,
+        MapDispatcher, RoundCountdownDispatcher, RoundStartDispatcher, TeamSwitchAttemptDispatcher,
+        UserinfoDispatcher, VoteCalledDispatcher, VoteDispatcher, VoteEndedDispatcher,
+        VoteStartedDispatcher,
     };
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
-    use crate::python::pyshinqlx_test_support::{self, capturing_hook};
+    use crate::python::pyshinqlx_test_support::{self, ReplacedGlobal, capturing_hook};
+    use crate::python::{
+        BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, EVENT_DISPATCHERS, FREE_CHAT_CHANNEL,
+        RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL,
+    };
     use crate::test_prelude::*;
 
     fn mocked_engine() -> impl Sized {
@@ -1874,6 +1297,120 @@ mod derived_event_handler_tests {
         pyshinqlx_test_support::python_function_returning(py, &(RET_STOP_EVENT as i32))
     }
 
+    #[rstest]
+    #[case(ChatScope::Everybody, team_t::TEAM_RED, "all", "chat", &CHAT_CHANNEL)]
+    #[case(ChatScope::Team, team_t::TEAM_FREE, "free", "free_chat", &FREE_CHAT_CHANNEL)]
+    #[case(ChatScope::Team, team_t::TEAM_RED, "red", "red_team_chat", &RED_TEAM_CHAT_CHANNEL)]
+    #[case(ChatScope::Team, team_t::TEAM_BLUE, "blue", "blue_team_chat", &BLUE_TEAM_CHAT_CHANNEL)]
+    #[case(
+        ChatScope::Team,
+        team_t::TEAM_SPECTATOR,
+        "spectator",
+        "spectator_chat",
+        &SPECTATOR_CHAT_CHANNEL
+    )]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_chat_message_reaches_the_hooks_with_the_channel_of_its_scope(
+        _pyshinqlx_setup: (),
+        #[case] scope: ChatScope,
+        #[case] team: team_t,
+        #[case] team_str: &str,
+        #[case] team_name: &str,
+        #[case] channel: &'static LazyLock<ArcSwapOption<Py<TeamChatChannel>>>,
+    ) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(64)
+                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                .with_entity(42, "Mocked Player", team.0, 0),
+        );
+        Python::attach(|py| {
+            let py_channel = Bound::new(
+                py,
+                TeamChatChannel::py_new(
+                    py,
+                    team_str,
+                    team_name,
+                    "print \"{}\n\"\n",
+                    py.None().bind(py),
+                    None,
+                ),
+            )
+            .expect("could not create TeamChatchannel in python");
+            let _channel = ReplacedGlobal::new(channel, Some(py_channel.unbind()));
+            let capturing = capturing_hook(py);
+            store_dispatcher::<ChatEventDispatcher>(py, "chat", Some(&hook_of(&capturing)));
+
+            assert!(try_handle_chat(py, 42, scope, "hello all").is_ok_and(|go| go));
+            assert_called_with(&capturing, ("_", "hello all", "_"));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_chat_message_a_hook_stops_is_dropped(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            let py_channel = Bound::new(
+                py,
+                TeamChatChannel::py_new(
+                    py,
+                    "all",
+                    "chat",
+                    "print \"{}\n\"\n",
+                    py.None().bind(py),
+                    None,
+                ),
+            )
+            .expect("could not create TeamChatchannel in python");
+            let _channel = ReplacedGlobal::new(&CHAT_CHANNEL, Some(py_channel.unbind()));
+            store_dispatcher::<ChatEventDispatcher>(py, "chat", Some(&stopping_hook(py)));
+
+            assert!(!handle_chat(py, 42, ChatScope::Everybody, "hello all"));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_chat_message_without_its_dispatcher_fails_and_goes_on(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            store_empty_dispatchers(py);
+
+            assert!(
+                try_handle_chat(py, 42, ChatScope::Everybody, "hello all")
+                    .is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py))
+            );
+            assert!(handle_chat(py, 42, ChatScope::Everybody, "hello all"));
+        });
+    }
+
+    #[rstest]
+    #[case(ChatScope::Everybody, &CHAT_CHANNEL)]
+    #[case(ChatScope::Team, &RED_TEAM_CHAT_CHANNEL)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_chat_message_without_its_channel_fails_and_goes_on(
+        _pyshinqlx_setup: (),
+        #[case] scope: ChatScope,
+        #[case] channel: &'static LazyLock<ArcSwapOption<Py<TeamChatChannel>>>,
+    ) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            let _channel = ReplacedGlobal::new(channel, None);
+            store_dispatcher::<ChatEventDispatcher>(py, "chat", None);
+
+            assert!(
+                try_handle_chat(py, 42, scope, "hello all")
+                    .is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py))
+            );
+            assert!(handle_chat(py, 42, scope, "hello all"));
+        });
+    }
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]

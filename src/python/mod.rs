@@ -106,7 +106,7 @@ pub(crate) use game_enums::{
     VoteState, Weapon,
 };
 pub(crate) use handlers::{
-    handle_catalog_ready, handle_client_command_outcome, handle_console_print_outcome,
+    handle_catalog_ready, handle_chat, handle_client_command_outcome, handle_console_print_outcome,
     handle_cvar_changed, handle_damage, handle_flag_status, handle_frame, handle_game_countdown,
     handle_item_pickup, handle_item_touch, handle_kamikaze_explode, handle_kamikaze_use,
     handle_map, handle_map_change_attempt, handle_medal, handle_new_game, handle_objective,
@@ -1511,7 +1511,7 @@ impl Drop for InitializedReset {
 
 #[cfg(feature = "demo-recording")]
 use crate::demo_capture::catalog::RecordingInfo;
-use crate::domain::game_events::{GameEvents, TeamChoice, UserinfoDecision};
+use crate::domain::game_events::{ChatScope, GameEvents, TeamChoice, UserinfoDecision};
 pub(crate) use crate::domain::scripting::PythonInitializationError;
 use crate::domain::scripting::Scripting;
 
@@ -1605,6 +1605,10 @@ impl GameEvents for PythonGameEvents {
 
     fn set_configstring<'a>(&self, index: u32, value: &'a str) -> Option<Cow<'a, str>> {
         dispatchers::set_configstring_dispatcher(index, value)
+    }
+
+    fn chat(&self, client_id: i32, scope: ChatScope, message: &str) -> bool {
+        dispatchers::chat_dispatcher(client_id, scope, message)
     }
 
     fn vote_called(&self, client_id: i32, vote: &str, args: &str) -> bool {
