@@ -11,8 +11,7 @@ pub(crate) fn pyshinqlx_mounted_workshop_items(py: Python<'_>) -> PyResult<Bound
     PyTuple::new(py, composition::workshop_mounts().mounted())
 }
 
-/// Mounts a workshop item that is installed, which restarts the file system of the engine. Fails without a command
-/// while all slots of the engine's table are taken, because the restart would not bring the item in either.
+/// Mounts a workshop item that is installed, which restarts the file system of the engine.
 #[pyfunction]
 #[pyo3(name = "mount_workshop_item", text_signature = "(item_id)")]
 pub(crate) fn pyshinqlx_mount_workshop_item(py: Python<'_>, item_id: u64) -> bool {

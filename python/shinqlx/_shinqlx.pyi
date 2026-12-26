@@ -2426,7 +2426,8 @@ def mounted_workshop_items() -> tuple[int, ...]:
 def mount_workshop_item(item_id: int) -> bool:
     """.. shinqlx-only::
 
-    Mounts a workshop item that is installed, which restarts the file system of the engine.
+    Mounts a workshop item that is installed, which restarts the file system of the engine. Fails without a command
+    while all slots of the engine's table are taken, because the restart would not bring the item in either.
 
     This runs ``steam_downloadugc`` for the item and reports whether it is in the table of the engine afterwards. It
     takes a fraction of a second for an installed item and nothing for one that is mounted already. An item that is not
