@@ -11,9 +11,9 @@ use pyo3::{IntoPyObjectExt, PyTraverseError, PyVisit, intern};
 use tap::{TapFallible, TapOptional};
 
 use super::{
-    BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, EVENT_DISPATCHERS,
-    FREE_CHAT_CHANNEL, RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, dispatcher_of, is_false,
-    late_init, log_debug, log_exception, set_map_subtitles,
+    BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, FREE_CHAT_CHANNEL,
+    RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, dispatcher_of, is_false, late_init, log_debug,
+    log_exception, set_map_subtitles,
 };
 use crate::domain::game_events::{ChatScope, Team, TeamChoice, UserinfoDecision};
 use crate::engine::types::MAX_CLIENTS;
@@ -4186,31 +4186,16 @@ fn try_handle_kamikaze_explode(
     client_id: i32,
     is_used_on_demand: bool,
 ) -> PyResult<Py<PyAny>> {
-    let player = Player::from_client_id(client_id, None);
+    dispatcher_of(py, EventName::KamikazeExplode).and_then(|kamikaze_explode_dispatcher| {
+        let player = Player::from_client_id(client_id, None);
 
-    let Some(kamikaze_explode_dispatcher) =
-        EVENT_DISPATCHERS
-            .load()
-            .as_ref()
-            .and_then(|event_dispatchers| {
-                event_dispatchers
-                    .bind(py)
-                    .get_item(intern!(py, "kamikaze_explode"))
-                    .ok()
-            })
-    else {
-        cold_path();
-        return Err(PyEnvironmentError::new_err(
-            "could not get access to kamikaze explode dispatcher",
-        ));
-    };
-
-    KamikazeExplodeDispatcherMethods::dispatch(
-        kamikaze_explode_dispatcher.cast()?,
-        &Bound::new(py, player)?,
-        is_used_on_demand,
-    )
-    .map(|value| value.unbind())
+        KamikazeExplodeDispatcherMethods::dispatch(
+            kamikaze_explode_dispatcher.cast()?,
+            &Bound::new(py, player)?,
+            is_used_on_demand,
+        )
+        .map(|value| value.unbind())
+    })
 }
 
 /// This will be called whenever a kamikaze explodes.
