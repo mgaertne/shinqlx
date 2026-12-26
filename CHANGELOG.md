@@ -45,6 +45,15 @@ Changes since 0.9.3.
   plugins being the first one at `Normal`, and derives the chat message from the `say` and `say_team` commands for the
   subscribers that are not Python. The hub adds about 19 ns to a frame and 28 ns to a client command
   (`cargo bench --features bench-support --bench shinqlx_plugin_benchmark`).
+* **The events that the game does not send itself are derived once, in the event hub.** Votes, team switches,
+  userinfo changes, the countdowns and rounds, the map and the end of a vote come out of the client commands, server
+  commands and configstrings in one place, and the Python plugins are one of the subscribers of these events. The
+  Python functions `handle_client_command`, `handle_server_command`, `handle_set_configstring` and `handle_new_game`
+  of `shinqlx` no longer derive them on their own: they still pass on the raw events (chat, `client_command`,
+  `server_command`, `set_configstring`, `new_game`), and everything else reaches the plugins only through the hub.
+  Derived events now follow after all the subscribers of the raw one, so a Rust plugin that changes a command is seen
+  by them too, and `map` comes before `new_game`, with `set_map_subtitles` after it. The Rust plugins get the same
+  events, among them `demo_finished` with the feature `demo-recording`.
 * **The CI publishes to PyPI with `uv publish`** instead of `maturin upload`, which maturin has deprecated. Files that
   are already on PyPI are still skipped (`--check-url`).
 * **PyPI and the GitHub release no longer wait for the macOS jobs.** GitHub often has no free macOS runner and cancels

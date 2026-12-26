@@ -1,13 +1,11 @@
 use alloc::borrow::Cow;
 use alloc::sync::Arc;
 use core::hint::cold_path;
-use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use core::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
 
 use arc_swap::ArcSwapOption;
-use itertools::Itertools;
-use log::warn;
-use pyo3::exceptions::{PyEnvironmentError, PyKeyError, PyValueError};
+use pyo3::exceptions::{PyEnvironmentError, PyValueError};
 use pyo3::types::{IntoPyDict, PyBool, PyDict, PyInt, PyString};
 use pyo3::{IntoPyObjectExt, PyTraverseError, PyVisit, intern};
 use regex_lite::{Regex, RegexBuilder};
@@ -15,11 +13,11 @@ use tap::{TapFallible, TapOptional};
 
 use super::{
     BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, EVENT_DISPATCHERS,
-    FREE_CHAT_CHANNEL, ParsedVariables, RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL,
-    event_dispatcher, is_false, is_vote_active, late_init, log_debug, log_exception,
-    set_map_subtitles,
+    FREE_CHAT_CHANNEL, RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, event_dispatcher, is_false,
+    late_init, log_debug, log_exception, set_map_subtitles,
 };
-use crate::engine::types::{CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING, MAX_CLIENTS};
+use crate::domain::game_events::{Team, TeamChoice, UserinfoDecision};
+use crate::engine::types::MAX_CLIENTS;
 use crate::python::commands::CommandInvokerMethods;
 use crate::python::events::{
     CatalogReadyDispatcherMethods, ChatEventDispatcherMethods, ClientCommandDispatcherMethods,
@@ -38,7 +36,6 @@ use crate::python::events::{
 use crate::python::events_enum::EventName;
 use crate::python::prelude::*;
 use crate::python::{AbstractChannel, MAX_MSG_LENGTH, RconDummyPlayer};
-use crate::{composition, python};
 
 fn try_handle_rcon(py: Python<'_>, cmd: &str) -> PyResult<Option<bool>> {
     COMMANDS.load().as_ref().map_or(Ok(None), |commands| {
@@ -207,34 +204,6 @@ static RE_SAY_TEAM: LazyLock<Regex> = LazyLock::new(|| {
         .build()
         .expect("the pattern of RE_SAY_TEAM is a valid regex")
 });
-static RE_CALLVOTE: LazyLock<Regex> = LazyLock::new(|| {
-    RegexBuilder::new(r#"^(?:cv|callvote) +(?P<cmd>[^ ]+)(?: "?(?P<args>.+?)"?)?$"#)
-        .case_insensitive(true)
-        .multi_line(true)
-        .build()
-        .expect("the pattern of RE_CALLVOTE is a valid regex")
-});
-static RE_VOTE: LazyLock<Regex> = LazyLock::new(|| {
-    RegexBuilder::new(r"^vote +(?P<arg>.)")
-        .case_insensitive(true)
-        .multi_line(true)
-        .build()
-        .expect("the pattern of RE_VOTE is a valid regex")
-});
-static RE_TEAM: LazyLock<Regex> = LazyLock::new(|| {
-    RegexBuilder::new(r"^team +(?P<arg>.)")
-        .case_insensitive(true)
-        .multi_line(true)
-        .build()
-        .expect("the pattern of RE_TEAM is a valid regex")
-});
-static RE_USERINFO: LazyLock<Regex> = LazyLock::new(|| {
-    RegexBuilder::new(r#"^userinfo "(?P<vars>.+)"$"#)
-        .multi_line(true)
-        .build()
-        .expect("the pattern of RE_USERINFO is a valid regex")
-});
-
 /// Extracts the message of a say or say_team command and makes it safe to be put in quotes again.
 fn chat_message(command_regex: &Regex, command: &str) -> Option<String> {
     command_regex.captures(command).and_then(|captures| {
@@ -383,20 +352,6 @@ mod outcome_tests {
     }
 }
 
-fn captured<'a>(command_regex: &Regex, group: &str, command: &'a str) -> Option<&'a str> {
-    command_regex
-        .captures(command)
-        .and_then(|captures| captures.name(group))
-        .map(|matched| matched.as_str())
-}
-
-fn callvote_parts(command: &str) -> Option<(&str, &str)> {
-    let captures = RE_CALLVOTE.captures(command)?;
-    let vote = captures.name("cmd")?.as_str();
-    let args = captures.name("args").map_or("", |matched| matched.as_str());
-    Some((vote, args))
-}
-
 fn handle_say(py: Python<'_>, player: &Bound<'_, Player>, msg: &str) -> PyResult<Outcome> {
     let result = event_dispatcher(
         py,
@@ -458,24 +413,26 @@ fn handle_say_team(py: Python<'_>, player: &Bound<'_, Player>, msg: &str) -> PyR
     ))
 }
 
-fn handle_callvote(
+fn client_player(py: Python<'_>, client_id: i32) -> PyResult<Bound<'_, Player>> {
+    Bound::new(py, Player::from_client_id(client_id, None))
+}
+
+fn team_name(team: Team) -> &'static str {
+    match team {
+        Team::Free => "free",
+        Team::Red => "red",
+        Team::Blue => "blue",
+        Team::Spectator => "spectator",
+    }
+}
+
+fn try_handle_vote_called(
     py: Python<'_>,
-    player: &Bound<'_, Player>,
+    client_id: i32,
     vote: &str,
     args: &str,
-) -> PyResult<Outcome> {
-    if is_vote_active() {
-        return Ok(Outcome::Unchanged);
-    }
-    event_dispatcher(
-        py,
-        intern!(py, EventName::VoteStarted.as_str()),
-        "could not get access to vote started dispatcher",
-    )
-    .and_then(|vote_started_dispatcher| {
-        VoteStartedDispatcherMethods::caller(vote_started_dispatcher.cast()?, player.as_any());
-        Ok(())
-    })?;
+) -> PyResult<bool> {
+    let player = client_player(py, client_id)?;
     let result = event_dispatcher(
         py,
         intern!(py, EventName::VoteCalled.as_str()),
@@ -484,45 +441,55 @@ fn handle_callvote(
     .and_then(|vote_called_dispatcher| {
         VoteCalledDispatcherMethods::dispatch(
             vote_called_dispatcher.cast()?,
-            player,
+            &player,
             vote,
             PyString::new(py, args).as_any(),
         )
     })?;
 
-    Ok(Outcome::blocked_or(&result, Outcome::Unchanged))
+    Ok(!is_false(&result))
 }
 
-fn handle_vote(py: Python<'_>, player: &Bound<'_, Player>, arg: &str) -> PyResult<Outcome> {
-    if !is_vote_active() || !["y", "Y", "1", "n", "N", "2"].contains(&arg) {
-        return Ok(Outcome::Unchanged);
-    }
-    let vote = ["y", "Y", "1"].contains(&arg);
+/// A player called a vote; `false` if the handlers of the event dropped the call.
+pub(crate) fn handle_vote_called(py: Python<'_>, client_id: i32, vote: &str, args: &str) -> bool {
+    try_handle_vote_called(py, client_id, vote, args).unwrap_or_else(|e| {
+        log_exception(py, &e);
+        true
+    })
+}
+
+fn try_handle_vote(py: Python<'_>, client_id: i32, yes: bool) -> PyResult<bool> {
+    let player = client_player(py, client_id)?;
     let result = event_dispatcher(
         py,
         intern!(py, EventName::Vote.as_str()),
         "could not get access to vote dispatcher",
     )
     .and_then(|vote_dispatcher| {
-        VoteDispatcherMethods::dispatch(vote_dispatcher.cast()?, player, vote)
+        VoteDispatcherMethods::dispatch(vote_dispatcher.cast()?, &player, yes)
     })?;
 
-    Ok(Outcome::blocked_or(&result, Outcome::Unchanged))
+    Ok(!is_false(&result))
 }
 
-fn handle_team_switch(py: Python<'_>, player: &Bound<'_, Player>, arg: &str) -> PyResult<Outcome> {
-    let current_team = player.get().get_team(py)?;
-    let arg = arg.to_ascii_lowercase();
-    if !["f", "r", "b", "s", "a"].contains(&arg.as_str()) || current_team.starts_with(&arg) {
-        return Ok(Outcome::Unchanged);
-    }
+/// A player voted; `false` if the handlers of the event dropped the vote.
+pub(crate) fn handle_vote(py: Python<'_>, client_id: i32, yes: bool) -> bool {
+    try_handle_vote(py, client_id, yes).unwrap_or_else(|e| {
+        log_exception(py, &e);
+        true
+    })
+}
 
-    let target_team = match arg.as_str() {
-        "f" => "free",
-        "r" => "red",
-        "b" => "blue",
-        "s" => "spectator",
-        _ => "any",
+fn try_handle_team_switch_attempt(
+    py: Python<'_>,
+    client_id: i32,
+    current: Team,
+    target: TeamChoice,
+) -> PyResult<bool> {
+    let player = client_player(py, client_id)?;
+    let target_team = match target {
+        TeamChoice::Team(team) => team_name(team),
+        TeamChoice::Any => "any",
     };
     let result = event_dispatcher(
         py,
@@ -532,31 +499,35 @@ fn handle_team_switch(py: Python<'_>, player: &Bound<'_, Player>, arg: &str) -> 
     .and_then(|team_switch_attempt_dispatcher| {
         TeamSwitchAttemptDispatcherMethods::dispatch(
             team_switch_attempt_dispatcher.cast()?,
-            player,
-            &current_team,
+            &player,
+            team_name(current),
             target_team,
         )
     })?;
 
-    Ok(Outcome::blocked_or(&result, Outcome::Unchanged))
+    Ok(!is_false(&result))
 }
 
-fn handle_userinfo(py: Python<'_>, player: &Bound<'_, Player>, vars: &str) -> PyResult<Outcome> {
-    let new_info = python::parse_variables(vars);
-    let old_info = python::parse_variables(&player.get().user_info);
+/// A player asked for another team; `false` if the handlers of the event keep the player in the
+/// team.
+pub(crate) fn handle_team_switch_attempt(
+    py: Python<'_>,
+    client_id: i32,
+    current: Team,
+    target: TeamChoice,
+) -> bool {
+    try_handle_team_switch_attempt(py, client_id, current, target).unwrap_or_else(|e| {
+        log_exception(py, &e);
+        true
+    })
+}
 
-    let changed = new_info
-        .iter()
-        .filter(|(key, new_value)| {
-            let opt_old_value = old_info.get(key);
-            opt_old_value.is_none()
-                || opt_old_value.is_some_and(|old_value| old_value != *new_value)
-        })
-        .collect::<Vec<_>>();
-
-    if changed.is_empty() {
-        return Ok(Outcome::Unchanged);
-    }
+fn try_handle_userinfo_change(
+    py: Python<'_>,
+    client_id: i32,
+    changed: &[(String, String)],
+) -> PyResult<UserinfoDecision> {
+    let player = client_player(py, client_id)?;
     let result = event_dispatcher(
         py,
         intern!(py, EventName::Userinfo.as_str()),
@@ -565,27 +536,146 @@ fn handle_userinfo(py: Python<'_>, player: &Bound<'_, Player>, vars: &str) -> Py
     .and_then(|userinfo_dispatcher| {
         UserinfoDispatcherMethods::dispatch(
             userinfo_dispatcher.cast()?,
-            player,
-            &changed.into_py_dict(py)?,
+            &player,
+            &changed
+                .iter()
+                .map(|(key, value)| (key, value))
+                .into_py_dict(py)?,
         )
     })?;
 
     if is_false(&result) {
-        return Ok(Outcome::Blocked);
+        return Ok(UserinfoDecision::Drop);
     }
-    let Ok(changed_values) = result.cast::<PyDict>() else {
-        return Ok(Outcome::Unchanged);
-    };
+    Ok(result
+        .cast::<PyDict>()
+        .map_or(UserinfoDecision::Keep, |values| {
+            UserinfoDecision::Update(
+                values
+                    .iter()
+                    .map(|(key, value)| (key.to_string(), value.to_string()))
+                    .collect(),
+            )
+        }))
+}
 
-    let updated_info = new_info.into_py_dict(py)?;
-    updated_info.update(changed_values.as_mapping())?;
-    let formatted_key_values = updated_info
-        .iter()
-        .map(|(key, value)| format!(r"\{key}\{value}"))
-        .join("");
-    Ok(Outcome::Replaced(format!(
-        r#"userinfo "{formatted_key_values}""#
-    )))
+/// The userinfo of a player changes; the handlers of the event may drop the change or change the
+/// values.
+pub(crate) fn handle_userinfo_change(
+    py: Python<'_>,
+    client_id: i32,
+    changed: &[(String, String)],
+) -> UserinfoDecision {
+    try_handle_userinfo_change(py, client_id, changed).unwrap_or_else(|e| {
+        log_exception(py, &e);
+        UserinfoDecision::Keep
+    })
+}
+
+fn try_handle_vote_started(
+    py: Python<'_>,
+    caller: Option<i32>,
+    vote: &str,
+    args: &str,
+) -> PyResult<()> {
+    let vote_started_dispatcher = event_dispatcher(
+        py,
+        intern!(py, EventName::VoteStarted.as_str()),
+        "could not get access to vote started dispatcher",
+    )?;
+    if let Some(client_id) = caller {
+        let player = client_player(py, client_id)?;
+        VoteStartedDispatcherMethods::caller(vote_started_dispatcher.cast()?, player.as_any());
+    }
+    VoteStartedDispatcherMethods::dispatch(
+        vote_started_dispatcher.cast()?,
+        vote,
+        PyString::new(py, args).as_any(),
+    )?;
+    Ok(())
+}
+
+/// A vote started.
+pub(crate) fn handle_vote_started(py: Python<'_>, caller: Option<i32>, vote: &str, args: &str) {
+    if let Err(e) = try_handle_vote_started(py, caller, vote, args) {
+        log_exception(py, &e);
+    }
+}
+
+fn try_handle_vote_ended(py: Python<'_>, passed: bool) -> PyResult<()> {
+    event_dispatcher(
+        py,
+        intern!(py, EventName::VoteEnded.as_str()),
+        "could not get access to vote ended dispatcher",
+    )
+    .and_then(|vote_ended_dispatcher| {
+        VoteEndedDispatcherMethods::dispatch(vote_ended_dispatcher.cast()?, passed)
+    })?;
+    Ok(())
+}
+
+/// The running vote ended.
+pub(crate) fn handle_vote_ended(py: Python<'_>, passed: bool) {
+    if let Err(e) = try_handle_vote_ended(py, passed) {
+        log_exception(py, &e);
+    }
+}
+
+fn try_handle_game_countdown(py: Python<'_>) -> PyResult<()> {
+    event_dispatcher(
+        py,
+        intern!(py, EventName::GameCountdown.as_str()),
+        "could not get access to game countdown dispatcher",
+    )
+    .and_then(|game_countdown_dispatcher| {
+        GameCountdownDispatcherMethods::dispatch(game_countdown_dispatcher.cast()?)
+    })?;
+    Ok(())
+}
+
+/// The countdown before the game starts.
+pub(crate) fn handle_game_countdown(py: Python<'_>) {
+    if let Err(e) = try_handle_game_countdown(py) {
+        log_exception(py, &e);
+    }
+}
+
+fn try_handle_round_countdown(py: Python<'_>, round: i32) -> PyResult<()> {
+    event_dispatcher(
+        py,
+        intern!(py, EventName::RoundCountdown.as_str()),
+        "could not get access to round countdown dispatcher",
+    )
+    .and_then(|round_dispatcher| {
+        RoundCountdownDispatcherMethods::dispatch(round_dispatcher.cast()?, round)
+    })?;
+    Ok(())
+}
+
+/// The countdown before a round starts.
+pub(crate) fn handle_round_countdown(py: Python<'_>, round: i32) {
+    if let Err(e) = try_handle_round_countdown(py, round) {
+        log_exception(py, &e);
+    }
+}
+
+fn try_handle_round_start(py: Python<'_>, round: i32) -> PyResult<()> {
+    event_dispatcher(
+        py,
+        intern!(py, EventName::RoundStart.as_str()),
+        "could not get access to round start dispatcher",
+    )
+    .and_then(|round_dispatcher| {
+        RoundStartDispatcherMethods::dispatch(round_dispatcher.cast()?, round)
+    })?;
+    Ok(())
+}
+
+/// A round starts.
+pub(crate) fn handle_round_start(py: Python<'_>, round: i32) {
+    if let Err(e) = try_handle_round_start(py, round) {
+        log_exception(py, &e);
+    }
 }
 
 fn route_client_command(
@@ -598,18 +688,6 @@ fn route_client_command(
     }
     if let Some(msg) = chat_message(&RE_SAY_TEAM, cmd) {
         return handle_say_team(py, player, &msg);
-    }
-    if let Some((vote, args)) = callvote_parts(cmd) {
-        return handle_callvote(py, player, vote, args);
-    }
-    if let Some(arg) = captured(&RE_VOTE, "arg", cmd) {
-        return handle_vote(py, player, arg);
-    }
-    if let Some(arg) = captured(&RE_TEAM, "arg", cmd) {
-        return handle_team_switch(py, player, arg);
-    }
-    if let Some(vars) = captured(&RE_USERINFO, "vars", cmd) {
-        return handle_userinfo(py, player, vars);
     }
 
     Ok(Outcome::Unchanged)
@@ -666,27 +744,26 @@ mod handle_client_command_tests {
     use std::sync::LazyLock;
 
     use arc_swap::ArcSwapOption;
-    use pyo3::exceptions::{PyAssertionError, PyEnvironmentError};
+    use pyo3::exceptions::PyEnvironmentError;
     use pyo3::intern;
-    use pyo3::types::{IntoPyDict, PyBool};
+    use pyo3::types::PyBool;
     use rstest::rstest;
 
     use super::{handle_client_command, try_handle_client_command};
-    use crate::engine::types::{CS_VOTE_STRING, team_t};
+    use crate::engine::types::team_t;
     use crate::python::PythonReturnCodes::RET_STOP_EVENT;
     use crate::python::channels::TeamChatChannel;
     use crate::python::commands::CommandPriorities;
     use crate::python::events::{
         ChatEventDispatcher, ClientCommandDispatcher, EventDispatcher, EventDispatcherManager,
-        EventDispatcherManagerMethods, EventDispatcherMethods, TeamSwitchAttemptDispatcher,
-        UserinfoDispatcher, VoteCalledDispatcher, VoteDispatcher, VoteStartedDispatcher,
+        EventDispatcherManagerMethods, EventDispatcherMethods,
     };
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
     use crate::python::pyshinqlx_test_support::{ReplacedGlobal, capturing_hook};
     use crate::python::{
         BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, EVENT_DISPATCHERS, FREE_CHAT_CHANNEL,
-        RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, Teams, pyshinqlx_test_support,
+        RED_TEAM_CHAT_CHANNEL, SPECTATOR_CHAT_CHANNEL, pyshinqlx_test_support,
     };
     use crate::test_prelude::*;
 
@@ -1354,1050 +1431,6 @@ mod handle_client_command_tests {
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn try_handle_client_command_for_callvote(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        let _configstrings =
-            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
-                .expect("could not add vote_called dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                .expect("could not add vote_started dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "vote_called"))
-                .and_then(|vote_called_dispatcher| {
-                    vote_called_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote_called dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "callvote map \"thunderstruck\"");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == "callvote map \"thunderstruck\"")
-            }),);
-            assert!(
-                capturing_hook
-                    .call_method1(
-                        intern!(py, "assert_called_with"),
-                        ("_", "map", "thunderstruck")
-                    )
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_callvote_when_vote_is_already_running(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "allready"),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
-                .expect("could not add vote_called dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                .expect("could not add vote_started dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "vote_called"))
-                .and_then(|vote_called_dispatcher| {
-                    vote_called_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote_called dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "callvote map \"thunderstruck\"");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == "callvote map \"thunderstruck\"")
-            }),);
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), ("_", "_", "_"))
-                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_callvote_with_no_vote_called_dispatcher(_pyshinqlx_setup: ()) {
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        let _configstrings =
-            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                .expect("could not add vote_started dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "cv restart");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_callvote_with_no_vote_started_dispatcher(
-        _pyshinqlx_setup: (),
-    ) {
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        let _configstrings =
-            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
-                .expect("could not add vote_called dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "cv restart");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_callvote_when_dispatcher_returns_false(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        let _configstrings =
-            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
-                .expect("could not add vote_called dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                .expect("could not add vote_started dispatcher");
-            event_dispatcher
-                .get_item(intern!(py, "vote_called"))
-                .and_then(|vote_called_dispatcher| {
-                    vote_called_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &pyshinqlx_test_support::python_function_returning(
-                                py,
-                                &(RET_STOP_EVENT as i32),
-                            ),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote_called dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "callvote map \"thunderstruck\"");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .bind(py)
-                    .cast::<PyBool>()
-                    .is_ok_and(|bool_value| !bool_value.is_true())
-            }));
-        });
-    }
-
-    #[rstest]
-    #[case("y", true)]
-    #[case("Y", true)]
-    #[case("1", true)]
-    #[case("n", false)]
-    #[case("N", false)]
-    #[case("2", false)]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_vote_command(
-        _pyshinqlx_setup: (),
-        #[case] vote_arg: &str,
-        #[case] vote: bool,
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteDispatcher>())
-                .expect("could not add vote dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "vote"))
-                .and_then(|vote_dispatcher| {
-                    vote_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let client_command = format!("vote {vote_arg}");
-            let result = try_handle_client_command(py, 42, &client_command);
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == client_command)
-            }),);
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), ("_", vote,))
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_vote_command_for_unhandled_vote(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteDispatcher>())
-                .expect("could not add vote dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "vote"))
-                .and_then(|vote_dispatcher| {
-                    vote_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "vote 3");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == "vote 3")
-            }),);
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
-                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-            );
-        });
-    }
-
-    #[rstest]
-    #[case("y")]
-    #[case("Y")]
-    #[case("1")]
-    #[case("n")]
-    #[case("N")]
-    #[case("2")]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_vote_command_when_no_vote_running(
-        _pyshinqlx_setup: (),
-        #[case] vote_arg: &str,
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        let _configstrings =
-            replace_configstrings(MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, ""));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not hapopen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteDispatcher>())
-                .expect("could not add vote dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "vote"))
-                .and_then(|vote_dispatcher| {
-                    vote_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let client_command = format!("vote {vote_arg}");
-            let result = try_handle_client_command(py, 42, &client_command);
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == client_command)
-            }),);
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
-                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_vote_command_with_no_vote_dispatcher(_pyshinqlx_setup: ()) {
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "vote 1");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[case("y")]
-    #[case("Y")]
-    #[case("1")]
-    #[case("n")]
-    #[case("N")]
-    #[case("2")]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_vote_command_when_dispatcher_returns_false(
-        _pyshinqlx_setup: (),
-        #[case] vote_arg: &str,
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteDispatcher>())
-                .expect("could not add vote dispatcher");
-            event_dispatcher
-                .get_item(intern!(py, "vote"))
-                .and_then(|vote_dispatcher| {
-                    vote_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &pyshinqlx_test_support::python_function_returning(
-                                py,
-                                &(RET_STOP_EVENT as i32),
-                            ),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let client_command = format!("vote {vote_arg}");
-            let result = try_handle_client_command(py, 42, &client_command);
-            assert!(result.is_ok_and(|value| {
-                value
-                    .bind(py)
-                    .cast::<PyBool>()
-                    .is_ok_and(|bool_value| !bool_value.is_true())
-            }));
-        });
-    }
-
-    #[rstest]
-    #[case("f", "free", team_t::TEAM_SPECTATOR)]
-    #[case("r", "red", team_t::TEAM_SPECTATOR)]
-    #[case("b", "blue", team_t::TEAM_SPECTATOR)]
-    #[case("s", "spectator", team_t::TEAM_RED)]
-    #[case("a", "any", team_t::TEAM_SPECTATOR)]
-    #[case("F", "free", team_t::TEAM_SPECTATOR)]
-    #[case("R", "red", team_t::TEAM_SPECTATOR)]
-    #[case("B", "blue", team_t::TEAM_SPECTATOR)]
-    #[case("S", "spectator", team_t::TEAM_RED)]
-    #[case("A", "any", team_t::TEAM_SPECTATOR)]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_team_switch_command(
-        _pyshinqlx_setup: (),
-        #[case] team_char: &str,
-        #[case] team_str: &str,
-        #[case] player_team: team_t,
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", player_team.0, 0),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                .expect("could not add team_switch_attempt dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "team_switch_attempt"))
-                .and_then(|team_switch_attempt_dispatcher| {
-                    team_switch_attempt_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to team_switch_attempt dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let client_command = format!("team {team_char}");
-            let result = try_handle_client_command(py, 42, &client_command);
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == client_command)
-            }),);
-            let current_team = Teams::from(player_team).to_string();
-            assert!(
-                capturing_hook
-                    .call_method1(
-                        intern!(py, "assert_called_with"),
-                        ("_", current_team, team_str)
-                    )
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_team_switch_for_unhandled_team(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                .expect("could not add team_switch_attempt dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "team_switch_attempt"))
-                .and_then(|team_switch_attempt_dispatcher| {
-                    team_switch_attempt_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to team_switch_attempt dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "team c");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == "team c")
-            }),);
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
-                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-            );
-        });
-    }
-
-    #[rstest]
-    #[case("f", team_t::TEAM_FREE)]
-    #[case("s", team_t::TEAM_SPECTATOR)]
-    #[case("r", team_t::TEAM_RED)]
-    #[case("b", team_t::TEAM_BLUE)]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_team_switch_when_player_already_on_target_team(
-        _pyshinqlx_setup: (),
-        #[case] team_char: &str,
-        #[case] player_team: team_t,
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", player_team.0, 0),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                .expect("could not add team_switch_attempt dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "team_switch_attempt"))
-                .and_then(|team_switch_attempt_dispatcher| {
-                    team_switch_attempt_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to team_switch_attempt dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let client_command = format!("team {team_char}");
-            let result = try_handle_client_command(py, 42, &client_command);
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == client_command)
-            }),);
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), ("_", "_", "_",))
-                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_team_switch_attempt_command_with_no_dispatcher(
-        _pyshinqlx_setup: (),
-    ) {
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_client_command(py, 42, "team a");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[case("f", team_t::TEAM_SPECTATOR)]
-    #[case("r", team_t::TEAM_SPECTATOR)]
-    #[case("b", team_t::TEAM_SPECTATOR)]
-    #[case("s", team_t::TEAM_RED)]
-    #[case("a", team_t::TEAM_SPECTATOR)]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_team_switch_attempt_command_when_dispatcher_returns_false(
-        _pyshinqlx_setup: (),
-        #[case] team_char: &str,
-        #[case] player_team: team_t,
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
-                .with_entity(42, "Mocked Player", player_team.0, 0),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<TeamSwitchAttemptDispatcher>())
-                .expect("could not add team_switch_attempt dispatcher");
-            event_dispatcher
-                .get_item(intern!(py, "team_switch_attempt"))
-                .and_then(|team_switch_attempt_dispatcher| {
-                    team_switch_attempt_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &pyshinqlx_test_support::python_function_returning(
-                                py,
-                                &(RET_STOP_EVENT as i32),
-                            ),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to team_switch_attempt dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let client_command = format!("team {team_char}");
-            let result = try_handle_client_command(py, 42, &client_command);
-            assert!(result.is_ok_and(|value| {
-                value
-                    .bind(py)
-                    .cast::<PyBool>()
-                    .is_ok_and(|bool_value| !bool_value.is_true())
-            }));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_userinfo_change_when_nothing_changed(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(
-                    42,
-                    crate::domain::players::CLIENT_ACTIVE,
-                    r"\name\Mocked Player\sex\male",
-                    1234,
-                )
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
-                .expect("could not add userinfo dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "userinfo"))
-                .and_then(|userinfo_dispatcher| {
-                    userinfo_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to userinfo dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_client_command(py, 42, r#"userinfo "\name\Mocked Player\sex\male""#);
-            assert!(result.is_ok_and(|value| {
-                value.extract::<String>(py).is_ok_and(|str_value| {
-                    str_value == r#"userinfo "\name\Mocked Player\sex\male""#
-                })
-            }),);
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), ("_", "_",))
-                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_userinfo_change_with_changes(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(
-                    42,
-                    crate::domain::players::CLIENT_ACTIVE,
-                    r"\name\Mocked Player\sex\male",
-                    1234,
-                )
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
-                .expect("could not add userinfo dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "userinfo"))
-                .and_then(|userinfo_dispatcher| {
-                    userinfo_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to userinfo dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_client_command(py, 42, r#"userinfo "\name\Mocked Player\sex\female""#);
-            assert!(result.is_ok_and(|value| {
-                value.extract::<String>(py).is_ok_and(|str_value| {
-                    str_value == r#"userinfo "\name\Mocked Player\sex\female""#
-                })
-            }),);
-            assert!(
-                capturing_hook
-                    .call_method1(
-                        intern!(py, "assert_called_with"),
-                        (
-                            "_",
-                            [("sex", "female"),]
-                                .into_py_dict(py)
-                                .expect("this shouöld not happen"),
-                        )
-                    )
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_userinfo_change_with_no_event_dispatcher(
-        _pyshinqlx_setup: (),
-    ) {
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(
-                    42,
-                    crate::domain::players::CLIENT_ACTIVE,
-                    r"\name\Mocked Player\sex\male",
-                    1234,
-                )
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_client_command(py, 42, r#"userinfo "\name\Mocked Player\sex\female""#);
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_userinfo_change_with_dispatcher_returns_false(
-        _pyshinqlx_setup: (),
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(
-                    42,
-                    crate::domain::players::CLIENT_ACTIVE,
-                    r"\name\Mocked Player\sex\male",
-                    1234,
-                )
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
-                .expect("could not add userinfo dispatcher");
-            event_dispatcher
-                .get_item(intern!(py, "userinfo"))
-                .and_then(|userinfo_dispatcher| {
-                    userinfo_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &pyshinqlx_test_support::python_function_returning(
-                                py,
-                                &(RET_STOP_EVENT as i32),
-                            ),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to userinfo dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_client_command(py, 42, r#"userinfo "\name\Mocked Player\sex\female""#);
-            assert!(result.is_ok_and(|value| {
-                value
-                    .bind(py)
-                    .cast::<PyBool>()
-                    .is_ok_and(|bool_value| !bool_value.is_true())
-            }));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_client_command_for_userinfo_change_with_dispatcher_returns_other_userinfo(
-        _pyshinqlx_setup: (),
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _players = replace_players(
-            MemoryPlayers::default()
-                .with_max_clients(64)
-                .with_client(
-                    42,
-                    crate::domain::players::CLIENT_ACTIVE,
-                    r"\name\Mocked Player\sex\male",
-                    1234,
-                )
-                .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ClientCommandDispatcher>())
-                .expect("could not add client_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<UserinfoDispatcher>())
-                .expect("could not add userinfo dispatcher");
-            let returning_other_userinfo_module = PyModule::from_code(
-                py,
-                cr#"
-def returning_other_userinfo_hook(*args, **kwargs):
-    return {"name": "Changed Player", "sex": "male", "country": "GB"}
-                "#,
-                c"",
-                c"",
-            )
-            .expect("could not create returning other userinfo module");
-            event_dispatcher
-                .get_item(intern!(py, "userinfo"))
-                .and_then(|userinfo_dispatcher| {
-                    userinfo_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &returning_other_userinfo_module
-                                .getattr(intern!(py, "returning_other_userinfo_hook"))
-                                .expect("could not get hook from capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to userinfo dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_client_command(py, 42, r#"userinfo "\name\Mocked Player\sex\female""#);
-            assert!(result.is_ok_and(|value| {
-                value.extract::<String>(py).is_ok_and(|str_value| {
-                    str_value == r#"userinfo "\name\Changed Player\sex\male\country\GB""#
-                })
-            }),);
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
     fn handle_client_command_with_no_event_dispatchers(_pyshinqlx_setup: ()) {
         let _players = replace_players(
             MemoryPlayers::default()
@@ -2422,13 +1455,6 @@ def returning_other_userinfo_hook(*args, **kwargs):
         });
     }
 }
-
-static RE_VOTE_ENDED: LazyLock<Regex> = LazyLock::new(|| {
-    RegexBuilder::new(r#"^print "Vote (?P<result>passed|failed)\.\n"$"#)
-        .multi_line(true)
-        .build()
-        .expect("the pattern of RE_VOTE_ENDED is a valid regex")
-});
 
 fn server_command_outcome(py: Python<'_>, client_id: i32, cmd: &str) -> PyResult<Outcome> {
     let server_command_dispatcher = EVENT_DISPATCHERS
@@ -2479,24 +1505,7 @@ fn server_command_outcome(py: Python<'_>, client_id: i32, cmd: &str) -> PyResult
         .and_then(|return_value| return_value.extract::<&str>().ok())
         .filter(|text| *text != cmd)
         .map(str::to_owned);
-    let outcome = match RE_VOTE_ENDED.captures(updated.as_deref().unwrap_or(cmd)) {
-        None => Outcome::Unchanged,
-        Some(captures) => {
-            event_dispatcher(
-                py,
-                intern!(py, EventName::VoteEnded.as_str()),
-                "could not get access to vote ended dispatcher",
-            )
-            .and_then(|vote_ended_dispatcher| {
-                let vote_passed = captures
-                    .name("result")
-                    .is_some_and(|value| value.as_str() == "passed");
-                VoteEndedDispatcherMethods::dispatch(vote_ended_dispatcher.cast()?, vote_passed)
-            })?;
-            Outcome::Unchanged
-        }
-    };
-    Ok(outcome.relative_to(updated, cmd))
+    Ok(Outcome::Unchanged.relative_to(updated, cmd))
 }
 
 #[cfg(test)]
@@ -2533,12 +1542,12 @@ mod handle_server_command_tests {
     use rstest::rstest;
 
     use super::{handle_server_command, try_handle_server_command};
-    use crate::engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, team_t};
+    use crate::engine::types::team_t;
     use crate::python::PythonReturnCodes::RET_STOP_EVENT;
     use crate::python::commands::CommandPriorities;
     use crate::python::events::{
         EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-        EventDispatcherMethods, ServerCommandDispatcher, VoteEndedDispatcher,
+        EventDispatcherMethods, ServerCommandDispatcher,
     };
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
@@ -2756,133 +1765,6 @@ mod handle_server_command_tests {
     #[rstest]
     #[cfg_attr(miri, ignore)]
     #[serial]
-    fn handle_server_command_indicating_vote_passed(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default()
-                .with(CS_VOTE_STRING as u16, "map thunderstruck")
-                .with(CS_VOTE_YES as u16, "42")
-                .with(CS_VOTE_NO as u16, "1"),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ServerCommandDispatcher>())
-                .expect("could not add server_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteEndedDispatcher>())
-                .expect("could not add vote_ended dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "vote_ended"))
-                .and_then(|vote_ended_dispatcher| {
-                    vote_ended_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote_ended dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_server_command(py, -1, "print \"Vote passed.\n\"");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>()
-                    .is_ok_and(|str_value| str_value == "print \"Vote passed.\n\"")
-            }));
-            assert!(
-                capturing_hook
-                    .call_method1(
-                        intern!(py, "assert_called_with"),
-                        ((42, 1), "map", "thunderstruck", true,)
-                    )
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn handle_server_command_indicating_vote_failed(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default()
-                .with(CS_VOTE_STRING as u16, "map thunderstruck")
-                .with(CS_VOTE_YES as u16, "1")
-                .with(CS_VOTE_NO as u16, "42"),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ServerCommandDispatcher>())
-                .expect("could not add server_command dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteEndedDispatcher>())
-                .expect("could not add vote_ended dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "vote_ended"))
-                .and_then(|vote_ended_dispatcher| {
-                    vote_ended_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote_ended dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_server_command(py, -1, "print \"Vote failed.\n\"");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>()
-                    .is_ok_and(|str_value| str_value == "print \"Vote failed.\n\"")
-            }));
-            assert!(
-                capturing_hook
-                    .call_method1(
-                        intern!(py, "assert_called_with"),
-                        ((1, 42), "map", "thunderstruck", false,)
-                    )
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn handle_server_command_for_vote_ended_with_no_dispatcher(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<ServerCommandDispatcher>())
-                .expect("could not add server_command dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_server_command(py, -1, "print \"Vote passed.\n\"");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
     fn handle_server_command_with_no_event_dispatchers(_pyshinqlx_setup: ()) {
         EVENT_DISPATCHERS.store(None);
         Python::attach(|py| {
@@ -2892,6 +1774,480 @@ mod handle_server_command_tests {
                     .cast_bound::<PyBool>(py)
                     .is_ok_and(|value| value.is_true())
             );
+        });
+    }
+}
+
+#[cfg(test)]
+mod derived_event_handler_tests {
+    use alloc::collections::BTreeMap;
+
+    use pyo3::exceptions::PyEnvironmentError;
+    use pyo3::intern;
+    use pyo3::type_object::PyTypeInfo;
+    use rstest::rstest;
+
+    use super::{
+        handle_game_countdown, handle_map, handle_round_countdown, handle_round_start,
+        handle_team_switch_attempt, handle_userinfo_change, handle_vote, handle_vote_called,
+        handle_vote_ended, handle_vote_started, try_handle_game_countdown, try_handle_map,
+        try_handle_round_countdown, try_handle_round_start, try_handle_team_switch_attempt,
+        try_handle_userinfo_change, try_handle_vote, try_handle_vote_called, try_handle_vote_ended,
+        try_handle_vote_started,
+    };
+    use crate::domain::game_events::{Team, TeamChoice, UserinfoDecision};
+    use crate::engine::types::{CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_YES, team_t};
+    use crate::python::EVENT_DISPATCHERS;
+    use crate::python::PythonReturnCodes::RET_STOP_EVENT;
+    use crate::python::commands::CommandPriorities;
+    use crate::python::events::{
+        EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
+        EventDispatcherMethods, GameCountdownDispatcher, MapDispatcher, RoundCountdownDispatcher,
+        RoundStartDispatcher, TeamSwitchAttemptDispatcher, UserinfoDispatcher,
+        VoteCalledDispatcher, VoteDispatcher, VoteEndedDispatcher, VoteStartedDispatcher,
+    };
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+    use crate::python::pyshinqlx_test_support::{self, capturing_hook};
+    use crate::test_prelude::*;
+
+    fn mocked_engine() -> impl Sized {
+        (
+            replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1")),
+            replace_players(
+                MemoryPlayers::default()
+                    .with_max_clients(64)
+                    .with_client(42, crate::domain::players::CLIENT_ACTIVE, "asdf", 1234)
+                    .with_entity(42, "Mocked Player", team_t::TEAM_RED.0, 0),
+            ),
+        )
+    }
+
+    fn store_dispatcher<D: PyTypeInfo>(
+        py: Python<'_>,
+        event: &str,
+        hook: Option<&Bound<'_, PyAny>>,
+    ) {
+        let manager =
+            Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+        manager
+            .add_dispatcher(&py.get_type::<D>())
+            .expect("could not add dispatcher");
+        if let Some(hook) = hook {
+            manager
+                .get_item(event)
+                .and_then(|dispatcher| {
+                    dispatcher
+                        .cast::<EventDispatcher>()
+                        .expect("this should not happen")
+                        .add_hook("asdf", hook, CommandPriorities::PRI_NORMAL as i32)
+                })
+                .expect("could not add hook to dispatcher");
+        }
+        EVENT_DISPATCHERS.store(Some(manager.unbind().into()));
+    }
+
+    fn store_empty_dispatchers(py: Python<'_>) {
+        let manager =
+            Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+        EVENT_DISPATCHERS.store(Some(manager.unbind().into()));
+    }
+
+    fn hook_of<'py>(capturing: &Bound<'py, PyModule>) -> Bound<'py, PyAny> {
+        capturing
+            .getattr(intern!(capturing.py(), "hook"))
+            .expect("could not get hook from capturing hook")
+    }
+
+    fn assert_called_with<'py>(
+        capturing: &Bound<'py, PyModule>,
+        args: impl pyo3::call::PyCallArgs<'py>,
+    ) {
+        assert!(
+            capturing
+                .call_method1(intern!(capturing.py(), "assert_called_with"), args)
+                .is_ok()
+        );
+    }
+
+    fn stopping_hook(py: Python<'_>) -> Bound<'_, PyAny> {
+        pyshinqlx_test_support::python_function_returning(py, &(RET_STOP_EVENT as i32))
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_vote_call_reaches_the_hooks_and_goes_on(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            let capturing = capturing_hook(py);
+            store_dispatcher::<VoteCalledDispatcher>(py, "vote_called", Some(&hook_of(&capturing)));
+
+            assert!(try_handle_vote_called(py, 42, "map", "thunderstruck").is_ok_and(|go| go));
+            assert_called_with(&capturing, ("_", "map", "thunderstruck"));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_vote_call_a_hook_stops_is_dropped(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            store_dispatcher::<VoteCalledDispatcher>(py, "vote_called", Some(&stopping_hook(py)));
+
+            assert!(!handle_vote_called(py, 42, "map", "thunderstruck"));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_vote_call_without_its_dispatcher_fails_and_goes_on(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            store_empty_dispatchers(py);
+
+            assert!(
+                try_handle_vote_called(py, 42, "map", "thunderstruck")
+                    .is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py))
+            );
+            assert!(handle_vote_called(py, 42, "map", "thunderstruck"));
+        });
+    }
+
+    #[rstest]
+    #[case(true)]
+    #[case(false)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_vote_reaches_the_hooks_with_its_answer(_pyshinqlx_setup: (), #[case] yes: bool) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            let capturing = capturing_hook(py);
+            store_dispatcher::<VoteDispatcher>(py, "vote", Some(&hook_of(&capturing)));
+
+            assert!(try_handle_vote(py, 42, yes).is_ok_and(|go| go));
+            assert_called_with(&capturing, ("_", yes));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_vote_a_hook_stops_is_dropped(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            store_dispatcher::<VoteDispatcher>(py, "vote", Some(&stopping_hook(py)));
+
+            assert!(!handle_vote(py, 42, true));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_vote_without_its_dispatcher_fails_and_goes_on(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            store_empty_dispatchers(py);
+
+            assert!(
+                try_handle_vote(py, 42, true)
+                    .is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py))
+            );
+            assert!(handle_vote(py, 42, true));
+        });
+    }
+
+    #[rstest]
+    #[case(Team::Free, TeamChoice::Team(Team::Red), "free", "red")]
+    #[case(Team::Red, TeamChoice::Team(Team::Blue), "red", "blue")]
+    #[case(Team::Blue, TeamChoice::Team(Team::Spectator), "blue", "spectator")]
+    #[case(Team::Spectator, TeamChoice::Any, "spectator", "any")]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_team_switch_attempt_reaches_the_hooks_with_the_team_names(
+        _pyshinqlx_setup: (),
+        #[case] current: Team,
+        #[case] target: TeamChoice,
+        #[case] current_name: &str,
+        #[case] target_name: &str,
+    ) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            let capturing = capturing_hook(py);
+            store_dispatcher::<TeamSwitchAttemptDispatcher>(
+                py,
+                "team_switch_attempt",
+                Some(&hook_of(&capturing)),
+            );
+
+            assert!(try_handle_team_switch_attempt(py, 42, current, target).is_ok_and(|go| go));
+            assert_called_with(&capturing, ("_", current_name, target_name));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_team_switch_attempt_a_hook_stops_is_dropped(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            store_dispatcher::<TeamSwitchAttemptDispatcher>(
+                py,
+                "team_switch_attempt",
+                Some(&stopping_hook(py)),
+            );
+
+            assert!(!handle_team_switch_attempt(
+                py,
+                42,
+                Team::Red,
+                TeamChoice::Team(Team::Blue)
+            ));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_team_switch_attempt_without_its_dispatcher_fails_and_goes_on(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            store_empty_dispatchers(py);
+
+            assert!(
+                try_handle_team_switch_attempt(py, 42, Team::Red, TeamChoice::Any)
+                    .is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py))
+            );
+            assert!(handle_team_switch_attempt(
+                py,
+                42,
+                Team::Red,
+                TeamChoice::Any
+            ));
+        });
+    }
+
+    fn changed_values() -> Vec<(String, String)> {
+        vec![("name".to_owned(), "Anna".to_owned())]
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_userinfo_change_reaches_the_hooks_and_is_kept(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            let capturing = capturing_hook(py);
+            store_dispatcher::<UserinfoDispatcher>(py, "userinfo", Some(&hook_of(&capturing)));
+
+            assert!(
+                try_handle_userinfo_change(py, 42, &changed_values())
+                    .is_ok_and(|decision| decision == UserinfoDecision::Keep)
+            );
+            assert_called_with(
+                &capturing,
+                (
+                    "_",
+                    BTreeMap::from([("name", "Anna")])
+                        .into_pyobject(py)
+                        .expect("could not build dict"),
+                ),
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_userinfo_change_a_hook_stops_is_dropped(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            store_dispatcher::<UserinfoDispatcher>(py, "userinfo", Some(&stopping_hook(py)));
+
+            assert_eq!(
+                handle_userinfo_change(py, 42, &changed_values()),
+                UserinfoDecision::Drop
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_hook_can_change_the_values_of_a_userinfo_change(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            let replacing = pyshinqlx_test_support::python_function_returning(
+                py,
+                &BTreeMap::from([("name", "Berta"), ("rate", "25000")]),
+            );
+            store_dispatcher::<UserinfoDispatcher>(py, "userinfo", Some(&replacing));
+
+            assert_eq!(
+                handle_userinfo_change(py, 42, &changed_values()),
+                UserinfoDecision::Update(vec![
+                    ("name".to_owned(), "Berta".to_owned()),
+                    ("rate".to_owned(), "25000".to_owned()),
+                ])
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_userinfo_change_without_its_dispatcher_fails_and_is_kept(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            store_empty_dispatchers(py);
+
+            assert!(
+                try_handle_userinfo_change(py, 42, &changed_values())
+                    .is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py))
+            );
+            assert_eq!(
+                handle_userinfo_change(py, 42, &changed_values()),
+                UserinfoDecision::Keep
+            );
+        });
+    }
+
+    #[rstest]
+    #[case(Some(42), "map", "thunderstruck")]
+    #[case(None, "shuffle", "")]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_vote_that_started_reaches_the_hooks(
+        _pyshinqlx_setup: (),
+        #[case] caller: Option<i32>,
+        #[case] vote: &str,
+        #[case] args: &str,
+    ) {
+        let _engine = mocked_engine();
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default().with(CS_VOTE_STRING as u16, "map thunderstruck"),
+        );
+        Python::attach(|py| {
+            let capturing = capturing_hook(py);
+            store_dispatcher::<VoteStartedDispatcher>(
+                py,
+                "vote_started",
+                Some(&hook_of(&capturing)),
+            );
+
+            assert!(try_handle_vote_started(py, caller, vote, args).is_ok());
+            assert!(
+                capturing
+                    .call_method1(intern!(py, "assert_called_with"), ("_", vote, args))
+                    .is_ok()
+                    || capturing
+                        .call_method1(intern!(py, "assert_called_with"), (vote, args))
+                        .is_ok()
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_vote_that_ended_reaches_the_hooks_with_the_tally(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        let _configstrings = replace_configstrings(
+            MemoryConfigstrings::default()
+                .with(CS_VOTE_STRING as u16, "map thunderstruck")
+                .with(CS_VOTE_YES as u16, "42")
+                .with(CS_VOTE_NO as u16, "1"),
+        );
+        Python::attach(|py| {
+            let capturing = capturing_hook(py);
+            store_dispatcher::<VoteEndedDispatcher>(py, "vote_ended", Some(&hook_of(&capturing)));
+
+            assert!(try_handle_vote_ended(py, true).is_ok());
+            assert_called_with(&capturing, ((42, 1), "map", "thunderstruck", true));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_game_countdown_reaches_the_hooks(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            let capturing = capturing_hook(py);
+            store_dispatcher::<GameCountdownDispatcher>(
+                py,
+                "game_countdown",
+                Some(&hook_of(&capturing)),
+            );
+
+            assert!(try_handle_game_countdown(py).is_ok());
+            assert_called_with(&capturing, ());
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_round_countdown_and_a_round_start_reach_the_hooks_with_the_round(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            let countdown = capturing_hook(py);
+            store_dispatcher::<RoundCountdownDispatcher>(
+                py,
+                "round_countdown",
+                Some(&hook_of(&countdown)),
+            );
+            assert!(try_handle_round_countdown(py, 3).is_ok());
+            assert_called_with(&countdown, (3,));
+
+            let start = capturing_hook(py);
+            store_dispatcher::<RoundStartDispatcher>(py, "round_start", Some(&hook_of(&start)));
+            assert!(try_handle_round_start(py, 4).is_ok());
+            assert_called_with(&start, (4,));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_new_map_reaches_the_hooks_with_the_map_and_its_factory(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            let capturing = capturing_hook(py);
+            store_dispatcher::<MapDispatcher>(py, "map", Some(&hook_of(&capturing)));
+
+            assert!(try_handle_map(py, "campgrounds", "ca").is_ok());
+            assert_called_with(&capturing, ("campgrounds", "ca"));
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn the_events_without_a_dispatcher_fail_and_are_only_logged(_pyshinqlx_setup: ()) {
+        let _engine = mocked_engine();
+        Python::attach(|py| {
+            store_empty_dispatchers(py);
+
+            let failed = |result: PyResult<()>| {
+                result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py))
+            };
+            assert!(failed(try_handle_vote_started(py, Some(42), "map", "")));
+            assert!(failed(try_handle_vote_ended(py, true)));
+            assert!(failed(try_handle_game_countdown(py)));
+            assert!(failed(try_handle_round_countdown(py, 1)));
+            assert!(failed(try_handle_round_start(py, 1)));
+            assert!(failed(try_handle_map(py, "campgrounds", "ca")));
+
+            handle_vote_started(py, Some(42), "map", "");
+            handle_vote_ended(py, true);
+            handle_game_countdown(py);
+            handle_round_countdown(py, 1);
+            handle_round_start(py, 1);
+            handle_map(py, "campgrounds", "ca");
         });
     }
 }
@@ -3435,31 +2791,41 @@ for event in frame_tasks.queue:
 
 pub(crate) static IS_FIRST_GAME: AtomicBool = AtomicBool::new(true);
 
-fn try_handle_new_game(py: Python<'_>, is_restart: bool) -> PyResult<()> {
+/// Sets Python up for the first game, which the plugins need before they hear anything about it.
+fn late_init_once<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyModule>> {
     let shinqlx_module = py.import(intern!(py, "shinqlx"))?;
     if IS_FIRST_GAME.load(Ordering::Acquire) {
         late_init(&shinqlx_module)?;
         IS_FIRST_GAME.store(false, Ordering::Release);
     }
+    Ok(shinqlx_module)
+}
+
+fn try_handle_map(py: Python<'_>, mapname: &str, factory: &str) -> PyResult<()> {
+    late_init_once(py)?;
+    event_dispatcher(
+        py,
+        intern!(py, EventName::Map.as_str()),
+        "could not get access to map dispatcher",
+    )
+    .and_then(|map_dispatcher| {
+        MapDispatcherMethods::dispatch(map_dispatcher.cast()?, mapname, factory)
+    })?;
+    Ok(())
+}
+
+/// A new map is loaded.
+pub(crate) fn handle_map(py: Python<'_>, mapname: &str, factory: &str) {
+    if let Err(e) = try_handle_map(py, mapname, factory) {
+        cold_path();
+        log_exception(py, &e);
+    }
+}
+
+fn try_handle_new_game(py: Python<'_>) -> PyResult<()> {
+    let shinqlx_module = late_init_once(py)?;
 
     set_map_subtitles(&shinqlx_module)?;
-
-    if !is_restart {
-        let map_name = python::get_cvar("mapname")?;
-        let factory_name = python::get_cvar("g_factory")?;
-        event_dispatcher(
-            py,
-            intern!(py, EventName::Map.as_str()),
-            "could not get access to map dispatcher",
-        )
-        .and_then(|map_dispatcher| {
-            MapDispatcherMethods::dispatch(
-                map_dispatcher.cast()?,
-                &map_name.unwrap_or_default(),
-                &factory_name.unwrap_or_default(),
-            )
-        })?;
-    }
 
     event_dispatcher(
         py,
@@ -3475,8 +2841,11 @@ fn try_handle_new_game(py: Python<'_>, is_restart: bool) -> PyResult<()> {
 
 /// This handler is called whenever a new game is initialized.
 #[pyfunction]
-pub(crate) fn handle_new_game(py: Python<'_>, is_restart: bool) -> Option<bool> {
-    match try_handle_new_game(py, is_restart).tap_err(|e| {
+pub(crate) fn handle_new_game(
+    py: Python<'_>,
+    #[allow(unused_variables, reason = "kept for the signature of minqlx")] is_restart: bool,
+) -> Option<bool> {
+    match try_handle_new_game(py).tap_err(|e| {
         cold_path();
         log_exception(py, e);
     }) {
@@ -3499,7 +2868,7 @@ mod handle_new_game_tests {
     use crate::python::commands::CommandPriorities;
     use crate::python::events::{
         EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-        EventDispatcherMethods, MapDispatcher, NewGameDispatcher,
+        EventDispatcherMethods, NewGameDispatcher,
     };
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_test_support::*;
@@ -3525,7 +2894,7 @@ mod handle_new_game_tests {
                 .expect("could not add new_game dispatcher");
             EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-            let result = try_handle_new_game(py, true);
+            let result = try_handle_new_game(py);
             assert!(result.is_ok());
 
             assert!(configstrings.get(CS_AUTHOR as u16).is_ok_and(|value| {
@@ -3589,7 +2958,7 @@ mod handle_new_game_tests {
             pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
             EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-            let result = try_handle_new_game(py, true);
+            let result = try_handle_new_game(py);
             assert!(result.is_ok());
 
             assert!(
@@ -3623,114 +2992,7 @@ mod handle_new_game_tests {
                     .into(),
             ));
 
-            let result = try_handle_new_game(py, true);
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_new_game_when_new_map_loaded_invokes_map_dispatcher(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(
-            MemoryCvars::default()
-                .with("mapname", "campgrounds")
-                .with("g_factory", "ffa"),
-        );
-        IS_FIRST_GAME.store(false, Ordering::Release);
-
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default()
-                .with(CS_MESSAGE as u16, "")
-                .with(CS_AUTHOR as u16, "")
-                .with(CS_AUTHOR2 as u16, ""),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<NewGameDispatcher>())
-                .expect("could not add new_game dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<MapDispatcher>())
-                .expect("could not add map dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "new_game"))
-                .and_then(|new_game_dispatcher| {
-                    new_game_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to new_game dispatcher");
-            event_dispatcher
-                .get_item(intern!(py, "map"))
-                .and_then(|map_dispatcher| {
-                    map_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to map dispatcher");
-            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_new_game(py, false);
-            assert!(result.is_ok());
-
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), ("campgrounds", "ffa"))
-                    .is_ok()
-            );
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), ())
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_new_game_when_new_map_loaded_with_missing_map_dispatcher(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(
-            MemoryCvars::default()
-                .with("mapname", "campgrounds")
-                .with("g_factory", "ffa"),
-        );
-        IS_FIRST_GAME.store(false, Ordering::Release);
-
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default()
-                .with(CS_MESSAGE as u16, "")
-                .with(CS_AUTHOR as u16, "")
-                .with(CS_AUTHOR2 as u16, ""),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<NewGameDispatcher>())
-                .expect("could not add new_game dispatcher");
-            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_new_game(py, false);
+            let result = try_handle_new_game(py);
             assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
         });
     }
@@ -3769,7 +3031,7 @@ mod handle_new_game_tests {
                 .expect("could not add new_game dispatcher");
             EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-            let result = try_handle_new_game(py, true);
+            let result = try_handle_new_game(py);
             let _ = py
                 .import(intern!(py, "shinqlx"))
                 .and_then(|module| module.setattr(intern!(py, "_stats"), py.None()));
@@ -3806,7 +3068,7 @@ mod handle_new_game_tests {
                 .expect("could not add new_game dispatcher");
             EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
 
-            let result = try_handle_new_game(py, true);
+            let result = try_handle_new_game(py);
             let _ = py
                 .import(intern!(py, "shinqlx"))
                 .and_then(|module| module.setattr(intern!(py, "_stats"), py.None()));
@@ -3856,144 +3118,6 @@ mod handle_new_game_tests {
     }
 }
 
-static AD_ROUND_NUMBER: AtomicI32 = AtomicI32::new(0);
-
-fn int_variable(variables: &ParsedVariables, key: &str) -> PyResult<i32> {
-    let Some(value) = variables.get(key) else {
-        cold_path();
-        return Err(PyKeyError::new_err(format!("'{key}'")));
-    };
-    value.parse::<i32>().map_err(|_| {
-        PyValueError::new_err(format!("invalid literal for int() with base 10: {value}"))
-    })
-}
-
-fn log_unknown_game_states(old_state: &str, new_state: &str) {
-    warn!(
-        target: "shinqlx",
-        func = "handle_set_configstring";
-        "UNKNOWN GAME STATES: {old_state} - {new_state}"
-    );
-}
-
-fn handle_vote_string(py: Python<'_>, configstring_value: &str) -> PyResult<Outcome> {
-    let (vote, args) = configstring_value
-        .split_once(' ')
-        .unwrap_or((configstring_value, ""));
-    event_dispatcher(
-        py,
-        intern!(py, EventName::VoteStarted.as_str()),
-        "could not get access to vote started dispatcher",
-    )
-    .and_then(|vote_started_dispatcher| {
-        VoteStartedDispatcherMethods::dispatch(
-            vote_started_dispatcher.cast()?,
-            vote,
-            PyString::new(py, args).as_any(),
-        )?;
-
-        Ok(Outcome::Ignored)
-    })
-}
-
-fn handle_server_info(py: Python<'_>, configstring_value: &str) -> PyResult<Outcome> {
-    let Ok(old_configstring) = composition::configstrings().get(CS_SERVERINFO as u16) else {
-        cold_path();
-        return Ok(Outcome::Ignored);
-    };
-    if old_configstring.is_empty() {
-        return Ok(Outcome::Ignored);
-    }
-    let old_cvars = python::parse_variables(&old_configstring);
-    let opt_old_state = old_cvars.get("g_gameState");
-    let old_state = opt_old_state
-        .as_deref()
-        .ok_or_else(|| PyKeyError::new_err("'g_gameState'"))?;
-
-    let new_cvars = python::parse_variables(configstring_value);
-    let opt_new_state = new_cvars.get("g_gameState");
-    let new_state = opt_new_state
-        .as_deref()
-        .ok_or_else(|| PyKeyError::new_err("'g_gameState'"))?;
-
-    if old_state == new_state {
-        return Ok(Outcome::Unchanged);
-    }
-    if (old_state, new_state) == ("PRE_GAME", "COUNT_DOWN") {
-        AD_ROUND_NUMBER.store(1, Ordering::Release);
-        event_dispatcher(
-            py,
-            intern!(py, EventName::GameCountdown.as_str()),
-            "could not get access to game countdown dispatcher",
-        )
-        .and_then(|game_countdown_dispatcher| {
-            GameCountdownDispatcherMethods::dispatch(game_countdown_dispatcher.cast()?).map(|_| ())
-        })?;
-    }
-    if ![
-        ("PRE_GAME", "IN_PROGRESS"),
-        ("PRE_GAME", "COUNT_DOWN"),
-        ("COUNT_DOWN", "IN_PROGRESS"),
-        ("IN_PROGRESS", "PRE_GAME"),
-        ("COUNT_DOWN", "PRE_GAME"),
-    ]
-    .contains(&(old_state, new_state))
-    {
-        log_unknown_game_states(old_state, new_state);
-    }
-    Ok(Outcome::Unchanged)
-}
-
-fn handle_round_status(py: Python<'_>, configstring_value: &str) -> PyResult<Outcome> {
-    let cvars = python::parse_variables(configstring_value);
-    if cvars.is_empty() {
-        return Ok(Outcome::Unchanged);
-    }
-
-    let round_number = if cvars.contains("turn") {
-        if int_variable(&cvars, "state")? == 0 {
-            return Ok(Outcome::Ignored);
-        }
-
-        if cvars.contains("round") {
-            let ad_round_number =
-                int_variable(&cvars, "round")? * 2 + 1 + int_variable(&cvars, "turn")?;
-            AD_ROUND_NUMBER.store(ad_round_number, Ordering::Release);
-            ad_round_number
-        } else {
-            AD_ROUND_NUMBER.load(Ordering::Acquire)
-        }
-    } else {
-        int_variable(&cvars, "round")?
-    };
-
-    if round_number == 0 {
-        return Ok(Outcome::Unchanged);
-    }
-
-    if cvars.contains("time") {
-        event_dispatcher(
-            py,
-            intern!(py, EventName::RoundCountdown.as_str()),
-            "could not get access to round countdown dispatcher",
-        )
-        .and_then(|round_dispatcher| {
-            RoundCountdownDispatcherMethods::dispatch(round_dispatcher.cast()?, round_number)
-                .map(|_| Outcome::Ignored)
-        })
-    } else {
-        event_dispatcher(
-            py,
-            intern!(py, EventName::RoundStart.as_str()),
-            "could not get access to round start dispatcher",
-        )
-        .and_then(|round_dispatcher| {
-            RoundStartDispatcherMethods::dispatch(round_dispatcher.cast()?, round_number)
-                .map(|_| Outcome::Ignored)
-        })
-    }
-}
-
 fn set_configstring_outcome(py: Python<'_>, index: u32, value: &str) -> PyResult<Outcome> {
     let result = event_dispatcher(
         py,
@@ -4026,19 +3150,7 @@ fn set_configstring_outcome(py: Python<'_>, index: u32, value: &str) -> PyResult
     let updated = result
         .and_then(|result_value| result_value.extract::<String>().ok())
         .filter(|text| text != value);
-    let configstring_value = updated.as_deref().unwrap_or(value);
-    let outcome = match index {
-        CS_VOTE_STRING if !configstring_value.is_empty() => {
-            handle_vote_string(py, configstring_value).map(|outcome| match updated {
-                Some(_) => Outcome::Unchanged,
-                None => outcome,
-            })
-        }
-        CS_SERVERINFO => handle_server_info(py, configstring_value),
-        CS_ROUND_STATUS => handle_round_status(py, configstring_value),
-        _ => Ok(Outcome::Unchanged),
-    }?;
-    Ok(outcome.relative_to(updated, value))
+    Ok(Outcome::Unchanged.relative_to(updated, value))
 }
 
 #[cfg(test)]
@@ -4064,24 +3176,18 @@ pub(crate) fn handle_set_configstring(py: Python<'_>, index: u32, value: &str) -
 
 #[cfg(test)]
 mod handle_set_configstring_tests {
-    use core::sync::atomic::Ordering;
-
-    use pretty_assertions::assert_eq;
-    use pyo3::exceptions::{PyAssertionError, PyEnvironmentError, PyKeyError, PyValueError};
+    use pyo3::exceptions::PyEnvironmentError;
     use pyo3::intern;
     use pyo3::types::PyBool;
     use rstest::rstest;
 
-    use super::{AD_ROUND_NUMBER, handle_set_configstring, try_handle_set_configstring};
-    use crate::engine::types::{
-        CS_ALLREADY_TIME, CS_AUTHOR, CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING,
-    };
+    use super::{handle_set_configstring, try_handle_set_configstring};
+    use crate::engine::types::{CS_ALLREADY_TIME, CS_AUTHOR};
     use crate::python::PythonReturnCodes::RET_STOP_EVENT;
     use crate::python::commands::CommandPriorities;
     use crate::python::events::{
         EventDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-        EventDispatcherMethods, GameCountdownDispatcher, RoundCountdownDispatcher,
-        RoundStartDispatcher, SetConfigstringDispatcher, VoteStartedDispatcher,
+        EventDispatcherMethods, SetConfigstringDispatcher,
     };
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_test_support::capturing_hook;
@@ -4218,938 +3324,6 @@ mod handle_set_configstring_tests {
                 value
                     .extract::<String>(py)
                     .is_ok_and(|str_value| str_value == "quit")
-            }));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_keeps_the_vote_string_a_hook_returns(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                .expect("could not add vote_started dispatcher");
-            let replacing_hook = PyModule::from_code(
-                py,
-                cr#"
-def hook(*args):
-    return "map Lost Arena (13arena)"
-                "#,
-                c"",
-                c"",
-            )
-            .and_then(|module| module.getattr(intern!(py, "hook")))
-            .expect("could not create the hook");
-            event_dispatcher
-                .get_item(intern!(py, "set_configstring"))
-                .and_then(|dispatcher| {
-                    dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &replacing_hook,
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_VOTE_STRING, "map 13arena");
-
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|text| text == "map Lost Arena (13arena)")
-            }));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_vote_string_change_with_one_word_vote(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                .expect("could not add vote_started dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "vote_started"))
-                .and_then(|vote_start_dispatcher| {
-                    vote_start_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote_started dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_VOTE_STRING, "restart");
-            assert!(result.is_ok_and(|value| value.is_none(py)));
-            assert!(
-                capturing_hook
-                    .call_method1(
-                        intern!(py, "assert_called_with"),
-                        (py.None(), "restart", "")
-                    )
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_vote_string_change_with_multiword_vote(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                .expect("could not add vote_started dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "vote_started"))
-                .and_then(|vote_start_dispatcher| {
-                    vote_start_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote_started dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_VOTE_STRING, "map thunderstruck");
-            assert!(result.is_ok_and(|value| value.is_none(py)));
-            assert!(
-                capturing_hook
-                    .call_method1(
-                        intern!(py, "assert_called_with"),
-                        (py.None(), "map", "thunderstruck")
-                    )
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_vote_string_change_with_empty_votestring(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<VoteStartedDispatcher>())
-                .expect("could not add vote_started dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "vote_started"))
-                .and_then(|vote_start_dispatcher| {
-                    vote_start_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to vote_started dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_VOTE_STRING, "");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value.is_empty())
-            }));
-            assert!(
-                capturing_hook
-                    .call_method1(
-                        intern!(py, "assert_called_with"),
-                        (py.None(), "map", "thunderstruck")
-                    )
-                    .is_err_and(|err| err.is_instance_of::<PyAssertionError>(py))
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_vote_string_change_with_no_vote_started_dispatcher(
-        _pyshinqlx_setup: (),
-    ) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_VOTE_STRING, "kick ShiN0");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_server_info_change_with_no_main_engine(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_SERVERINFO, r"\g_gameState\PRE_GAME");
-            assert!(result.is_ok_and(|value| value.is_none(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_server_info_change_with_no_prior_info_set(_pyshinqlx_setup: ()) {
-        let _configstrings =
-            replace_configstrings(MemoryConfigstrings::default().with(CS_SERVERINFO as u16, ""));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_SERVERINFO, r"\g_gameState\PRE_GAME");
-            assert!(result.is_ok_and(|value| value.is_none(py)));
-        });
-    }
-
-    #[rstest]
-    #[case(r"\sv_hostname\asdf", r"\g_gameState\PRE_GAME")]
-    #[case(r"\g_gameState\PRE_GAME", r"\sv_hostname\asdf")]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_server_info_without_gamestate_is_a_key_error(
-        _pyshinqlx_setup: (),
-        #[case] old_configstring: &'static str,
-        #[case] new_configstring: &str,
-    ) {
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, old_configstring),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_SERVERINFO, new_configstring);
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyKeyError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_server_info_change_with_same_gamestate_as_before(
-        _pyshinqlx_setup: (),
-    ) {
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\g_gameState\PRE_GAME"),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_SERVERINFO, r"\g_gameState\PRE_GAME");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == r"\g_gameState\PRE_GAME")
-            }));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_game_countdown_change(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\g_gameState\PRE_GAME"),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<GameCountdownDispatcher>())
-                .expect("could not add game_countdown dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "game_countdown"))
-                .and_then(|game_countdown_dispatcher| {
-                    game_countdown_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to game_countdown dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            AD_ROUND_NUMBER.store(42, Ordering::Release);
-            let result = try_handle_set_configstring(py, CS_SERVERINFO, r"\g_gameState\COUNT_DOWN");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == r"\g_gameState\COUNT_DOWN")
-            }));
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), ())
-                    .is_ok()
-            );
-            assert_eq!(AD_ROUND_NUMBER.load(Ordering::Acquire), 1);
-        });
-    }
-
-    #[rstest]
-    #[case("PRE_GAME", "IN_PROGRESS")]
-    #[case("COUNT_DOWN", "IN_PROGRESS")]
-    #[case("IN_PROGRESS", "PRE_GAME")]
-    #[case("COUNT_DOWN", "PRE_GAME")]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_valid_changes(
-        _pyshinqlx_setup: (),
-        #[case] old_state: &'static str,
-        #[case] new_state: &str,
-    ) {
-        let new_configstring = format!(r"\g_gameState\{new_state}");
-
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default()
-                .with(CS_SERVERINFO as u16, format!(r"\g_gameState\{old_state}")),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_SERVERINFO, &new_configstring);
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == new_configstring)
-            }));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_game_countdown_change_with_missing_countdown_dispatcher(
-        _pyshinqlx_setup: (),
-    ) {
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\g_gameState\PRE_GAME"),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            AD_ROUND_NUMBER.store(42, Ordering::Release);
-            let result = try_handle_set_configstring(py, CS_SERVERINFO, r"\g_gameState\COUNT_DOWN");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-            assert_eq!(AD_ROUND_NUMBER.load(Ordering::Acquire), 1);
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_invalid_state_change(_pyshinqlx_setup: ()) {
-        let _configstrings = replace_configstrings(
-            MemoryConfigstrings::default().with(CS_SERVERINFO as u16, r"\g_gameState\IN_PROGRESS"),
-        );
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_SERVERINFO, r"\g_gameState\COUNT_DOWN");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == r"\g_gameState\COUNT_DOWN")
-            }));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_with_no_turn_in_value_triggering_round_start(
-        _pyshinqlx_setup: (),
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<RoundStartDispatcher>())
-                .expect("could not add round_start dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "round_start"))
-                .and_then(|round_start_dispatcher| {
-                    round_start_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to round_start dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\7");
-            assert!(result.is_ok_and(|value| value.is_none(py)));
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), (7,))
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_for_ad_triggering_round_start(
-        _pyshinqlx_setup: (),
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<RoundStartDispatcher>())
-                .expect("could not add round_start dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "round_start"))
-                .and_then(|round_start_dispatcher| {
-                    round_start_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to round_start dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\7\turn\3\state\1");
-            assert!(result.is_ok_and(|value| value.is_none(py)));
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), (18,))
-                    .is_ok()
-            );
-            assert_eq!(AD_ROUND_NUMBER.load(Ordering::Acquire), 18);
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_with_no_turn_in_value_triggering_round_countdown(
-        _pyshinqlx_setup: (),
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<RoundCountdownDispatcher>())
-                .expect("could not add round_countdown dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "round_countdown"))
-                .and_then(|round_countdown_dispatcher| {
-                    round_countdown_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to round_countdown dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\7\time\11");
-            assert!(result.is_ok_and(|value| value.is_none(py)));
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), (7,))
-                    .is_ok()
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_ad_triggering_round_countdown(
-        _pyshinqlx_setup: (),
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<RoundCountdownDispatcher>())
-                .expect("could not add round_countdown dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "round_countdown"))
-                .and_then(|round_countdown_dispatcher| {
-                    round_countdown_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to round_countdown dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(
-                py,
-                CS_ROUND_STATUS,
-                r"\round\3\turn\1\state\3\time\11",
-            );
-            assert!(result.is_ok_and(|value| value.is_none(py)));
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), (8,))
-                    .is_ok()
-            );
-            assert_eq!(AD_ROUND_NUMBER.load(Ordering::Acquire), 8);
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_with_no_turn_in_value_triggering_round_countdown_with_no_dispatcher(
-        _pyshinqlx_setup: (),
-    ) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\7\time\11");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_for_ad_triggering_round_countdown_with_no_dispatcher(
-        _pyshinqlx_setup: (),
-    ) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(
-                py,
-                CS_ROUND_STATUS,
-                r"\round\7\turn\1\state\2\time\11",
-            );
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_with_no_turn_in_value_triggering_round_start_with_no_dispatcher(
-        _pyshinqlx_setup: (),
-    ) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\7");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_for_ad_triggering_round_start_with_no_dispatcher(
-        _pyshinqlx_setup: (),
-    ) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\7\turn\2\state\5");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_with_empty_string(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, "");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value.is_empty())
-            }));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_for_round_zero(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\0");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == r"\round\0")
-            }));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_for_ad_state_zero(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\0\turn\0\state\0");
-            assert!(result.is_ok_and(|value| value.is_none(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_for_unparseable_round_number(
-        _pyshinqlx_setup: (),
-    ) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\asdf");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_for_unparseable_state(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\1\turn\1\state\asdf");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_for_unparseable_turn(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result =
-                try_handle_set_configstring(py, CS_ROUND_STATUS, r"\round\1\turn\asdf\state\1");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyValueError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_with_no_round_number(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\asdf\asdf");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyKeyError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_with_no_state(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\asdf\1\turn\1");
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyKeyError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_for_ad_state_zero_without_round(
-        _pyshinqlx_setup: (),
-    ) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\turn\0\state\0");
-            assert!(result.is_ok_and(|value| value.is_none(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_for_ad_without_round_uses_stored_round_number(
-        _pyshinqlx_setup: (),
-    ) {
-        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<RoundStartDispatcher>())
-                .expect("could not add round_start dispatcher");
-            let capturing_hook = capturing_hook(py);
-            event_dispatcher
-                .get_item(intern!(py, "round_start"))
-                .and_then(|round_start_dispatcher| {
-                    round_start_dispatcher
-                        .cast::<EventDispatcher>()
-                        .expect("this should not happen")
-                        .add_hook(
-                            "asdf",
-                            &capturing_hook
-                                .getattr(intern!(py, "hook"))
-                                .expect("could not get capturing hook"),
-                            CommandPriorities::PRI_NORMAL as i32,
-                        )
-                })
-                .expect("could not add hook to round_start dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-            AD_ROUND_NUMBER.store(5, Ordering::Release);
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\turn\1\state\3");
-            assert!(result.is_ok_and(|value| value.is_none(py)));
-            assert!(
-                capturing_hook
-                    .call_method1(intern!(py, "assert_called_with"), (5,))
-                    .is_ok()
-            );
-            assert_eq!(AD_ROUND_NUMBER.load(Ordering::Acquire), 5);
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_set_configstring_for_round_status_change_for_ad_without_round_and_stored_round_zero(
-        _pyshinqlx_setup: (),
-    ) {
-        Python::attach(|py| {
-            let event_dispatcher =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            event_dispatcher
-                .add_dispatcher(&py.get_type::<SetConfigstringDispatcher>())
-                .expect("could not add set_configstring dispatcher");
-            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
-            AD_ROUND_NUMBER.store(0, Ordering::Release);
-
-            let result = try_handle_set_configstring(py, CS_ROUND_STATUS, r"\turn\1\state\3");
-            assert!(result.is_ok_and(|value| {
-                value
-                    .extract::<String>(py)
-                    .is_ok_and(|str_value| str_value == r"\turn\1\state\3")
             }));
         });
     }

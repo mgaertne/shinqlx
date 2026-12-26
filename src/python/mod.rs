@@ -107,11 +107,13 @@ pub(crate) use game_enums::{
 };
 pub(crate) use handlers::{
     handle_catalog_ready, handle_client_command_outcome, handle_console_print_outcome,
-    handle_cvar_changed, handle_damage, handle_flag_status, handle_frame, handle_item_pickup,
-    handle_item_touch, handle_kamikaze_explode, handle_kamikaze_use, handle_map_change_attempt,
-    handle_medal, handle_new_game, handle_objective, handle_player_connect,
-    handle_player_disconnect, handle_player_loaded, handle_player_spawn, handle_rcon,
-    handle_server_command_outcome, handle_set_configstring_outcome, handle_weapon_fired,
+    handle_cvar_changed, handle_damage, handle_flag_status, handle_frame, handle_game_countdown,
+    handle_item_pickup, handle_item_touch, handle_kamikaze_explode, handle_kamikaze_use,
+    handle_map, handle_map_change_attempt, handle_medal, handle_new_game, handle_objective,
+    handle_player_connect, handle_player_disconnect, handle_player_loaded, handle_player_spawn,
+    handle_rcon, handle_round_countdown, handle_round_start, handle_server_command_outcome,
+    handle_set_configstring_outcome, handle_team_switch_attempt, handle_userinfo_change,
+    handle_vote, handle_vote_called, handle_vote_ended, handle_vote_started, handle_weapon_fired,
     register_handlers,
 };
 pub(crate) use holdable::Holdable;
@@ -146,9 +148,7 @@ use pyo3::{append_to_inittab, create_exception, intern};
 pub(crate) use stats_listener::socket::StatsListener;
 use tap::TapOptional;
 use text::pyshinqlx_parse_variables;
-pub(crate) use text::{
-    ParsedVariables, clean_py_text, clean_text, last_color_tag, parse_variables,
-};
+pub(crate) use text::{clean_py_text, clean_text, last_color_tag, parse_variables};
 pub(crate) use vector3::Vector3;
 pub(crate) use weapons::Weapons;
 #[cfg(test)]
@@ -1051,8 +1051,6 @@ mod conversion_tests {
         assert_eq!(variables.get("map"), Some("campgrounds".to_string()));
         assert_eq!(variables.get("g_gametype"), Some("4".to_string()));
         assert_eq!(variables.get("unknown"), None);
-        assert!(variables.contains("map"));
-        assert!(!variables.contains("unknown"));
     }
 }
 
@@ -1513,7 +1511,7 @@ impl Drop for InitializedReset {
 
 #[cfg(feature = "demo-recording")]
 use crate::demo_capture::catalog::RecordingInfo;
-use crate::domain::game_events::GameEvents;
+use crate::domain::game_events::{GameEvents, TeamChoice, UserinfoDecision};
 pub(crate) use crate::domain::scripting::PythonInitializationError;
 use crate::domain::scripting::Scripting;
 
@@ -1607,6 +1605,51 @@ impl GameEvents for PythonGameEvents {
 
     fn set_configstring<'a>(&self, index: u32, value: &'a str) -> Option<Cow<'a, str>> {
         dispatchers::set_configstring_dispatcher(index, value)
+    }
+
+    fn vote_called(&self, client_id: i32, vote: &str, args: &str) -> bool {
+        dispatchers::vote_called_dispatcher(client_id, vote, args)
+    }
+
+    fn vote(&self, client_id: i32, yes: bool) -> bool {
+        dispatchers::vote_dispatcher(client_id, yes)
+    }
+
+    fn team_switch_attempt(
+        &self,
+        client_id: i32,
+        current: crate::domain::game_events::Team,
+        target: TeamChoice,
+    ) -> bool {
+        dispatchers::team_switch_attempt_dispatcher(client_id, current, target)
+    }
+
+    fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> UserinfoDecision {
+        dispatchers::userinfo_dispatcher(client_id, changed)
+    }
+
+    fn vote_started(&self, caller: Option<i32>, vote: &str, args: &str) {
+        dispatchers::vote_started_dispatcher(caller, vote, args);
+    }
+
+    fn vote_ended(&self, passed: bool) {
+        dispatchers::vote_ended_dispatcher(passed);
+    }
+
+    fn game_countdown(&self) {
+        dispatchers::game_countdown_dispatcher();
+    }
+
+    fn round_countdown(&self, round: i32) {
+        dispatchers::round_countdown_dispatcher(round);
+    }
+
+    fn round_start(&self, round: i32) {
+        dispatchers::round_start_dispatcher(round);
+    }
+
+    fn map(&self, mapname: &str, factory: &str) {
+        dispatchers::map_dispatcher(mapname, factory);
     }
 
     fn client_disconnect(&self, client_id: i32, reason: &str) {

@@ -6,6 +6,7 @@ use pyo3::types::{PyBool, PyString};
 
 use super::events_enum::EventName;
 use super::{events, stats_listener};
+use crate::domain::game_events::{Team as DomainTeam, TeamChoice, UserinfoDecision};
 use crate::python;
 use crate::python::prelude::*;
 use crate::python::{ALLOW_FREE_CLIENT, handle_frame};
@@ -119,6 +120,103 @@ pub(crate) fn new_game_dispatcher(restart: bool) {
     }
 
     let _ = Python::attach(|py| python::handle_new_game(py, restart));
+}
+
+pub(crate) fn vote_called_dispatcher(client_id: i32, vote: &str, args: &str) -> bool {
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return true;
+    }
+
+    Python::attach(|py| python::handle_vote_called(py, client_id, vote, args))
+}
+
+pub(crate) fn vote_dispatcher(client_id: i32, yes: bool) -> bool {
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return true;
+    }
+
+    Python::attach(|py| python::handle_vote(py, client_id, yes))
+}
+
+pub(crate) fn team_switch_attempt_dispatcher(
+    client_id: i32,
+    current: DomainTeam,
+    target: TeamChoice,
+) -> bool {
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return true;
+    }
+
+    Python::attach(|py| python::handle_team_switch_attempt(py, client_id, current, target))
+}
+
+pub(crate) fn userinfo_dispatcher(
+    client_id: i32,
+    changed: &[(String, String)],
+) -> UserinfoDecision {
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return UserinfoDecision::Keep;
+    }
+
+    Python::attach(|py| python::handle_userinfo_change(py, client_id, changed))
+}
+
+pub(crate) fn vote_started_dispatcher(caller: Option<i32>, vote: &str, args: &str) {
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return;
+    }
+
+    Python::attach(|py| python::handle_vote_started(py, caller, vote, args));
+}
+
+pub(crate) fn vote_ended_dispatcher(passed: bool) {
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return;
+    }
+
+    Python::attach(|py| python::handle_vote_ended(py, passed));
+}
+
+pub(crate) fn game_countdown_dispatcher() {
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return;
+    }
+
+    Python::attach(python::handle_game_countdown);
+}
+
+pub(crate) fn round_countdown_dispatcher(round: i32) {
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return;
+    }
+
+    Python::attach(|py| python::handle_round_countdown(py, round));
+}
+
+pub(crate) fn round_start_dispatcher(round: i32) {
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return;
+    }
+
+    Python::attach(|py| python::handle_round_start(py, round));
+}
+
+pub(crate) fn map_dispatcher(mapname: &str, factory: &str) {
+    if !pyshinqlx_is_initialized() {
+        cold_path();
+        return;
+    }
+
+    Python::attach(|py| python::handle_map(py, mapname, factory));
 }
 
 pub(crate) fn set_configstring_dispatcher<T>(index: T, value: &str) -> Option<Cow<'_, str>>
