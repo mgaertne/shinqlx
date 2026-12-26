@@ -336,13 +336,19 @@ mod pyshinqlx_dispatcher_tests {
     use rstest::rstest;
 
     use super::{
-        client_command_dispatcher, client_connect_dispatcher, client_disconnect_dispatcher,
-        client_loaded_dispatcher, client_spawn_dispatcher, connection_refusal,
-        console_print_dispatcher, cvar_changed_dispatcher, damage_dispatcher,
-        flag_status_dispatcher, frame_dispatcher, item_pickup_dispatcher, item_touch_dispatcher,
-        kamikaze_explode_dispatcher, kamikaze_use_dispatcher, map_change_attempt_dispatcher,
-        medal_dispatcher, new_game_dispatcher, objective_dispatcher, rcon_dispatcher,
-        server_command_dispatcher, set_configstring_dispatcher, weapon_fired_dispatcher,
+        chat_dispatcher, client_command_dispatcher, client_connect_dispatcher,
+        client_disconnect_dispatcher, client_loaded_dispatcher, client_spawn_dispatcher,
+        connection_refusal, console_print_dispatcher, cvar_changed_dispatcher, damage_dispatcher,
+        flag_status_dispatcher, frame_dispatcher, game_countdown_dispatcher,
+        item_pickup_dispatcher, item_touch_dispatcher, kamikaze_explode_dispatcher,
+        kamikaze_use_dispatcher, map_change_attempt_dispatcher, map_dispatcher, medal_dispatcher,
+        new_game_dispatcher, objective_dispatcher, rcon_dispatcher, round_countdown_dispatcher,
+        round_start_dispatcher, server_command_dispatcher, set_configstring_dispatcher,
+        team_switch_attempt_dispatcher, userinfo_dispatcher, vote_called_dispatcher,
+        vote_dispatcher, vote_ended_dispatcher, vote_started_dispatcher, weapon_fired_dispatcher,
+    };
+    use crate::domain::game_events::{
+        ChatScope, Team as DomainTeam, TeamChoice, UserinfoDecision, VoteResult,
     };
     use crate::python::commands::CommandPriorities;
     use crate::python::events::{
@@ -827,6 +833,37 @@ mod pyshinqlx_dispatcher_tests {
             console_print_dispatcher("asdf"),
             Some(Cow::Borrowed("asdf"))
         ));
+    }
+
+    #[test]
+    #[serial]
+    fn the_dispatchers_of_the_derived_events_let_everything_pass_when_python_not_initialized() {
+        let _initialized = python_initialized(false);
+
+        assert!(chat_dispatcher(7, ChatScope::Everybody, "hi"));
+        assert!(vote_called_dispatcher(7, "map", "campgrounds"));
+        assert!(vote_dispatcher(7, true));
+        assert!(team_switch_attempt_dispatcher(
+            7,
+            DomainTeam::Red,
+            TeamChoice::Any
+        ));
+        assert_eq!(
+            userinfo_dispatcher(7, &[("name".to_owned(), "Mynx".to_owned())]),
+            UserinfoDecision::Keep
+        );
+        vote_started_dispatcher(Some(7), "map", "campgrounds");
+        vote_ended_dispatcher(&VoteResult {
+            vote: "map".to_owned(),
+            args: "campgrounds".to_owned(),
+            yes_votes: 3,
+            no_votes: 1,
+            passed: true,
+        });
+        game_countdown_dispatcher();
+        round_countdown_dispatcher(1);
+        round_start_dispatcher(1);
+        map_dispatcher("campgrounds", "ca");
     }
 
     #[test]

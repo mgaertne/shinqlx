@@ -1060,9 +1060,9 @@ mod rust_plugins_tests {
 
     use super::{
         HANDLERS, PluginHost, PluginSubscriber, Queue, api_cause, api_channel,
-        api_connection_state, api_death_kind, api_domain_team, api_privilege, api_scope, catch,
-        domain_channel, domain_outcome, domain_priority, domain_spec, register_in, start_all,
-        unavailable, wrapped,
+        api_connection_state, api_death_kind, api_domain_team, api_game, api_privilege, api_scope,
+        api_weapon, catch, domain_channel, domain_outcome, domain_priority, domain_spec,
+        register_in, start_all, unavailable, wrapped,
     };
     use crate::composition;
     use crate::domain::EngineUnavailable;
@@ -1073,6 +1073,7 @@ mod rust_plugins_tests {
     use crate::domain::console::memory::MemoryConsole;
     use crate::domain::cvar::memory::MemoryCvars;
     use crate::domain::game_events::{ChatScope, GameEvents, Team};
+    use crate::domain::game_info::{GameInfo, GameState, RoundState};
     use crate::domain::level::memory::MemoryLevel;
     use crate::domain::player_death::{DeathKind, PlayerDeath};
     use crate::domain::players::memory::MemoryPlayers;
@@ -1376,19 +1377,68 @@ mod rust_plugins_tests {
     }
 
     #[test]
-    fn the_states_and_levels_of_the_domain_become_those_of_the_api() {
-        assert_eq!(
-            api_connection_state(ConnectionState::Primed),
-            api::ConnectionState::Primed
-        );
-        assert_eq!(
-            api_privilege(PrivilegeLevel::Banned),
-            api::PrivilegeLevel::Banned
-        );
-        assert_eq!(
-            api_privilege(PrivilegeLevel::Moderator),
-            api::PrivilegeLevel::Moderator
-        );
+    fn the_numbers_of_the_domain_and_of_the_api_agree_for_weapons_states_and_levels() {
+        let weapons = (1..=15)
+            .map(|code| Weapon::from_code(code).map(|weapon| api_weapon(weapon).number()))
+            .collect::<Vec<_>>();
+        let states = (0..=4)
+            .map(|code| {
+                ConnectionState::from_code(code).map(|state| api_connection_state(state).number())
+            })
+            .collect::<Vec<_>>();
+        let levels = (-1..=3)
+            .map(|code| PrivilegeLevel::from_code(code).map(|level| api_privilege(level).number()))
+            .collect::<Vec<_>>();
+
+        assert_eq!(weapons, (1..=15).map(Some).collect::<Vec<_>>());
+        assert_eq!(states, (0..=4).map(Some).collect::<Vec<_>>());
+        assert_eq!(levels, (-1..=3).map(Some).collect::<Vec<_>>());
+    }
+
+    fn game_in(state: Option<GameState>, round_state: Option<RoundState>) -> GameInfo {
+        GameInfo {
+            map: "campgrounds".to_owned(),
+            factory: "ca".to_owned(),
+            state,
+            round_state,
+            red_score: 0,
+            blue_score: 0,
+            timelimit: 0,
+            fraglimit: 0,
+            roundlimit: 0,
+            roundtimelimit: 0,
+            scorelimit: 0,
+            capturelimit: 0,
+            teamsize: 0,
+            maxclients: 0,
+        }
+    }
+
+    #[test]
+    fn every_state_of_the_game_and_of_the_round_reaches_the_plugins() {
+        let states = [
+            (GameState::Warmup, api::GameState::Warmup),
+            (GameState::Countdown, api::GameState::Countdown),
+            (GameState::InProgress, api::GameState::InProgress),
+        ];
+        let rounds = [
+            (RoundState::Pregame, api::RoundState::Pregame),
+            (RoundState::RoundWarmup, api::RoundState::RoundWarmup),
+            (RoundState::RoundShuffle, api::RoundState::RoundShuffle),
+            (RoundState::RoundBegun, api::RoundState::RoundBegun),
+            (RoundState::RoundOver, api::RoundState::RoundOver),
+            (RoundState::Postgame, api::RoundState::Postgame),
+        ];
+
+        for (domain, expected) in states {
+            assert_eq!(api_game(game_in(Some(domain), None)).state, Some(expected));
+        }
+        for (domain, expected) in rounds {
+            assert_eq!(
+                api_game(game_in(None, Some(domain))).round_state,
+                Some(expected)
+            );
+        }
     }
 
     #[test]
