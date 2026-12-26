@@ -38,57 +38,30 @@ fn connection_refusal(result: &Bound<'_, PyAny>) -> Option<String> {
     }
 }
 
+/// Runs `handle` with Python while the client may be looked up although it is not in the game.
+fn with_free_client<T>(client_id: i32, handle: impl FnOnce(Python<'_>) -> T) -> Option<T> {
+    with_python(|py| {
+        ALLOW_FREE_CLIENT.fetch_or(1 << client_id as u64, Ordering::AcqRel);
+        let result = handle(py);
+        ALLOW_FREE_CLIENT.fetch_and(!(1 << client_id as u64), Ordering::AcqRel);
+        result
+    })
+}
+
 pub(crate) fn client_connect_dispatcher(client_id: i32, is_bot: bool) -> Option<String> {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return None;
-    }
-
-    {
-        let allowed_clients = ALLOW_FREE_CLIENT.load(Ordering::Acquire);
-        ALLOW_FREE_CLIENT.store(allowed_clients | (1 << client_id as u64), Ordering::Release);
-    }
-
-    let returned = Python::attach(|py| {
+    with_free_client(client_id, |py| {
         connection_refusal(&python::handle_player_connect(py, client_id, is_bot).into_bound(py))
-    });
-
-    {
-        let allowed_clients = ALLOW_FREE_CLIENT.load(Ordering::Acquire);
-        ALLOW_FREE_CLIENT.store(
-            allowed_clients & !(1 << client_id as u64),
-            Ordering::Release,
-        );
-    }
-
-    returned
+    })
+    .flatten()
 }
 
 pub(crate) fn client_disconnect_dispatcher<T>(client_id: i32, reason: T)
 where
     T: AsRef<str>,
 {
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    {
-        let allowed_clients = ALLOW_FREE_CLIENT.load(Ordering::Acquire);
-        ALLOW_FREE_CLIENT.store(allowed_clients | (1 << client_id as u64), Ordering::Release);
-    }
-
-    Python::attach(|py| {
+    with_free_client(client_id, |py| {
         python::handle_player_disconnect(py, client_id, Some(reason.as_ref().to_string()))
     });
-
-    {
-        let allowed_clients = ALLOW_FREE_CLIENT.load(Ordering::Acquire);
-        ALLOW_FREE_CLIENT.store(
-            allowed_clients & !(1 << client_id as u64),
-            Ordering::Release,
-        );
-    }
 }
 
 pub(crate) fn client_loaded_dispatcher(client_id: i32) {
@@ -337,12 +310,7 @@ pub(crate) fn damage_dispatcher(
         return;
     }
 
-    if !pyshinqlx_is_initialized() {
-        cold_path();
-        return;
-    }
-
-    Python::attach(|py| {
+    with_python(|py| {
         python::handle_damage(
             py,
             target_client_id,
