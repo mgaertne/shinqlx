@@ -580,7 +580,7 @@ pub(crate) extern "C" fn shinqlx_g_runframe(time: c_int) {
         report_objectives(main_engine);
         refresh_guard_settings();
         reliable_guard::release_held_commands(main_engine);
-        report_deaths();
+        report_stats();
         composition::game_events().stats_feed();
 
         if crate::maps::store::take_publication() {
@@ -643,14 +643,13 @@ fn reset_objective_tracking() {
         .for_each(|slot| slot.store(0, Ordering::Relaxed));
 }
 
-/// Tells the subscribers about the deaths that the game module queued in its stats, before the
-/// stats go to the Python plugins and leave the queue.
-fn report_deaths() {
+/// Hands the subscribers the stats that the game module queued, before the stats go to the Python
+/// plugins and leave the queue.
+fn report_stats() {
     let game_events = composition::game_events();
-    crate::engine::qagame::stats_feed::pending_deaths()
+    crate::engine::qagame::stats_feed::pending_messages()
         .iter()
-        .filter_map(|message| crate::domain::player_death::PlayerDeath::from_message(message))
-        .for_each(|death| game_events.player_death(&death));
+        .for_each(|message| game_events.stats_message(message));
 }
 
 /// Compares the objective counters of the players with those of the last frame, as long as
@@ -1377,7 +1376,7 @@ mod stats_hook_tests {
 
     #[cfg(feature = "target-push-fix")]
     use super::shinqlx_g_sound;
-    use super::{report_deaths, shinqlx_stats_flag_status, shinqlx_stats_medal};
+    use super::{report_stats, shinqlx_stats_flag_status, shinqlx_stats_medal};
     use crate::engine::types::{GEntityBuilder, gentity_t};
     use crate::prelude::*;
     use crate::test_prelude::*;
@@ -1438,31 +1437,30 @@ mod stats_hook_tests {
 
     #[rstest]
     #[serial]
-    fn the_deaths_in_the_stats_are_reported_and_stay_for_python() {
+    fn the_stats_are_reported_and_stay_for_python() {
         use crate::engine::qagame::stats_feed::{queue_message, socket_message, take_pending};
 
         let _ = take_pending();
+        let medal = socket_message("PLAYER_MEDAL", r#"{"NAME":"ACCURACY"}"#);
         let death = socket_message(
             "PLAYER_DEATH",
             r#"{"KILLER":{"NAME":"Alice"},"MOD":"ROCKET","VICTIM":{"NAME":"Bob"}}"#,
         );
-        queue_message(socket_message("PLAYER_MEDAL", r#"{"NAME":"ACCURACY"}"#));
+        queue_message(medal.clone());
         queue_message(death.clone());
-        queue_message(socket_message("PLAYER_DEATH", "{}"));
         let events = MemoryGameEvents::default();
         let _events = replace_game_events(events.clone());
 
-        report_deaths();
+        report_stats();
 
         assert_eq!(
             events.events(),
-            [GameEvent::PlayerDeath {
-                victim: "Bob".to_owned(),
-                killer: Some("Alice".to_owned()),
-                cause: "ROCKET".to_owned()
-            }]
+            [
+                GameEvent::StatsMessage(medal),
+                GameEvent::StatsMessage(death)
+            ]
         );
-        assert_eq!(take_pending().len(), 3);
+        assert_eq!(take_pending().len(), 2);
     }
 
     #[rstest]

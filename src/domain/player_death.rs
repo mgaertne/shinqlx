@@ -12,7 +12,7 @@ pub(crate) struct StatsPlayer {
 }
 
 impl StatsPlayer {
-    fn from_value(value: &Value) -> Option<Self> {
+    pub(crate) fn from_value(value: &Value) -> Option<Self> {
         Some(Self {
             steam_id: value["STEAM_ID"]
                 .as_str()

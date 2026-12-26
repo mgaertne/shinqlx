@@ -5,6 +5,7 @@ use alloc::borrow::Cow;
 #[cfg(feature = "demo-recording")]
 use crate::demo_capture::catalog::RecordingInfo;
 use crate::domain::player_death::PlayerDeath;
+use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 
 /// Who a chat message is meant for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,6 +207,27 @@ pub(crate) trait GameEvents: Send + Sync {
 
     /// A new map is loaded, with the factory that the server runs on it.
     fn map(&self, mapname: &str, factory: &str) {}
+
+    /// A stats message of the game, as the frame hands it on. The hub reads it and tells the
+    /// subscribers about the death, the match and the teams in it.
+    fn stats_message(&self, message: &str) {}
+
+    /// A stats message of the game with its type, for example `PLAYER_MEDAL`, and the whole
+    /// message as JSON text. The hub derives this from [`GameEvents::stats_message`] for the Rust
+    /// subscribers.
+    fn stats(&self, kind: &str, message: &str) {}
+
+    /// A match starts.
+    fn game_start(&self, start: &GameStart) {}
+
+    /// A round is over.
+    fn round_end(&self, round: &RoundEnd) {}
+
+    /// A match is over.
+    fn game_end(&self, end: &GameEnd) {}
+
+    /// A player went to another team, as the stats of the game report it.
+    fn team_switch(&self, switch: &TeamSwitch) {}
 }
 
 #[cfg(test)]
@@ -219,6 +241,7 @@ pub(crate) mod memory {
     #[cfg(feature = "demo-recording")]
     use crate::demo_capture::catalog::RecordingInfo;
     use crate::domain::player_death::PlayerDeath;
+    use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 
     /// An event a `MemoryGameEvents` was told about.
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -341,6 +364,15 @@ pub(crate) mod memory {
             mapname: String,
             factory: String,
         },
+        StatsMessage(String),
+        Stats {
+            kind: String,
+            message: String,
+        },
+        GameStart(GameStart),
+        RoundEnd(RoundEnd),
+        GameEnd(GameEnd),
+        TeamSwitch(TeamSwitch),
     }
 
     /// What the plugins do with an event they may veto or change.
@@ -712,6 +744,33 @@ pub(crate) mod memory {
                 mapname: mapname.to_owned(),
                 factory: factory.to_owned(),
             });
+        }
+
+        fn stats_message(&self, message: &str) {
+            self.record(GameEvent::StatsMessage(message.to_owned()));
+        }
+
+        fn stats(&self, kind: &str, message: &str) {
+            self.record(GameEvent::Stats {
+                kind: kind.to_owned(),
+                message: message.to_owned(),
+            });
+        }
+
+        fn game_start(&self, start: &GameStart) {
+            self.record(GameEvent::GameStart(start.clone()));
+        }
+
+        fn round_end(&self, round: &RoundEnd) {
+            self.record(GameEvent::RoundEnd(round.clone()));
+        }
+
+        fn game_end(&self, end: &GameEnd) {
+            self.record(GameEvent::GameEnd(end.clone()));
+        }
+
+        fn team_switch(&self, switch: &TeamSwitch) {
+            self.record(GameEvent::TeamSwitch(switch.clone()));
         }
     }
 }

@@ -17,6 +17,7 @@ use super::derived_events::{Derived, Deriver, GameState};
 use super::game_events::{ChatScope, GameEvents, Team, TeamChoice};
 use super::player_death::PlayerDeath;
 use super::priority::Priority;
+use super::stats_events::{GameEnd, GameStart, MatchEvent, MatchReader, RoundEnd, TeamSwitch};
 #[cfg(feature = "demo-recording")]
 use crate::demo_capture::catalog::RecordingInfo;
 
@@ -37,6 +38,7 @@ pub(crate) struct EventHub {
     subscriptions: ArcSwap<Vec<Subscription>>,
     next_id: AtomicU64,
     deriver: Deriver,
+    matches: MatchReader,
 }
 
 impl fmt::Debug for EventHub {
@@ -366,6 +368,45 @@ impl GameEvents for EventHub {
 
     fn player_death(&self, death: &PlayerDeath) {
         self.each(|subscriber| subscriber.player_death(death));
+    }
+
+    fn stats_message(&self, message: &str) {
+        let Ok(stats) = serde_json::from_str::<serde_json::Value>(message) else {
+            return;
+        };
+        if let Some(kind) = stats["TYPE"].as_str() {
+            self.stats(kind, message);
+        }
+        if let Some(death) = PlayerDeath::from_message(message) {
+            self.player_death(&death);
+        }
+        match self.matches.read(&stats) {
+            Some(MatchEvent::Start(start)) => self.game_start(&start),
+            Some(MatchEvent::RoundOver(round)) => self.round_end(&round),
+            Some(MatchEvent::End(end)) => self.game_end(&end),
+            Some(MatchEvent::TeamSwitch(switch)) => self.team_switch(&switch),
+            None => {}
+        }
+    }
+
+    fn stats(&self, kind: &str, message: &str) {
+        self.each(|subscriber| subscriber.stats(kind, message));
+    }
+
+    fn game_start(&self, start: &GameStart) {
+        self.each(|subscriber| subscriber.game_start(start));
+    }
+
+    fn round_end(&self, round: &RoundEnd) {
+        self.each(|subscriber| subscriber.round_end(round));
+    }
+
+    fn game_end(&self, end: &GameEnd) {
+        self.each(|subscriber| subscriber.game_end(end));
+    }
+
+    fn team_switch(&self, switch: &TeamSwitch) {
+        self.each(|subscriber| subscriber.team_switch(switch));
     }
 
     fn chat(&self, client_id: i32, scope: ChatScope, message: &str) -> bool {
@@ -1083,6 +1124,86 @@ mod derived_event_tests {
         hub.new_game(false);
 
         assert_eq!(derived(&events), [GameEvent::VoteEnded(false)]);
+    }
+
+    fn stats(kind: &str, data: &str) -> String {
+        format!(r#"{{"DATA":{data},"TYPE":"{kind}"}}"#)
+    }
+
+    #[test]
+    fn a_match_goes_from_its_start_to_its_report() {
+        let (hub, events) = hub_in(&MemoryGameState::default());
+        let started = stats("MATCH_STARTED", r#"{"MAP":"campgrounds","FACTORY":"ca"}"#);
+        let round = stats("ROUND_OVER", r#"{"ROUND":2,"TEAM_WON":"RED"}"#);
+        let report = stats(
+            "MATCH_REPORT",
+            r#"{"ABORTED":false,"MAP":"campgrounds","EXIT_MSG":"done"}"#,
+        );
+
+        for message in [&started, &round, &report, &report] {
+            hub.stats_message(message);
+        }
+
+        let kinds = events
+            .events()
+            .into_iter()
+            .map(|event| match event {
+                GameEvent::Stats { kind, .. } => kind,
+                GameEvent::GameStart(_) => "game_start".to_owned(),
+                GameEvent::RoundEnd(_) => "round_end".to_owned(),
+                GameEvent::GameEnd(_) => "game_end".to_owned(),
+                other => format!("{other:?}"),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            kinds,
+            [
+                "MATCH_STARTED",
+                "game_start",
+                "ROUND_OVER",
+                "round_end",
+                "MATCH_REPORT",
+                "game_end",
+                "MATCH_REPORT",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_death_and_a_team_switch_in_the_stats_are_told() {
+        let (hub, events) = hub_in(&MemoryGameState::default());
+        let death = stats(
+            "PLAYER_DEATH",
+            r#"{"KILLER":{"NAME":"Alice"},"MOD":"ROCKET","VICTIM":{"NAME":"Bob"}}"#,
+        );
+        let switch = stats(
+            "PLAYER_SWITCHTEAM",
+            r#"{"KILLER":{"NAME":"Anna","OLD_TEAM":"SPECTATOR","TEAM":"RED"}}"#,
+        );
+
+        hub.stats_message(&death);
+        hub.stats_message(&switch);
+
+        let recorded = events.events();
+        assert!(matches!(
+            recorded.as_slice(),
+            [
+                GameEvent::Stats { .. },
+                GameEvent::PlayerDeath { .. },
+                GameEvent::Stats { .. },
+                GameEvent::TeamSwitch(_)
+            ]
+        ));
+    }
+
+    #[test]
+    fn a_message_that_is_no_json_is_dropped() {
+        let (hub, events) = hub_in(&MemoryGameState::default());
+
+        hub.stats_message("not json");
+        hub.stats_message(r#"{"DATA":{}}"#);
+
+        assert!(events.events().is_empty());
     }
 
     #[test]

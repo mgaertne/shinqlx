@@ -32,6 +32,7 @@ pub(crate) mod player_death;
 pub(crate) mod players;
 pub(crate) mod priority;
 pub(crate) mod scripting;
+pub(crate) mod stats_events;
 pub(crate) mod workshop_mounts;
 
 /// The engine behind a port is not available yet, so nothing could be read or changed.
