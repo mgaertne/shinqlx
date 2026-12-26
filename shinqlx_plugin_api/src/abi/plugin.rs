@@ -21,10 +21,10 @@ use crate::command::{
 };
 use crate::events::{
     ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent,
-    ObjectiveEvent, RconEvent, RoundEvent, ServerCommandEvent, TeamSwitchAttemptEvent, TextVerdict,
-    UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent,
-    WeaponFiredEvent,
+    FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent,
+    MapEvent, MedalEvent, ObjectiveEvent, RconEvent, RoundEndEvent, RoundEvent, ServerCommandEvent,
+    StatsEvent, TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict,
+    VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 use crate::host::{Host, HostError};
 use crate::plugin::{
@@ -499,6 +499,11 @@ fn event_name(kind: u32) -> &'static str {
         event::ROUND_COUNTDOWN => "round_countdown",
         event::ROUND_START => "round_start",
         event::MAP => "map",
+        event::GAME_START => "game_start",
+        event::ROUND_END => "round_end",
+        event::GAME_END => "game_end",
+        event::TEAM_SWITCH => "team_switch",
+        event::STATS => "stats",
         _ => "an unknown event",
     }
 }
@@ -623,9 +628,45 @@ fn dispatch_derived(slot: &Slot, record: &EventRecord) -> i32 {
         event::ROUND_COUNTDOWN => plugin.round_countdown(host, &RoundEvent::new(record.a)),
         event::ROUND_START => plugin.round_start(host, &RoundEvent::new(record.a)),
         event::MAP => plugin.map(host, &MapEvent::new(first, second)),
-        _ => {}
+        _ => dispatch_stats(slot, record),
     }
     PASS
+}
+
+fn dispatch_stats(slot: &Slot, record: &EventRecord) {
+    let plugin = slot.plugin.as_ref();
+    let host = &slot.host;
+    // SAFETY: the texts are valid as long as the record is.
+    let (first, second, third) = unsafe {
+        (
+            record.first.as_str(),
+            record.second.as_str(),
+            record.third.as_str(),
+        )
+    };
+    match record.kind {
+        event::GAME_START => plugin.game_start(host, &GameStartEvent::new(first, second, third)),
+        event::ROUND_END => {
+            let team_won = (record.b != ANY_TEAM).then(|| team_from_code(record.b));
+            plugin.round_end(host, &RoundEndEvent::new(record.a, team_won, third));
+        }
+        event::GAME_END => {
+            plugin.game_end(
+                host,
+                &GameEndEvent::new(record.a == 1, first, second, third),
+            );
+        }
+        event::TEAM_SWITCH => {
+            let event = TeamSwitchEvent::new(
+                ClientId::new(record.client_id),
+                team_from_code(record.a),
+                team_from_code(record.b),
+            );
+            plugin.team_switch(host, &event);
+        }
+        event::STATS => plugin.stats(host, &StatsEvent::new(first, second)),
+        _ => {}
+    }
 }
 
 extern "C" fn release(state: *mut c_void) {

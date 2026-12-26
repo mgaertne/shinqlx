@@ -2,10 +2,10 @@
 
 use crate::events::{
     ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent,
-    ObjectiveEvent, RconEvent, RoundEvent, ServerCommandEvent, TeamSwitchAttemptEvent, TextVerdict,
-    UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent,
-    WeaponFiredEvent,
+    FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent,
+    MapEvent, MedalEvent, ObjectiveEvent, RconEvent, RoundEndEvent, RoundEvent, ServerCommandEvent,
+    StatsEvent, TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict,
+    VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 use crate::host::Host;
 use crate::types::{ChatScope, ClientId, MeansOfDeath};
@@ -424,6 +424,35 @@ pub trait Plugin: Send + Sync {
     fn map(&self, host: &dyn Host, event: &MapEvent<'_>) {
         let _ = (host, event);
     }
+
+    /// A match starts, as the stats of the game report it. They arrive in the frame after the
+    /// start.
+    fn game_start(&self, host: &dyn Host, event: &GameStartEvent<'_>) {
+        let _ = (host, event);
+    }
+
+    /// A round is over, as the stats of the game report it.
+    fn round_end(&self, host: &dyn Host, event: &RoundEndEvent<'_>) {
+        let _ = (host, event);
+    }
+
+    /// A match that started is over, as the stats of the game report it.
+    fn game_end(&self, host: &dyn Host, event: &GameEndEvent<'_>) {
+        let _ = (host, event);
+    }
+
+    /// A player went to another team, as the stats of the game report it. The player is already
+    /// in the new team; to keep a player out of a team, use [`Plugin::team_switch_attempt`].
+    fn team_switch(&self, host: &dyn Host, event: &TeamSwitchEvent) {
+        let _ = (host, event);
+    }
+
+    /// A stats message of the game, one of the types that the game reports, such as
+    /// `PLAYER_MEDAL` or `PLAYER_STATS`. The server sends many of them at the end of a match, so
+    /// keep the method short.
+    fn stats(&self, host: &dyn Host, event: &StatsEvent<'_>) {
+        let _ = (host, event);
+    }
 }
 
 #[cfg(test)]
@@ -436,10 +465,11 @@ mod plugin_tests {
     };
     use crate::events::{
         ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-        FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent,
-        ObjectiveEvent, RconEvent, RoundEvent, ServerCommandEvent, TeamSwitchAttemptEvent,
-        TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent,
-        VoteStartedEvent, WeaponFiredEvent,
+        FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent, KamikazeExplodeEvent,
+        MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent, RoundEndEvent, RoundEvent,
+        ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict,
+        UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent,
+        WeaponFiredEvent,
     };
     use crate::testing::MemoryHost;
     use crate::types::{ChatScope, ClientId, MeansOfDeath, Team, TeamChoice};
@@ -550,6 +580,50 @@ mod plugin_tests {
             Quiet.userinfo(&host, &UserinfoEvent::new(id, "\\name\\Anna")),
             Verdict::Allow
         );
+    }
+
+    #[test]
+    fn a_plugin_that_implements_nothing_lets_the_stats_events_go_on() {
+        let host = MemoryHost::default();
+        let id = ClientId::new(1);
+
+        Quiet.game_start(&host, &GameStartEvent::new("campgrounds", "ca", "{}"));
+        Quiet.round_end(&host, &RoundEndEvent::new(2, Some(Team::Red), "{}"));
+        Quiet.game_end(
+            &host,
+            &GameEndEvent::new(false, "campgrounds", "done", "{}"),
+        );
+        Quiet.team_switch(
+            &host,
+            &TeamSwitchEvent::new(id, Team::Spectator, Team::Blue),
+        );
+        Quiet.stats(&host, &StatsEvent::new("PLAYER_MEDAL", "{}"));
+    }
+
+    #[test]
+    fn the_stats_events_keep_what_they_are_given() {
+        let id = ClientId::new(2);
+
+        let start = GameStartEvent::new("campgrounds", "ca", r#"{"MAP":"campgrounds"}"#);
+        let round = RoundEndEvent::new(4, None, "{}");
+        let end = GameEndEvent::new(true, "campgrounds", "done", "{}");
+        let switch = TeamSwitchEvent::new(id, Team::Red, Team::Free);
+        let stats = StatsEvent::new("PLAYER_DEATH", "{}");
+
+        assert_eq!(
+            (start.map, start.factory, start.json),
+            ("campgrounds", "ca", r#"{"MAP":"campgrounds"}"#)
+        );
+        assert_eq!((round.round, round.team_won, round.json), (4, None, "{}"));
+        assert_eq!(
+            (end.aborted, end.map, end.exit_message, end.json),
+            (true, "campgrounds", "done", "{}")
+        );
+        assert_eq!(
+            (switch.client_id, switch.old_team, switch.new_team),
+            (id, Team::Red, Team::Free)
+        );
+        assert_eq!((stats.kind, stats.json), ("PLAYER_DEATH", "{}"));
     }
 
     #[test]

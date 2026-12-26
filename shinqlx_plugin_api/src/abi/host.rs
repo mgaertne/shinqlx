@@ -20,10 +20,10 @@ use super::{
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
 use crate::events::{
     ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent,
-    ObjectiveEvent, RconEvent, RoundEvent, ServerCommandEvent, TeamSwitchAttemptEvent, TextVerdict,
-    UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent,
-    WeaponFiredEvent,
+    FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent,
+    MapEvent, MedalEvent, ObjectiveEvent, RconEvent, RoundEndEvent, RoundEvent, ServerCommandEvent,
+    StatsEvent, TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict,
+    VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 use crate::host::Host;
 use crate::plugin::{
@@ -756,6 +756,55 @@ impl Plugin for RemotePlugin {
         };
         self.notify("map", &record);
     }
+
+    fn game_start(&self, _host: &dyn Host, event: &GameStartEvent<'_>) {
+        let record = EventRecord {
+            first: Text::new(event.map),
+            second: Text::new(event.factory),
+            third: Text::new(event.json),
+            ..EventRecord::of(event::GAME_START)
+        };
+        self.notify("game_start", &record);
+    }
+
+    fn round_end(&self, _host: &dyn Host, event: &RoundEndEvent<'_>) {
+        let record = EventRecord {
+            a: event.round,
+            b: event.team_won.map_or(ANY_TEAM, team_code),
+            third: Text::new(event.json),
+            ..EventRecord::of(event::ROUND_END)
+        };
+        self.notify("round_end", &record);
+    }
+
+    fn game_end(&self, _host: &dyn Host, event: &GameEndEvent<'_>) {
+        let record = EventRecord {
+            a: i32::from(event.aborted),
+            first: Text::new(event.map),
+            second: Text::new(event.exit_message),
+            third: Text::new(event.json),
+            ..EventRecord::of(event::GAME_END)
+        };
+        self.notify("game_end", &record);
+    }
+
+    fn team_switch(&self, _host: &dyn Host, event: &TeamSwitchEvent) {
+        let record = EventRecord {
+            a: team_code(event.old_team),
+            b: team_code(event.new_team),
+            ..with_client(event::TEAM_SWITCH, event.client_id)
+        };
+        self.notify("team_switch", &record);
+    }
+
+    fn stats(&self, _host: &dyn Host, event: &StatsEvent<'_>) {
+        let record = EventRecord {
+            first: Text::new(event.kind),
+            second: Text::new(event.json),
+            ..EventRecord::of(event::STATS)
+        };
+        self.notify("stats", &record);
+    }
 }
 
 fn with_client(kind: u32, client_id: ClientId) -> EventRecord {
@@ -1405,10 +1454,11 @@ mod event_bridge_tests {
     use crate::abi::{EventRecord, HostTable, PASS, PluginTable, TextSink};
     use crate::events::{
         ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-        FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent,
-        ObjectiveEvent, RconEvent, RoundEvent, ServerCommandEvent, TeamSwitchAttemptEvent,
-        TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent,
-        VoteStartedEvent, WeaponFiredEvent,
+        FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent, KamikazeExplodeEvent,
+        MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent, RoundEndEvent, RoundEvent,
+        ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict,
+        UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent,
+        WeaponFiredEvent,
     };
     use crate::host::Host;
     use crate::plugin::Plugin;
@@ -1606,6 +1656,38 @@ mod event_bridge_tests {
         fn map(&self, host: &dyn Host, event: &MapEvent<'_>) {
             let _ = host.print(&format!("map {} {:?}", event.map, event.factory));
         }
+
+        fn game_start(&self, host: &dyn Host, event: &GameStartEvent<'_>) {
+            let _ = host.print(&format!(
+                "game_start {} {} {}",
+                event.map, event.factory, event.json
+            ));
+        }
+
+        fn round_end(&self, host: &dyn Host, event: &RoundEndEvent<'_>) {
+            let _ = host.print(&format!(
+                "round_end {} {:?} {}",
+                event.round, event.team_won, event.json
+            ));
+        }
+
+        fn game_end(&self, host: &dyn Host, event: &GameEndEvent<'_>) {
+            let _ = host.print(&format!(
+                "game_end {} {} {} {}",
+                event.aborted, event.map, event.exit_message, event.json
+            ));
+        }
+
+        fn team_switch(&self, host: &dyn Host, event: &TeamSwitchEvent) {
+            let _ = host.print(&format!(
+                "team_switch {} {:?} {:?}",
+                event.client_id, event.old_team, event.new_team
+            ));
+        }
+
+        fn stats(&self, host: &dyn Host, event: &StatsEvent<'_>) {
+            let _ = host.print(&format!("stats {} {}", event.kind, event.json));
+        }
     }
 
     unsafe extern "C" fn recorder_entry(host: *const HostTable, out: *mut PluginTable) -> i32 {
@@ -1746,6 +1828,41 @@ mod event_bridge_tests {
                 "round_countdown 2",
                 "round_start 2",
                 "map campgrounds \"ca\"",
+            ]
+        );
+        assert!(!plugin.is_stopped());
+    }
+
+    #[test]
+    fn the_stats_events_reach_the_library_with_what_they_hold() {
+        let (server, plugin) = connected();
+        let host = MemoryHost::default();
+
+        plugin.game_start(
+            &host,
+            &GameStartEvent::new("campgrounds", "ca", r#"{"A":1}"#),
+        );
+        plugin.round_end(&host, &RoundEndEvent::new(2, Some(Team::Blue), "{}"));
+        plugin.round_end(&host, &RoundEndEvent::new(3, None, "{}"));
+        plugin.game_end(&host, &GameEndEvent::new(true, "campgrounds", "done", "{}"));
+        plugin.team_switch(
+            &host,
+            &TeamSwitchEvent::new(ClientId::new(4), Team::Spectator, Team::Red),
+        );
+        plugin.stats(
+            &host,
+            &StatsEvent::new("PLAYER_MEDAL", r#"{"TYPE":"PLAYER_MEDAL"}"#),
+        );
+
+        assert_eq!(
+            server.printed(),
+            [
+                r#"game_start campgrounds ca {"A":1}"#,
+                "round_end 2 Some(Blue) {}",
+                "round_end 3 None {}",
+                "game_end true campgrounds done {}",
+                "team_switch 4 Spectator Red",
+                r#"stats PLAYER_MEDAL {"TYPE":"PLAYER_MEDAL"}"#,
             ]
         );
         assert!(!plugin.is_stopped());

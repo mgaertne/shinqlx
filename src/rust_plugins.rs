@@ -26,6 +26,7 @@ use crate::domain::event_hub::SubscriptionId;
 use crate::domain::game_events::{ChatScope, GameEvents, Team, TeamChoice};
 use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
 use crate::domain::priority::Priority;
+use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 
 mod library;
 
@@ -730,6 +731,50 @@ impl GameEvents for PluginSubscriber {
     fn map(&self, mapname: &str, factory: &str) {
         let event = api::MapEvent::new(mapname, factory);
         self.guarded("map", (), |plugin| plugin.map(&PluginHost, &event));
+    }
+
+    fn stats(&self, kind: &str, message: &str) {
+        let event = api::StatsEvent::new(kind, message);
+        self.guarded("stats", (), |plugin| plugin.stats(&PluginHost, &event));
+    }
+
+    fn game_start(&self, start: &GameStart) {
+        let event = api::GameStartEvent::new(&start.map, &start.factory, &start.json);
+        self.guarded("game_start", (), |plugin| {
+            plugin.game_start(&PluginHost, &event);
+        });
+    }
+
+    fn round_end(&self, round: &RoundEnd) {
+        let event = api::RoundEndEvent::new(
+            round.round,
+            round.team_won.map(api_domain_team),
+            &round.json,
+        );
+        self.guarded("round_end", (), |plugin| {
+            plugin.round_end(&PluginHost, &event);
+        });
+    }
+
+    fn game_end(&self, end: &GameEnd) {
+        let event = api::GameEndEvent::new(end.aborted, &end.map, &end.exit_message, &end.json);
+        self.guarded("game_end", (), |plugin| {
+            plugin.game_end(&PluginHost, &event);
+        });
+    }
+
+    fn team_switch(&self, switch: &TeamSwitch) {
+        let Some(client_id) = client_of(&switch.player) else {
+            return;
+        };
+        let event = api::TeamSwitchEvent::new(
+            client_id,
+            api_domain_team(switch.old_team),
+            api_domain_team(switch.new_team),
+        );
+        self.guarded("team_switch", (), |plugin| {
+            plugin.team_switch(&PluginHost, &event);
+        });
     }
 
     fn client_command<'a>(&self, client_id: i32, command: &'a str) -> Option<Cow<'a, str>> {
@@ -1926,11 +1971,17 @@ mod derived_events_tests {
 
     use parking_lot::Mutex;
     use pretty_assertions::assert_eq;
+    use serial_test::serial;
     use shinqlx_plugin_api as api;
     use shinqlx_plugin_api::Host;
 
     use super::PluginSubscriber;
+    use crate::composition;
     use crate::domain::game_events::{GameEvents, Team, TeamChoice};
+    use crate::domain::player_death::StatsPlayer;
+    use crate::domain::players::CLIENT_ACTIVE;
+    use crate::domain::players::memory::MemoryPlayers;
+    use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 
     #[derive(Default)]
     struct Observer {
@@ -2019,10 +2070,107 @@ mod derived_events_tests {
         fn map(&self, _host: &dyn Host, event: &api::MapEvent<'_>) {
             self.note(format!("map {} {}", event.map, event.factory));
         }
+
+        fn game_start(&self, _host: &dyn Host, event: &api::GameStartEvent<'_>) {
+            self.note(format!(
+                "game_start {} {} {}",
+                event.map, event.factory, event.json
+            ));
+        }
+
+        fn round_end(&self, _host: &dyn Host, event: &api::RoundEndEvent<'_>) {
+            self.note(format!(
+                "round_end {} {:?} {}",
+                event.round, event.team_won, event.json
+            ));
+        }
+
+        fn game_end(&self, _host: &dyn Host, event: &api::GameEndEvent<'_>) {
+            self.note(format!(
+                "game_end {} {} {} {}",
+                event.aborted, event.map, event.exit_message, event.json
+            ));
+        }
+
+        fn team_switch(&self, _host: &dyn Host, event: &api::TeamSwitchEvent) {
+            self.note(format!(
+                "team_switch {} {:?} {:?}",
+                event.client_id, event.old_team, event.new_team
+            ));
+        }
+
+        fn stats(&self, _host: &dyn Host, event: &api::StatsEvent<'_>) {
+            self.note(format!("stats {} {}", event.kind, event.json));
+        }
     }
 
     fn subscriber(observer: &Arc<Observer>) -> PluginSubscriber {
         PluginSubscriber::new(Arc::clone(observer) as Arc<dyn api::Plugin>)
+    }
+
+    #[test]
+    fn the_stats_events_reach_a_plugin_with_what_they_hold() {
+        let observer = Arc::new(Observer::default());
+        let subscriber = subscriber(&observer);
+
+        subscriber.stats("PLAYER_MEDAL", r#"{"TYPE":"PLAYER_MEDAL"}"#);
+        subscriber.game_start(&GameStart {
+            map: "campgrounds".to_owned(),
+            factory: "ca".to_owned(),
+            json: "{}".to_owned(),
+        });
+        subscriber.round_end(&RoundEnd {
+            round: 2,
+            team_won: Some(Team::Red),
+            json: "{}".to_owned(),
+        });
+        subscriber.round_end(&RoundEnd {
+            round: 3,
+            team_won: None,
+            json: "{}".to_owned(),
+        });
+        subscriber.game_end(&GameEnd {
+            aborted: true,
+            map: "campgrounds".to_owned(),
+            exit_message: "done".to_owned(),
+            json: "{}".to_owned(),
+        });
+
+        assert_eq!(
+            observer.seen(),
+            [
+                r#"stats PLAYER_MEDAL {"TYPE":"PLAYER_MEDAL"}"#,
+                "game_start campgrounds ca {}",
+                "round_end 2 Some(Red) {}",
+                "round_end 3 None {}",
+                "game_end true campgrounds done {}",
+            ]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_team_switch_names_the_slot_of_the_player_and_skips_a_player_who_is_gone() {
+        let players = MemoryPlayers::default()
+            .with_max_clients(4)
+            .with_client(1, CLIENT_ACTIVE, r"\name\Alice", 76_561_198_000_000_001)
+            .with_entity(1, "Alice", 1, 0);
+        let _reset = composition::replace_players(players);
+        let observer = Arc::new(Observer::default());
+        let subscriber = subscriber(&observer);
+        let switch = |name: &str, steam_id: Option<i64>| TeamSwitch {
+            player: StatsPlayer {
+                steam_id,
+                name: name.to_owned(),
+            },
+            old_team: Team::Spectator,
+            new_team: Team::Blue,
+        };
+
+        subscriber.team_switch(&switch("Alice", Some(76_561_198_000_000_001)));
+        subscriber.team_switch(&switch("Carol", None));
+
+        assert_eq!(observer.seen(), ["team_switch 1 Spectator Blue"]);
     }
 
     #[test]

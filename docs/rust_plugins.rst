@@ -253,8 +253,34 @@ happened.
    A new map is loaded, with the ``map`` and the ``factory``. A restart of the map is no new map, it comes as a
    ``NewGameEvent`` with ``GameStart::Restart``.
 
-The events of the game that follow from the stats of the game (``game_start``, ``round_end``, ``game_end``,
-``team_switch``, ``stats``) are not there yet.
+The stats of the game
+---------------------
+
+The game module reports what happens in a match as stats messages, and these events come from them. They arrive in the
+frame after the thing they tell about, and they need neither ZMQ nor ``zmq_stats_enable``. Each of them carries the
+``json`` text of the message, so that a plugin can read everything the game says with a JSON library of its own.
+
+``game_start(host, &GameStartEvent)``
+   A match starts, with the ``map`` and the ``factory``. The ``json`` has the rest, for example ``MATCH_GUID``,
+   ``GAME_TYPE`` and ``PLAYERS``.
+
+``round_end(host, &RoundEndEvent)``
+   A round is over, with the ``round`` and the ``team_won``, which is ``None`` if no team won it.
+
+``game_end(host, &GameEndEvent)``
+   A match that started is over. ``aborted`` tells whether it was aborted, and ``exit_message`` why it ended. The scores
+   are in the ``json`` as ``TSCORE0`` (red) and ``TSCORE1`` (blue) in the team modes. A report without a start before it
+   is not an event.
+
+``team_switch(host, &TeamSwitchEvent)``
+   A player went to another team, with the ``old_team`` and the ``new_team``. The player is in the new team already:
+   use ``team_switch_attempt`` to keep a player out. The event is left out for a player whose slot is not found.
+
+``stats(host, &StatsEvent)``
+   Every stats message with its ``kind``, for example ``PLAYER_MEDAL``, and the whole message as ``json``. The game
+   sends many of them at the end of a match, so keep the method short.
+
+The event for the end of a recording (``demo_finished``) is not there yet.
 
 How the events reach the plugins
 --------------------------------

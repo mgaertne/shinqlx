@@ -395,9 +395,23 @@ pub mod event {
     pub const ROUND_START: u32 = 28;
     /// A map was loaded; `first` is the map and `second` the factory.
     pub const MAP: u32 = 29;
+    /// A match starts; `first` is the map, `second` the factory and `third` the data as JSON.
+    pub const GAME_START: u32 = 30;
+    /// A round is over; `a` is the round, `b` the team that won it (as `team_code` numbers it) or
+    /// `-1` and `third` the data as JSON.
+    pub const ROUND_END: u32 = 31;
+    /// A match is over; `a` is `1` if it was aborted, `first` is the map, `second` the message
+    /// about why it ended and `third` the data as JSON.
+    pub const GAME_END: u32 = 32;
+    /// A player went to another team; `a` is the old and `b` the new team (as `team_code` numbers
+    /// them).
+    pub const TEAM_SWITCH: u32 = 33;
+    /// A stats message; `first` is its type and `second` the whole message as JSON.
+    pub const STATS: u32 = 34;
 }
 
-/// What `b` of a [`event::TEAM_SWITCH_ATTEMPT`] holds if the player leaves the team to the server.
+/// What `b` of a [`event::TEAM_SWITCH_ATTEMPT`] holds if the player leaves the team to the server,
+/// and what `b` of a [`event::ROUND_END`] holds if no team won.
 pub const ANY_TEAM: i32 = -1;
 
 /// The event goes on as it is.

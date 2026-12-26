@@ -469,6 +469,121 @@ impl<'a> MapEvent<'a> {
     }
 }
 
+/// A match starts, as the stats of the game report it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct GameStartEvent<'a> {
+    /// The name of the map.
+    pub map: &'a str,
+    /// The factory of the game.
+    pub factory: &'a str,
+    /// The data of the stats message as JSON text, with everything else the game tells about the
+    /// match, for example `MATCH_GUID`, `GAME_TYPE` and `PLAYERS`.
+    pub json: &'a str,
+}
+
+impl<'a> GameStartEvent<'a> {
+    /// The event for the start of a match.
+    #[must_use]
+    pub fn new(map: &'a str, factory: &'a str, json: &'a str) -> Self {
+        Self { map, factory, json }
+    }
+}
+
+/// A round is over, as the stats of the game report it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RoundEndEvent<'a> {
+    /// The number of the round.
+    pub round: i32,
+    /// The team that won the round, `None` if no team won it.
+    pub team_won: Option<Team>,
+    /// The data of the stats message as JSON text, for example `TIME` and `MATCH_GUID`.
+    pub json: &'a str,
+}
+
+impl<'a> RoundEndEvent<'a> {
+    /// The event for the end of a round.
+    #[must_use]
+    pub fn new(round: i32, team_won: Option<Team>, json: &'a str) -> Self {
+        Self {
+            round,
+            team_won,
+            json,
+        }
+    }
+}
+
+/// A match is over, as the stats of the game report it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct GameEndEvent<'a> {
+    /// Whether the match was aborted.
+    pub aborted: bool,
+    /// The name of the map.
+    pub map: &'a str,
+    /// The message of the game about why the match ended.
+    pub exit_message: &'a str,
+    /// The data of the stats message as JSON text, with the scores (`TSCORE0` for red and `TSCORE1`
+    /// for blue in team modes) and everything else the game tells about the match.
+    pub json: &'a str,
+}
+
+impl<'a> GameEndEvent<'a> {
+    /// The event for the end of a match.
+    #[must_use]
+    pub fn new(aborted: bool, map: &'a str, exit_message: &'a str, json: &'a str) -> Self {
+        Self {
+            aborted,
+            map,
+            exit_message,
+            json,
+        }
+    }
+}
+
+/// A player went to another team, as the stats of the game report it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TeamSwitchEvent {
+    /// The player.
+    pub client_id: ClientId,
+    /// The team the player left.
+    pub old_team: Team,
+    /// The team the player joined.
+    pub new_team: Team,
+}
+
+impl TeamSwitchEvent {
+    /// The event for a player who went to another team.
+    #[must_use]
+    pub fn new(client_id: ClientId, old_team: Team, new_team: Team) -> Self {
+        Self {
+            client_id,
+            old_team,
+            new_team,
+        }
+    }
+}
+
+/// A stats message of the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct StatsEvent<'a> {
+    /// The type of the message, for example `PLAYER_MEDAL`.
+    pub kind: &'a str,
+    /// The whole message as JSON text, with its `TYPE` and its `DATA`.
+    pub json: &'a str,
+}
+
+impl<'a> StatsEvent<'a> {
+    /// The event for a stats message.
+    #[must_use]
+    pub fn new(kind: &'a str, json: &'a str) -> Self {
+        Self { kind, json }
+    }
+}
+
 #[cfg(test)]
 mod events_tests {
     use pretty_assertions::assert_eq;
