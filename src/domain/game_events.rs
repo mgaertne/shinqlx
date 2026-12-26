@@ -15,6 +15,37 @@ pub(crate) enum ChatScope {
     Team,
 }
 
+/// The team a player plays in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Team {
+    Free,
+    Red,
+    Blue,
+    Spectator,
+}
+
+impl Team {
+    /// The team of the number the game uses, `None` for a number that names no team.
+    pub(crate) fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Free),
+            1 => Some(Self::Red),
+            2 => Some(Self::Blue),
+            3 => Some(Self::Spectator),
+            _ => None,
+        }
+    }
+}
+
+/// The team a player asks for with the `team` command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TeamChoice {
+    /// A team the player named.
+    Team(Team),
+    /// The player leaves the choice to the server.
+    Any,
+}
+
 /// Tells the plugins what happens in the game.
 ///
 /// Events that the plugins may veto or change return what the game is to do with the original:
@@ -133,6 +164,48 @@ pub(crate) trait GameEvents: Send + Sync {
     fn chat(&self, client_id: i32, scope: ChatScope, message: &str) -> bool {
         true
     }
+
+    /// A player calls a vote. The hub derives this from the client commands `callvote` and `cv`
+    /// while no vote is running, for the Rust subscribers; `false` drops the call.
+    fn vote_called(&self, client_id: i32, vote: &str, args: &str) -> bool {
+        true
+    }
+
+    /// A player votes in a running vote, `yes` tells for or against. The hub derives this from the
+    /// client command `vote`; `false` drops the vote.
+    fn vote(&self, client_id: i32, yes: bool) -> bool {
+        true
+    }
+
+    /// A player wants to change the team. The hub derives this from the client command `team` when
+    /// the player asks for another team than the current one; `false` keeps the player in it.
+    fn team_switch_attempt(&self, client_id: i32, current: Team, target: TeamChoice) -> bool {
+        true
+    }
+
+    /// The userinfo of a player changes, `changed` holds the values that are new or differ. The hub
+    /// derives this from the client command `userinfo`; `false` drops the change.
+    fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> bool {
+        true
+    }
+
+    /// A vote started, `caller` is the player who called it if the hub saw the call.
+    fn vote_started(&self, caller: Option<i32>, vote: &str, args: &str) {}
+
+    /// The running vote ended.
+    fn vote_ended(&self, passed: bool) {}
+
+    /// The countdown before the game starts.
+    fn game_countdown(&self) {}
+
+    /// The countdown before a round starts, `round` counts the rounds of the game from one.
+    fn round_countdown(&self, round: i32) {}
+
+    /// A round starts, `round` counts the rounds of the game from one.
+    fn round_start(&self, round: i32) {}
+
+    /// A new map is loaded, with the factory that the server runs on it.
+    fn map(&self, mapname: &str, factory: &str) {}
 }
 
 #[cfg(test)]
@@ -142,7 +215,7 @@ pub(crate) mod memory {
 
     use parking_lot::Mutex;
 
-    use super::GameEvents;
+    use super::{GameEvents, Team, TeamChoice};
     #[cfg(feature = "demo-recording")]
     use crate::demo_capture::catalog::RecordingInfo;
     use crate::domain::player_death::PlayerDeath;
@@ -237,6 +310,37 @@ pub(crate) mod memory {
             killer: Option<String>,
             cause: String,
         },
+        VoteCalled {
+            client_id: i32,
+            vote: String,
+            args: String,
+        },
+        Vote {
+            client_id: i32,
+            yes: bool,
+        },
+        TeamSwitchAttempt {
+            client_id: i32,
+            current: Team,
+            target: TeamChoice,
+        },
+        Userinfo {
+            client_id: i32,
+            changed: Vec<(String, String)>,
+        },
+        VoteStarted {
+            caller: Option<i32>,
+            vote: String,
+            args: String,
+        },
+        VoteEnded(bool),
+        GameCountdown,
+        RoundCountdown(i32),
+        RoundStart(i32),
+        Map {
+            mapname: String,
+            factory: String,
+        },
     }
 
     /// What the plugins do with an event they may veto or change.
@@ -266,6 +370,7 @@ pub(crate) mod memory {
         connection_refusal: Option<String>,
         item_touch_allowed: bool,
         map_change_allowed: bool,
+        derived_allowed: bool,
     }
 
     impl Default for State {
@@ -279,6 +384,7 @@ pub(crate) mod memory {
                 connection_refusal: None,
                 item_touch_allowed: true,
                 map_change_allowed: true,
+                derived_allowed: true,
             }
         }
     }
@@ -351,6 +457,12 @@ pub(crate) mod memory {
         /// The plugins keep the server from changing the map.
         pub(crate) fn refusing_map_changes(self) -> Self {
             self.state.lock().map_change_allowed = false;
+            self
+        }
+
+        /// The plugins veto every vote call, vote, team switch and userinfo change.
+        pub(crate) fn vetoing_derived_events(self) -> Self {
+            self.state.lock().derived_allowed = false;
             self
         }
 
@@ -537,6 +649,68 @@ pub(crate) mod memory {
                 victim: death.victim.name.clone(),
                 killer: death.killer.as_ref().map(|killer| killer.name.clone()),
                 cause: death.cause.clone(),
+            });
+        }
+
+        fn vote_called(&self, client_id: i32, vote: &str, args: &str) -> bool {
+            self.record(GameEvent::VoteCalled {
+                client_id,
+                vote: vote.to_owned(),
+                args: args.to_owned(),
+            });
+            self.state.lock().derived_allowed
+        }
+
+        fn vote(&self, client_id: i32, yes: bool) -> bool {
+            self.record(GameEvent::Vote { client_id, yes });
+            self.state.lock().derived_allowed
+        }
+
+        fn team_switch_attempt(&self, client_id: i32, current: Team, target: TeamChoice) -> bool {
+            self.record(GameEvent::TeamSwitchAttempt {
+                client_id,
+                current,
+                target,
+            });
+            self.state.lock().derived_allowed
+        }
+
+        fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> bool {
+            self.record(GameEvent::Userinfo {
+                client_id,
+                changed: changed.to_vec(),
+            });
+            self.state.lock().derived_allowed
+        }
+
+        fn vote_started(&self, caller: Option<i32>, vote: &str, args: &str) {
+            self.record(GameEvent::VoteStarted {
+                caller,
+                vote: vote.to_owned(),
+                args: args.to_owned(),
+            });
+        }
+
+        fn vote_ended(&self, passed: bool) {
+            self.record(GameEvent::VoteEnded(passed));
+        }
+
+        fn game_countdown(&self) {
+            self.record(GameEvent::GameCountdown);
+        }
+
+        fn round_countdown(&self, round: i32) {
+            self.record(GameEvent::RoundCountdown(round));
+        }
+
+        fn round_start(&self, round: i32) {
+            self.record(GameEvent::RoundStart(round));
+        }
+
+        fn map(&self, mapname: &str, factory: &str) {
+            self.record(GameEvent::Map {
+                mapname: mapname.to_owned(),
+                factory: factory.to_owned(),
             });
         }
     }

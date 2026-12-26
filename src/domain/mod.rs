@@ -16,6 +16,7 @@ pub(crate) mod commands;
 pub(crate) mod configstring;
 pub(crate) mod console;
 pub(crate) mod cvar;
+pub(crate) mod derived_events;
 pub(crate) mod entities;
 pub(crate) mod entity_control;
 #[allow(

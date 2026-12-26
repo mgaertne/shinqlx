@@ -16,10 +16,11 @@ use crate::domain::commands::{CommandRegistry, Commands};
 use crate::domain::configstring::ConfigstringStore;
 use crate::domain::console::Console;
 use crate::domain::cvar::CvarStore;
+use crate::domain::derived_events::GameState;
 use crate::domain::entities::Entities;
 use crate::domain::entity_control::EntityControl;
 use crate::domain::event_hub::{EventHub, SubscriptionId};
-use crate::domain::game_events::GameEvents;
+use crate::domain::game_events::{GameEvents, Team};
 use crate::domain::level::Level;
 use crate::domain::permission_levels::PermissionLevels;
 use crate::domain::player_control::PlayerControl;
@@ -253,8 +254,36 @@ pub(crate) fn replace_configstrings(
     CONFIGSTRINGS.replace(Arc::new(store))
 }
 
+/// What the hub reads from the running game to tell what commands and configstrings mean.
+struct RunningGame;
+
+impl GameState for RunningGame {
+    fn team(&self, client_id: i32) -> Option<Team> {
+        players()
+            .entity(client_id)
+            .and_then(|entity| Team::from_code(entity.team))
+    }
+
+    fn user_info(&self, client_id: i32) -> Option<String> {
+        players()
+            .client(client_id)
+            .filter(|client| !client.is_free())
+            .map(|client| client.user_info)
+    }
+
+    fn configstring(&self, index: u32) -> Option<String> {
+        u16::try_from(index)
+            .ok()
+            .and_then(|index| configstrings().get(index).ok())
+    }
+
+    fn cvar(&self, name: &str) -> Option<String> {
+        cvars().get(name).ok().flatten()
+    }
+}
+
 static EVENT_HUB: LazyLock<Arc<EventHub>> = LazyLock::new(|| {
-    let hub = Arc::new(EventHub::default());
+    let hub = Arc::new(EventHub::with_state(Arc::new(RunningGame)));
     hub.subscribe(Priority::Normal, Arc::new(PythonGameEvents));
     hub
 });
@@ -497,5 +526,20 @@ mod event_subscription_tests {
         unsubscribe_events(id);
 
         assert_eq!(result, None);
+    }
+}
+
+#[cfg(test)]
+mod running_game_tests {
+    use pretty_assertions::assert_eq;
+
+    use crate::domain::derived_events::{CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING};
+    use crate::engine::types;
+
+    #[test]
+    fn the_configstring_indices_of_the_domain_are_those_of_the_engine() {
+        assert_eq!(CS_SERVERINFO, types::CS_SERVERINFO);
+        assert_eq!(CS_VOTE_STRING, types::CS_VOTE_STRING);
+        assert_eq!(CS_ROUND_STATUS, types::CS_ROUND_STATUS);
     }
 }

@@ -13,7 +13,8 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 use arc_swap::ArcSwap;
 
-use super::game_events::{ChatScope, GameEvents};
+use super::derived_events::{Derived, Deriver, GameState};
+use super::game_events::{ChatScope, GameEvents, Team, TeamChoice};
 use super::player_death::PlayerDeath;
 use super::priority::Priority;
 #[cfg(feature = "demo-recording")]
@@ -35,6 +36,7 @@ struct Subscription {
 pub(crate) struct EventHub {
     subscriptions: ArcSwap<Vec<Subscription>>,
     next_id: AtomicU64,
+    deriver: Deriver,
 }
 
 impl fmt::Debug for EventHub {
@@ -46,6 +48,15 @@ impl fmt::Debug for EventHub {
 }
 
 impl EventHub {
+    /// A hub that reads the game through `state` to tell what the commands and configstrings mean:
+    /// a vote, a change of the team, the start of a round.
+    pub(crate) fn with_state(state: Arc<dyn GameState>) -> Self {
+        Self {
+            deriver: Deriver::new(state),
+            ..Self::default()
+        }
+    }
+
     /// Lets the subscriber see the events after those with a higher priority and after the
     /// subscribers of the same priority that came first.
     pub(crate) fn subscribe(
@@ -96,6 +107,54 @@ impl EventHub {
             allowed &= allow(subscription.subscriber.as_ref());
         }
         allowed
+    }
+
+    /// Hands an event that follows from a command or a configstring to the subscribers. `false` if
+    /// one of them vetoed it, which only the events that can be vetoed do.
+    fn announce(&self, derived: &Derived) -> bool {
+        match derived {
+            Derived::VoteCalled {
+                client_id,
+                vote,
+                args,
+            } => self.every(|subscriber| subscriber.vote_called(*client_id, vote, args)),
+            Derived::Vote { client_id, yes } => {
+                self.every(|subscriber| subscriber.vote(*client_id, *yes))
+            }
+            Derived::TeamSwitchAttempt {
+                client_id,
+                current,
+                target,
+            } => self
+                .every(|subscriber| subscriber.team_switch_attempt(*client_id, *current, *target)),
+            Derived::Userinfo { client_id, changed } => {
+                self.every(|subscriber| subscriber.userinfo(*client_id, changed))
+            }
+            Derived::VoteStarted { caller, vote, args } => {
+                self.each(|subscriber| subscriber.vote_started(*caller, vote, args));
+                true
+            }
+            Derived::VoteEnded { passed } => {
+                self.each(|subscriber| subscriber.vote_ended(*passed));
+                true
+            }
+            Derived::GameCountdown => {
+                self.each(|subscriber| subscriber.game_countdown());
+                true
+            }
+            Derived::RoundCountdown { round } => {
+                self.each(|subscriber| subscriber.round_countdown(*round));
+                true
+            }
+            Derived::RoundStart { round } => {
+                self.each(|subscriber| subscriber.round_start(*round));
+                true
+            }
+            Derived::Map { mapname, factory } => {
+                self.each(|subscriber| subscriber.map(mapname, factory));
+                true
+            }
+        }
     }
 
     /// Hands a text through the subscribers. `call` answers `None` for a veto, `Some(None)` for the
@@ -160,15 +219,24 @@ impl GameEvents for EventHub {
         {
             return None;
         }
+        if let Some(derived) = self.deriver.on_client_command(client_id, &result)
+            && !self.announce(&derived)
+        {
+            return None;
+        }
         Some(result)
     }
 
     fn server_command<'a>(&self, client_id: Option<i32>, command: &'a str) -> Option<Cow<'a, str>> {
-        self.chain(command, |subscriber, text| {
+        let result = self.chain(command, |subscriber, text| {
             subscriber
                 .server_command(client_id, text)
                 .map(|answer| changed_text(answer, text))
-        })
+        })?;
+        if let Some(derived) = self.deriver.on_server_command(&result) {
+            self.announce(&derived);
+        }
+        Some(result)
     }
 
     fn client_loaded(&self, client_id: i32) {
@@ -176,11 +244,15 @@ impl GameEvents for EventHub {
     }
 
     fn set_configstring<'a>(&self, index: u32, value: &'a str) -> Option<Cow<'a, str>> {
-        self.chain(value, |subscriber, text| {
+        let result = self.chain(value, |subscriber, text| {
             subscriber
                 .set_configstring(index, text)
                 .map(|answer| changed_text(answer, text))
-        })
+        })?;
+        if let Some(derived) = self.deriver.on_configstring(index, &result) {
+            self.announce(&derived);
+        }
+        Some(result)
     }
 
     fn client_disconnect(&self, client_id: i32, reason: &str) {
@@ -196,6 +268,9 @@ impl GameEvents for EventHub {
     }
 
     fn new_game(&self, restart: bool) {
+        if let Some(derived) = self.deriver.on_new_game(restart) {
+            self.announce(&derived);
+        }
         self.each(|subscriber| subscriber.new_game(restart));
     }
 
@@ -295,6 +370,46 @@ impl GameEvents for EventHub {
 
     fn chat(&self, client_id: i32, scope: ChatScope, message: &str) -> bool {
         self.every(|subscriber| subscriber.chat(client_id, scope, message))
+    }
+
+    fn vote_called(&self, client_id: i32, vote: &str, args: &str) -> bool {
+        self.every(|subscriber| subscriber.vote_called(client_id, vote, args))
+    }
+
+    fn vote(&self, client_id: i32, yes: bool) -> bool {
+        self.every(|subscriber| subscriber.vote(client_id, yes))
+    }
+
+    fn team_switch_attempt(&self, client_id: i32, current: Team, target: TeamChoice) -> bool {
+        self.every(|subscriber| subscriber.team_switch_attempt(client_id, current, target))
+    }
+
+    fn userinfo(&self, client_id: i32, changed: &[(String, String)]) -> bool {
+        self.every(|subscriber| subscriber.userinfo(client_id, changed))
+    }
+
+    fn vote_started(&self, caller: Option<i32>, vote: &str, args: &str) {
+        self.each(|subscriber| subscriber.vote_started(caller, vote, args));
+    }
+
+    fn vote_ended(&self, passed: bool) {
+        self.each(|subscriber| subscriber.vote_ended(passed));
+    }
+
+    fn game_countdown(&self) {
+        self.each(|subscriber| subscriber.game_countdown());
+    }
+
+    fn round_countdown(&self, round: i32) {
+        self.each(|subscriber| subscriber.round_countdown(round));
+    }
+
+    fn round_start(&self, round: i32) {
+        self.each(|subscriber| subscriber.round_start(round));
+    }
+
+    fn map(&self, mapname: &str, factory: &str) {
+        self.each(|subscriber| subscriber.map(mapname, factory));
     }
 }
 
@@ -759,5 +874,232 @@ mod event_hub_tests {
         let (hub, _log) = hub_with(&[("a", Priority::Normal, Reply::Keep)]);
 
         assert_eq!(format!("{hub:?}"), "EventHub { subscribers: 1, .. }");
+    }
+}
+
+#[cfg(test)]
+mod derived_event_tests {
+    use alloc::sync::Arc;
+
+    use pretty_assertions::assert_eq;
+
+    use super::EventHub;
+    use crate::domain::derived_events::memory::MemoryGameState;
+    use crate::domain::derived_events::{CS_ROUND_STATUS, CS_SERVERINFO, CS_VOTE_STRING};
+    use crate::domain::game_events::memory::{GameEvent, MemoryGameEvents};
+    use crate::domain::game_events::{GameEvents, Team, TeamChoice};
+    use crate::domain::priority::Priority;
+
+    fn hub_in(state: &MemoryGameState) -> (EventHub, MemoryGameEvents) {
+        let hub = EventHub::with_state(Arc::new(state.clone()));
+        let events = MemoryGameEvents::default();
+        hub.subscribe(Priority::Normal, Arc::new(events.clone()));
+        (hub, events)
+    }
+
+    fn derived(events: &MemoryGameEvents) -> Vec<GameEvent> {
+        events
+            .events()
+            .into_iter()
+            .filter(|event| {
+                !matches!(
+                    event,
+                    GameEvent::ClientCommand { .. }
+                        | GameEvent::ServerCommand { .. }
+                        | GameEvent::SetConfigstring { .. }
+                        | GameEvent::NewGame { .. }
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_vote_goes_from_its_call_to_its_end() {
+        let state = MemoryGameState::default();
+        let (hub, events) = hub_in(&state);
+
+        assert!(
+            hub.client_command(3, "callvote map campgrounds ca")
+                .is_some()
+        );
+        state.set_configstring(CS_VOTE_STRING, "map campgrounds ca");
+        assert!(
+            hub.set_configstring(CS_VOTE_STRING, "map campgrounds ca")
+                .is_some()
+        );
+        assert!(hub.client_command(4, "vote y").is_some());
+        assert!(
+            hub.server_command(None, "print \"Vote passed.\n\"")
+                .is_some()
+        );
+
+        assert_eq!(
+            derived(&events),
+            [
+                GameEvent::VoteCalled {
+                    client_id: 3,
+                    vote: "map".into(),
+                    args: "campgrounds ca".into()
+                },
+                GameEvent::VoteStarted {
+                    caller: Some(3),
+                    vote: "map".into(),
+                    args: "campgrounds ca".into()
+                },
+                GameEvent::Vote {
+                    client_id: 4,
+                    yes: true
+                },
+                GameEvent::VoteEnded(true),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_vetoed_vote_call_stops_the_command() {
+        let state = MemoryGameState::default();
+        let (hub, events) = hub_in(&state);
+        hub.subscribe(
+            Priority::Low,
+            Arc::new(MemoryGameEvents::default().vetoing_derived_events()),
+        );
+
+        assert_eq!(hub.client_command(3, "callvote shuffle"), None);
+        assert_eq!(derived(&events).len(), 1);
+    }
+
+    #[test]
+    fn a_vetoed_vote_a_team_switch_and_a_userinfo_stop_their_commands() {
+        let state = MemoryGameState::default()
+            .with_player(2, Team::Spectator, r"\name\Anna")
+            .with_configstring(CS_VOTE_STRING, "shuffle");
+        let (hub, _events) = hub_in(&state);
+        hub.subscribe(
+            Priority::Low,
+            Arc::new(MemoryGameEvents::default().vetoing_derived_events()),
+        );
+
+        assert_eq!(hub.client_command(2, "vote n"), None);
+        assert_eq!(hub.client_command(2, "team red"), None);
+        assert_eq!(hub.client_command(2, r#"userinfo "\name\Berta""#), None);
+    }
+
+    #[test]
+    fn a_team_switch_and_a_userinfo_change_are_told() {
+        let state = MemoryGameState::default().with_player(2, Team::Blue, r"\name\Anna\rate\100");
+        let (hub, events) = hub_in(&state);
+
+        assert!(hub.client_command(2, "team spectator").is_some());
+        assert!(
+            hub.client_command(2, r#"userinfo "\name\Anna\rate\200""#)
+                .is_some()
+        );
+
+        assert_eq!(
+            derived(&events),
+            [
+                GameEvent::TeamSwitchAttempt {
+                    client_id: 2,
+                    current: Team::Blue,
+                    target: TeamChoice::Team(Team::Spectator)
+                },
+                GameEvent::Userinfo {
+                    client_id: 2,
+                    changed: vec![("rate".into(), "200".into())]
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_changes_of_the_game_state_and_the_round_are_told() {
+        let state =
+            MemoryGameState::default().with_configstring(CS_SERVERINFO, r"\g_gameState\PRE_GAME");
+        let (hub, events) = hub_in(&state);
+
+        hub.set_configstring(CS_SERVERINFO, r"\g_gameState\COUNT_DOWN");
+        hub.set_configstring(CS_ROUND_STATUS, r"\round\1\time\10");
+        hub.set_configstring(CS_ROUND_STATUS, r"\round\1");
+
+        assert_eq!(
+            derived(&events),
+            [
+                GameEvent::GameCountdown,
+                GameEvent::RoundCountdown(1),
+                GameEvent::RoundStart(1),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_swallowed_configstring_or_command_derives_nothing() {
+        let state = MemoryGameState::default();
+        let (hub, events) = hub_in(&state);
+        hub.subscribe(
+            Priority::Low,
+            Arc::new(
+                MemoryGameEvents::default()
+                    .swallowing_configstrings()
+                    .swallowing_server_commands(),
+            ),
+        );
+
+        assert_eq!(hub.set_configstring(CS_ROUND_STATUS, r"\round\1"), None);
+        assert_eq!(hub.server_command(None, "print \"Vote failed.\n\""), None);
+        assert!(derived(&events).is_empty());
+    }
+
+    #[test]
+    fn a_new_map_is_told_before_the_new_game_and_a_restart_names_no_map() {
+        let state = MemoryGameState::default()
+            .with_cvar("mapname", "campgrounds")
+            .with_cvar("g_factory", "ca");
+        let (hub, events) = hub_in(&state);
+
+        hub.new_game(false);
+        hub.new_game(true);
+
+        assert_eq!(
+            events.events(),
+            [
+                GameEvent::Map {
+                    mapname: "campgrounds".into(),
+                    factory: "ca".into()
+                },
+                GameEvent::NewGame { restart: false },
+                GameEvent::NewGame { restart: true },
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_game_the_hub_derives_only_what_the_text_tells() {
+        let hub = EventHub::default();
+        let events = MemoryGameEvents::default();
+        hub.subscribe(Priority::Normal, Arc::new(events.clone()));
+
+        hub.client_command(1, "callvote shuffle");
+        hub.server_command(None, "print \"Vote failed.\n\"");
+        hub.new_game(false);
+
+        assert_eq!(derived(&events), [GameEvent::VoteEnded(false)]);
+    }
+
+    #[test]
+    fn a_subscriber_that_implements_nothing_lets_the_derived_events_go_on() {
+        struct Silent;
+        impl GameEvents for Silent {}
+        let silent = Silent;
+
+        assert!(silent.vote_called(1, "map", "ca"));
+        assert!(silent.vote(1, true));
+        assert!(silent.team_switch_attempt(1, Team::Free, TeamChoice::Any));
+        assert!(silent.userinfo(1, &[]));
+        silent.vote_started(None, "map", "ca");
+        silent.vote_ended(true);
+        silent.game_countdown();
+        silent.round_countdown(1);
+        silent.round_start(1);
+        silent.map("campgrounds", "ca");
     }
 }
