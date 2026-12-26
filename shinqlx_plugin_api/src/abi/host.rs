@@ -12,10 +12,11 @@ use std::panic;
 use super::{
     ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
     ConnectRecord, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameRecord, GameSink,
-    HandlerRecord, HostTable, NONE, PANICKED, PlayerRecord, PlayerSink, PluginTable, REPLACE,
-    SpecRecord, Text, TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_code, channel_code,
-    channel_from_code, death_kind_code, event, game_state_code, kind_code, level,
-    outcome_from_code, priority_from_code, round_state_code, scope_code, start_code, team_code,
+    HandlerRecord, HostTable, NONE, PANICKED, PlayerRecord, PlayerSink, PlayerStateRecord,
+    PlayerStateSink, PluginTable, REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE,
+    VERSION_MISMATCH, cause_code, channel_code, channel_from_code, death_kind_code, event,
+    game_state_code, kind_code, level, outcome_from_code, priority_from_code, round_state_code,
+    scope_code, start_code, team_code,
 };
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
 use crate::events::{
@@ -31,7 +32,7 @@ use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
 };
-use crate::types::{ClientId, PlayerInfo, TeamChoice};
+use crate::types::{ClientId, PlayerInfo, PlayerState, TeamChoice};
 
 /// Where the log lines of a library go: the level as [`level`] numbers it, and the line.
 pub type LogFn = fn(i32, &str);
@@ -57,6 +58,7 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         broadcast,
         player,
         players,
+        player_state,
         game,
         register_command,
         unregister_command,
@@ -154,6 +156,36 @@ extern "C" fn players(context: *const c_void, out: PlayerSink) -> i32 {
             out.push(&player_record(&info));
         }
         0
+    })
+}
+
+fn player_state_record(state: &PlayerState) -> PlayerStateRecord {
+    PlayerStateRecord {
+        alive: state.alive,
+        frozen: state.frozen,
+        health: state.health,
+        armor: state.armor,
+        weapon: state.weapon,
+        position: state.position,
+        velocity: state.velocity,
+        score: state.score,
+        kills: state.kills,
+        deaths: state.deaths,
+        damage_dealt: state.damage_dealt,
+        damage_taken: state.damage_taken,
+        time_on_team: state.time_on_team,
+        ping: state.ping,
+    }
+}
+
+extern "C" fn player_state(context: *const c_void, client_id: i32, out: PlayerStateSink) -> i32 {
+    guarded(context, |slot| {
+        slot.host
+            .player_state(ClientId::new(client_id))
+            .map_or(NONE, |state| {
+                out.push(&player_state_record(&state));
+                0
+            })
     })
 }
 
@@ -933,7 +965,8 @@ mod bridge_tests {
     };
     use crate::testing::MemoryHost;
     use crate::types::{
-        ChatScope, ClientId, GameInfo, GameState, MeansOfDeath, PlayerInfo, RoundState, Team,
+        ChatScope, ClientId, GameInfo, GameState, MeansOfDeath, PlayerInfo, PlayerState,
+        RoundState, Team,
     };
 
     static LOG: Mutex<Vec<(thread::ThreadId, i32, String)>> = Mutex::new(Vec::new());
@@ -1460,6 +1493,48 @@ mod bridge_tests {
             Err(CommandError::Failed)
         );
         assert!(!remote.unregister_command(CommandId::new(1)));
+    }
+
+    #[test]
+    fn the_state_of_a_player_crosses_the_table_with_all_its_values() {
+        let mut state = PlayerState::new();
+        state.frozen = true;
+        state.health = 80;
+        state.armor = 25;
+        state.weapon = 5;
+        state.position = [1.5, -2.5, 3.0];
+        state.velocity = [0.5, 0.0, -9.75];
+        state.score = 12;
+        state.kills = 7;
+        state.deaths = 3;
+        state.damage_dealt = 900;
+        state.damage_taken = 400;
+        state.time_on_team = 61_000;
+        state.ping = 33;
+        let host = Arc::new(MemoryHost::default().with_player_state(ClientId::new(2), state));
+        let remote = RemoteHost::new(host_table(host, log));
+
+        assert_eq!(remote.player_state(ClientId::new(2)), Some(state));
+        assert_eq!(remote.player_state(ClientId::new(3)), None);
+    }
+
+    #[test]
+    fn a_dead_player_crosses_the_table_as_dead() {
+        let mut state = PlayerState::new();
+        state.alive = false;
+        let host = Arc::new(MemoryHost::default().with_player_state(ClientId::new(1), state));
+        let remote = RemoteHost::new(host_table(host, log));
+
+        assert_eq!(
+            remote
+                .player_state(ClientId::new(1))
+                .map(|state| state.alive),
+            Some(false)
+        );
+        assert_eq!(
+            RemoteHost::new(host_table(Arc::new(Down), log)).player_state(ClientId::new(1)),
+            None
+        );
     }
 
     #[test]

@@ -5,7 +5,7 @@ use core::error::Error;
 use core::fmt;
 
 use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
-use crate::types::{ClientId, GameInfo, PlayerInfo};
+use crate::types::{ClientId, GameInfo, PlayerInfo, PlayerState};
 
 /// Why the server could not do what a plugin asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +68,13 @@ pub trait Host: Send + Sync {
 
     /// All the players that are connected.
     fn players(&self) -> Vec<PlayerInfo>;
+
+    /// How the player in the slot is doing, `None` if the slot is free or the game has no player there.
+    ///
+    /// A host that does not know the players answers `None`.
+    fn player_state(&self, _client_id: ClientId) -> Option<PlayerState> {
+        None
+    }
 
     /// The game that is running, `None` while the server loads a map or the engine is not there.
     ///

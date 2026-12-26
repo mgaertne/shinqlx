@@ -28,6 +28,7 @@ use crate::domain::event_hub::SubscriptionId;
 use crate::domain::game_events::{ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision};
 use crate::domain::game_info::{self, GameInfo, GameState, RoundState};
 use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
+use crate::domain::players::{PlayerStateView, PlayerStatsView};
 use crate::domain::priority::Priority;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 
@@ -240,6 +241,27 @@ fn api_game(game: GameInfo) -> api::GameInfo {
     info
 }
 
+fn api_player_state(view: &PlayerStateView, stats: Option<&PlayerStatsView>) -> api::PlayerState {
+    let mut state = api::PlayerState::new();
+    state.alive = view.is_alive;
+    state.frozen = view.is_frozen;
+    state.health = view.health;
+    state.armor = view.armor;
+    state.weapon = view.weapon;
+    state.position = [view.position.0, view.position.1, view.position.2];
+    state.velocity = [view.velocity.0, view.velocity.1, view.velocity.2];
+    if let Some(stats) = stats {
+        state.score = stats.score;
+        state.kills = stats.kills;
+        state.deaths = stats.deaths;
+        state.damage_dealt = stats.damage_dealt;
+        state.damage_taken = stats.damage_taken;
+        state.time_on_team = stats.time_on_team;
+        state.ping = stats.ping;
+    }
+    state
+}
+
 fn api_domain_team(team: Team) -> api::Team {
     match team {
         Team::Free => api::Team::Free,
@@ -434,6 +456,14 @@ impl api::Host for PluginHost {
         (0..max_clients)
             .filter_map(|id| self.player(api::ClientId::new(id)))
             .collect()
+    }
+
+    fn player_state(&self, client_id: api::ClientId) -> Option<api::PlayerState> {
+        let players = composition::players();
+        let id = client_id.get();
+        players.client(id).filter(|client| !client.is_free())?;
+        let view = players.state(id)?;
+        Some(api_player_state(&view, players.stats(id).as_ref()))
     }
 
     fn game(&self) -> Option<api::GameInfo> {
@@ -990,7 +1020,7 @@ mod rust_plugins_tests {
     use crate::domain::level::memory::MemoryLevel;
     use crate::domain::player_death::{DeathKind, PlayerDeath};
     use crate::domain::players::memory::MemoryPlayers;
-    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE};
+    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE, PlayerStateView, PlayerStatsView};
     use crate::domain::priority::Priority;
     use crate::engine::types::meansOfDeath_t;
 
@@ -1378,6 +1408,100 @@ mod rust_plugins_tests {
         let _reset = composition::replace_players(MemoryPlayers::default());
 
         assert_eq!(PluginHost.players(), []);
+    }
+
+    fn view_of_a_player() -> PlayerStateView {
+        PlayerStateView {
+            is_alive: true,
+            position: (1.5, -2.5, 3.0),
+            velocity: (0.5, 0.0, -9.75),
+            health: 80,
+            armor: 25,
+            noclip: false,
+            weapon: 5,
+            weapons: [0; 15],
+            ammo: [0; 15],
+            powerups: [0; 6],
+            holdable: 0,
+            flight_fuel: 0,
+            flight_max_fuel: 0,
+            flight_thrust: 0,
+            flight_refuel: 0,
+            is_chatting: false,
+            is_frozen: true,
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_sees_how_a_player_is_doing() {
+        let players = MemoryPlayers::default()
+            .with_max_clients(4)
+            .with_client(1, CLIENT_ACTIVE, r"\name\bob", 11)
+            .with_state(1, view_of_a_player())
+            .with_stats(
+                1,
+                PlayerStatsView {
+                    score: 12,
+                    kills: 7,
+                    deaths: 3,
+                    damage_dealt: 900,
+                    damage_taken: 400,
+                    time_on_team: 61_000,
+                    ping: 33,
+                },
+            );
+        let _reset = composition::replace_players(players);
+        let mut expected = api::PlayerState::new();
+        expected.frozen = true;
+        expected.health = 80;
+        expected.armor = 25;
+        expected.weapon = 5;
+        expected.position = [1.5, -2.5, 3.0];
+        expected.velocity = [0.5, 0.0, -9.75];
+        expected.score = 12;
+        expected.kills = 7;
+        expected.deaths = 3;
+        expected.damage_dealt = 900;
+        expected.damage_taken = 400;
+        expected.time_on_team = 61_000;
+        expected.ping = 33;
+
+        assert_eq!(
+            PluginHost.player_state(api::ClientId::new(1)),
+            Some(expected)
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_player_without_stats_has_zeros_for_the_score() {
+        let players = MemoryPlayers::default()
+            .with_max_clients(4)
+            .with_client(2, CLIENT_ACTIVE, r"\name\eve", 22)
+            .with_state(2, view_of_a_player());
+        let _reset = composition::replace_players(players);
+
+        let state = PluginHost
+            .player_state(api::ClientId::new(2))
+            .expect("a player");
+
+        assert_eq!((state.health, state.score, state.ping), (80, 0, 0));
+    }
+
+    #[test]
+    #[serial]
+    fn a_free_slot_and_a_slot_without_a_player_have_no_state() {
+        let players = MemoryPlayers::default()
+            .with_max_clients(4)
+            .with_client(1, CLIENT_FREE, "", 0)
+            .with_state(1, view_of_a_player())
+            .with_client(3, CLIENT_ACTIVE, r"\name\eve", 33);
+        let _reset = composition::replace_players(players);
+
+        assert_eq!(PluginHost.player_state(api::ClientId::new(1)), None);
+        assert_eq!(PluginHost.player_state(api::ClientId::new(3)), None);
+        assert_eq!(PluginHost.player_state(api::ClientId::new(9)), None);
     }
 
     #[test]

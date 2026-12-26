@@ -13,7 +13,7 @@ use core::slice;
 
 use crate::command::{Channel, Priority};
 use crate::plugin::{ClientKind, DeathKind, GameStart};
-use crate::types::{ChatScope, GameInfo, GameState, MeansOfDeath, RoundState, Team};
+use crate::types::{ChatScope, GameInfo, GameState, MeansOfDeath, PlayerState, RoundState, Team};
 
 pub mod host;
 pub mod plugin;
@@ -243,6 +243,87 @@ impl GameSink {
     }
 }
 
+/// How a player is doing, as it crosses the border.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct PlayerStateRecord {
+    /// Whether the player is alive.
+    pub alive: bool,
+    /// Whether the player is frozen.
+    pub frozen: bool,
+    /// The health of the player.
+    pub health: i32,
+    /// The armor of the player.
+    pub armor: i32,
+    /// The weapon in use, as the game numbers it.
+    pub weapon: i32,
+    /// Where the player is.
+    pub position: [f32; 3],
+    /// How fast the player moves.
+    pub velocity: [f32; 3],
+    /// The score of the player.
+    pub score: i32,
+    /// The kills of the player.
+    pub kills: i32,
+    /// The deaths of the player.
+    pub deaths: i32,
+    /// The damage the player dealt.
+    pub damage_dealt: i32,
+    /// The damage the player took.
+    pub damage_taken: i32,
+    /// How long the player has been on a team, in milliseconds.
+    pub time_on_team: i32,
+    /// The ping of the player in milliseconds.
+    pub ping: i32,
+}
+
+/// Where a call puts the state of a player it returns.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct PlayerStateSink {
+    data: *mut c_void,
+    push: extern "C" fn(*mut c_void, *const PlayerStateRecord),
+}
+
+impl PlayerStateSink {
+    /// A sink that keeps the state, for as long as the borrow lasts.
+    pub fn storing_in(out: &mut Option<PlayerState>) -> Self {
+        extern "C" fn push(data: *mut c_void, record: *const PlayerStateRecord) {
+            // SAFETY: `data` comes from `storing_in` and the option outlives the call.
+            let out = unsafe { &mut *data.cast::<Option<PlayerState>>() };
+            // SAFETY: the record is valid during the call that pushes it.
+            let Some(record) = (unsafe { record.as_ref() }) else {
+                return;
+            };
+            let mut state = PlayerState::new();
+            state.alive = record.alive;
+            state.frozen = record.frozen;
+            state.health = record.health;
+            state.armor = record.armor;
+            state.weapon = record.weapon;
+            state.position = record.position;
+            state.velocity = record.velocity;
+            state.score = record.score;
+            state.kills = record.kills;
+            state.deaths = record.deaths;
+            state.damage_dealt = record.damage_dealt;
+            state.damage_taken = record.damage_taken;
+            state.time_on_team = record.time_on_team;
+            state.ping = record.ping;
+            *out = Some(state);
+        }
+        Self {
+            data: core::ptr::from_mut(out).cast(),
+            push,
+        }
+    }
+
+    /// Hands the state to the caller.
+    pub fn push(self, record: &PlayerStateRecord) {
+        (self.push)(self.data, record);
+    }
+}
+
 /// What a command is called and where it runs, as it crosses the border.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -327,6 +408,8 @@ pub struct HostTable {
     pub player: extern "C" fn(*const c_void, i32, PlayerSink) -> i32,
     /// Reads all the players.
     pub players: extern "C" fn(*const c_void, PlayerSink) -> i32,
+    /// Reads how one player is doing: `0` and the state in the sink, [`NONE`] if there is no player.
+    pub player_state: extern "C" fn(*const c_void, i32, PlayerStateSink) -> i32,
     /// Reads the running game: `0` and the game in the sink, [`NONE`] if there is none.
     pub game: extern "C" fn(*const c_void, GameSink) -> i32,
     /// Registers a command: `0` and its id, [`COMMAND_NO_NAME`] or [`COMMAND_REGISTERED`] with the

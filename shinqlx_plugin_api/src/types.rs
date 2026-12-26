@@ -195,6 +195,53 @@ pub struct PlayerInfo {
     pub team: Team,
 }
 
+/// What the game knows about a player in the game: how well the player is and how the player did.
+///
+/// The fields are public to read and to set when a test builds one with [`PlayerState::new`].
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
+pub struct PlayerState {
+    /// Whether the player is alive.
+    pub alive: bool,
+    /// Whether the player is frozen, as in Freeze Tag.
+    pub frozen: bool,
+    /// The health of the player.
+    pub health: i32,
+    /// The armor of the player.
+    pub armor: i32,
+    /// The weapon in use, as the game numbers the weapons (`0` for none, `1` for the gauntlet).
+    pub weapon: i32,
+    /// Where the player is.
+    pub position: [f32; 3],
+    /// How fast the player moves.
+    pub velocity: [f32; 3],
+    /// The score of the player.
+    pub score: i32,
+    /// The kills of the player in this game.
+    pub kills: i32,
+    /// The deaths of the player in this game.
+    pub deaths: i32,
+    /// The damage the player dealt in this game.
+    pub damage_dealt: i32,
+    /// The damage the player took in this game.
+    pub damage_taken: i32,
+    /// How long the player has been on a team, in milliseconds.
+    pub time_on_team: i32,
+    /// The ping of the player in milliseconds.
+    pub ping: i32,
+}
+
+impl PlayerState {
+    /// A player that is alive, with no health, no score and no ping yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            alive: true,
+            ..Self::default()
+        }
+    }
+}
+
 /// Where a game is on its way from the warmup to its end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]

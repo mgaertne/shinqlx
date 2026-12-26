@@ -11,10 +11,10 @@ use std::panic;
 use super::{
     ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
     ConnectRecord, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameSink,
-    HandlerRecord, HostTable, NONE, PANICKED, PASS, PlayerSink, PluginTable, REPLACE, SpecRecord,
-    Text, TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_from_code, channel_code,
-    channel_from_code, death_kind_from_code, event, kind_from_code, level, outcome_code,
-    priority_code, scope_from_code, start_from_code, team_from_code,
+    HandlerRecord, HostTable, NONE, PANICKED, PASS, PlayerSink, PlayerStateSink, PluginTable,
+    REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_from_code,
+    channel_code, channel_from_code, death_kind_from_code, event, kind_from_code, level,
+    outcome_code, priority_code, scope_from_code, start_from_code, team_from_code,
 };
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec,
@@ -32,7 +32,7 @@ use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
 };
-use crate::types::{ClientId, GameInfo, PlayerInfo, TeamChoice};
+use crate::types::{ClientId, GameInfo, PlayerInfo, PlayerState, TeamChoice};
 
 /// The server as a library sees it, a [`Host`] that calls the table of the server.
 #[derive(Debug, Clone, Copy)]
@@ -112,6 +112,16 @@ impl Host for RemoteHost {
         let mut found = Vec::new();
         let _ = (self.table.players)(self.table.context, PlayerSink::collecting_in(&mut found));
         found
+    }
+
+    fn player_state(&self, client_id: ClientId) -> Option<PlayerState> {
+        let mut found = None;
+        let code = (self.table.player_state)(
+            self.table.context,
+            client_id.get(),
+            PlayerStateSink::storing_in(&mut found),
+        );
+        if code == 0 { found } else { None }
     }
 
     fn game(&self) -> Option<GameInfo> {

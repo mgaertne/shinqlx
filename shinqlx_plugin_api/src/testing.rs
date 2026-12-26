@@ -14,7 +14,7 @@ use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
 };
 use crate::host::{Host, HostError};
-use crate::types::{ClientId, GameInfo, PlayerInfo};
+use crate::types::{ClientId, GameInfo, PlayerInfo, PlayerState};
 
 struct Registered {
     id: CommandId,
@@ -26,6 +26,7 @@ struct Registered {
 struct State {
     cvars: BTreeMap<String, String>,
     players: Vec<PlayerInfo>,
+    player_states: BTreeMap<ClientId, PlayerState>,
     game: Option<GameInfo>,
     executed: Vec<String>,
     printed: Vec<String>,
@@ -72,6 +73,13 @@ impl MemoryHost {
     #[must_use]
     pub fn with_player(self, player: PlayerInfo) -> Self {
         self.state().players.push(player);
+        self
+    }
+
+    /// Tells how the player in the slot is doing.
+    #[must_use]
+    pub fn with_player_state(self, client_id: ClientId, state: PlayerState) -> Self {
+        self.state().player_states.insert(client_id, state);
         self
     }
 
@@ -213,6 +221,10 @@ impl Host for MemoryHost {
         self.state().players.clone()
     }
 
+    fn player_state(&self, client_id: ClientId) -> Option<PlayerState> {
+        self.state().player_states.get(&client_id).copied()
+    }
+
     fn game(&self) -> Option<GameInfo> {
         self.state().game.clone()
     }
@@ -263,7 +275,7 @@ mod memory_host_tests {
         CommandSpec, Priority,
     };
     use crate::host::Host;
-    use crate::types::{ClientId, GameInfo, GameState, PlayerInfo, Team};
+    use crate::types::{ClientId, GameInfo, GameState, PlayerInfo, PlayerState, Team};
 
     const CALLER: ClientId = ClientId::new(2);
 
@@ -305,6 +317,18 @@ mod memory_host_tests {
         assert_eq!(host.player(ClientId::new(4)), Some(eve.clone()));
         assert_eq!(host.player(ClientId::new(2)), None);
         assert_eq!(host.players(), [bob, eve]);
+    }
+
+    #[test]
+    fn the_host_knows_how_a_player_is_doing() {
+        let mut state = PlayerState::new();
+        state.health = 80;
+        state.kills = 3;
+
+        let host = MemoryHost::default().with_player_state(ClientId::new(4), state);
+
+        assert_eq!(host.player_state(ClientId::new(4)), Some(state));
+        assert_eq!(host.player_state(ClientId::new(2)), None);
     }
 
     #[test]

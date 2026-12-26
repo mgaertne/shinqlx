@@ -63,6 +63,6 @@ pub use plugin::{
     DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,
 };
 pub use types::{
-    ChatScope, ClientId, GameInfo, GameState, MeansOfDeath, PlayerInfo, RoundState, Team,
-    TeamChoice,
+    ChatScope, ClientId, GameInfo, GameState, MeansOfDeath, PlayerInfo, PlayerState, RoundState,
+    Team, TeamChoice,
 };
