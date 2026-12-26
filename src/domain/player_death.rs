@@ -47,6 +47,8 @@ pub(crate) struct PlayerDeath {
     pub(crate) cause: String,
     /// How they died.
     pub(crate) kind: DeathKind,
+    /// The data of the message as JSON text.
+    pub(crate) json: String,
 }
 
 impl PlayerDeath {
@@ -74,6 +76,7 @@ impl PlayerDeath {
             killer,
             cause: data["MOD"].as_str().unwrap_or_default().to_owned(),
             kind,
+            json: data.to_string(),
         })
     }
 }
@@ -104,7 +107,14 @@ mod player_death_tests {
                 }),
                 cause: "ROCKET".to_owned(),
                 kind: DeathKind::Kill,
+                json: death.json.clone(),
             }
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&death.json).ok(),
+            serde_json::from_str::<serde_json::Value>(KILL)
+                .ok()
+                .map(|stats| stats["DATA"].clone())
         );
     }
 

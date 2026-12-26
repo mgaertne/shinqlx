@@ -1,189 +1,19 @@
-use core::sync::atomic::{AtomicBool, Ordering};
-use std::sync::LazyLock;
-
-use pyo3::exceptions::PyIOError;
 use pyo3::intern;
-use pyo3::types::{PyBool, PyCFunction, PyDict, PyList, PyString, PyTuple};
-use serde_json::{Value, from_str};
+use pyo3::types::{PyCFunction, PyDict, PyString, PyTuple};
 use tap::TapFallible;
 
 use super::events_enum::EventName;
-use super::string_enums::StatsType;
+use super::handlers::team_name;
 use super::{EVENT_DISPATCHERS, defer_next_frame, event_dispatcher, is_false, log_exception};
+use crate::domain::player_death::{PlayerDeath, StatsPlayer};
+use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 use crate::python::events::EventDispatcher;
 use crate::python::prelude::*;
 use crate::python::{PlayerInfo, embed};
+
 fn to_py_json_data<'py>(py: Python<'py>, json_str: &str) -> PyResult<Bound<'py, PyAny>> {
     py.import(intern!(py, "json"))
         .and_then(|json_module| json_module.call_method1(intern!(py, "loads"), (json_str,)))
-}
-
-/// The Python objects of parsed JSON data, as `json.loads` makes them.
-fn json_to_py<'py>(py: Python<'py>, value: &Value) -> PyResult<Bound<'py, PyAny>> {
-    Ok(match value {
-        Value::Null => py.None().into_bound(py),
-        Value::Bool(flag) => PyBool::new(py, *flag).to_owned().into_any(),
-        Value::Number(number) => match (number.as_i64(), number.as_u64()) {
-            (Some(int), _) => int.into_pyobject(py)?.into_any(),
-            (None, Some(int)) => int.into_pyobject(py)?.into_any(),
-            _ => number
-                .as_f64()
-                .unwrap_or_default()
-                .into_pyobject(py)?
-                .into_any(),
-        },
-        Value::String(text) => PyString::new(py, text).into_any(),
-        Value::Array(items) => PyList::new(
-            py,
-            items
-                .iter()
-                .map(|item| json_to_py(py, item))
-                .collect::<PyResult<Vec<_>>>()?,
-        )?
-        .into_any(),
-        Value::Object(members) => {
-            let dict = PyDict::new(py);
-            for (key, member) in members {
-                dict.set_item(key, json_to_py(py, member)?)?;
-            }
-            dict.into_any()
-        }
-    })
-}
-
-#[cfg(test)]
-mod json_to_py_tests {
-    use pyo3::types::PyDict;
-    use rstest::rstest;
-    use serde_json::{Value, from_str};
-
-    use super::{json_to_py, to_py_json_data};
-    use crate::python::prelude::*;
-    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
-    use crate::test_prelude::*;
-
-    fn dumped(py: Python<'_>, object: &Bound<'_, PyAny>) -> String {
-        let options = PyDict::new(py);
-        options
-            .set_item("sort_keys", true)
-            .expect("could not set the option");
-        py.import("json")
-            .and_then(|json| json.call_method("dumps", (object,), Some(&options)))
-            .and_then(|text| text.extract::<String>())
-            .expect("could not dump the object")
-    }
-
-    #[rstest]
-    #[case::null("null")]
-    #[case::true_flag("true")]
-    #[case::false_flag("false")]
-    #[case::zero("0")]
-    #[case::positive_integer("42")]
-    #[case::negative_integer("-42")]
-    #[case::largest_i64("9223372036854775807")]
-    #[case::smallest_i64("-9223372036854775808")]
-    #[case::largest_u64("18446744073709551615")]
-    #[case::float("0.1")]
-    #[case::negative_float("-2.5")]
-    #[case::exponent_is_a_float("1e3")]
-    #[case::integral_float_stays_a_float("2.0")]
-    #[case::empty_string("\"\"")]
-    #[case::text("\"gg wp\"")]
-    #[case::escapes("\"tab\\t quote\\\" slash\\\\ line\\n\"")]
-    #[case::unicode("\"\u{fc}ber \\u00e9 \u{1f600}\"")]
-    #[case::empty_array("[]")]
-    #[case::mixed_array("[1, 1.0, true, null, \"1\", [], {}]")]
-    #[case::empty_object("{}")]
-    #[case::object("{\"NAME\": \"Ada\", \"KILLS\": 3, \"ACCURACY\": 0.5, \"ALIVE\": true}")]
-    #[case::nested(
-        "{\"DATA\": {\"KILLER\": null, \"VICTIM\": {\"STEAM_ID\": \"1\", \"POS\": [1, -2, 3.5]}}}"
-    )]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn json_data_converts_like_json_loads(_pyshinqlx_setup: (), #[case] text: &str) {
-        Python::attach(|py| {
-            let value = from_str::<Value>(text).expect("the test data was no json");
-
-            let converted = json_to_py(py, &value).expect("could not convert the json data");
-
-            let loaded = to_py_json_data(py, text).expect("json.loads failed");
-            assert_eq!(dumped(py, &converted), dumped(py, &loaded));
-        });
-    }
-
-    #[rstest]
-    #[case::boolean("true", "bool")]
-    #[case::integer("7", "int")]
-    #[case::largest_u64("18446744073709551615", "int")]
-    #[case::float("7.0", "float")]
-    #[case::text("\"7\"", "str")]
-    #[case::null("null", "NoneType")]
-    #[case::array("[7]", "list")]
-    #[case::object("{\"a\": 7}", "dict")]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn json_data_converts_to_the_python_type(
-        _pyshinqlx_setup: (),
-        #[case] text: &str,
-        #[case] type_name: &str,
-    ) {
-        Python::attach(|py| {
-            let value = from_str::<Value>(text).expect("the test data was no json");
-
-            let converted = json_to_py(py, &value).expect("could not convert the json data");
-
-            let name = converted
-                .get_type()
-                .name()
-                .and_then(|name| name.extract::<String>())
-                .expect("could not get the type name");
-            assert_eq!(name, type_name);
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn a_big_integer_keeps_its_value(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let value =
-                from_str::<Value>("18446744073709551615").expect("the test data was no json");
-
-            let converted = json_to_py(py, &value).expect("could not convert the json data");
-
-            assert_eq!(
-                converted
-                    .extract::<u64>()
-                    .expect("the result was not an integer"),
-                u64::MAX
-            );
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn an_object_keeps_its_members_as_a_dict(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let value =
-                from_str::<Value>("{\"a\": 1, \"b\": [2]}").expect("the test data was no json");
-
-            let converted = json_to_py(py, &value).expect("could not convert the json data");
-
-            let dict = converted
-                .cast::<PyDict>()
-                .expect("the result was not a dict");
-            assert_eq!(dict.len(), 2);
-            assert_eq!(
-                dict.get_item("a")
-                    .expect("could not read the member")
-                    .expect("the member was missing")
-                    .extract::<i64>()
-                    .expect("the member was not an integer"),
-                1
-            );
-        });
-    }
 }
 
 /// Dispatches the event in the next frame, because the stats are received in another thread.
@@ -213,7 +43,7 @@ fn dispatcher_without_hooks(py: Python<'_>, event: EventName) -> bool {
         .unwrap_or(false)
 }
 
-fn dispatch_stats_event(py: Python<'_>, stats: &str) -> PyResult<()> {
+fn try_handle_stats(py: Python<'_>, message: &str) -> PyResult<()> {
     event_dispatcher(
         py,
         intern!(py, EventName::Stats.as_str()),
@@ -224,7 +54,7 @@ fn dispatch_stats_event(py: Python<'_>, stats: &str) -> PyResult<()> {
             return Ok(());
         }
 
-        dispatch_next_frame(&stats_dispatcher, (to_py_json_data(py, stats)?,))
+        dispatch_next_frame(&stats_dispatcher, (to_py_json_data(py, message)?,))
     })
 }
 
@@ -232,73 +62,38 @@ fn dispatch_json_event(
     py: Python<'_>,
     event: &Bound<'_, PyString>,
     error_msg: &'static str,
-    stats: &Value,
+    json: &str,
 ) -> PyResult<()> {
-    let json_data = json_to_py(py, stats)?;
+    let json_data = to_py_json_data(py, json)?;
     event_dispatcher(py, event, error_msg)
         .and_then(|dispatcher| dispatch_next_frame(&dispatcher, (json_data,)))
 }
 
-fn dispatch_game_start_event(py: Python<'_>, stats: &Value) -> PyResult<()> {
+fn try_handle_game_start(py: Python<'_>, start: &GameStart) -> PyResult<()> {
     dispatch_json_event(
         py,
         intern!(py, EventName::GameStart.as_str()),
         "could not get access to game_start dispatcher",
-        stats,
+        &start.json,
     )
 }
 
-fn dispatch_round_end_event(py: Python<'_>, stats: &Value) -> PyResult<()> {
+fn try_handle_round_end(py: Python<'_>, round: &RoundEnd) -> PyResult<()> {
     dispatch_json_event(
         py,
         intern!(py, EventName::RoundEnd.as_str()),
         "could not get access to round_end dispatcher",
-        stats,
+        &round.json,
     )
 }
 
-fn dispatch_game_end_event(py: Python<'_>, stats: &Value) -> PyResult<()> {
+fn try_handle_game_end(py: Python<'_>, end: &GameEnd) -> PyResult<()> {
     dispatch_json_event(
         py,
         intern!(py, EventName::GameEnd.as_str()),
         "could not get access to game_end dispatcher",
-        stats,
+        &end.json,
     )
-}
-
-fn handle_player_death_event(py: Python<'_>, stats: &Value) -> PyResult<()> {
-    let opt_victim_steam_id = stats["DATA"]["VICTIM"]["STEAM_ID"]
-        .as_str()
-        .and_then(|value| value.parse::<i64>().ok())
-        .filter(|&value| value > 0);
-    let Some(victim_name) = stats["DATA"]["VICTIM"]["NAME"].as_str() else {
-        return Ok(());
-    };
-
-    let (opt_killer_steam_id, opt_killer_name) = if stats["DATA"]["KILLER"].is_null() {
-        (None, None)
-    } else {
-        (
-            stats["DATA"]["KILLER"]["STEAM_ID"]
-                .as_str()
-                .and_then(|value| value.parse::<i64>().ok())
-                .filter(|&value| value > 0),
-            stats["DATA"]["KILLER"]["NAME"]
-                .as_str()
-                .map(|value| value.to_string()),
-        )
-    };
-
-    dispatch_player_death_events(
-        py,
-        opt_victim_steam_id,
-        victim_name,
-        opt_killer_steam_id,
-        opt_killer_name,
-        &stats["DATA"],
-    )?;
-
-    Ok(())
 }
 
 fn player_matching<F>(py: Python<'_>, predicate: F) -> Option<Player>
@@ -316,41 +111,30 @@ where
         })
 }
 
-fn player_by_steam_id(py: Python<'_>, steam_id: &i64) -> Option<Player> {
-    player_matching(py, |player_info| player_info.steam_id == *steam_id)
+/// The player the stats name, by the SteamID64 if they have one and by the name otherwise.
+fn player_of(py: Python<'_>, player: &StatsPlayer) -> Option<Player> {
+    match player.steam_id {
+        Some(steam_id) => player_matching(py, |info| info.steam_id == steam_id),
+        None => player_matching(py, |info| info.name == player.name),
+    }
 }
 
-fn player_by_name(py: Python<'_>, name: &str) -> Option<Player> {
-    player_matching(py, |player_info| player_info.name == *name)
-}
-
-fn dispatch_player_death_events(
-    py: Python<'_>,
-    opt_victim_steam_id: Option<i64>,
-    victim_name: &str,
-    opt_killer_steam_id: Option<i64>,
-    opt_killer_name: Option<String>,
-    stats: &Value,
-) -> PyResult<()> {
+fn try_handle_player_death(py: Python<'_>, death: &PlayerDeath) -> PyResult<()> {
     if dispatcher_without_hooks(py, EventName::Death)
         && dispatcher_without_hooks(py, EventName::Kill)
     {
         return Ok(());
     }
 
-    let Some(victim) = (match opt_victim_steam_id {
-        Some(victim_steam_id) => player_by_steam_id(py, &victim_steam_id),
-        None => player_by_name(py, victim_name),
-    }) else {
+    let Some(victim) = player_of(py, &death.victim) else {
         return Ok(());
     };
+    let opt_killer = death
+        .killer
+        .as_ref()
+        .and_then(|killer| player_of(py, killer));
 
-    let opt_killer = match opt_killer_steam_id {
-        Some(killer_steam_id) => player_by_steam_id(py, &killer_steam_id),
-        None => opt_killer_name.and_then(|killer_name| player_by_name(py, &killer_name)),
-    };
-
-    let json_data = json_to_py(py, stats)?;
+    let json_data = to_py_json_data(py, &death.json)?;
     event_dispatcher(
         py,
         intern!(py, EventName::Death.as_str()),
@@ -381,46 +165,8 @@ fn dispatch_player_death_events(
     Ok(())
 }
 
-fn handle_team_switch_event(py: Python<'_>, stats: &Value) -> PyResult<()> {
-    let opt_steam_id = stats["DATA"]["KILLER"]["STEAM_ID"]
-        .as_str()
-        .and_then(|value| value.parse::<i64>().ok())
-        .filter(|&value| value > 0);
-    let Some(name) = stats["DATA"]["KILLER"]["NAME"].as_str() else {
-        return Ok(());
-    };
-
-    let Some(old_team) = stats["DATA"]["KILLER"]["OLD_TEAM"].as_str() else {
-        return Ok(());
-    };
-    let Some(new_team) = stats["DATA"]["KILLER"]["TEAM"].as_str() else {
-        return Ok(());
-    };
-
-    if old_team.to_lowercase() != new_team.to_lowercase() {
-        dispatch_team_switch_event(
-            py,
-            opt_steam_id,
-            name,
-            &old_team.to_lowercase(),
-            &new_team.to_lowercase(),
-        )?;
-    }
-
-    Ok(())
-}
-
-fn dispatch_team_switch_event(
-    py: Python<'_>,
-    opt_steam_id: Option<i64>,
-    name: &str,
-    old_team: &str,
-    new_team: &str,
-) -> PyResult<()> {
-    let Some(player) = (match opt_steam_id {
-        Some(steam_id) => player_by_steam_id(py, &steam_id),
-        None => player_by_name(py, name),
-    }) else {
+fn try_handle_team_switch(py: Python<'_>, switch: &TeamSwitch) -> PyResult<()> {
+    let Some(player) = player_of(py, &switch.player) else {
         return Ok(());
     };
 
@@ -431,7 +177,10 @@ fn dispatch_team_switch_event(
     )?
     .unbind();
     let player = Bound::new(py, player)?.unbind();
-    let (old_team, new_team) = (old_team.to_owned(), new_team.to_owned());
+    let (old_team, new_team) = (
+        team_name(switch.old_team).to_owned(),
+        team_name(switch.new_team).to_owned(),
+    );
     let dispatch_and_revert = PyCFunction::new_closure(
         py,
         Some(c"team_switch_dispatch"),
@@ -451,8 +200,39 @@ fn dispatch_team_switch_event(
     defer_next_frame(dispatch_and_revert.as_any(), ())
 }
 
-static IN_PROGRESS: LazyLock<AtomicBool> = LazyLock::new(AtomicBool::default);
+fn logged(py: Python<'_>, result: PyResult<()>) {
+    let _ = result.tap_err(|e| log_exception(py, e));
+}
 
+/// A stats message of the game, for the event `stats`.
+pub(crate) fn handle_stats(py: Python<'_>, message: &str) {
+    logged(py, try_handle_stats(py, message));
+}
+
+/// A match starts.
+pub(crate) fn handle_game_start(py: Python<'_>, start: &GameStart) {
+    logged(py, try_handle_game_start(py, start));
+}
+
+/// A round is over.
+pub(crate) fn handle_round_end(py: Python<'_>, round: &RoundEnd) {
+    logged(py, try_handle_round_end(py, round));
+}
+
+/// A match is over.
+pub(crate) fn handle_game_end(py: Python<'_>, end: &GameEnd) {
+    logged(py, try_handle_game_end(py, end));
+}
+
+/// A player died, for the events `death` and `kill`.
+pub(crate) fn handle_player_death(py: Python<'_>, death: &PlayerDeath) {
+    logged(py, try_handle_player_death(py, death));
+}
+
+/// A player went to another team.
+pub(crate) fn handle_team_switch(py: Python<'_>, switch: &TeamSwitch) {
+    logged(py, try_handle_team_switch(py, switch));
+}
 /// The stats listener, which reads the stats from the ZMQ socket of the server instead of the hook of the engine.
 #[cfg(feature = "zmq-stats")]
 pub(crate) mod socket {
@@ -469,8 +249,9 @@ pub(crate) mod socket {
     use futures::task::AtomicWaker;
     use pyo3::exceptions::PyIOError;
 
-    use super::{handle_zmq_msg, log_exception};
+    use super::log_exception;
     use crate::composition;
+    use crate::engine::qagame::stats_feed;
     use crate::python::prelude::*;
 
     /// Subscribes to the ZMQ stats protocol and calls the stats event dispatcher when
@@ -608,7 +389,7 @@ pub(crate) mod socket {
             .name("shinqlx-stats".into())
             .spawn(move || {
                 let result = async_io::block_on(receive_stats(listener.get(), |message| {
-                    Python::attach(|py| handle_zmq_msg(py, message));
+                    stats_feed::queue_message(message.to_owned());
                 }));
                 if let Err(err) = result {
                     Python::attach(|py| {
@@ -860,49 +641,26 @@ pub(crate) mod socket {
     }
 }
 
-fn try_handle_zmq_msg(py: Python<'_>, zmq_msg: &str) -> PyResult<()> {
-    let stats = py.detach(|| {
-        from_str::<Value>(zmq_msg).map_err(|err: serde_json::Error| {
-            let error_msg = format!("error parsing json data: {err:?}");
-            PyIOError::new_err(error_msg)
-        })
-    })?;
-
-    dispatch_stats_event(py, zmq_msg)?;
-    match stats["TYPE"].as_str().and_then(StatsType::from_name) {
-        Some(StatsType::MatchStarted) => {
-            IN_PROGRESS.store(true, Ordering::Release);
-            dispatch_game_start_event(py, &stats["DATA"])
-        }
-        Some(StatsType::RoundOver) => dispatch_round_end_event(py, &stats["DATA"]),
-        Some(StatsType::MatchReport) => {
-            if IN_PROGRESS.load(Ordering::Acquire) {
-                dispatch_game_end_event(py, &stats["DATA"])?;
-            }
-            IN_PROGRESS.store(false, Ordering::Release);
-            Ok(())
-        }
-        Some(StatsType::PlayerDeath) => handle_player_death_event(py, &stats),
-        Some(StatsType::PlayerSwitchteam) => handle_team_switch_event(py, &stats),
-        _ => Ok(()),
-    }
-}
-
-pub(crate) fn handle_zmq_msg(py: Python<'_>, zmq_msg: &str) {
-    let _ = try_handle_zmq_msg(py, zmq_msg).tap_err(|e| {
-        log_exception(py, e);
-    });
-}
-
 #[cfg(test)]
 mod handle_zmq_msg_tests {
-    use core::sync::atomic::Ordering;
+    use alloc::sync::Arc;
+    use core::sync::atomic::{AtomicBool, Ordering};
 
-    use pyo3::exceptions::{PyAssertionError, PyEnvironmentError, PyIOError};
+    use pyo3::exceptions::{PyAssertionError, PyEnvironmentError};
     use pyo3::intern;
+    use pyo3::types::{PyString, PyTuple};
     use rstest::rstest;
+    use serde_json::{Value, from_str, json};
 
-    use super::{IN_PROGRESS, handle_zmq_msg, to_py_json_data, try_handle_zmq_msg};
+    use super::{
+        to_py_json_data, try_handle_game_end, try_handle_game_start, try_handle_player_death,
+        try_handle_round_end, try_handle_stats, try_handle_team_switch,
+    };
+    use crate::domain::event_hub::EventHub;
+    use crate::domain::game_events::GameEvents;
+    use crate::domain::player_death::PlayerDeath;
+    use crate::domain::priority::Priority;
+    use crate::domain::stats_events::{MatchEvent, MatchReader};
     use crate::engine::types::team_t;
     use crate::python::PythonReturnCodes::RET_STOP_EVENT;
     use crate::python::commands::CommandPriorities;
@@ -914,8 +672,37 @@ mod handle_zmq_msg_tests {
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
     use crate::python::pyshinqlx_test_support::*;
-    use crate::python::{EVENT_DISPATCHERS, pyshinqlx_test_support};
+    use crate::python::{EVENT_DISPATCHERS, PythonGameEvents, pyshinqlx_test_support};
     use crate::test_prelude::*;
+
+    static IN_PROGRESS: AtomicBool = AtomicBool::new(false);
+
+    /// What the event hub does with a stats message, one handler at a time and with the errors returned.
+    fn try_handle_zmq_msg(py: Python<'_>, zmq_msg: &str) -> PyResult<()> {
+        let stats = from_str::<Value>(zmq_msg).expect("the test data was no json");
+        let reader = MatchReader::default();
+        if IN_PROGRESS.load(Ordering::Acquire) {
+            reader.read(&json!({"TYPE": "MATCH_STARTED", "DATA": {}}));
+        }
+
+        try_handle_stats(py, zmq_msg)?;
+        if let Some(death) = PlayerDeath::from_message(zmq_msg) {
+            try_handle_player_death(py, &death)?;
+        }
+        match reader.read(&stats) {
+            Some(MatchEvent::Start(start)) => {
+                IN_PROGRESS.store(true, Ordering::Release);
+                try_handle_game_start(py, &start)
+            }
+            Some(MatchEvent::RoundOver(round)) => try_handle_round_end(py, &round),
+            Some(MatchEvent::End(end)) => {
+                IN_PROGRESS.store(false, Ordering::Release);
+                try_handle_game_end(py, &end)
+            }
+            Some(MatchEvent::TeamSwitch(switch)) => try_handle_team_switch(py, &switch),
+            None => Ok(()),
+        }
+    }
 
     fn players_around(specials: &[(i32, &str, u64, team_t)], other_team: team_t) -> MemoryPlayers {
         (0..16).fold(
@@ -936,29 +723,6 @@ mod handle_zmq_msg_tests {
                     .with_entity(client_id, name, team.0, 0)
             },
         )
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn try_handle_zmq_msg_for_unparseable_json_msg(_pyshinqlx_setup: ()) {
-        let zmq_msg = r#"{"INVALID":"#;
-
-        Python::attach(|py| {
-            let result = try_handle_zmq_msg(py, zmq_msg);
-            assert!(result.is_err_and(|err| err.is_instance_of::<PyIOError>(py)));
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn handle_zmq_msg_for_unparseable_json_msg(_pyshinqlx_setup: ()) {
-        let zmq_msg = r#"{"INVALID":"#;
-
-        Python::attach(|py| {
-            handle_zmq_msg(py, zmq_msg);
-        });
     }
 
     #[rstest]
@@ -1690,6 +1454,89 @@ mod handle_zmq_msg_tests {
             pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
 
             assert!(result.is_err_and(|err| err.is_instance_of::<PyEnvironmentError>(py)));
+        });
+    }
+
+    fn heard<'py>(capturing: &Bound<'py, PyModule>, items: Vec<Bound<'py, PyAny>>) -> bool {
+        let py = capturing.py();
+        PyTuple::new(py, items)
+            .and_then(|args| capturing.call_method1(intern!(py, "assert_called_with"), args))
+            .is_ok()
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn the_stats_that_the_hub_reads_reach_the_python_hooks_in_order(_pyshinqlx_setup: ()) {
+        let death = r#"{"KILLER": {"NAME": "player2", "STEAM_ID": "5678"}, "MOD": "HURT", "VICTIM": {"NAME": "player1", "STEAM_ID": "1234"}}"#;
+        let start = r#"{"MAP": "campgrounds", "FACTORY": "ca"}"#;
+        let _initialized = crate::python::python_initialized(true);
+        let _cvars = replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1"));
+        let _players = replace_players(players_around(
+            &[
+                (2, "player1", 1234, team_t::TEAM_RED),
+                (4, "player2", 5678, team_t::TEAM_BLUE),
+            ],
+            team_t::TEAM_RED,
+        ));
+        let hub = EventHub::default();
+        hub.subscribe(Priority::Normal, Arc::new(PythonGameEvents));
+        Python::attach(|py| {
+            let event_dispatcher =
+                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
+            let capturing_hook = capturing_hook(py);
+            for (event, dispatcher_type) in [
+                ("stats", py.get_type::<StatsDispatcher>()),
+                ("game_start", py.get_type::<GameStartDispatcher>()),
+                ("death", py.get_type::<DeathDispatcher>()),
+                ("kill", py.get_type::<KillDispatcher>()),
+                ("team_switch", py.get_type::<TeamSwitchDispatcher>()),
+            ] {
+                event_dispatcher
+                    .add_dispatcher(&dispatcher_type)
+                    .expect("could not add dispatcher");
+                event_dispatcher
+                    .get_item(event)
+                    .and_then(|dispatcher| {
+                        dispatcher.call_method1(
+                            intern!(py, "add_hook"),
+                            (
+                                "asdf",
+                                capturing_hook
+                                    .getattr(intern!(py, "hook"))
+                                    .expect("could not get capturing hook"),
+                                CommandPriorities::PRI_NORMAL as i32,
+                            ),
+                        )
+                    })
+                    .expect("could not add hook to dispatcher");
+            }
+            EVENT_DISPATCHERS.store(Some(event_dispatcher.unbind().into()));
+
+            hub.stats_message(&format!(r#"{{"DATA": {start}, "TYPE": "MATCH_STARTED"}}"#));
+            hub.stats_message(&format!(r#"{{"DATA": {death}, "TYPE": "PLAYER_DEATH"}}"#));
+            hub.stats_message(
+                r#"{"DATA": {"KILLER": {"NAME": "player1", "STEAM_ID": "1234", "OLD_TEAM": "RED", "TEAM": "BLUE"}}, "TYPE": "PLAYER_SWITCHTEAM"}"#,
+            );
+            pyshinqlx_test_support::run_all_frame_tasks(py).expect("this should not happen");
+
+            let start = to_py_json_data(py, start).expect("this should not happen");
+            let death = to_py_json_data(py, death).expect("this should not happen");
+            let any = || PyString::new(py, "_").into_any();
+            assert!(heard(&capturing_hook, vec![any()]));
+            assert!(heard(&capturing_hook, vec![start]));
+            assert!(heard(&capturing_hook, vec![any()]));
+            assert!(heard(&capturing_hook, vec![any(), any(), death.clone()]));
+            assert!(heard(&capturing_hook, vec![any(), any(), death]));
+            assert!(heard(&capturing_hook, vec![any()]));
+            assert!(heard(
+                &capturing_hook,
+                vec![
+                    any(),
+                    PyString::new(py, "red").into_any(),
+                    PyString::new(py, "blue").into_any()
+                ]
+            ));
         });
     }
 

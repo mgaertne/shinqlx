@@ -124,9 +124,6 @@ pub(crate) trait GameEvents: Send + Sync {
     /// A client earned a medal, `total` is how many of them the client has now.
     fn medal(&self, client_id: i32, medal: &str, total: i32) {}
 
-    /// The stats of the game are ready to be read.
-    fn stats_feed(&self) {}
-
     /// The status of a flag changed.
     fn flag_status(&self, team: i32, status: i32, carrier_id: Option<i32>) {}
 
@@ -169,7 +166,7 @@ pub(crate) trait GameEvents: Send + Sync {
     }
 
     /// A player died, as the stats of the game report it. The stats arrive in the frame after the
-    /// death. The Python plugins get them through `stats_feed`, so only Rust subscribers hear this.
+    /// death.
     fn player_death(&self, death: &PlayerDeath) {}
 
     /// A player said something. The hub derives this from the client commands `say` and
@@ -302,7 +299,6 @@ pub(crate) mod memory {
             medal: String,
             total: i32,
         },
-        StatsFeed,
         FlagStatus {
             team: i32,
             status: i32,
@@ -609,10 +605,6 @@ pub(crate) mod memory {
                 medal: medal.to_owned(),
                 total,
             });
-        }
-
-        fn stats_feed(&self) {
-            self.record(GameEvent::StatsFeed);
         }
 
         fn flag_status(&self, team: i32, status: i32, carrier_id: Option<i32>) {

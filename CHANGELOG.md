@@ -59,6 +59,11 @@ Changes since 0.9.3.
   events, among them `demo_finished` with the feature `demo-recording`. The chat works the same way: the hub reads
   `say` and `say_team`, replaces quotation marks in the message by apostrophes (as minqlx did) and rewrites the command
   only if there were any, and the Python plugins get their `chat` event as a subscriber like the Rust plugins.
+* **The stats events of the Python plugins come from the event hub as well.** The hub reads the stats messages once
+  (`stats`, `game_start`, `round_end`, `game_end`, `death`, `kill`, `team_switch`) and the Python plugins are a
+  subscriber of them, so the parsing in `stats_listener` is gone. The stats listener of the feature `zmq-stats` only
+  queues what it receives from the socket, which reaches the Rust plugins now too. The events are still handed to the
+  Python plugins in the next frame, as before; the data of `kill`, `death` and the round and match events is the same.
 * **The CI publishes to PyPI with `uv publish`** instead of `maturin upload`, which maturin has deprecated. Files that
   are already on PyPI are still skipped (`--check-url`).
 * **PyPI and the GitHub release no longer wait for the macOS jobs.** GitHub often has no free macOS runner and cancels

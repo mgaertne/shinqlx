@@ -581,7 +581,6 @@ pub(crate) extern "C" fn shinqlx_g_runframe(time: c_int) {
         refresh_guard_settings();
         reliable_guard::release_held_commands(main_engine);
         report_stats();
-        composition::game_events().stats_feed();
 
         if crate::maps::store::take_publication() {
             composition::game_events().catalog_ready();
@@ -643,11 +642,10 @@ fn reset_objective_tracking() {
         .for_each(|slot| slot.store(0, Ordering::Relaxed));
 }
 
-/// Hands the subscribers the stats that the game module queued, before the stats go to the Python
-/// plugins and leave the queue.
+/// Hands the subscribers the stats that the game module or the stats socket queued since the last frame.
 fn report_stats() {
     let game_events = composition::game_events();
-    crate::engine::qagame::stats_feed::pending_messages()
+    crate::engine::qagame::stats_feed::take_pending()
         .iter()
         .for_each(|message| game_events.stats_message(message));
 }
@@ -1437,7 +1435,7 @@ mod stats_hook_tests {
 
     #[rstest]
     #[serial]
-    fn the_stats_are_reported_and_stay_for_python() {
+    fn the_stats_are_reported_and_leave_the_queue() {
         use crate::engine::qagame::stats_feed::{queue_message, socket_message, take_pending};
 
         let _ = take_pending();
@@ -1460,7 +1458,7 @@ mod stats_hook_tests {
                 GameEvent::StatsMessage(death)
             ]
         );
-        assert_eq!(take_pending().len(), 2);
+        assert!(take_pending().is_empty());
     }
 
     #[rstest]
@@ -3381,13 +3379,7 @@ mod hooks_tests {
 
         assert_eq!(
             events.events(),
-            [
-                GameEvent::StatsFeed,
-                GameEvent::CatalogReady,
-                GameEvent::Frame,
-                GameEvent::StatsFeed,
-                GameEvent::Frame,
-            ]
+            [GameEvent::CatalogReady, GameEvent::Frame, GameEvent::Frame,]
         );
     }
 
@@ -3435,7 +3427,7 @@ mod hooks_tests {
                 shinqlx_g_runframe(42);
             });
 
-        assert_eq!(events.events(), [GameEvent::StatsFeed, GameEvent::Frame]);
+        assert_eq!(events.events(), [GameEvent::Frame]);
     }
 
     #[test]
@@ -3466,7 +3458,7 @@ mod hooks_tests {
             .run(|| shinqlx_g_runframe(1));
         events::configure_no_debug_events(&events::default_no_debug_events());
 
-        assert_eq!(events.events(), [GameEvent::StatsFeed, GameEvent::Frame]);
+        assert_eq!(events.events(), [GameEvent::Frame]);
     }
 
     #[test]
@@ -3511,16 +3503,13 @@ mod hooks_tests {
         assert_eq!(
             events.events(),
             [
-                GameEvent::StatsFeed,
                 GameEvent::Frame,
-                GameEvent::StatsFeed,
                 GameEvent::Frame,
                 GameEvent::Objective {
                     client_id: 0,
                     kind: "capture".to_owned(),
                     count: 3
                 },
-                GameEvent::StatsFeed,
                 GameEvent::Frame
             ]
         );

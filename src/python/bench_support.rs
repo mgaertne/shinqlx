@@ -20,8 +20,9 @@ use super::events::{
 };
 use super::{
     EVENT_DISPATCHERS, MemberName, PYSHINQLX_INITIALIZED, PythonReturnCodes,
-    clean_text as clean_text_impl, decorators, dispatchers, pyshinqlx_module, stats_listener,
+    clean_text as clean_text_impl, decorators, dispatchers, pyshinqlx_module,
 };
+use crate::composition;
 use crate::python::prelude::*;
 
 /// Starts the embedded interpreter with the shinqlx module and some event dispatchers.
@@ -169,11 +170,9 @@ pub fn format_client_command_arguments() -> String {
     })
 }
 
-/// Handles a message of the ZMQ stats protocol the way the stats listener does.
+/// Hands a message of the ZMQ stats protocol to the event hub, as the frame hook does.
 pub fn handle_stats_message(message: &str) {
-    Python::attach(|py| {
-        stats_listener::handle_zmq_msg(py, message);
-    });
+    composition::game_events().stats_message(message);
 }
 
 /// Runs the dispatcher the hooks call for every command of a client and returns the length of the command that is
@@ -247,8 +246,8 @@ pub fn console_print_dispatcher(text: &str) -> Option<usize> {
 /// deferred to the next frame, so that the queue does not grow during a benchmark. Emptying the
 /// queue is part of the measured time.
 pub fn handle_stats_message_draining(message: &str) {
+    composition::game_events().stats_message(message);
     Python::attach(|py| {
-        stats_listener::handle_zmq_msg(py, message);
         let next_frame_tasks = py
             .import(intern!(py, "shinqlx"))
             .and_then(|shinqlx_module| shinqlx_module.getattr(intern!(py, "next_frame_tasks")))

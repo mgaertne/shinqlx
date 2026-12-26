@@ -27,7 +27,8 @@ The stats listener
 shinqlx can still read the stats from the ZMQ socket of the server. That code is not part of the default build, it is
 behind the Cargo feature ``zmq-stats``. With the feature, the stats listener starts during the late initialization if the
 cvar ``zmq_stats_enable`` is not ``0``, and the hook of the engine stays silent so that no message is dispatched twice.
-The listener is the :class:`StatsListener` of the module ``_zmq``, which ``shinqlx.stats_listener()`` returns. The
+The listener only queues what it receives: the messages go the same way as those of the hook, to the plugins in the next
+frame, so the Rust plugins get them as well. The listener is the :class:`StatsListener` of the module ``_zmq``, which ``shinqlx.stats_listener()`` returns. The
 module attribute ``_stats`` is ``None`` without the feature.
 
 .. list-table::

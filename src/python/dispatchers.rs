@@ -7,6 +7,8 @@ use pyo3::types::{PyBool, PyString};
 use super::events_enum::EventName;
 use super::{events, stats_listener};
 use crate::domain::game_events::{ChatScope, Team as DomainTeam, TeamChoice, UserinfoDecision};
+use crate::domain::player_death::PlayerDeath;
+use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 use crate::python;
 use crate::python::prelude::*;
 use crate::python::{ALLOW_FREE_CLIENT, handle_frame};
@@ -285,23 +287,38 @@ pub(crate) fn kamikaze_use_dispatcher(client_id: i32) {
     Python::attach(|py| python::handle_kamikaze_use(py, client_id));
 }
 
-/// Hands the stats messages that the game module produced since the last frame to the plugins.
-pub(crate) fn stats_feed_dispatcher() {
-    let messages = crate::engine::qagame::stats_feed::take_pending();
-    if messages.is_empty() {
-        return;
-    }
-
+/// Runs `handle` with Python, unless the Python plugins are not running.
+fn with_python(handle: impl FnOnce(Python<'_>)) {
     if !pyshinqlx_is_initialized() {
         cold_path();
         return;
     }
 
-    Python::attach(|py| {
-        for message in &messages {
-            stats_listener::handle_zmq_msg(py, message);
-        }
-    });
+    Python::attach(handle);
+}
+
+pub(crate) fn stats_dispatcher(message: &str) {
+    with_python(|py| stats_listener::handle_stats(py, message));
+}
+
+pub(crate) fn game_start_dispatcher(start: &GameStart) {
+    with_python(|py| stats_listener::handle_game_start(py, start));
+}
+
+pub(crate) fn round_end_dispatcher(round: &RoundEnd) {
+    with_python(|py| stats_listener::handle_round_end(py, round));
+}
+
+pub(crate) fn game_end_dispatcher(end: &GameEnd) {
+    with_python(|py| stats_listener::handle_game_end(py, end));
+}
+
+pub(crate) fn player_death_dispatcher(death: &PlayerDeath) {
+    with_python(|py| stats_listener::handle_player_death(py, death));
+}
+
+pub(crate) fn team_switch_dispatcher(switch: &TeamSwitch) {
+    with_python(|py| stats_listener::handle_team_switch(py, switch));
 }
 
 pub(crate) fn weapon_fired_dispatcher(client_id: i32, weapon: i32) {
@@ -504,8 +521,7 @@ mod pyshinqlx_dispatcher_tests {
         flag_status_dispatcher, frame_dispatcher, item_pickup_dispatcher, item_touch_dispatcher,
         kamikaze_explode_dispatcher, kamikaze_use_dispatcher, map_change_attempt_dispatcher,
         medal_dispatcher, new_game_dispatcher, objective_dispatcher, rcon_dispatcher,
-        server_command_dispatcher, set_configstring_dispatcher, stats_feed_dispatcher,
-        weapon_fired_dispatcher,
+        server_command_dispatcher, set_configstring_dispatcher, weapon_fired_dispatcher,
     };
     use crate::python::commands::CommandPriorities;
     use crate::python::events::{
@@ -601,27 +617,6 @@ mod pyshinqlx_dispatcher_tests {
                 assert_eq!(recorded.len().expect("a list"), 0);
             }
         });
-    }
-
-    #[test]
-    #[serial]
-    fn stats_feed_dispatcher_without_messages_does_not_touch_python() {
-        let _ = crate::engine::qagame::stats_feed::take_pending();
-        let _initialized = python_initialized(true);
-
-        stats_feed_dispatcher();
-    }
-
-    #[test]
-    #[serial]
-    fn stats_feed_dispatcher_drops_messages_when_python_not_initiailized() {
-        let _ = crate::engine::qagame::stats_feed::take_pending();
-        crate::engine::qagame::stats_feed::queue_message("{}".to_string());
-        let _initialized = python_initialized(false);
-
-        stats_feed_dispatcher();
-
-        assert!(crate::engine::qagame::stats_feed::take_pending().is_empty());
     }
 
     #[rstest]

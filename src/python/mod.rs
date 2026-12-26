@@ -1512,8 +1512,10 @@ impl Drop for InitializedReset {
 #[cfg(feature = "demo-recording")]
 use crate::demo_capture::catalog::RecordingInfo;
 use crate::domain::game_events::{ChatScope, GameEvents, TeamChoice, UserinfoDecision};
+use crate::domain::player_death::PlayerDeath;
 pub(crate) use crate::domain::scripting::PythonInitializationError;
 use crate::domain::scripting::Scripting;
+use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 
 pub(crate) fn pyshinqlx_initialize() -> Result<(), PythonInitializationError> {
     if pyshinqlx_is_initialized() {
@@ -1607,6 +1609,30 @@ impl GameEvents for PythonGameEvents {
         dispatchers::set_configstring_dispatcher(index, value)
     }
 
+    fn stats(&self, _kind: &str, message: &str) {
+        dispatchers::stats_dispatcher(message);
+    }
+
+    fn game_start(&self, start: &GameStart) {
+        dispatchers::game_start_dispatcher(start);
+    }
+
+    fn round_end(&self, round: &RoundEnd) {
+        dispatchers::round_end_dispatcher(round);
+    }
+
+    fn game_end(&self, end: &GameEnd) {
+        dispatchers::game_end_dispatcher(end);
+    }
+
+    fn player_death(&self, death: &PlayerDeath) {
+        dispatchers::player_death_dispatcher(death);
+    }
+
+    fn team_switch(&self, switch: &TeamSwitch) {
+        dispatchers::team_switch_dispatcher(switch);
+    }
+
     fn chat(&self, client_id: i32, scope: ChatScope, message: &str) -> bool {
         dispatchers::chat_dispatcher(client_id, scope, message)
     }
@@ -1694,10 +1720,6 @@ impl GameEvents for PythonGameEvents {
 
     fn medal(&self, client_id: i32, medal: &str, total: i32) {
         dispatchers::medal_dispatcher(client_id, medal, total);
-    }
-
-    fn stats_feed(&self) {
-        dispatchers::stats_feed_dispatcher();
     }
 
     fn flag_status(&self, team: i32, status: i32, carrier_id: Option<i32>) {
@@ -1817,7 +1839,6 @@ mod python_adapter_tests {
         events.weapon_fired(7, 5);
         events.objective(7, "capture", 1);
         events.medal(7, "IMPRESSIVE", 2);
-        events.stats_feed();
         events.flag_status(1, 1, Some(7));
         events.cvar_changed("sv_hostname", "old", "new");
         events.item_pickup(7, 42, "item_armor_body");

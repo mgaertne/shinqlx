@@ -34,14 +34,6 @@ pub(crate) fn take_pending() -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The queued messages, without taking them: whoever drains the queue next still gets them.
-pub(crate) fn pending_messages() -> Vec<String> {
-    PENDING
-        .lock()
-        .map(|pending| pending.clone())
-        .unwrap_or_default()
-}
-
 /// The message as the stats socket carries it.
 pub(crate) fn socket_message(kind: &str, data: &str) -> String {
     format!(
@@ -358,9 +350,7 @@ mod stats_feed_tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::{
-        MATCH_REPORT, locate_import, pending_messages, queue_message, socket_message, take_pending,
-    };
+    use super::{MATCH_REPORT, locate_import, queue_message, socket_message, take_pending};
     use crate::python::string_enums::StatsType;
     use crate::test_prelude::*;
 
@@ -387,21 +377,6 @@ mod stats_feed_tests {
 
         assert_eq!(take_pending(), vec!["first", "second"]);
         assert!(take_pending().is_empty());
-    }
-
-    #[test]
-    #[serial]
-    fn the_pending_messages_can_be_read_without_taking_them() {
-        let _ = take_pending();
-        let death = socket_message("PLAYER_DEATH", r#"{"VICTIM":{"NAME":"Bob"}}"#);
-        let medal = socket_message("PLAYER_MEDAL", r#"{"NAME":"ACCURACY"}"#);
-        queue_message(medal.clone());
-        queue_message(death.clone());
-
-        assert_eq!(pending_messages(), vec![medal.clone(), death.clone()]);
-        assert_eq!(pending_messages(), vec![medal.clone(), death.clone()]);
-        assert_eq!(take_pending(), vec![medal, death]);
-        assert!(pending_messages().is_empty());
     }
 
     #[test]

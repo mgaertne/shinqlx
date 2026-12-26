@@ -359,7 +359,7 @@ fn client_player(py: Python<'_>, client_id: i32) -> PyResult<Bound<'_, Player>> 
     Bound::new(py, Player::from_client_id(client_id, None))
 }
 
-fn team_name(team: Team) -> &'static str {
+pub(super) fn team_name(team: Team) -> &'static str {
     match team {
         Team::Free => "free",
         Team::Red => "red",

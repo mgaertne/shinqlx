@@ -399,10 +399,6 @@ impl GameEvents for EventHub {
         self.each(|subscriber| subscriber.medal(client_id, medal, total));
     }
 
-    fn stats_feed(&self) {
-        self.each(|subscriber| subscriber.stats_feed());
-    }
-
     fn flag_status(&self, team: i32, status: i32, carrier_id: Option<i32>) {
         self.each(|subscriber| subscriber.flag_status(team, status, carrier_id));
     }
@@ -853,7 +849,6 @@ mod event_hub_tests {
         silent.weapon_fired(1, 2);
         silent.objective(1, "capture", 1);
         silent.medal(1, "accuracy", 3);
-        silent.stats_feed();
         silent.flag_status(1, 2, None);
         silent.cvar_changed("sv_fps", "40", "125");
         silent.item_pickup(1, 2, "item_armor_body");
@@ -899,7 +894,6 @@ mod event_hub_tests {
         hub.weapon_fired(9, 2);
         hub.objective(10, "capture", 1);
         hub.medal(11, "accuracy", 3);
-        hub.stats_feed();
         hub.flag_status(1, 2, Some(12));
         hub.cvar_changed("sv_fps", "40", "125");
         hub.item_pickup(13, 14, "item_armor_body");
@@ -956,7 +950,6 @@ mod event_hub_tests {
                     medal: "accuracy".to_owned(),
                     total: 3
                 },
-                GameEvent::StatsFeed,
                 GameEvent::FlagStatus {
                     team: 1,
                     status: 2,
