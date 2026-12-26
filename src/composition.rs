@@ -259,9 +259,7 @@ struct RunningGame;
 
 impl GameState for RunningGame {
     fn team(&self, client_id: i32) -> Option<Team> {
-        players()
-            .entity(client_id)
-            .and_then(|entity| Team::from_code(entity.team))
+        players().entity(client_id).map(|entity| entity.team)
     }
 
     fn user_info(&self, client_id: i32) -> Option<String> {

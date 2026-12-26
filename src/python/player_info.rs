@@ -71,12 +71,12 @@ impl From<i32> for PlayerInfo {
         let players = composition::players();
         if let Some(entity) = players.entity(client_id) {
             returned.name = entity.name;
-            returned.team = entity.team;
-            returned.privileges = entity.privileges;
+            returned.team = entity.team.code();
+            returned.privileges = entity.privileges.code();
         }
 
         if let Some(client) = players.client(client_id) {
-            returned.connection_state = client.connection_state;
+            returned.connection_state = client.connection_state.code();
             returned.userinfo = client.user_info;
             returned.steam_id = client.steam_id as i64;
         }

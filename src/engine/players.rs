@@ -5,7 +5,11 @@ use tap::TryConv;
 use super::{Client, GameEntity};
 use crate::MAIN_ENGINE;
 use crate::domain::EngineUnavailable;
-use crate::domain::players::{ClientView, EntityView, PlayerStateView, PlayerStatsView, Players};
+use crate::domain::game_events::Team;
+use crate::domain::players::{
+    ClientView, ConnectionState, EntityView, PlayerStateView, PlayerStatsView, Players,
+    PrivilegeLevel, Weapon,
+};
 
 /// Adapter of the players port: the clients and entities of the running engine, looked up on each
 /// call.
@@ -29,7 +33,8 @@ impl Players for EnginePlayers {
             .try_conv::<Client>()
             .ok()
             .map(|client| ClientView {
-                connection_state: client.get_state().0,
+                connection_state: ConnectionState::from_code(client.get_state().0)
+                    .unwrap_or_default(),
                 user_info: client.get_user_info().into_owned(),
                 steam_id: client.get_steam_id(),
             })
@@ -41,8 +46,9 @@ impl Players for EnginePlayers {
             .ok()
             .map(|game_entity| EntityView {
                 name: game_entity.get_player_name(),
-                team: game_entity.get_team().0,
-                privileges: game_entity.get_privileges().0,
+                team: Team::from_code(game_entity.get_team().0).unwrap_or(Team::Spectator),
+                privileges: PrivilegeLevel::from_code(game_entity.get_privileges().0)
+                    .unwrap_or_default(),
             })
     }
 
@@ -56,7 +62,7 @@ impl Players for EnginePlayers {
             health: game_entity.get_health(),
             armor: game_client.get_armor(),
             noclip: game_client.get_noclip(),
-            weapon: game_client.get_weapon().into(),
+            weapon: Weapon::from_code(game_client.get_weapon().into()),
             weapons: game_client.get_weapons(),
             ammo: game_client.get_ammos(),
             powerups: game_client.get_powerups(),
@@ -94,7 +100,10 @@ mod engine_players_tests {
     use pretty_assertions::assert_eq;
 
     use super::{EnginePlayers, EngineUnavailable, Players};
-    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE, ClientView, EntityView};
+    use crate::domain::game_events::Team;
+    use crate::domain::players::{
+        CLIENT_ACTIVE, CLIENT_FREE, ClientView, ConnectionState, EntityView, PrivilegeLevel, Weapon,
+    };
     use crate::engine::types::{clientState_t, privileges_t, team_t, weapon_t};
     use crate::prelude::*;
     use crate::python::{Holdable, pyshinqlx_test_support};
@@ -235,7 +244,7 @@ mod engine_players_tests {
         assert_eq!(
             EnginePlayers.client(2),
             Some(ClientView {
-                connection_state: CLIENT_ACTIVE,
+                connection_state: ConnectionState::Active,
                 user_info: r"\name\Mynx".to_owned(),
                 steam_id: 1234,
             })
@@ -265,15 +274,26 @@ mod engine_players_tests {
             EnginePlayers.entity(2),
             Some(EntityView {
                 name: "Mynx".to_owned(),
-                team: team_t::TEAM_RED.0,
-                privileges: privileges_t::PRIV_ADMIN.0,
+                team: Team::Red,
+                privileges: PrivilegeLevel::Admin,
             })
         );
     }
 
     #[test]
-    fn the_free_state_matches_the_engine() {
+    fn the_numbers_of_the_domain_match_the_engine() {
         assert_eq!(CLIENT_FREE, clientState_t::CS_FREE.0);
         assert_eq!(CLIENT_ACTIVE, clientState_t::CS_ACTIVE.0);
+        assert_eq!(ConnectionState::Zombie.code(), clientState_t::CS_ZOMBIE.0);
+        assert_eq!(
+            ConnectionState::Connected.code(),
+            clientState_t::CS_CONNECTED.0
+        );
+        assert_eq!(ConnectionState::Primed.code(), clientState_t::CS_PRIMED.0);
+        assert_eq!(Team::Spectator.code(), team_t::TEAM_SPECTATOR.0);
+        assert_eq!(PrivilegeLevel::Banned.code(), privileges_t::PRIV_BANNED.0);
+        assert_eq!(PrivilegeLevel::Root.code(), privileges_t::PRIV_ROOT.0);
+        assert_eq!(Weapon::Gauntlet.code(), i32::from(weapon_t::WP_GAUNTLET));
+        assert_eq!(Weapon::Hands.code(), i32::from(weapon_t::WP_HANDS));
     }
 }

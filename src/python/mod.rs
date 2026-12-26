@@ -2081,7 +2081,9 @@ pub(crate) mod pyshinqlx_test_support {
         AbstractChannel, Command, CommandNames, Flight, Holdable, MemberName, Player, PlayerInfo,
         PlayerRef, PlayerState, Powerups, Vector3, Weapons,
     };
-    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE, PlayerStateView, PlayerStatsView};
+    use crate::domain::players::{
+        CLIENT_ACTIVE, CLIENT_FREE, PlayerStateView, PlayerStatsView, Weapon,
+    };
     use crate::engine::types::{clientState_t, privileges_t, team_t, weapon_t};
     use crate::python::prelude::*;
     use crate::test_prelude::*;
@@ -2345,7 +2347,7 @@ while not shinqlx.next_frame_tasks.empty():
             health: 123,
             armor: 456,
             noclip: true,
-            weapon: weapon_t::WP_NAILGUN.into(),
+            weapon: Some(Weapon::NailGun),
             weapons: [1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1],
             ammo: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
             powerups: [12, 34, 56, 78, 90, 24],

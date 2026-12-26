@@ -1,6 +1,6 @@
 use derive_more::Display;
 
-use crate::domain::players::PlayerStateView;
+use crate::domain::players::{PlayerStateView, Weapon};
 use crate::python::prelude::*;
 use crate::python::{Flight, Holdable, Powerups, Vector3, Weapons};
 
@@ -60,7 +60,7 @@ impl From<PlayerStateView> for PlayerState {
             health: view.health,
             armor: view.armor,
             noclip: view.noclip,
-            weapon: view.weapon,
+            weapon: view.weapon.map_or(0, Weapon::code),
             weapons: Weapons::from(view.weapons),
             ammo: Weapons::from(view.ammo),
             powerups: Powerups::from(view.powerups),

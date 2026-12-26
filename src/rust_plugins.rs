@@ -30,15 +30,13 @@ use crate::domain::game_events::{
 };
 use crate::domain::game_info::{self, GameInfo, GameState, RoundState};
 use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
-use crate::domain::players::{PlayerStateView, PlayerStatsView};
+use crate::domain::players::{
+    ConnectionState, PlayerStateView, PlayerStatsView, PrivilegeLevel, Weapon,
+};
 use crate::domain::priority::Priority;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 
 mod library;
-
-const TEAM_RED: i32 = 1;
-const TEAM_BLUE: i32 = 2;
-const TEAM_SPECTATOR: i32 = 3;
 
 /// Plugins that wait for the server to start, then the plugins that are running already.
 enum Queue {
@@ -206,15 +204,6 @@ fn domain_spec(spec: &api::CommandSpec) -> CommandSpec {
     }
 }
 
-fn api_team(team: i32) -> api::Team {
-    match team {
-        TEAM_RED => api::Team::Red,
-        TEAM_BLUE => api::Team::Blue,
-        TEAM_SPECTATOR => api::Team::Spectator,
-        _ => api::Team::Free,
-    }
-}
-
 fn api_game(game: GameInfo) -> api::GameInfo {
     let mut info = api::GameInfo::new(game.map, game.factory);
     info.state = game.state.map(|state| match state {
@@ -246,18 +235,17 @@ fn api_game(game: GameInfo) -> api::GameInfo {
 fn api_player_state(
     view: &PlayerStateView,
     stats: Option<&PlayerStatsView>,
-    connection_state: i32,
-    privilege: i32,
+    connection_state: ConnectionState,
+    privilege: PrivilegeLevel,
 ) -> api::PlayerState {
     let mut state = api::PlayerState::new();
     state.alive = view.is_alive;
     state.frozen = view.is_frozen;
     state.health = view.health;
     state.armor = view.armor;
-    state.weapon = api::Weapon::from_number(view.weapon);
-    state.connection_state =
-        api::ConnectionState::from_number(connection_state).unwrap_or_default();
-    state.privilege = api::PrivilegeLevel::from_number(privilege).unwrap_or_default();
+    state.weapon = view.weapon.map(api_weapon);
+    state.connection_state = api_connection_state(connection_state);
+    state.privilege = api_privilege(privilege);
     state.position = [view.position.0, view.position.1, view.position.2];
     state.velocity = [view.velocity.0, view.velocity.1, view.velocity.2];
     if let Some(stats) = stats {
@@ -270,6 +258,46 @@ fn api_player_state(
         state.ping = stats.ping;
     }
     state
+}
+
+fn api_weapon(weapon: Weapon) -> api::Weapon {
+    match weapon {
+        Weapon::Gauntlet => api::Weapon::Gauntlet,
+        Weapon::MachineGun => api::Weapon::MachineGun,
+        Weapon::Shotgun => api::Weapon::Shotgun,
+        Weapon::GrenadeLauncher => api::Weapon::GrenadeLauncher,
+        Weapon::RocketLauncher => api::Weapon::RocketLauncher,
+        Weapon::Lightning => api::Weapon::Lightning,
+        Weapon::Railgun => api::Weapon::Railgun,
+        Weapon::PlasmaGun => api::Weapon::PlasmaGun,
+        Weapon::Bfg => api::Weapon::Bfg,
+        Weapon::GrapplingHook => api::Weapon::GrapplingHook,
+        Weapon::NailGun => api::Weapon::NailGun,
+        Weapon::ProxLauncher => api::Weapon::ProxLauncher,
+        Weapon::ChainGun => api::Weapon::ChainGun,
+        Weapon::Hmg => api::Weapon::Hmg,
+        Weapon::Hands => api::Weapon::Hands,
+    }
+}
+
+fn api_connection_state(state: ConnectionState) -> api::ConnectionState {
+    match state {
+        ConnectionState::Free => api::ConnectionState::Free,
+        ConnectionState::Zombie => api::ConnectionState::Zombie,
+        ConnectionState::Connected => api::ConnectionState::Connected,
+        ConnectionState::Primed => api::ConnectionState::Primed,
+        ConnectionState::Active => api::ConnectionState::Active,
+    }
+}
+
+fn api_privilege(level: PrivilegeLevel) -> api::PrivilegeLevel {
+    match level {
+        PrivilegeLevel::Banned => api::PrivilegeLevel::Banned,
+        PrivilegeLevel::None => api::PrivilegeLevel::None,
+        PrivilegeLevel::Moderator => api::PrivilegeLevel::Moderator,
+        PrivilegeLevel::Admin => api::PrivilegeLevel::Admin,
+        PrivilegeLevel::Root => api::PrivilegeLevel::Root,
+    }
 }
 
 fn api_domain_team(team: Team) -> api::Team {
@@ -452,7 +480,9 @@ impl api::Host for PluginHost {
         let id = client_id.get();
         let client = players.client(id).filter(|client| !client.is_free())?;
         let entity = players.entity(id);
-        let team = api_team(entity.as_ref().map_or(0, |entity| entity.team));
+        let team = entity
+            .as_ref()
+            .map_or(api::Team::Free, |entity| api_domain_team(entity.team));
         Some(api::PlayerInfo::new(
             client_id,
             entity.as_ref().map_or("", |entity| entity.name.as_str()),
@@ -473,7 +503,10 @@ impl api::Host for PluginHost {
         let id = client_id.get();
         let client = players.client(id).filter(|client| !client.is_free())?;
         let view = players.state(id)?;
-        let privilege = players.entity(id).map_or(0, |entity| entity.privileges);
+        let privilege = players
+            .entity(id)
+            .map(|entity| entity.privileges)
+            .unwrap_or_default();
         Some(api_player_state(
             &view,
             players.stats(id).as_ref(),
@@ -1026,9 +1059,10 @@ mod rust_plugins_tests {
     use shinqlx_plugin_api::Host;
 
     use super::{
-        HANDLERS, PluginHost, PluginSubscriber, Queue, api_cause, api_channel, api_death_kind,
-        api_scope, api_team, catch, domain_channel, domain_outcome, domain_priority, domain_spec,
-        register_in, start_all, unavailable, wrapped,
+        HANDLERS, PluginHost, PluginSubscriber, Queue, api_cause, api_channel,
+        api_connection_state, api_death_kind, api_domain_team, api_privilege, api_scope, catch,
+        domain_channel, domain_outcome, domain_priority, domain_spec, register_in, start_all,
+        unavailable, wrapped,
     };
     use crate::composition;
     use crate::domain::EngineUnavailable;
@@ -1038,11 +1072,14 @@ mod rust_plugins_tests {
     use crate::domain::configstring::memory::MemoryConfigstrings;
     use crate::domain::console::memory::MemoryConsole;
     use crate::domain::cvar::memory::MemoryCvars;
-    use crate::domain::game_events::{ChatScope, GameEvents};
+    use crate::domain::game_events::{ChatScope, GameEvents, Team};
     use crate::domain::level::memory::MemoryLevel;
     use crate::domain::player_death::{DeathKind, PlayerDeath};
     use crate::domain::players::memory::MemoryPlayers;
-    use crate::domain::players::{CLIENT_ACTIVE, CLIENT_FREE, PlayerStateView, PlayerStatsView};
+    use crate::domain::players::{
+        CLIENT_ACTIVE, CLIENT_FREE, ConnectionState, PlayerStateView, PlayerStatsView,
+        PrivilegeLevel, Weapon,
+    };
     use crate::domain::priority::Priority;
     use crate::engine::types::meansOfDeath_t;
 
@@ -1327,13 +1364,31 @@ mod rust_plugins_tests {
     }
 
     #[rstest]
-    #[case(0, api::Team::Free)]
-    #[case(1, api::Team::Red)]
-    #[case(2, api::Team::Blue)]
-    #[case(3, api::Team::Spectator)]
-    #[case(9, api::Team::Free)]
-    fn the_team_numbers_become_teams(#[case] number: i32, #[case] team: api::Team) {
-        assert_eq!(api_team(number), team);
+    #[case(Team::Free, api::Team::Free)]
+    #[case(Team::Red, api::Team::Red)]
+    #[case(Team::Blue, api::Team::Blue)]
+    #[case(Team::Spectator, api::Team::Spectator)]
+    fn the_teams_of_the_domain_become_the_teams_of_the_api(
+        #[case] team: Team,
+        #[case] expected: api::Team,
+    ) {
+        assert_eq!(api_domain_team(team), expected);
+    }
+
+    #[test]
+    fn the_states_and_levels_of_the_domain_become_those_of_the_api() {
+        assert_eq!(
+            api_connection_state(ConnectionState::Primed),
+            api::ConnectionState::Primed
+        );
+        assert_eq!(
+            api_privilege(PrivilegeLevel::Banned),
+            api::PrivilegeLevel::Banned
+        );
+        assert_eq!(
+            api_privilege(PrivilegeLevel::Moderator),
+            api::PrivilegeLevel::Moderator
+        );
     }
 
     #[test]
@@ -1440,7 +1495,7 @@ mod rust_plugins_tests {
             health: 80,
             armor: 25,
             noclip: false,
-            weapon: 5,
+            weapon: Some(Weapon::RocketLauncher),
             weapons: [0; 15],
             ammo: [0; 15],
             powerups: [0; 6],

@@ -1,37 +1,189 @@
 //! Port for reading the players on the server.
 
 use super::EngineUnavailable;
+use super::game_events::Team;
 
-/// The connection state of a client slot that can be reused for a new connection.
+/// The connection state of a client slot that can be reused for a new connection, as the engine
+/// numbers it.
+#[cfg(test)]
 pub(crate) const CLIENT_FREE: i32 = 0;
 
-/// The connection state of a client that has left and is about to be freed.
+/// The connection state of a client that has left and is about to be freed, as the engine numbers
+/// it.
+#[cfg(test)]
 pub(crate) const CLIENT_ZOMBIE: i32 = 1;
 
-/// The connection state of a client that is fully in the game.
+/// The connection state of a client that is fully in the game, as the engine numbers it.
+#[cfg(test)]
 pub(crate) const CLIENT_ACTIVE: i32 = 4;
+
+/// How far a client is connected to the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ConnectionState {
+    /// The slot can be reused for a new connection.
+    #[default]
+    Free,
+    /// The client has left and the slot is about to be freed.
+    Zombie,
+    /// The client is connecting and has no game state yet.
+    Connected,
+    /// The game state has been sent, but the client has not played yet.
+    Primed,
+    /// The client is fully in the game.
+    Active,
+}
+
+impl ConnectionState {
+    /// The state of the number the engine uses, `None` for a number that names no state.
+    pub(crate) fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Free),
+            1 => Some(Self::Zombie),
+            2 => Some(Self::Connected),
+            3 => Some(Self::Primed),
+            4 => Some(Self::Active),
+            _ => None,
+        }
+    }
+
+    /// The number the engine gives the state.
+    pub(crate) fn code(self) -> i32 {
+        match self {
+            Self::Free => 0,
+            Self::Zombie => 1,
+            Self::Connected => 2,
+            Self::Primed => 3,
+            Self::Active => 4,
+        }
+    }
+}
+
+/// What the server lets a player do, as the game keeps it for the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum PrivilegeLevel {
+    Banned,
+    #[default]
+    None,
+    Moderator,
+    Admin,
+    Root,
+}
+
+impl PrivilegeLevel {
+    /// The level of the number the game uses, `None` for a number that names no level.
+    pub(crate) fn from_code(code: i32) -> Option<Self> {
+        match code {
+            -1 => Some(Self::Banned),
+            0 => Some(Self::None),
+            1 => Some(Self::Moderator),
+            2 => Some(Self::Admin),
+            3 => Some(Self::Root),
+            _ => None,
+        }
+    }
+
+    /// The number the game gives the level.
+    pub(crate) fn code(self) -> i32 {
+        match self {
+            Self::Banned => -1,
+            Self::None => 0,
+            Self::Moderator => 1,
+            Self::Admin => 2,
+            Self::Root => 3,
+        }
+    }
+}
+
+/// The weapons of the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Weapon {
+    Gauntlet,
+    MachineGun,
+    Shotgun,
+    GrenadeLauncher,
+    RocketLauncher,
+    Lightning,
+    Railgun,
+    PlasmaGun,
+    Bfg,
+    GrapplingHook,
+    NailGun,
+    ProxLauncher,
+    ChainGun,
+    Hmg,
+    Hands,
+}
+
+impl Weapon {
+    /// The weapon of the number the game uses, `None` for no weapon (`0`) and for a number that
+    /// names no weapon.
+    pub(crate) fn from_code(code: i32) -> Option<Self> {
+        match code {
+            1 => Some(Self::Gauntlet),
+            2 => Some(Self::MachineGun),
+            3 => Some(Self::Shotgun),
+            4 => Some(Self::GrenadeLauncher),
+            5 => Some(Self::RocketLauncher),
+            6 => Some(Self::Lightning),
+            7 => Some(Self::Railgun),
+            8 => Some(Self::PlasmaGun),
+            9 => Some(Self::Bfg),
+            10 => Some(Self::GrapplingHook),
+            11 => Some(Self::NailGun),
+            12 => Some(Self::ProxLauncher),
+            13 => Some(Self::ChainGun),
+            14 => Some(Self::Hmg),
+            15 => Some(Self::Hands),
+            _ => None,
+        }
+    }
+
+    /// The number the game gives the weapon.
+    pub(crate) fn code(self) -> i32 {
+        match self {
+            Self::Gauntlet => 1,
+            Self::MachineGun => 2,
+            Self::Shotgun => 3,
+            Self::GrenadeLauncher => 4,
+            Self::RocketLauncher => 5,
+            Self::Lightning => 6,
+            Self::Railgun => 7,
+            Self::PlasmaGun => 8,
+            Self::Bfg => 9,
+            Self::GrapplingHook => 10,
+            Self::NailGun => 11,
+            Self::ProxLauncher => 12,
+            Self::ChainGun => 13,
+            Self::Hmg => 14,
+            Self::Hands => 15,
+        }
+    }
+}
 
 /// What the server knows about the connection of a client slot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ClientView {
-    /// Raw connection state of the slot, `CLIENT_FREE` for unused slots.
-    pub(crate) connection_state: i32,
+    /// How far the client is connected, `Free` for unused slots.
+    pub(crate) connection_state: ConnectionState,
     pub(crate) user_info: String,
     pub(crate) steam_id: u64,
 }
 
 impl ClientView {
     pub(crate) fn is_free(&self) -> bool {
-        self.connection_state == CLIENT_FREE
+        self.connection_state == ConnectionState::Free
     }
 
     pub(crate) fn is_active(&self) -> bool {
-        self.connection_state == CLIENT_ACTIVE
+        self.connection_state == ConnectionState::Active
     }
 
     /// The client is connected, it is neither unused nor on its way out.
     pub(crate) fn is_connected(&self) -> bool {
-        ![CLIENT_FREE, CLIENT_ZOMBIE].contains(&self.connection_state)
+        !matches!(
+            self.connection_state,
+            ConnectionState::Free | ConnectionState::Zombie
+        )
     }
 }
 
@@ -39,8 +191,8 @@ impl ClientView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct EntityView {
     pub(crate) name: String,
-    pub(crate) team: i32,
-    pub(crate) privileges: i32,
+    pub(crate) team: Team,
+    pub(crate) privileges: PrivilegeLevel,
 }
 
 /// What the game knows about the state of a player in the game.
@@ -52,8 +204,8 @@ pub(crate) struct PlayerStateView {
     pub(crate) health: i32,
     pub(crate) armor: i32,
     pub(crate) noclip: bool,
-    /// The raw number of the weapon in use.
-    pub(crate) weapon: i32,
+    /// The weapon in use, `None` if the player holds none.
+    pub(crate) weapon: Option<Weapon>,
     pub(crate) weapons: [i32; 15],
     pub(crate) ammo: [i32; 15],
     pub(crate) powerups: [i32; 6],
@@ -106,7 +258,8 @@ pub(crate) mod memory {
     use parking_lot::Mutex;
 
     use super::{
-        ClientView, EngineUnavailable, EntityView, PlayerStateView, PlayerStatsView, Players,
+        ClientView, ConnectionState, EngineUnavailable, EntityView, PlayerStateView,
+        PlayerStatsView, Players, PrivilegeLevel, Team,
     };
 
     #[derive(Debug, Default)]
@@ -142,7 +295,8 @@ pub(crate) mod memory {
             self.state.lock().clients.insert(
                 client_id,
                 ClientView {
-                    connection_state,
+                    connection_state: ConnectionState::from_code(connection_state)
+                        .unwrap_or_default(),
                     user_info: user_info.into(),
                     steam_id,
                 },
@@ -161,8 +315,8 @@ pub(crate) mod memory {
                 client_id,
                 EntityView {
                     name: name.into(),
-                    team,
-                    privileges,
+                    team: Team::from_code(team).unwrap_or(Team::Spectator),
+                    privileges: PrivilegeLevel::from_code(privileges).unwrap_or_default(),
                 },
             );
             self
@@ -207,7 +361,9 @@ mod memory_players_tests {
     use pretty_assertions::assert_eq;
 
     use super::memory::MemoryPlayers;
-    use super::{CLIENT_FREE, EngineUnavailable, Players};
+    use super::{
+        CLIENT_FREE, ConnectionState, EngineUnavailable, Players, PrivilegeLevel, Team, Weapon,
+    };
 
     #[test]
     fn without_max_clients_the_engine_is_unavailable() {
@@ -222,16 +378,54 @@ mod memory_players_tests {
         let players = MemoryPlayers::default()
             .with_max_clients(8)
             .with_client(2, 4, r"\name\Mynx", 42)
-            .with_entity(2, "Mynx", 1, 0);
+            .with_entity(2, "Mynx", 1, 3);
 
         assert_eq!(players.max_clients(), Ok(8));
         let client = players.client(2).expect("client 2 is set");
         assert_eq!(client.user_info, r"\name\Mynx");
         assert_eq!(client.steam_id, 42);
         assert!(!client.is_free());
-        assert_eq!(players.entity(2).expect("entity 2 is set").name, "Mynx");
+        let entity = players.entity(2).expect("entity 2 is set");
+        assert_eq!(
+            (entity.name.as_str(), entity.team, entity.privileges),
+            ("Mynx", Team::Red, PrivilegeLevel::Root)
+        );
         assert_eq!(players.client(3), None);
         assert_eq!(players.entity(3), None);
+    }
+
+    #[test]
+    fn the_numbers_of_the_engine_name_their_states_and_levels() {
+        let states = (0..=4)
+            .map(|code| ConnectionState::from_code(code).map(ConnectionState::code))
+            .collect::<Vec<_>>();
+        let levels = (-1..=3)
+            .map(|code| PrivilegeLevel::from_code(code).map(PrivilegeLevel::code))
+            .collect::<Vec<_>>();
+
+        assert_eq!(states, (0..=4).map(Some).collect::<Vec<_>>());
+        assert_eq!(levels, (-1..=3).map(Some).collect::<Vec<_>>());
+        assert_eq!(ConnectionState::from_code(5), None);
+        assert_eq!(PrivilegeLevel::from_code(4), None);
+        assert_eq!(Team::Blue.code(), 2);
+    }
+
+    #[test]
+    fn every_weapon_has_its_number_and_no_other_number_names_one() {
+        let codes = (1..=15)
+            .map(|code| Weapon::from_code(code).map(Weapon::code))
+            .collect::<Vec<_>>();
+
+        assert_eq!(codes, (1..=15).map(Some).collect::<Vec<_>>());
+        assert_eq!(Weapon::from_code(0), None);
+        assert_eq!(Weapon::from_code(16), None);
+    }
+
+    #[test]
+    fn a_slot_in_a_state_nobody_knows_counts_as_free() {
+        let players = MemoryPlayers::default().with_client(0, 9, "", 0);
+
+        assert!(players.client(0).expect("client 0 is set").is_free());
     }
 
     #[test]

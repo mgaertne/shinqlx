@@ -10,7 +10,7 @@ use super::{NonexistentPlayerError, PlayerMethods};
 use crate::domain::entity_control::EntityChange;
 use crate::domain::entity_control::memory::EntityCall;
 use crate::domain::player_control::PlayerChange;
-use crate::domain::players::{PlayerStateView, PlayerStatsView};
+use crate::domain::players::{PlayerStateView, PlayerStatsView, Weapon};
 use crate::engine::types::{
     CS_PLAYERS, clientState_t, meansOfDeath_t, privileges_t, team_t, weapon_t,
 };
@@ -2898,7 +2898,7 @@ fn weapon_gets_currently_held_weapon(_pyshinqlx_setup: (), #[case] weapon: weapo
     let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_state(
         2,
         PlayerStateView {
-            weapon: weapon.into(),
+            weapon: Weapon::from_code(weapon.into()),
             ..pyshinqlx_test_support::default_player_state_view()
         },
     ));

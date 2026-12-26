@@ -72,6 +72,10 @@ Changes since 0.9.3.
   lines out of `handlers.rs` and `dispatchers.rs` without changing what the plugins see. The server command of the
   engine is handed over as `Option` of the client instead of `-1`, which the Python function `handle_server_command`
   still takes for minqlx.
+* **The player port of the domain has types instead of numbers.** The connection state of a client, the team and the
+  privileges of a player and the weapon in use are enums now, not the raw numbers of the engine. The engine adapter
+  turns the numbers into them and the Python `PlayerInfo` and `PlayerState` turn them back, so the plugins see the same
+  numbers. A number that names no state, team or privilege reads as free, spectator or none.
 * **The CI publishes to PyPI with `uv publish`** instead of `maturin upload`, which maturin has deprecated. Files that
   are already on PyPI are still skipped (`--check-url`).
 * **PyPI and the GitHub release no longer wait for the macOS jobs.** GitHub often has no free macOS runner and cancels

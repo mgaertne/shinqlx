@@ -36,6 +36,16 @@ impl Team {
             _ => None,
         }
     }
+
+    /// The number the game gives the team.
+    pub(crate) fn code(self) -> i32 {
+        match self {
+            Self::Free => 0,
+            Self::Red => 1,
+            Self::Blue => 2,
+            Self::Spectator => 3,
+        }
+    }
 }
 
 /// The team a player asks for with the `team` command.
