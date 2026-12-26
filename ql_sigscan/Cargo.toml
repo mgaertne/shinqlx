@@ -14,7 +14,7 @@ anyhow = { workspace = true, features = ["std"] }
 clap = { workspace = true, features = ["help", "usage", "error-context", "suggestions"] }
 derive_more = { workspace = true, features = ["display", "error"] }
 gimli = { version = ">=0.34", default-features = false, features = ["read", "std"] }
-iced-x86 = { version = ">=1.21", default-features = false, features = ["std", "decoder", "instr_info"] }
+iced-x86 = { version = ">=1.22", default-features = false, features = ["std", "decoder", "instr_info"] }
 object = { version = ">=0.40", default-features = false, features = ["read_core", "elf", "std"] }
 
 [dev-dependencies]
