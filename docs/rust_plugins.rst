@@ -45,8 +45,10 @@ A plugin as a library of its own
 =================================
 
 A plugin does not have to bring shinqlx along. It can depend on ``shinqlx_plugin_api`` only, build a ``cdylib`` and let
-the server load that file. The crate ``shinqlx_example_library`` is a kill counter that does this. The plugin exports
-itself with one line instead of a constructor:
+the server load that file. The crate ``shinqlx_example_library`` is a kill counter that does this, and
+``shinqlx_chat_log`` is the chat log of the server, written the same way: it logs the connects, disconnects, chat
+messages and commands of the players to a rotating ``chatlogs/chat.log`` with the cvars ``qlx_chatlogs`` and
+``qlx_chatlogsSize`` of the Python plugin ``log``. The plugin exports itself with one line instead of a constructor:
 
 .. code-block:: rust
 
@@ -293,6 +295,13 @@ Recordings
    times, the players, the result, the scores and what the review found, in the same names as the file next to the
    recording.
 
+``command(host, &CommandEvent)``
+   A command of a player is about to run, whether it belongs to a Python plugin or to a Rust plugin: the ``caller``, the
+   first ``name`` of the command and the whole ``message``. The event comes after the plugins that hook the event
+   ``command`` in Python let the command pass, and it does not come for a command that they stopped. A plugin only
+   watches; it cannot stop the command. The command of a player that a Rust plugin does not own is watched this way
+   only, for example by a log.
+
 How the events reach the plugins
 --------------------------------
 
@@ -316,7 +325,8 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   player, or in the middle of the screen. ``tell`` splits long lines and goes on with the color that the line before
   ended with, as ``Player.tell`` does. Both answer ``HostError::NoSuchPlayer`` if there is no client in the game in the
   slot. A test reads what a ``MemoryHost`` was told with ``tells()`` and ``center_prints()``.
-* ``player(client_id)`` and ``players()``, with the name, the SteamID64 and the team of a player
+* ``player(client_id)`` and ``players()``, with the name, the SteamID64, the team and the ``ip`` (without the port, empty
+  for a bot) of a player. A client that is still connecting has the name of its user info.
 * ``player_state(client_id)``, how a player is doing: alive or frozen, health, armor, the weapon in use
   (``Weapon``, ``None`` for none), how far the client is connected (``ConnectionState``) and its ``PrivilegeLevel``, the
   position and the velocity, and the score, kills, deaths, damage dealt and taken, the time on the team and the ping.

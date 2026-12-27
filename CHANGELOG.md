@@ -30,7 +30,10 @@ Changes since 0.9.3.
   `game()` (the map, the factory, the state of the game and of the round, the scores and the limits) and how a player is
   doing with `player_state()` (health, armor, weapon, connection state, privilege level, position, score, kills, deaths,
   damage and ping). It shows a player a message with `tell()` and `center_print()`, with the same line splitting
-  and color handling as `Player.tell`. See the page "Plugins in Rust" of the documentation.
+  and color handling as `Player.tell`. A player has the `ip` of the client, and the event `command` shows a plugin every
+  command of a player that is about to run, from Python plugins as well as from Rust plugins. `shinqlx_chat_log` is
+  the chat log of the server as a library of its own, with the lines and the cvars of the Python plugin `log`. See the
+  page "Plugins in Rust" of the documentation.
 * **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
   distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
   found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,
