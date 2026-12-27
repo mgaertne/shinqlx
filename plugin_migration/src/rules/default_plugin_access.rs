@@ -54,7 +54,7 @@ const NATIVE_PLUGINS: [NativePlugin; 10] = [
     },
     NativePlugin {
         name: "motd",
-        members: &["deliver_motd", "send_motd"],
+        members: &[],
     },
     NativePlugin {
         name: "log",

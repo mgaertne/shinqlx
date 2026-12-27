@@ -38,7 +38,10 @@ Changes since 0.9.3.
   Python plugins, through a Redis client of the server itself that waits one second at most. `shinqlx_chat_log` is the chat
   log of the server as a library of its own, with the lines and the cvars of the Python plugin `log`; the plugin `log`
   is this Rust plugin now and only starts it, so unloading `log` does not stop it, and a connect is logged when the
-  client asks to connect. See the page "Plugins in Rust" of the documentation.
+  client asks to connect. `shinqlx_motd` is the message of the day the same way (the plugin `motd`), with the messages in
+  the database under the keys of the Python plugin; a sound that cannot be played is left out and the message is shown
+  anyway. `Host::send_server_command` sends a server command to one client. See the page "Plugins in Rust" of the
+  documentation.
 * **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
   distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
   found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,

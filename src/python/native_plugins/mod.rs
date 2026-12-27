@@ -11,6 +11,7 @@ mod name_search;
 mod names;
 mod permission;
 mod plugin_manager;
+mod rust_entry;
 mod silence;
 mod target;
 #[cfg(test)]

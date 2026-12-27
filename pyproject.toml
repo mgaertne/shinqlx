@@ -41,6 +41,7 @@ include = [
     { path = "ql_sqx/**/*", format = "sdist" },
     { path = "shinqlx_plugin_api/**/*", format = "sdist" },
     { path = "shinqlx_chat_log/**/*", format = "sdist" },
+    { path = "shinqlx_motd/**/*", format = "sdist" },
     { path = "benches/**/*", format = "sdist" },
     { path = "docs/**/*", format = "sdist" },
     { path = "build.rs", format = "sdist" },

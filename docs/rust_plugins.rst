@@ -48,7 +48,10 @@ A plugin does not have to bring shinqlx along. It can depend on ``shinqlx_plugin
 the server load that file. The crate ``shinqlx_example_library`` is a kill counter that does this, and
 ``shinqlx_chat_log`` is the chat log of the server, written the same way: it logs the connects, disconnects, chat
 messages and commands of the players to a rotating ``chatlogs/chat.log`` with the cvars ``qlx_chatlogs`` and
-``qlx_chatlogsSize`` of the Python plugin ``log``. The plugin exports itself with one line instead of a constructor:
+``qlx_chatlogsSize`` of the Python plugin ``log``. ``shinqlx_motd`` is the message of the day: it greets a player two
+seconds after the player loaded and keeps the message in the database of the plugins, with the commands and cvars of the
+Python plugin ``motd``. Both are linked into the server as the plugins ``log`` and ``motd`` as well; to load one of them
+as a library, build it with ``--features export``. A plugin exports itself with one line instead of a constructor:
 
 .. code-block:: rust
 
@@ -338,6 +341,9 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   ``permission(client_id)`` is the permission level of a player, ``OWNER_LEVEL`` (5) for the owner of the server, and
   ``None`` for a free slot. A test gives a ``MemoryHost`` a level with ``with_permission`` and reads ``kicks()`` and
   ``changes()``.
+* ``send_server_command(client_id, command)`` sends a server command, for example ``playSound <path>``, to one client; it
+  is not checked, and it answers ``HostError::NoSuchPlayer`` if there is no client in the game in the slot. A test reads
+  what a ``MemoryHost`` sent with ``server_commands()``.
 * ``db_get``, ``db_set``, ``db_delete``, ``db_sadd``, ``db_srem`` and ``db_smembers`` read and write the database of the
   plugins, which holds texts and sets of texts, under the keys the Python plugins use, so both sides see the same data.
   The server connects to Redis itself, as the cvars ``qlx_database``, ``qlx_redisAddress``, ``qlx_redisDatabase``,

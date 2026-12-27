@@ -256,6 +256,9 @@ Texts
   connected by name, and a name that matches nobody or several players ends the processing with ``RET_STOP_ALL``. The
   processing goes on after ``!unban``, ``!checkban``, ``!getperm`` and ``!seen`` have started to search the database for
   a name that no connected player has.
+* ``motd`` and ``log`` are written in Rust and keep no Python members: ``self.plugins["motd"].send_motd(...)`` and
+  ``deliver_motd`` do not exist any more, and neither plugin takes hooks or commands in Python. Their messages, keys and
+  cvars are the same, so a plugin that only reads the database keeps working.
 
 Loading plugins
 ---------------

@@ -6,7 +6,7 @@
 //! it.
 //!
 //! ```text
-//! cargo build --release -p shinqlx_chat_log
+//! cargo build --release -p shinqlx_chat_log --features export
 //! cp target/release/libshinqlx_chat_log.so <working directory of the server>/shinqlx-rust-plugins/
 //! +set qlx_rustPlugins shinqlx_chat_log
 //! ```

@@ -13,8 +13,8 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["export"]
-# Exports the entry point of the library; the server leaves it out where it links the plugin itself.
+# Exports the entry point of the library for `qlx_rustPlugins`. Off by default, because the server links the plugin
+# itself and two exported entry points in one binary clash.
 export = []
 
 [dependencies]

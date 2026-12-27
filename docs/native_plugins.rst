@@ -220,6 +220,12 @@ command                                                     level   description
      - ``^6======= ^7Message of the Day ^6=======^7``
      - The header shown above the message.
 
+The plugin is written in Rust (the crate ``shinqlx_motd``) and linked into the server; the entry ``motd`` in the list of
+the plugins only starts it. It keeps the messages in the database of the plugins under the same keys as before, so
+nothing has to be moved. Unloading ``motd`` does not stop it, it runs until the server stops. A sound that cannot be
+played (it names music or has a semicolon or a quote in it) is left out, and the message is shown anyway. A database that
+does not answer within a second ends the command with ``The database did not answer.``.
+
 names
 =====
 
