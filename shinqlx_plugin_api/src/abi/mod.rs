@@ -508,6 +508,20 @@ pub struct HostTable {
     /// Reads the number of members of a sorted set into the number behind the pointer: `0` or
     /// [`DATABASE`].
     pub db_zcard: extern "C" fn(*const c_void, Text, *mut u64) -> i32,
+    /// Adds a number to the score of a member of a sorted set of the database and writes the new
+    /// score into the number behind the pointer: `0` or [`DATABASE`].
+    pub db_zincr_by: extern "C" fn(*const c_void, Text, Text, f64, *mut f64) -> i32,
+    /// Reads the members of a sorted set by rank from the first number to the second, both included,
+    /// into the sink, a member and its score as a text after the other. The third number is `0` for
+    /// the lowest score first and `1` for the highest: `0` or [`DATABASE`].
+    pub db_zrange: extern "C" fn(*const c_void, Text, i64, i64, i32, TextSink) -> i32,
+    /// Reads the score of a member of a sorted set into the number behind the pointer: `0`, [`NONE`]
+    /// if it is no member, or [`DATABASE`].
+    pub db_zscore: extern "C" fn(*const c_void, Text, Text, *mut f64) -> i32,
+    /// Removes the members of a sorted set with a score from the first number to the second, both
+    /// included, and writes how many there were into the number behind the pointer: `0` or
+    /// [`DATABASE`].
+    pub db_zrem_range_by_score: extern "C" fn(*const c_void, Text, f64, f64, *mut u64) -> i32,
     /// Puts a text at the front of a list of the database and writes the new length into the number
     /// behind the pointer: `0` or [`DATABASE`].
     pub db_lpush: extern "C" fn(*const c_void, Text, Text, *mut u64) -> i32,

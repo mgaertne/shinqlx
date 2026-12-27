@@ -646,6 +646,46 @@ impl SortedSets for PluginHost {
             .sorted_len(key)
             .map_err(database_failed)
     }
+
+    fn zincr_by(&self, key: &str, member: &str, delta: f64) -> Result<f64, api::HostError> {
+        composition::database()
+            .sorted_increment(key, member, delta)
+            .map_err(database_failed)
+    }
+
+    fn zrange(
+        &self,
+        key: &str,
+        start: i64,
+        stop: i64,
+    ) -> Result<Vec<(String, f64)>, api::HostError> {
+        composition::database()
+            .sorted_range(key, start, stop)
+            .map_err(database_failed)
+    }
+
+    fn zrevrange(
+        &self,
+        key: &str,
+        start: i64,
+        stop: i64,
+    ) -> Result<Vec<(String, f64)>, api::HostError> {
+        composition::database()
+            .sorted_range_reversed(key, start, stop)
+            .map_err(database_failed)
+    }
+
+    fn zscore(&self, key: &str, member: &str) -> Result<Option<f64>, api::HostError> {
+        composition::database()
+            .sorted_score(key, member)
+            .map_err(database_failed)
+    }
+
+    fn zrem_range_by_score(&self, key: &str, min: f64, max: f64) -> Result<usize, api::HostError> {
+        composition::database()
+            .sorted_remove_range_by_score(key, min, max)
+            .map_err(database_failed)
+    }
 }
 
 impl api::Host for PluginHost {
@@ -2164,6 +2204,33 @@ mod rust_plugins_tests {
 
     #[test]
     #[serial]
+    fn a_plugin_ranks_the_scores_of_the_database() {
+        let database = MemoryDatabase::default()
+            .with_scored("minqlx:midair", "1", 3.0)
+            .with_scored("minqlx:midair", "2", 8.0);
+        let _database = composition::replace_database(database.clone());
+
+        assert_eq!(PluginHost.zincr_by("minqlx:midair", "1", 6.0), Ok(9.0));
+        assert_eq!(
+            PluginHost.zrevrange("minqlx:midair", 0, 1),
+            Ok(vec![("1".to_owned(), 9.0), ("2".to_owned(), 8.0)])
+        );
+        assert_eq!(
+            PluginHost.zrange("minqlx:midair", 0, 0),
+            Ok(vec![("2".to_owned(), 8.0)])
+        );
+        assert_eq!(PluginHost.zscore("minqlx:midair", "2"), Ok(Some(8.0)));
+        assert_eq!(PluginHost.zscore("minqlx:midair", "3"), Ok(None));
+        assert_eq!(
+            PluginHost.zrem_range_by_score("minqlx:midair", 0.0, 8.5),
+            Ok(1)
+        );
+
+        assert_eq!(database.sorted_len("minqlx:midair"), Ok(1));
+    }
+
+    #[test]
+    #[serial]
     fn a_plugin_counts_and_reads_many_texts_of_the_database() {
         let database = MemoryDatabase::default()
             .with_text("minqlx:players:1:kills", "9")
@@ -2245,6 +2312,20 @@ mod rust_plugins_tests {
             Err(api::HostError::Database)
         );
         assert_eq!(PluginHost.zcard("z"), Err(api::HostError::Database));
+        assert_eq!(
+            PluginHost.zincr_by("z", "m", 1.0),
+            Err(api::HostError::Database)
+        );
+        assert_eq!(PluginHost.zrange("z", 0, -1), Err(api::HostError::Database));
+        assert_eq!(
+            PluginHost.zrevrange("z", 0, -1),
+            Err(api::HostError::Database)
+        );
+        assert_eq!(PluginHost.zscore("z", "m"), Err(api::HostError::Database));
+        assert_eq!(
+            PluginHost.zrem_range_by_score("z", 0.0, 1.0),
+            Err(api::HostError::Database)
+        );
         assert_eq!(PluginHost.set_nx("a", "1"), Err(api::HostError::Database));
         assert_eq!(PluginHost.mget(&["a"]), Err(api::HostError::Database));
         assert_eq!(PluginHost.incr_by("a", 1), Err(api::HostError::Database));

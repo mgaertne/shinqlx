@@ -362,7 +362,8 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   and answers ``HostError::Database`` where the text is no whole number), ``Sets`` (``sadd``, ``srem``, ``smembers``
   and ``sismember``), ``Hashes`` (``hget``, ``hset``, ``hdel``, ``hgetall`` and ``hincr_by``), ``Lists`` (``lpush``, ``rpush``, ``lrange``, ``lindex``, ``llen`` and ``ltrim``, with
   negative indexes counted from the back as in Redis) and ``SortedSets`` (``zadd``, ``zrem``, ``zrange_by_score`` with ``f64::NEG_INFINITY`` and
-  ``f64::INFINITY`` for an open side, and ``zcard``). A plugin calls them on the host it is given; code that wants to
+  ``f64::INFINITY`` for an open side, ``zcard``, ``zincr_by``, ``zrange`` and ``zrevrange`` by rank, ``zscore`` and
+  ``zrem_range_by_score``). A plugin calls them on the host it is given; code that wants to
   be tested without a host takes a ``&dyn Database`` and imports the traits of the types it needs.
   The server connects to Redis itself, as the cvars ``qlx_database``, ``qlx_redisAddress``, ``qlx_redisDatabase``,
   ``qlx_redisUnixSocket`` and ``qlx_redisPassword`` say, when the first call comes, and makes the connection again if it

@@ -80,6 +80,10 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         db_zrem,
         db_zrange_by_score,
         db_zcard,
+        db_zincr_by,
+        db_zrange,
+        db_zscore,
+        db_zrem_range_by_score,
         db_lpush,
         db_rpush,
         db_lrange,
@@ -389,6 +393,96 @@ extern "C" fn db_hincr_by(
         match slot.host.hincr_by(key, field, delta) {
             Ok(value) => {
                 write_number(number, value);
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_zincr_by(
+    context: *const c_void,
+    key: Text,
+    member: Text,
+    delta: f64,
+    score: *mut f64,
+) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        let (key, member) = unsafe { (key.as_str(), member.as_str()) };
+        match slot.host.zincr_by(key, member, delta) {
+            Ok(new_score) => {
+                // SAFETY: `score` is a place for a number, or null.
+                if let Some(score) = unsafe { score.as_mut() } {
+                    *score = new_score;
+                }
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_zrange(
+    context: *const c_void,
+    key: Text,
+    start: i64,
+    stop: i64,
+    reverse: i32,
+    out: TextSink,
+) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        let key = unsafe { key.as_str() };
+        let members = if reverse == 0 {
+            slot.host.zrange(key, start, stop)
+        } else {
+            slot.host.zrevrange(key, start, stop)
+        };
+        match members {
+            Ok(members) => {
+                members.iter().for_each(|(member, score)| {
+                    out.push(member);
+                    out.push(&score.to_string());
+                });
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_zscore(context: *const c_void, key: Text, member: Text, score: *mut f64) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        let (key, member) = unsafe { (key.as_str(), member.as_str()) };
+        match slot.host.zscore(key, member) {
+            Ok(Some(found)) => {
+                // SAFETY: `score` is a place for a number, or null.
+                if let Some(score) = unsafe { score.as_mut() } {
+                    *score = found;
+                }
+                0
+            }
+            Ok(None) => NONE,
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_zrem_range_by_score(
+    context: *const c_void,
+    key: Text,
+    min: f64,
+    max: f64,
+    removed: *mut u64,
+) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        let key = unsafe { key.as_str() };
+        match slot.host.zrem_range_by_score(key, min, max) {
+            Ok(count) => {
+                write_length(removed, count);
                 0
             }
             Err(error) => about_database(error),
@@ -2112,6 +2206,41 @@ mod bridge_tests {
         fn zcard(&self, _key: &str) -> Result<usize, HostError> {
             Err(HostError::Database)
         }
+
+        fn zincr_by(&self, _key: &str, _member: &str, _delta: f64) -> Result<f64, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn zrange(
+            &self,
+            _key: &str,
+            _start: i64,
+            _stop: i64,
+        ) -> Result<Vec<(String, f64)>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn zrevrange(
+            &self,
+            _key: &str,
+            _start: i64,
+            _stop: i64,
+        ) -> Result<Vec<(String, f64)>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn zscore(&self, _key: &str, _member: &str) -> Result<Option<f64>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn zrem_range_by_score(
+            &self,
+            _key: &str,
+            _min: f64,
+            _max: f64,
+        ) -> Result<usize, HostError> {
+            Err(HostError::Database)
+        }
     }
 
     impl Host for Down {
@@ -2346,6 +2475,34 @@ mod bridge_tests {
     }
 
     #[test]
+    fn a_plugin_ranks_scores_through_the_table() {
+        let server = Arc::new(
+            MemoryHost::default()
+                .with_scored("z", "low", 1.5)
+                .with_scored("z", "high", 9.0),
+        );
+        let table: &'static HostTable = host_table(server.clone(), log);
+        let remote = RemoteHost::new(table);
+
+        assert_eq!(
+            remote.zrange("z", 0, -1),
+            Ok(vec![("low".to_owned(), 1.5), ("high".to_owned(), 9.0)])
+        );
+        assert_eq!(
+            remote.zrevrange("z", 0, 0),
+            Ok(vec![("high".to_owned(), 9.0)])
+        );
+        assert_eq!(remote.zscore("z", "low"), Ok(Some(1.5)));
+        assert_eq!(remote.zscore("z", "none"), Ok(None));
+        assert_eq!(remote.zincr_by("z", "low", 0.25), Ok(1.75));
+        assert_eq!(remote.zincr_by("z", "new", 1.0), Ok(1.0));
+        assert_eq!(remote.zrem_range_by_score("z", 0.0, 2.0), Ok(2));
+        assert_eq!(remote.zcard("z"), Ok(1));
+
+        assert_eq!(server.score("z", "high"), Some(9.0));
+    }
+
+    #[test]
     fn a_plugin_counts_and_reads_many_texts_through_the_table() {
         let server = Arc::new(
             MemoryHost::default()
@@ -2488,6 +2645,14 @@ mod bridge_tests {
             Err(HostError::Database)
         );
         assert_eq!(remote.zcard("k"), Err(HostError::Database));
+        assert_eq!(remote.zincr_by("k", "m", 1.0), Err(HostError::Database));
+        assert_eq!(remote.zrange("k", 0, -1), Err(HostError::Database));
+        assert_eq!(remote.zrevrange("k", 0, -1), Err(HostError::Database));
+        assert_eq!(remote.zscore("k", "m"), Err(HostError::Database));
+        assert_eq!(
+            remote.zrem_range_by_score("k", 0.0, 1.0),
+            Err(HostError::Database)
+        );
         assert_eq!(remote.set_nx("k", "v"), Err(HostError::Database));
         assert_eq!(remote.mget(&["k"]), Err(HostError::Database));
         assert_eq!(remote.incr_by("k", 1), Err(HostError::Database));

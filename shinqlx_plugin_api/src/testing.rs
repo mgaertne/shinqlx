@@ -642,6 +642,63 @@ impl SortedSets for MemoryHost {
     fn zcard(&self, key: &str) -> Result<usize, HostError> {
         Ok(self.database()?.sorted.get(key).map_or(0, Vec::len))
     }
+
+    fn zincr_by(&self, key: &str, member: &str, delta: f64) -> Result<f64, HostError> {
+        let mut state = self.database()?;
+        let members = state.sorted.entry(key.to_owned()).or_default();
+        let current = members
+            .iter()
+            .find(|(name, _)| name == member)
+            .map_or(0.0, |(_, score)| *score);
+        let score = current + delta;
+        put_scored(members, member, score);
+        Ok(score)
+    }
+
+    fn zrange(&self, key: &str, start: i64, stop: i64) -> Result<Vec<(String, f64)>, HostError> {
+        Ok(self
+            .database()?
+            .sorted
+            .get(key)
+            .map(|members| members[list_window(members.len(), start, stop)].to_vec())
+            .unwrap_or_default())
+    }
+
+    fn zrevrange(&self, key: &str, start: i64, stop: i64) -> Result<Vec<(String, f64)>, HostError> {
+        Ok(self
+            .database()?
+            .sorted
+            .get(key)
+            .map(|members| {
+                let mut highest_first = members.clone();
+                highest_first.reverse();
+                highest_first[list_window(members.len(), start, stop)].to_vec()
+            })
+            .unwrap_or_default())
+    }
+
+    fn zscore(&self, key: &str, member: &str) -> Result<Option<f64>, HostError> {
+        Ok(self.database()?.sorted.get(key).and_then(|members| {
+            members
+                .iter()
+                .find(|(name, _)| name == member)
+                .map(|(_, score)| *score)
+        }))
+    }
+
+    fn zrem_range_by_score(&self, key: &str, min: f64, max: f64) -> Result<usize, HostError> {
+        let mut state = self.database()?;
+        let Some(members) = state.sorted.get_mut(key) else {
+            return Ok(0);
+        };
+        let before = members.len();
+        members.retain(|(_, score)| !(min..=max).contains(score));
+        let removed = before - members.len();
+        if members.is_empty() {
+            state.sorted.remove(key);
+        }
+        Ok(removed)
+    }
 }
 
 /// Puts the member at the score, keeping the members in the order of their scores and, for the same
@@ -1092,6 +1149,49 @@ mod memory_host_tests {
     }
 
     #[test]
+    fn the_database_of_the_host_ranks_scores_and_counts_them_up() {
+        let host = MemoryHost::default()
+            .with_scored("z", "low", 1.0)
+            .with_scored("z", "mid", 5.0)
+            .with_scored("z", "high", 9.0);
+
+        assert_eq!(
+            host.zrange("z", 0, 1),
+            Ok(vec![("low".to_owned(), 1.0), ("mid".to_owned(), 5.0)])
+        );
+        assert_eq!(host.zrange("z", -1, -1), Ok(vec![("high".to_owned(), 9.0)]));
+        assert_eq!(
+            host.zrevrange("z", 0, 1),
+            Ok(vec![("high".to_owned(), 9.0), ("mid".to_owned(), 5.0)])
+        );
+        assert_eq!(
+            host.zrevrange("z", -1, -1),
+            Ok(vec![("low".to_owned(), 1.0)])
+        );
+        assert_eq!(host.zrange("none", 0, -1), Ok(vec![]));
+        assert_eq!(host.zrevrange("z", 5, 9), Ok(vec![]));
+        assert_eq!(host.zscore("z", "mid"), Ok(Some(5.0)));
+        assert_eq!(host.zscore("z", "none"), Ok(None));
+        assert_eq!(host.zscore("none", "mid"), Ok(None));
+        assert_eq!(host.zincr_by("z", "mid", 10.0), Ok(15.0));
+        assert_eq!(host.zincr_by("z", "new", 2.5), Ok(2.5));
+        assert_eq!(host.score("z", "new"), Some(2.5));
+        assert_eq!(
+            host.zrevrange("z", 0, 0),
+            Ok(vec![("mid".to_owned(), 15.0)])
+        );
+        assert_eq!(host.zrem_range_by_score("z", 0.0, 3.0), Ok(2));
+        assert_eq!(host.zrem_range_by_score("z", 0.0, 3.0), Ok(0));
+        assert_eq!(host.zrem_range_by_score("none", 0.0, 3.0), Ok(0));
+        assert_eq!(host.zcard("z"), Ok(2));
+        assert_eq!(
+            host.zrem_range_by_score("z", f64::NEG_INFINITY, f64::INFINITY),
+            Ok(2)
+        );
+        assert_eq!(host.exists("z"), Ok(false));
+    }
+
+    #[test]
     fn the_database_of_the_host_keeps_sorted_sets() {
         let host = MemoryHost::default().with_scored("z", "late", 30.0);
 
@@ -1175,6 +1275,14 @@ mod memory_host_tests {
             Err(HostError::Database)
         );
         assert_eq!(host.zcard("z"), Err(HostError::Database));
+        assert_eq!(host.zincr_by("z", "m", 1.0), Err(HostError::Database));
+        assert_eq!(host.zrange("z", 0, -1), Err(HostError::Database));
+        assert_eq!(host.zrevrange("z", 0, -1), Err(HostError::Database));
+        assert_eq!(host.zscore("z", "m"), Err(HostError::Database));
+        assert_eq!(
+            host.zrem_range_by_score("z", 0.0, 1.0),
+            Err(HostError::Database)
+        );
         assert_eq!(host.set_nx("a", "1"), Err(HostError::Database));
         assert_eq!(host.mget(&["a"]), Err(HostError::Database));
         assert_eq!(host.incr_by("a", 1), Err(HostError::Database));

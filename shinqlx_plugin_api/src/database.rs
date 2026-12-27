@@ -289,6 +289,60 @@ pub trait SortedSets: Keyspace {
     fn zcard(&self, _key: &str) -> Result<usize, HostError> {
         Err(HostError::EngineUnavailable)
     }
+
+    /// Adds the number to the score of the member, which is `0` for a member that is not in the
+    /// sorted set yet, and gives the new score.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn zincr_by(&self, _key: &str, _member: &str, _delta: f64) -> Result<f64, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// The members from `start` to `stop` by rank, both included, and their scores, the lowest
+    /// score first; a negative rank counts from the highest score.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn zrange(&self, _key: &str, _start: i64, _stop: i64) -> Result<Vec<(String, f64)>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// As [`zrange`](SortedSets::zrange), but the highest score comes first, so rank `0` is the
+    /// member with the highest score.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn zrevrange(
+        &self,
+        _key: &str,
+        _start: i64,
+        _stop: i64,
+    ) -> Result<Vec<(String, f64)>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// The score of the member, `None` if it is not in the sorted set.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn zscore(&self, _key: &str, _member: &str) -> Result<Option<f64>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Removes the members with a score from `min` to `max`, both included, and tells how many
+    /// there were.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn zrem_range_by_score(&self, _key: &str, _min: f64, _max: f64) -> Result<usize, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
 }
 
 /// Everything the database can do, for what wants all of it.
@@ -357,6 +411,26 @@ mod database_tests {
             Err(HostError::EngineUnavailable)
         );
         assert_eq!(Nothing.zcard("key"), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Nothing.zincr_by("key", "m", 1.0),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Nothing.zrange("key", 0, -1),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Nothing.zrevrange("key", 0, -1),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Nothing.zscore("key", "m"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Nothing.zrem_range_by_score("key", 0.0, 1.0),
+            Err(HostError::EngineUnavailable)
+        );
         assert_eq!(Nothing.lpush("key", "x"), Err(HostError::EngineUnavailable));
         assert_eq!(Nothing.rpush("key", "x"), Err(HostError::EngineUnavailable));
         assert_eq!(

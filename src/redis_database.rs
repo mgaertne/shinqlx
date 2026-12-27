@@ -323,10 +323,53 @@ impl Database for RedisDatabase {
     fn sorted_len(&self, key: &str) -> Result<usize, DatabaseError> {
         self.run(|connection| connection.zcard(key))
     }
+
+    fn sorted_increment(&self, key: &str, member: &str, delta: f64) -> Result<f64, DatabaseError> {
+        self.run(|connection| connection.zincr(key, member, delta))
+    }
+
+    fn sorted_range(
+        &self,
+        key: &str,
+        start: i64,
+        stop: i64,
+    ) -> Result<Vec<(String, f64)>, DatabaseError> {
+        let (start, stop) = (rank(start), rank(stop));
+        self.run(|connection| connection.zrange_withscores(key, start, stop))
+    }
+
+    fn sorted_range_reversed(
+        &self,
+        key: &str,
+        start: i64,
+        stop: i64,
+    ) -> Result<Vec<(String, f64)>, DatabaseError> {
+        let (start, stop) = (rank(start), rank(stop));
+        self.run(|connection| connection.zrevrange_withscores(key, start, stop))
+    }
+
+    fn sorted_score(&self, key: &str, member: &str) -> Result<Option<f64>, DatabaseError> {
+        self.run(|connection| connection.zscore(key, member))
+    }
+
+    fn sorted_remove_range_by_score(
+        &self,
+        key: &str,
+        min: f64,
+        max: f64,
+    ) -> Result<usize, DatabaseError> {
+        let (min, max) = (score_bound(min), score_bound(max));
+        self.run(|connection| connection.zrembyscore(key, &min, &max))
+    }
 }
 
 /// How many keys a step of the scan looks at, so a big database does not stop the game.
 const SCAN_STEP: u32 = 500;
+
+/// A rank as the client of Redis takes it.
+fn rank(index: i64) -> isize {
+    isize::try_from(index).unwrap_or(if index < 0 { isize::MIN } else { isize::MAX })
+}
 
 /// A bound of a range of scores as Redis writes it; the infinities leave the side open.
 fn score_bound(score: f64) -> String {
@@ -671,6 +714,55 @@ mod fake_redis {
                     }
                     format!(":{}\r\n", i32::from(removed))
                 }
+                "ZINCRBY" => {
+                    let delta: f64 = arguments[2].parse().unwrap_or_default();
+                    let members = store.sorted.entry(slot).or_default();
+                    let current = members
+                        .iter()
+                        .find(|(name, _)| name == &arguments[3])
+                        .map_or(0.0, |(_, score)| *score);
+                    let score = current + delta;
+                    members.retain(|(name, _)| name != &arguments[3]);
+                    members.push((arguments[3].clone(), score));
+                    members.sort_by(|(name, first), (other, second)| {
+                        first.total_cmp(second).then_with(|| name.cmp(other))
+                    });
+                    bulk(&score.to_string())
+                }
+                "ZSCORE" => store
+                    .sorted
+                    .get(&slot)
+                    .and_then(|members| members.iter().find(|(name, _)| name == &arguments[2]))
+                    .map_or("$-1\r\n".to_owned(), |(_, score)| bulk(&score.to_string())),
+                "ZRANGE" | "ZREVRANGE" => {
+                    let (start, stop) = (parse_index(&arguments[2]), parse_index(&arguments[3]));
+                    let mut members = store.sorted.get(&slot).cloned().unwrap_or_default();
+                    if command == "ZREVRANGE" {
+                        members.reverse();
+                    }
+                    let members = &members[list_window(members.len(), start, stop)];
+                    members.iter().fold(
+                        format!("*{}\r\n", members.len() * 2),
+                        |out, (member, score)| out + &bulk(member) + &bulk(&score.to_string()),
+                    )
+                }
+                "ZREMRANGEBYSCORE" => {
+                    let bound = |text: &str| match text {
+                        "+inf" => f64::INFINITY,
+                        "-inf" => f64::NEG_INFINITY,
+                        number => number.parse().unwrap_or_default(),
+                    };
+                    let (min, max) = (bound(&arguments[2]), bound(&arguments[3]));
+                    let removed = store.sorted.get_mut(&slot).map_or(0, |members| {
+                        let before = members.len();
+                        members.retain(|(_, score)| !(min..=max).contains(score));
+                        before - members.len()
+                    });
+                    if store.sorted.get(&slot).is_some_and(Vec::is_empty) {
+                        store.sorted.remove(&slot);
+                    }
+                    format!(":{removed}\r\n")
+                }
                 "ZCARD" => format!(":{}\r\n", store.sorted.get(&slot).map_or(0, Vec::len)),
                 "ZRANGEBYSCORE" => {
                     let bound = |text: &str| match text {
@@ -898,6 +990,37 @@ mod redis_database_tests {
         );
         assert_eq!(database.keys("t*"), Ok(vec!["t".to_owned()]));
         assert_eq!(database.keys("none*"), Ok(vec![]));
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "opens sockets, which Miri does not support")]
+    fn a_sorted_set_is_ranked_scored_and_cleared_by_scores() {
+        let fake = FakeRedis::start("");
+        let database = database_of(settings(&fake.address(), 0, ""));
+
+        assert_eq!(database.sorted_add("z", "low", 1.5), Ok(true));
+        assert_eq!(database.sorted_add("z", "high", 9.0), Ok(true));
+        assert_eq!(database.sorted_increment("z", "low", 0.25), Ok(1.75));
+        assert_eq!(database.sorted_increment("z", "new", 4.0), Ok(4.0));
+        assert_eq!(
+            database.sorted_range("z", 0, 1),
+            Ok(vec![("low".to_owned(), 1.75), ("new".to_owned(), 4.0)])
+        );
+        assert_eq!(
+            database.sorted_range_reversed("z", 0, 0),
+            Ok(vec![("high".to_owned(), 9.0)])
+        );
+        assert_eq!(
+            database.sorted_range("z", -1, -1),
+            Ok(vec![("high".to_owned(), 9.0)])
+        );
+        assert_eq!(database.sorted_score("z", "new"), Ok(Some(4.0)));
+        assert_eq!(database.sorted_score("z", "none"), Ok(None));
+        assert_eq!(
+            database.sorted_remove_range_by_score("z", f64::NEG_INFINITY, 4.0),
+            Ok(2)
+        );
+        assert_eq!(database.sorted_len("z"), Ok(1));
     }
 
     #[test]

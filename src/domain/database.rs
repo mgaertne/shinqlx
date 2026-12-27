@@ -103,6 +103,37 @@ pub(crate) trait Database: Send + Sync {
 
     /// How many members the sorted set at the key has.
     fn sorted_len(&self, key: &str) -> Result<usize, DatabaseError>;
+
+    /// Adds the number to the score of the member, `0` for a new member, and gives the new score.
+    fn sorted_increment(&self, key: &str, member: &str, delta: f64) -> Result<f64, DatabaseError>;
+
+    /// The members from `start` to `stop` by rank, both included, with their scores, the lowest
+    /// score first; a negative rank counts from the highest score.
+    fn sorted_range(
+        &self,
+        key: &str,
+        start: i64,
+        stop: i64,
+    ) -> Result<Vec<(String, f64)>, DatabaseError>;
+
+    /// As [`sorted_range`](Database::sorted_range), the highest score first.
+    fn sorted_range_reversed(
+        &self,
+        key: &str,
+        start: i64,
+        stop: i64,
+    ) -> Result<Vec<(String, f64)>, DatabaseError>;
+
+    /// The score of the member, `None` if it is not in the sorted set.
+    fn sorted_score(&self, key: &str, member: &str) -> Result<Option<f64>, DatabaseError>;
+
+    /// Removes the members with a score from `min` to `max`, both included, and counts them.
+    fn sorted_remove_range_by_score(
+        &self,
+        key: &str,
+        min: f64,
+        max: f64,
+    ) -> Result<usize, DatabaseError>;
 }
 
 #[cfg(test)]
@@ -465,6 +496,83 @@ pub(crate) mod memory {
         fn sorted_len(&self, key: &str) -> Result<usize, DatabaseError> {
             Ok(self.up()?.sorted.get(key).map_or(0, Vec::len))
         }
+
+        fn sorted_increment(
+            &self,
+            key: &str,
+            member: &str,
+            delta: f64,
+        ) -> Result<f64, DatabaseError> {
+            let mut state = self.up()?;
+            let members = state.sorted.entry(key.to_owned()).or_default();
+            let current = members
+                .iter()
+                .find(|(name, _)| name == member)
+                .map_or(0.0, |(_, score)| *score);
+            let score = current + delta;
+            put_scored(members, member, score);
+            Ok(score)
+        }
+
+        fn sorted_range(
+            &self,
+            key: &str,
+            start: i64,
+            stop: i64,
+        ) -> Result<Vec<(String, f64)>, DatabaseError> {
+            Ok(self
+                .up()?
+                .sorted
+                .get(key)
+                .map(|members| members[list_window(members.len(), start, stop)].to_vec())
+                .unwrap_or_default())
+        }
+
+        fn sorted_range_reversed(
+            &self,
+            key: &str,
+            start: i64,
+            stop: i64,
+        ) -> Result<Vec<(String, f64)>, DatabaseError> {
+            Ok(self
+                .up()?
+                .sorted
+                .get(key)
+                .map(|members| {
+                    let mut highest_first = members.clone();
+                    highest_first.reverse();
+                    highest_first[list_window(members.len(), start, stop)].to_vec()
+                })
+                .unwrap_or_default())
+        }
+
+        fn sorted_score(&self, key: &str, member: &str) -> Result<Option<f64>, DatabaseError> {
+            Ok(self.up()?.sorted.get(key).and_then(|members| {
+                members
+                    .iter()
+                    .find(|(name, _)| name == member)
+                    .map(|(_, score)| *score)
+            }))
+        }
+
+        fn sorted_remove_range_by_score(
+            &self,
+            key: &str,
+            min: f64,
+            max: f64,
+        ) -> Result<usize, DatabaseError> {
+            let mut state = self.up()?;
+            let Some(members) = state.sorted.get_mut(key) else {
+                return Ok(0);
+            };
+            let before = members.len();
+            members.retain(|(_, score)| !(min..=max).contains(score));
+            let removed = before - members.len();
+            if members.is_empty() {
+                state.sorted.remove(key);
+            }
+            Ok(removed)
+        }
     }
 
     /// The part of a list of the length that `start` to `stop` name, both included, where a
@@ -654,6 +762,23 @@ pub(crate) mod memory {
                 Err(DatabaseError::Unavailable)
             );
             assert_eq!(down.sorted_len("z"), Err(DatabaseError::Unavailable));
+            assert_eq!(
+                down.sorted_increment("z", "m", 1.0),
+                Err(DatabaseError::Unavailable)
+            );
+            assert_eq!(
+                down.sorted_range("z", 0, -1),
+                Err(DatabaseError::Unavailable)
+            );
+            assert_eq!(
+                down.sorted_range_reversed("z", 0, -1),
+                Err(DatabaseError::Unavailable)
+            );
+            assert_eq!(down.sorted_score("z", "m"), Err(DatabaseError::Unavailable));
+            assert_eq!(
+                down.sorted_remove_range_by_score("z", 0.0, 1.0),
+                Err(DatabaseError::Unavailable)
+            );
         }
 
         #[test]
@@ -721,6 +846,35 @@ pub(crate) mod memory {
             assert_eq!(database.sorted_remove("none", "late"), Ok(false));
             assert_eq!(database.sorted_remove("z", "early"), Ok(true));
             assert_eq!(database.exists("z"), Ok(false));
+        }
+
+        #[test]
+        fn a_sorted_set_is_ranked_scored_and_counted_up() {
+            let database = MemoryDatabase::default()
+                .with_scored("z", "low", 1.0)
+                .with_scored("z", "mid", 5.0)
+                .with_scored("z", "high", 9.0);
+
+            assert_eq!(
+                database.sorted_range("z", 0, 1),
+                Ok(vec![("low".to_owned(), 1.0), ("mid".to_owned(), 5.0)])
+            );
+            assert_eq!(
+                database.sorted_range_reversed("z", 0, 0),
+                Ok(vec![("high".to_owned(), 9.0)])
+            );
+            assert_eq!(database.sorted_range("none", 0, -1), Ok(vec![]));
+            assert_eq!(database.sorted_score("z", "mid"), Ok(Some(5.0)));
+            assert_eq!(database.sorted_score("z", "none"), Ok(None));
+            assert_eq!(database.sorted_increment("z", "mid", 10.0), Ok(15.0));
+            assert_eq!(database.sorted_increment("z", "new", 2.5), Ok(2.5));
+            assert_eq!(database.sorted_remove_range_by_score("z", 0.0, 3.0), Ok(2));
+            assert_eq!(database.sorted_remove_range_by_score("z", 0.0, 3.0), Ok(0));
+            assert_eq!(
+                database.sorted_remove_range_by_score("none", 0.0, 3.0),
+                Ok(0)
+            );
+            assert_eq!(database.sorted_len("z"), Ok(2));
         }
 
         #[test]

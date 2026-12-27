@@ -270,6 +270,39 @@ impl Hashes for RemoteHost {
     }
 }
 
+impl RemoteHost {
+    fn ranked(
+        &self,
+        key: &str,
+        start: i64,
+        stop: i64,
+        reverse: i32,
+    ) -> Result<Vec<(String, f64)>, HostError> {
+        let mut texts = Vec::new();
+        match (self.table.db_zrange)(
+            self.table.context,
+            Text::new(key),
+            start,
+            stop,
+            reverse,
+            TextSink::collecting_in(&mut texts),
+        ) {
+            0 => texts
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[member, score]| {
+                    score
+                        .parse()
+                        .map(|score| (member.clone(), score))
+                        .map_err(|_| HostError::Database)
+                })
+                .collect(),
+            code => Err(about_database(code)),
+        }
+    }
+}
+
 impl Lists for RemoteHost {
     fn lpush(&self, key: &str, value: &str) -> Result<usize, HostError> {
         let mut length = 0_u64;
@@ -385,6 +418,56 @@ impl SortedSets for RemoteHost {
                         .map_err(|_| HostError::Database)
                 })
                 .collect(),
+            code => Err(about_database(code)),
+        }
+    }
+
+    fn zincr_by(&self, key: &str, member: &str, delta: f64) -> Result<f64, HostError> {
+        let mut score = 0.0_f64;
+        match (self.table.db_zincr_by)(
+            self.table.context,
+            Text::new(key),
+            Text::new(member),
+            delta,
+            &raw mut score,
+        ) {
+            0 => Ok(score),
+            code => Err(about_database(code)),
+        }
+    }
+
+    fn zrange(&self, key: &str, start: i64, stop: i64) -> Result<Vec<(String, f64)>, HostError> {
+        self.ranked(key, start, stop, 0)
+    }
+
+    fn zrevrange(&self, key: &str, start: i64, stop: i64) -> Result<Vec<(String, f64)>, HostError> {
+        self.ranked(key, start, stop, 1)
+    }
+
+    fn zscore(&self, key: &str, member: &str) -> Result<Option<f64>, HostError> {
+        let mut score = 0.0_f64;
+        match (self.table.db_zscore)(
+            self.table.context,
+            Text::new(key),
+            Text::new(member),
+            &raw mut score,
+        ) {
+            0 => Ok(Some(score)),
+            NONE => Ok(None),
+            code => Err(about_database(code)),
+        }
+    }
+
+    fn zrem_range_by_score(&self, key: &str, min: f64, max: f64) -> Result<usize, HostError> {
+        let mut removed = 0_u64;
+        match (self.table.db_zrem_range_by_score)(
+            self.table.context,
+            Text::new(key),
+            min,
+            max,
+            &raw mut removed,
+        ) {
+            0 => Ok(usize::try_from(removed).unwrap_or(usize::MAX)),
             code => Err(about_database(code)),
         }
     }
