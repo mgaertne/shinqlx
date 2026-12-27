@@ -586,6 +586,14 @@ impl api::Host for PluginHost {
         show_to_player(client_id, &[messages::center_print_command(message)])
     }
 
+    fn send_server_command(
+        &self,
+        client_id: api::ClientId,
+        command: &str,
+    ) -> Result<(), api::HostError> {
+        show_to_player(client_id, &[command.to_owned()])
+    }
+
     fn player(&self, client_id: api::ClientId) -> Option<api::PlayerInfo> {
         let players = composition::players();
         let id = client_id.get();
@@ -1713,6 +1721,32 @@ mod rust_plugins_tests {
             [ClientCall::ServerCommand {
                 client_id: Some(1),
                 command: "cp \"say ＂hi＂\"".to_owned()
+            }]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_sends_a_server_command_to_one_client() {
+        let players = MemoryPlayers::default().with_client(1, CLIENT_ACTIVE, r"\name\bob", 11);
+        let _players = composition::replace_players(players);
+        let clients = MemoryClientCommands::default().with_client(1);
+        let _clients = composition::replace_client_commands(clients.clone());
+
+        assert_eq!(
+            PluginHost.send_server_command(api::ClientId::new(1), "playSound a.wav"),
+            Ok(())
+        );
+        assert_eq!(
+            PluginHost.send_server_command(api::ClientId::new(2), "playSound a.wav"),
+            Err(api::HostError::NoSuchPlayer)
+        );
+
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::ServerCommand {
+                client_id: Some(1),
+                command: "playSound a.wav".to_owned()
             }]
         );
     }

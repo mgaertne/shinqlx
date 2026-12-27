@@ -217,6 +217,14 @@ impl Host for RemoteHost {
         ))
     }
 
+    fn send_server_command(&self, client_id: ClientId, command: &str) -> Result<(), HostError> {
+        about_player((self.table.send_server_command)(
+            self.table.context,
+            client_id.get(),
+            Text::new(command),
+        ))
+    }
+
     fn player(&self, client_id: ClientId) -> Option<PlayerInfo> {
         let mut found = Vec::new();
         let code = (self.table.player)(

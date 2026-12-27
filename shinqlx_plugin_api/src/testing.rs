@@ -33,6 +33,7 @@ struct State {
     broadcasts: Vec<String>,
     tells: Vec<(ClientId, String)>,
     center_prints: Vec<(ClientId, String)>,
+    server_commands: Vec<(ClientId, String)>,
     kicks: Vec<(ClientId, String)>,
     changes: Vec<(ClientId, PlayerChange)>,
     permissions: BTreeMap<ClientId, i32>,
@@ -175,6 +176,12 @@ impl MemoryHost {
         self.state().center_prints.clone()
     }
 
+    /// The server commands that the plugin sent to one player, with the slot.
+    #[must_use]
+    pub fn server_commands(&self) -> Vec<(ClientId, String)> {
+        self.state().server_commands.clone()
+    }
+
     /// The players that the plugin kicked, with the reason.
     #[must_use]
     pub fn kicks(&self) -> Vec<(ClientId, String)> {
@@ -311,6 +318,19 @@ impl Host for MemoryHost {
             return Err(HostError::NoSuchPlayer);
         }
         state.center_prints.push((client_id, message.to_owned()));
+        Ok(())
+    }
+
+    fn send_server_command(&self, client_id: ClientId, command: &str) -> Result<(), HostError> {
+        let mut state = self.state();
+        if !state
+            .players
+            .iter()
+            .any(|player| player.client_id == client_id)
+        {
+            return Err(HostError::NoSuchPlayer);
+        }
+        state.server_commands.push((client_id, command.to_owned()));
         Ok(())
     }
 
@@ -511,7 +531,15 @@ mod memory_host_tests {
 
         assert_eq!(host.tell(ClientId::new(3), "psst"), Ok(()));
         assert_eq!(host.center_print(ClientId::new(3), "look"), Ok(()));
+        assert_eq!(
+            host.send_server_command(ClientId::new(3), "playSound a.wav"),
+            Ok(())
+        );
 
+        assert_eq!(
+            host.server_commands(),
+            [(ClientId::new(3), "playSound a.wav".to_owned())]
+        );
         assert_eq!(host.tells(), [(ClientId::new(3), "psst".to_owned())]);
         assert_eq!(
             host.center_prints(),
@@ -620,6 +648,11 @@ mod memory_host_tests {
         );
         assert_eq!(host.tells(), []);
         assert_eq!(host.center_prints(), []);
+        assert_eq!(host.server_commands(), []);
+        assert_eq!(
+            host.send_server_command(ClientId::new(3), "playSound a.wav"),
+            Err(HostError::NoSuchPlayer)
+        );
     }
 
     #[test]

@@ -97,6 +97,19 @@ pub trait Host: Send + Sync {
         Err(HostError::EngineUnavailable)
     }
 
+    /// Sends a server command to one client, for example `playSound <path>`.
+    ///
+    /// The command is not checked: a text with a semicolon or a line break reaches the client as
+    /// it is. A host that does not know the players answers [`HostError::EngineUnavailable`].
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::NoSuchPlayer`] if there is no client in the game in the slot, and
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn send_server_command(&self, _client_id: ClientId, _command: &str) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
     /// Removes the client from the server and shows it the reason.
     ///
     /// A host that does not know the players answers [`HostError::EngineUnavailable`].
@@ -296,6 +309,10 @@ mod host_tests {
         );
         assert_eq!(
             Blind.center_print(ClientId::new(1), "look"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Blind.send_server_command(ClientId::new(1), "playSound a.wav"),
             Err(HostError::EngineUnavailable)
         );
     }

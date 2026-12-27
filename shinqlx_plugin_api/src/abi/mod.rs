@@ -468,6 +468,8 @@ pub struct HostTable {
     /// Shows a message in the middle of the screen of one client: [`NONE`] if there is no player in
     /// the slot.
     pub center_print: extern "C" fn(*const c_void, i32, Text) -> i32,
+    /// Sends a server command to one client: [`NONE`] if there is no player in the slot.
+    pub send_server_command: extern "C" fn(*const c_void, i32, Text) -> i32,
     /// Reads one player: `0` and the player in the sink, [`NONE`] if the slot is free.
     pub player: extern "C" fn(*const c_void, i32, PlayerSink) -> i32,
     /// Reads all the players.

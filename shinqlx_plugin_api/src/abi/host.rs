@@ -67,6 +67,7 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         db_smembers,
         tell,
         center_print,
+        send_server_command,
         player,
         players,
         player_state,
@@ -267,6 +268,16 @@ extern "C" fn tell(context: *const c_void, client_id: i32, message: Text) -> i32
         about_player(
             slot.host
                 .tell(ClientId::new(client_id), unsafe { message.as_str() }),
+        )
+    })
+}
+
+extern "C" fn send_server_command(context: *const c_void, client_id: i32, command: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        about_player(
+            slot.host
+                .send_server_command(ClientId::new(client_id), unsafe { command.as_str() }),
         )
     })
 }
@@ -1751,6 +1762,18 @@ mod bridge_tests {
         assert_eq!(remote.permission(ClientId::new(1)), Some(3));
         assert_eq!(remote.permission(ClientId::new(9)), None);
         assert_eq!(
+            remote.send_server_command(ClientId::new(1), "playSound a.wav"),
+            Ok(())
+        );
+        assert_eq!(
+            remote.send_server_command(ClientId::new(9), "playSound a.wav"),
+            Err(HostError::NoSuchPlayer)
+        );
+        assert_eq!(
+            server.server_commands(),
+            [(ClientId::new(1), "playSound a.wav".to_owned())]
+        );
+        assert_eq!(
             remote.change_player(ClientId::new(1), PlayerChange::Noclip(true)),
             Ok(())
         );
@@ -1856,6 +1879,10 @@ mod bridge_tests {
             Err(HostError::NothingToChange)
         );
         assert_eq!(remote.permission(ClientId::new(1)), None);
+        assert_eq!(
+            remote.send_server_command(ClientId::new(1), "a"),
+            Err(HostError::EngineUnavailable)
+        );
         assert_eq!(remote.db_get("k"), Err(HostError::Database));
         assert_eq!(remote.db_set("k", "v"), Err(HostError::Database));
         assert_eq!(remote.db_delete("k"), Err(HostError::Database));
