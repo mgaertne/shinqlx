@@ -20,7 +20,7 @@ use super::{
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec,
 };
-use crate::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
+use crate::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
 use crate::events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
     CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
@@ -208,6 +208,78 @@ impl Hashes for RemoteHost {
                 .iter()
                 .map(|[field, value]| (field.clone(), value.clone()))
                 .collect()),
+            code => Err(about_database(code)),
+        }
+    }
+}
+
+impl Lists for RemoteHost {
+    fn lpush(&self, key: &str, value: &str) -> Result<usize, HostError> {
+        let mut length = 0_u64;
+        match (self.table.db_lpush)(
+            self.table.context,
+            Text::new(key),
+            Text::new(value),
+            &raw mut length,
+        ) {
+            0 => Ok(usize::try_from(length).unwrap_or(usize::MAX)),
+            code => Err(about_database(code)),
+        }
+    }
+
+    fn rpush(&self, key: &str, value: &str) -> Result<usize, HostError> {
+        let mut length = 0_u64;
+        match (self.table.db_rpush)(
+            self.table.context,
+            Text::new(key),
+            Text::new(value),
+            &raw mut length,
+        ) {
+            0 => Ok(usize::try_from(length).unwrap_or(usize::MAX)),
+            code => Err(about_database(code)),
+        }
+    }
+
+    fn lrange(&self, key: &str, start: i64, stop: i64) -> Result<Vec<String>, HostError> {
+        let mut items = Vec::new();
+        match (self.table.db_lrange)(
+            self.table.context,
+            Text::new(key),
+            start,
+            stop,
+            TextSink::collecting_in(&mut items),
+        ) {
+            0 => Ok(items),
+            code => Err(about_database(code)),
+        }
+    }
+
+    fn lindex(&self, key: &str, index: i64) -> Result<Option<String>, HostError> {
+        let mut item = String::new();
+        let code = (self.table.db_lindex)(
+            self.table.context,
+            Text::new(key),
+            index,
+            TextSink::appending_to(&mut item),
+        );
+        match code {
+            0 => Ok(Some(item)),
+            NONE => Ok(None),
+            _ => Err(about_database(code)),
+        }
+    }
+
+    fn llen(&self, key: &str) -> Result<usize, HostError> {
+        let mut length = 0_u64;
+        match (self.table.db_llen)(self.table.context, Text::new(key), &raw mut length) {
+            0 => Ok(usize::try_from(length).unwrap_or(usize::MAX)),
+            code => Err(about_database(code)),
+        }
+    }
+
+    fn ltrim(&self, key: &str, start: i64, stop: i64) -> Result<(), HostError> {
+        match (self.table.db_ltrim)(self.table.context, Text::new(key), start, stop) {
+            0 => Ok(()),
             code => Err(about_database(code)),
         }
     }

@@ -135,6 +135,66 @@ pub trait Hashes: Keyspace {
     }
 }
 
+/// Keys that hold a list of texts, in the order they were pushed.
+///
+/// Indexes count from the front of the list; a negative one counts from the back, so `-1` is the
+/// last item. A range includes both of its ends, as in Redis.
+pub trait Lists: Keyspace {
+    /// Puts the text at the front of the list at the key and gives the length of the list.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn lpush(&self, _key: &str, _value: &str) -> Result<usize, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Puts the text at the back of the list at the key and gives the length of the list.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn rpush(&self, _key: &str, _value: &str) -> Result<usize, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// The items from `start` to `stop` of the list at the key, none if the key does not exist.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn lrange(&self, _key: &str, _start: i64, _stop: i64) -> Result<Vec<String>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// The item at the index of the list at the key, `None` if the index is out of the list.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn lindex(&self, _key: &str, _index: i64) -> Result<Option<String>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// How many items the list at the key has, none if the key does not exist.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn llen(&self, _key: &str) -> Result<usize, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Keeps only the items from `start` to `stop` of the list at the key.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn ltrim(&self, _key: &str, _start: i64, _stop: i64) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+}
+
 /// Keys that hold a sorted set: members that are ordered by a score.
 pub trait SortedSets: Keyspace {
     /// Adds the member with the score to the sorted set at the key, or moves it to the score if it
@@ -182,15 +242,15 @@ pub trait SortedSets: Keyspace {
 }
 
 /// Everything the database can do, for what wants all of it.
-pub trait Database: Keyspace + Strings + Sets + Hashes + SortedSets {}
+pub trait Database: Keyspace + Strings + Sets + Hashes + Lists + SortedSets {}
 
-impl<T: Keyspace + Strings + Sets + Hashes + SortedSets + ?Sized> Database for T {}
+impl<T: Keyspace + Strings + Sets + Hashes + Lists + SortedSets + ?Sized> Database for T {}
 
 #[cfg(test)]
 mod database_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Database, Hashes, Keyspace, Sets, SortedSets, Strings};
+    use super::{Database, Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
     use crate::HostError;
 
     struct Nothing;
@@ -199,6 +259,7 @@ mod database_tests {
     impl Strings for Nothing {}
     impl Sets for Nothing {}
     impl Hashes for Nothing {}
+    impl Lists for Nothing {}
     impl SortedSets for Nothing {}
 
     fn through(database: &dyn Database) -> Result<Option<String>, HostError> {
@@ -232,6 +293,18 @@ mod database_tests {
             Err(HostError::EngineUnavailable)
         );
         assert_eq!(Nothing.zcard("key"), Err(HostError::EngineUnavailable));
+        assert_eq!(Nothing.lpush("key", "x"), Err(HostError::EngineUnavailable));
+        assert_eq!(Nothing.rpush("key", "x"), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Nothing.lrange("key", 0, -1),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(Nothing.lindex("key", 0), Err(HostError::EngineUnavailable));
+        assert_eq!(Nothing.llen("key"), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Nothing.ltrim("key", 0, 1),
+            Err(HostError::EngineUnavailable)
+        );
     }
 
     #[test]

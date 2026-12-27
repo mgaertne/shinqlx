@@ -239,6 +239,42 @@ impl Database for RedisDatabase {
             .map(|fields| fields.into_iter().collect())
     }
 
+    fn list_push_front(&self, key: &str, value: &str) -> Result<usize, DatabaseError> {
+        self.run(|connection| connection.lpush(key, value))
+    }
+
+    fn list_push_back(&self, key: &str, value: &str) -> Result<usize, DatabaseError> {
+        self.run(|connection| connection.rpush(key, value))
+    }
+
+    fn list_range(&self, key: &str, start: i64, stop: i64) -> Result<Vec<String>, DatabaseError> {
+        self.run(|connection| {
+            connection.lrange(
+                key,
+                isize::try_from(start).unwrap_or(isize::MAX),
+                isize::try_from(stop).unwrap_or(isize::MAX),
+            )
+        })
+    }
+
+    fn list_get(&self, key: &str, index: i64) -> Result<Option<String>, DatabaseError> {
+        self.run(|connection| connection.lindex(key, isize::try_from(index).unwrap_or(isize::MAX)))
+    }
+
+    fn list_len(&self, key: &str) -> Result<usize, DatabaseError> {
+        self.run(|connection| connection.llen(key))
+    }
+
+    fn list_trim(&self, key: &str, start: i64, stop: i64) -> Result<(), DatabaseError> {
+        self.run(|connection| {
+            connection.ltrim(
+                key,
+                isize::try_from(start).unwrap_or(isize::MAX),
+                isize::try_from(stop).unwrap_or(isize::MAX),
+            )
+        })
+    }
+
     fn sorted_add(&self, key: &str, member: &str, score: f64) -> Result<bool, DatabaseError> {
         self.run(|connection| connection.zadd::<_, _, _, i64>(key, member, score))
             .map(|added| added > 0)
@@ -292,13 +328,18 @@ mod fake_redis {
 
     use parking_lot::Mutex;
 
-    use crate::domain::database::memory::glob_matches;
+    use crate::domain::database::memory::{glob_matches, list_window};
+
+    fn parse_index(text: &str) -> i64 {
+        text.parse().unwrap_or_default()
+    }
 
     #[derive(Debug, Default)]
     struct Store {
         texts: BTreeMap<(i64, String), String>,
         sets: BTreeMap<(i64, String), BTreeSet<String>>,
         hashes: BTreeMap<(i64, String), BTreeMap<String, String>>,
+        lists: BTreeMap<(i64, String), Vec<String>>,
         sorted: BTreeMap<(i64, String), Vec<(String, f64)>>,
     }
 
@@ -429,6 +470,7 @@ mod fake_redis {
                     let exists = store.texts.contains_key(&slot)
                         || store.sets.contains_key(&slot)
                         || store.hashes.contains_key(&slot)
+                        || store.lists.contains_key(&slot)
                         || store.sorted.contains_key(&slot);
                     format!(":{}\r\n", i32::from(exists))
                 }
@@ -436,6 +478,7 @@ mod fake_redis {
                     let removed = store.texts.remove(&slot).is_some()
                         | store.sets.remove(&slot).is_some()
                         | store.hashes.remove(&slot).is_some()
+                        | store.lists.remove(&slot).is_some()
                         | store.sorted.remove(&slot).is_some();
                     format!(":{}\r\n", i32::from(removed))
                 }
@@ -446,6 +489,7 @@ mod fake_redis {
                         .keys()
                         .chain(store.sets.keys())
                         .chain(store.hashes.keys())
+                        .chain(store.lists.keys())
                         .chain(store.sorted.keys())
                         .filter(|(index, name)| *index == database && glob_matches(pattern, name))
                         .map(|(_, name)| name.as_str())
@@ -485,6 +529,45 @@ mod fake_redis {
                         format!("*{}\r\n", fields.len() * 2),
                         |out, (field, value)| out + &bulk(field) + &bulk(value),
                     )
+                }
+                "LPUSH" | "RPUSH" => {
+                    let items = store.lists.entry(slot).or_default();
+                    if command == "LPUSH" {
+                        items.insert(0, arguments[2].clone());
+                    } else {
+                        items.push(arguments[2].clone());
+                    }
+                    format!(":{}\r\n", items.len())
+                }
+                "LLEN" => format!(":{}\r\n", store.lists.get(&slot).map_or(0, Vec::len)),
+                "LRANGE" => {
+                    let (start, stop) = (parse_index(&arguments[2]), parse_index(&arguments[3]));
+                    let items = store.lists.get(&slot).map_or(&[][..], Vec::as_slice);
+                    let items = &items[list_window(items.len(), start, stop)];
+                    items
+                        .iter()
+                        .fold(format!("*{}\r\n", items.len()), |out, item| {
+                            out + &bulk(item)
+                        })
+                }
+                "LINDEX" => {
+                    let index = parse_index(&arguments[2]);
+                    let items = store.lists.get(&slot).map_or(&[][..], Vec::as_slice);
+                    let window = list_window(items.len(), index, index);
+                    items[window]
+                        .first()
+                        .map_or("$-1\r\n".to_owned(), |item| bulk(item))
+                }
+                "LTRIM" => {
+                    let (start, stop) = (parse_index(&arguments[2]), parse_index(&arguments[3]));
+                    if let Some(items) = store.lists.get_mut(&slot) {
+                        let window = list_window(items.len(), start, stop);
+                        *items = items[window].to_vec();
+                        if items.is_empty() {
+                            store.lists.remove(&slot);
+                        }
+                    }
+                    "+OK\r\n".to_owned()
                 }
                 "ZADD" => {
                     let score: f64 = arguments[2].parse().unwrap_or_default();
@@ -736,6 +819,35 @@ mod redis_database_tests {
         );
         assert_eq!(database.keys("t*"), Ok(vec!["t".to_owned()]));
         assert_eq!(database.keys("none*"), Ok(vec![]));
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "opens sockets, which Miri does not support")]
+    fn lists_are_pushed_read_and_trimmed_in_the_selected_database() {
+        let fake = FakeRedis::start("");
+        let database = database_of(settings(&fake.address(), 0, ""));
+
+        assert_eq!(database.list_len("l"), Ok(0));
+        assert_eq!(database.list_push_back("l", "b"), Ok(1));
+        assert_eq!(database.list_push_front("l", "a"), Ok(2));
+        assert_eq!(database.list_push_back("l", "c"), Ok(3));
+        assert_eq!(
+            database.list_range("l", 0, -1),
+            Ok(vec!["a".to_owned(), "b".to_owned(), "c".to_owned()])
+        );
+        assert_eq!(
+            database.list_range("l", -2, -1),
+            Ok(vec!["b".to_owned(), "c".to_owned()])
+        );
+        assert_eq!(database.list_get("l", 0), Ok(Some("a".to_owned())));
+        assert_eq!(database.list_get("l", -1), Ok(Some("c".to_owned())));
+        assert_eq!(database.list_get("l", 5), Ok(None));
+        assert_eq!(database.list_trim("l", 1, 1), Ok(()));
+        assert_eq!(database.list_range("l", 0, -1), Ok(vec!["b".to_owned()]));
+        assert_eq!(database.exists("l"), Ok(true));
+        assert_eq!(database.keys("l"), Ok(vec!["l".to_owned()]));
+        assert_eq!(database.delete("l"), Ok(true));
+        assert_eq!(database.list_len("l"), Ok(0));
     }
 
     #[test]

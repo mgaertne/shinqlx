@@ -75,6 +75,12 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         db_zrem,
         db_zrange_by_score,
         db_zcard,
+        db_lpush,
+        db_rpush,
+        db_lrange,
+        db_lindex,
+        db_llen,
+        db_ltrim,
         tell,
         center_print,
         send_server_command,
@@ -300,12 +306,101 @@ extern "C" fn db_zcard(context: *const c_void, key: Text, count: *mut u64) -> i3
         // SAFETY: the key is valid for this call.
         match slot.host.zcard(unsafe { key.as_str() }) {
             Ok(members) => {
-                // SAFETY: `count` is a place for a number, or null.
-                if let Some(count) = unsafe { count.as_mut() } {
-                    *count = u64::try_from(members).unwrap_or(u64::MAX);
-                }
+                write_length(count, members);
                 0
             }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+/// Writes a length into the place behind the pointer, if there is one.
+fn write_length(place: *mut u64, length: usize) {
+    // SAFETY: `place` is a place for a number, or null.
+    if let Some(place) = unsafe { place.as_mut() } {
+        *place = u64::try_from(length).unwrap_or(u64::MAX);
+    }
+}
+
+extern "C" fn db_lpush(context: *const c_void, key: Text, value: Text, length: *mut u64) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        let (key, value) = unsafe { (key.as_str(), value.as_str()) };
+        match slot.host.lpush(key, value) {
+            Ok(new_length) => {
+                write_length(length, new_length);
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_rpush(context: *const c_void, key: Text, value: Text, length: *mut u64) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        let (key, value) = unsafe { (key.as_str(), value.as_str()) };
+        match slot.host.rpush(key, value) {
+            Ok(new_length) => {
+                write_length(length, new_length);
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_lrange(
+    context: *const c_void,
+    key: Text,
+    start: i64,
+    stop: i64,
+    out: TextSink,
+) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        match slot.host.lrange(unsafe { key.as_str() }, start, stop) {
+            Ok(items) => {
+                items.iter().for_each(|item| out.push(item));
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_lindex(context: *const c_void, key: Text, index: i64, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        match slot.host.lindex(unsafe { key.as_str() }, index) {
+            Ok(Some(item)) => {
+                out.push(&item);
+                0
+            }
+            Ok(None) => NONE,
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_llen(context: *const c_void, key: Text, length: *mut u64) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        match slot.host.llen(unsafe { key.as_str() }) {
+            Ok(items) => {
+                write_length(length, items);
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_ltrim(context: *const c_void, key: Text, start: i64, stop: i64) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        match slot.host.ltrim(unsafe { key.as_str() }, start, stop) {
+            Ok(()) => 0,
             Err(error) => about_database(error),
         }
     })
@@ -1313,7 +1408,7 @@ mod bridge_tests {
     use crate::command::{
         Channel, CommandContext, CommandError, CommandId, CommandOutcome, CommandSpec, Priority,
     };
-    use crate::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
+    use crate::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
     use crate::host::{Host, HostError};
     use crate::plugin::{
         ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
@@ -1860,6 +1955,32 @@ mod bridge_tests {
         }
     }
 
+    impl Lists for Down {
+        fn lpush(&self, _key: &str, _value: &str) -> Result<usize, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn rpush(&self, _key: &str, _value: &str) -> Result<usize, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn lrange(&self, _key: &str, _start: i64, _stop: i64) -> Result<Vec<String>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn lindex(&self, _key: &str, _index: i64) -> Result<Option<String>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn llen(&self, _key: &str) -> Result<usize, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn ltrim(&self, _key: &str, _start: i64, _stop: i64) -> Result<(), HostError> {
+            Err(HostError::Database)
+        }
+    }
+
     impl SortedSets for Down {
         fn zadd(&self, _key: &str, _member: &str, _score: f64) -> Result<bool, HostError> {
             Err(HostError::Database)
@@ -1939,6 +2060,7 @@ mod bridge_tests {
     impl Strings for NoDatabase {}
     impl Sets for NoDatabase {}
     impl Hashes for NoDatabase {}
+    impl Lists for NoDatabase {}
     impl SortedSets for NoDatabase {}
 
     impl Host for NoDatabase {
@@ -2114,6 +2236,27 @@ mod bridge_tests {
     }
 
     #[test]
+    fn a_plugin_uses_lists_through_the_table() {
+        let server = Arc::new(MemoryHost::default().with_item("l", "b"));
+        let table: &'static HostTable = host_table(server.clone(), log);
+        let remote = RemoteHost::new(table);
+
+        assert_eq!(remote.lpush("l", "a"), Ok(2));
+        assert_eq!(remote.rpush("l", "c"), Ok(3));
+        assert_eq!(remote.llen("l"), Ok(3));
+        assert_eq!(
+            remote.lrange("l", 0, -1),
+            Ok(vec!["a".to_owned(), "b".to_owned(), "c".to_owned()])
+        );
+        assert_eq!(remote.lindex("l", 1), Ok(Some("b".to_owned())));
+        assert_eq!(remote.lindex("l", 9), Ok(None));
+        assert_eq!(remote.ltrim("l", 0, 0), Ok(()));
+        assert_eq!(remote.llen("none"), Ok(0));
+
+        assert_eq!(server.list("l"), ["a"]);
+    }
+
+    #[test]
     fn a_host_without_a_database_answers_unavailable_through_the_table() {
         let table: &'static HostTable = host_table(Arc::new(NoDatabase), log);
         let remote = RemoteHost::new(table);
@@ -2125,6 +2268,8 @@ mod bridge_tests {
         assert_eq!(remote.keys("*"), Err(HostError::EngineUnavailable));
         assert_eq!(remote.hgetall("a"), Err(HostError::EngineUnavailable));
         assert_eq!(remote.zcard("a"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.lpush("a", "x"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.llen("a"), Err(HostError::EngineUnavailable));
     }
 
     #[test]
@@ -2198,6 +2343,12 @@ mod bridge_tests {
             Err(HostError::Database)
         );
         assert_eq!(remote.zcard("k"), Err(HostError::Database));
+        assert_eq!(remote.lpush("k", "x"), Err(HostError::Database));
+        assert_eq!(remote.rpush("k", "x"), Err(HostError::Database));
+        assert_eq!(remote.lrange("k", 0, -1), Err(HostError::Database));
+        assert_eq!(remote.lindex("k", 0), Err(HostError::Database));
+        assert_eq!(remote.llen("k"), Err(HostError::Database));
+        assert_eq!(remote.ltrim("k", 0, 1), Err(HostError::Database));
         assert_eq!(remote.player(ClientId::new(1)), None);
         assert_eq!(remote.players(), []);
         assert_eq!(

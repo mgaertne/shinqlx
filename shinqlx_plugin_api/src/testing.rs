@@ -13,7 +13,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
 };
-use crate::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
+use crate::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
 use crate::host::{Host, HostError};
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState};
 
@@ -43,6 +43,7 @@ struct State {
     texts: BTreeMap<String, String>,
     sets: BTreeMap<String, BTreeSet<String>>,
     hashes: BTreeMap<String, BTreeMap<String, String>>,
+    lists: BTreeMap<String, Vec<String>>,
     sorted: BTreeMap<String, Vec<(String, f64)>>,
     database_down: bool,
     commands: Vec<Registered>,
@@ -135,6 +136,17 @@ impl MemoryHost {
         self
     }
 
+    /// Puts an item at the back of the list at a key of the database.
+    #[must_use]
+    pub fn with_item(self, key: &str, item: &str) -> Self {
+        self.state()
+            .lists
+            .entry(key.to_owned())
+            .or_default()
+            .push(item.to_owned());
+        self
+    }
+
     /// Puts a member with a score into the sorted set at a key of the database.
     #[must_use]
     pub fn with_scored(self, key: &str, member: &str, score: f64) -> Self {
@@ -167,6 +179,12 @@ impl MemoryHost {
             .get(key)
             .and_then(|fields| fields.get(field))
             .cloned()
+    }
+
+    /// The items of the list at a key of the database, as the plugin left them.
+    #[must_use]
+    pub fn list(&self, key: &str) -> Vec<String> {
+        self.state().lists.get(key).cloned().unwrap_or_default()
     }
 
     /// The score of a member of the sorted set at a key of the database, as the plugin left it.
@@ -337,6 +355,7 @@ impl Keyspace for MemoryHost {
         Ok(state.texts.contains_key(key)
             || state.sets.contains_key(key)
             || state.hashes.contains_key(key)
+            || state.lists.contains_key(key)
             || state.sorted.contains_key(key))
     }
 
@@ -345,8 +364,9 @@ impl Keyspace for MemoryHost {
         let text = state.texts.remove(key).is_some();
         let set = state.sets.remove(key).is_some();
         let hash = state.hashes.remove(key).is_some();
+        let list = state.lists.remove(key).is_some();
         let sorted = state.sorted.remove(key).is_some();
-        Ok(text || set || hash || sorted)
+        Ok(text || set || hash || list || sorted)
     }
 
     fn keys(&self, pattern: &str) -> Result<Vec<String>, HostError> {
@@ -356,6 +376,7 @@ impl Keyspace for MemoryHost {
             .keys()
             .chain(state.sets.keys())
             .chain(state.hashes.keys())
+            .chain(state.lists.keys())
             .chain(state.sorted.keys())
             .filter(|key| glob_matches(pattern, key))
             .cloned()
@@ -450,6 +471,80 @@ impl Hashes for MemoryHost {
             })
             .unwrap_or_default())
     }
+}
+
+impl Lists for MemoryHost {
+    fn lpush(&self, key: &str, value: &str) -> Result<usize, HostError> {
+        let mut state = self.database()?;
+        let items = state.lists.entry(key.to_owned()).or_default();
+        items.insert(0, value.to_owned());
+        Ok(items.len())
+    }
+
+    fn rpush(&self, key: &str, value: &str) -> Result<usize, HostError> {
+        let mut state = self.database()?;
+        let items = state.lists.entry(key.to_owned()).or_default();
+        items.push(value.to_owned());
+        Ok(items.len())
+    }
+
+    fn lrange(&self, key: &str, start: i64, stop: i64) -> Result<Vec<String>, HostError> {
+        Ok(self
+            .database()?
+            .lists
+            .get(key)
+            .map(|items| items[list_window(items.len(), start, stop)].to_vec())
+            .unwrap_or_default())
+    }
+
+    fn lindex(&self, key: &str, index: i64) -> Result<Option<String>, HostError> {
+        Ok(self.database()?.lists.get(key).and_then(|items| {
+            let at = if index < 0 {
+                items
+                    .len()
+                    .checked_sub(usize::try_from(index.unsigned_abs()).ok()?)?
+            } else {
+                usize::try_from(index).ok()?
+            };
+            items.get(at).cloned()
+        }))
+    }
+
+    fn llen(&self, key: &str) -> Result<usize, HostError> {
+        Ok(self.database()?.lists.get(key).map_or(0, Vec::len))
+    }
+
+    fn ltrim(&self, key: &str, start: i64, stop: i64) -> Result<(), HostError> {
+        let mut state = self.database()?;
+        if let Some(items) = state.lists.get_mut(key) {
+            let window = list_window(items.len(), start, stop);
+            *items = items[window].to_vec();
+            if items.is_empty() {
+                state.lists.remove(key);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The part of a list of the length that `start` to `stop` name, both included, where a negative
+/// index counts from the back; empty if they name nothing.
+fn list_window(length: usize, start: i64, stop: i64) -> core::ops::Range<usize> {
+    let length = i64::try_from(length).unwrap_or(i64::MAX);
+    let first = if start < 0 {
+        (length + start).max(0)
+    } else {
+        start
+    };
+    let last = if stop < 0 {
+        length + stop
+    } else {
+        stop.min(length - 1)
+    };
+    if first > last || first >= length {
+        return 0..0;
+    }
+    usize::try_from(first).unwrap_or_default()..usize::try_from(last + 1).unwrap_or_default()
 }
 
 impl SortedSets for MemoryHost {
@@ -727,7 +822,7 @@ mod memory_host_tests {
         Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
         CommandSpec, Priority,
     };
-    use crate::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
+    use crate::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
     use crate::host::{Host, HostError};
     use crate::types::{
         ClientId, GameInfo, GameState, PlayerChange, PlayerInfo, PlayerState, Team,
@@ -858,6 +953,55 @@ mod memory_host_tests {
     }
 
     #[test]
+    fn the_database_of_the_host_keeps_lists() {
+        let host = MemoryHost::default().with_item("l", "b");
+
+        assert_eq!(host.lpush("l", "a"), Ok(2));
+        assert_eq!(host.rpush("l", "c"), Ok(3));
+        assert_eq!(host.rpush("l", "d"), Ok(4));
+        assert_eq!(host.list("l"), ["a", "b", "c", "d"]);
+        assert_eq!(host.llen("l"), Ok(4));
+        assert_eq!(host.llen("none"), Ok(0));
+        assert_eq!(host.lindex("l", 0), Ok(Some("a".to_owned())));
+        assert_eq!(host.lindex("l", -1), Ok(Some("d".to_owned())));
+        assert_eq!(host.lindex("l", 4), Ok(None));
+        assert_eq!(host.lindex("l", -5), Ok(None));
+        assert_eq!(host.lindex("none", 0), Ok(None));
+        assert_eq!(host.lrange("none", 0, -1), Ok(vec![]));
+        assert_eq!(host.ltrim("none", 0, 1), Ok(()));
+        assert_eq!(host.ltrim("l", 1, -2), Ok(()));
+        assert_eq!(host.list("l"), ["b", "c"]);
+        assert_eq!(host.ltrim("l", 5, 9), Ok(()));
+        assert_eq!(host.exists("l"), Ok(false));
+    }
+
+    #[rstest]
+    #[case(0, -1, &["a", "b", "c", "d"])]
+    #[case(1, 2, &["b", "c"])]
+    #[case(-2, -1, &["c", "d"])]
+    #[case(-9, 1, &["a", "b"])]
+    #[case(2, 99, &["c", "d"])]
+    #[case(3, 1, &[])]
+    #[case(4, 9, &[])]
+    #[case(0, -9, &[])]
+    fn a_range_of_a_list_counts_from_both_ends(
+        #[case] start: i64,
+        #[case] stop: i64,
+        #[case] expected: &[&str],
+    ) {
+        let host = ["a", "b", "c", "d"]
+            .into_iter()
+            .fold(MemoryHost::default(), |host, item| {
+                host.with_item("l", item)
+            });
+
+        assert_eq!(
+            host.lrange("l", start, stop),
+            Ok(expected.iter().map(|item| (*item).to_owned()).collect())
+        );
+    }
+
+    #[test]
     fn the_database_of_the_host_keeps_sorted_sets() {
         let host = MemoryHost::default().with_scored("z", "late", 30.0);
 
@@ -941,6 +1085,12 @@ mod memory_host_tests {
             Err(HostError::Database)
         );
         assert_eq!(host.zcard("z"), Err(HostError::Database));
+        assert_eq!(host.lpush("l", "x"), Err(HostError::Database));
+        assert_eq!(host.rpush("l", "x"), Err(HostError::Database));
+        assert_eq!(host.lrange("l", 0, -1), Err(HostError::Database));
+        assert_eq!(host.lindex("l", 0), Err(HostError::Database));
+        assert_eq!(host.llen("l"), Err(HostError::Database));
+        assert_eq!(host.ltrim("l", 0, 1), Err(HostError::Database));
     }
 
     #[test]

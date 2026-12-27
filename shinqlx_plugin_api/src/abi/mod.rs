@@ -492,6 +492,24 @@ pub struct HostTable {
     /// Reads the number of members of a sorted set into the number behind the pointer: `0` or
     /// [`DATABASE`].
     pub db_zcard: extern "C" fn(*const c_void, Text, *mut u64) -> i32,
+    /// Puts a text at the front of a list of the database and writes the new length into the number
+    /// behind the pointer: `0` or [`DATABASE`].
+    pub db_lpush: extern "C" fn(*const c_void, Text, Text, *mut u64) -> i32,
+    /// Puts a text at the back of a list of the database and writes the new length into the number
+    /// behind the pointer: `0` or [`DATABASE`].
+    pub db_rpush: extern "C" fn(*const c_void, Text, Text, *mut u64) -> i32,
+    /// Reads the items of a list of the database from the first index to the second, both included,
+    /// one text each, into the sink: `0` or [`DATABASE`].
+    pub db_lrange: extern "C" fn(*const c_void, Text, i64, i64, TextSink) -> i32,
+    /// Reads the item at an index of a list of the database into the sink: `0`, [`NONE`] if the
+    /// index is out of the list, or [`DATABASE`].
+    pub db_lindex: extern "C" fn(*const c_void, Text, i64, TextSink) -> i32,
+    /// Reads the length of a list of the database into the number behind the pointer: `0` or
+    /// [`DATABASE`].
+    pub db_llen: extern "C" fn(*const c_void, Text, *mut u64) -> i32,
+    /// Keeps only the items of a list of the database from the first index to the second: `0` or
+    /// [`DATABASE`].
+    pub db_ltrim: extern "C" fn(*const c_void, Text, i64, i64) -> i32,
     /// Shows a message to one client in the console and the chat: [`NONE`] if there is no player in
     /// the slot.
     pub tell: extern "C" fn(*const c_void, i32, Text) -> i32,

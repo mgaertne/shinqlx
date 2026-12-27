@@ -50,6 +50,25 @@ pub(crate) trait Database: Send + Sync {
     /// All the fields of the hash at the key with their texts; none if the key does not exist.
     fn hash_all(&self, key: &str) -> Result<Vec<(String, String)>, DatabaseError>;
 
+    /// Puts the text at the front of the list at the key and gives the new length.
+    fn list_push_front(&self, key: &str, value: &str) -> Result<usize, DatabaseError>;
+
+    /// Puts the text at the back of the list at the key and gives the new length.
+    fn list_push_back(&self, key: &str, value: &str) -> Result<usize, DatabaseError>;
+
+    /// The items from `start` to `stop` of the list at the key, both included; a negative index
+    /// counts from the back.
+    fn list_range(&self, key: &str, start: i64, stop: i64) -> Result<Vec<String>, DatabaseError>;
+
+    /// The item at the index of the list at the key, `None` if the index is out of the list.
+    fn list_get(&self, key: &str, index: i64) -> Result<Option<String>, DatabaseError>;
+
+    /// How many items the list at the key has.
+    fn list_len(&self, key: &str) -> Result<usize, DatabaseError>;
+
+    /// Keeps only the items from `start` to `stop` of the list at the key.
+    fn list_trim(&self, key: &str, start: i64, stop: i64) -> Result<(), DatabaseError>;
+
     /// Adds the member with the score to the sorted set at the key or moves it, `true` if the
     /// member is new.
     fn sorted_add(&self, key: &str, member: &str, score: f64) -> Result<bool, DatabaseError>;
@@ -83,6 +102,7 @@ pub(crate) mod memory {
         texts: BTreeMap<String, String>,
         sets: BTreeMap<String, BTreeSet<String>>,
         hashes: BTreeMap<String, BTreeMap<String, String>>,
+        lists: BTreeMap<String, Vec<String>>,
         sorted: BTreeMap<String, Vec<(String, f64)>>,
         down: bool,
     }
@@ -132,6 +152,17 @@ pub(crate) mod memory {
             self
         }
 
+        /// Puts the item at the back of the list at the key.
+        pub(crate) fn with_item(self, key: &str, item: &str) -> Self {
+            self.state
+                .lock()
+                .lists
+                .entry(key.to_owned())
+                .or_default()
+                .push(item.to_owned());
+            self
+        }
+
         /// Puts the member with the score into the sorted set at the key.
         pub(crate) fn with_scored(self, key: &str, member: &str, score: f64) -> Self {
             put_scored(
@@ -167,6 +198,7 @@ pub(crate) mod memory {
             Ok(state.texts.contains_key(key)
                 || state.sets.contains_key(key)
                 || state.hashes.contains_key(key)
+                || state.lists.contains_key(key)
                 || state.sorted.contains_key(key))
         }
 
@@ -175,8 +207,9 @@ pub(crate) mod memory {
             let text = state.texts.remove(key).is_some();
             let set = state.sets.remove(key).is_some();
             let hash = state.hashes.remove(key).is_some();
+            let list = state.lists.remove(key).is_some();
             let sorted = state.sorted.remove(key).is_some();
-            Ok(text || set || hash || sorted)
+            Ok(text || set || hash || list || sorted)
         }
 
         fn set_add(&self, key: &str, member: &str) -> Result<bool, DatabaseError> {
@@ -212,6 +245,7 @@ pub(crate) mod memory {
                 .keys()
                 .chain(state.sets.keys())
                 .chain(state.hashes.keys())
+                .chain(state.lists.keys())
                 .chain(state.sorted.keys())
                 .filter(|key| glob_matches(pattern, key))
                 .cloned()
@@ -263,6 +297,63 @@ pub(crate) mod memory {
                 .unwrap_or_default())
         }
 
+        fn list_push_front(&self, key: &str, value: &str) -> Result<usize, DatabaseError> {
+            let mut state = self.up()?;
+            let items = state.lists.entry(key.to_owned()).or_default();
+            items.insert(0, value.to_owned());
+            Ok(items.len())
+        }
+
+        fn list_push_back(&self, key: &str, value: &str) -> Result<usize, DatabaseError> {
+            let mut state = self.up()?;
+            let items = state.lists.entry(key.to_owned()).or_default();
+            items.push(value.to_owned());
+            Ok(items.len())
+        }
+
+        fn list_range(
+            &self,
+            key: &str,
+            start: i64,
+            stop: i64,
+        ) -> Result<Vec<String>, DatabaseError> {
+            Ok(self
+                .up()?
+                .lists
+                .get(key)
+                .map(|items| items[list_window(items.len(), start, stop)].to_vec())
+                .unwrap_or_default())
+        }
+
+        fn list_get(&self, key: &str, index: i64) -> Result<Option<String>, DatabaseError> {
+            Ok(self.up()?.lists.get(key).and_then(|items| {
+                let at = if index < 0 {
+                    items
+                        .len()
+                        .checked_sub(usize::try_from(index.unsigned_abs()).ok()?)?
+                } else {
+                    usize::try_from(index).ok()?
+                };
+                items.get(at).cloned()
+            }))
+        }
+
+        fn list_len(&self, key: &str) -> Result<usize, DatabaseError> {
+            Ok(self.up()?.lists.get(key).map_or(0, Vec::len))
+        }
+
+        fn list_trim(&self, key: &str, start: i64, stop: i64) -> Result<(), DatabaseError> {
+            let mut state = self.up()?;
+            if let Some(items) = state.lists.get_mut(key) {
+                let window = list_window(items.len(), start, stop);
+                *items = items[window].to_vec();
+                if items.is_empty() {
+                    state.lists.remove(key);
+                }
+            }
+            Ok(())
+        }
+
         fn sorted_add(&self, key: &str, member: &str, score: f64) -> Result<bool, DatabaseError> {
             Ok(put_scored(
                 self.up()?.sorted.entry(key.to_owned()).or_default(),
@@ -305,6 +396,26 @@ pub(crate) mod memory {
         fn sorted_len(&self, key: &str) -> Result<usize, DatabaseError> {
             Ok(self.up()?.sorted.get(key).map_or(0, Vec::len))
         }
+    }
+
+    /// The part of a list of the length that `start` to `stop` name, both included, where a
+    /// negative index counts from the back; empty if they name nothing.
+    pub(crate) fn list_window(length: usize, start: i64, stop: i64) -> core::ops::Range<usize> {
+        let length = i64::try_from(length).unwrap_or(i64::MAX);
+        let first = if start < 0 {
+            (length + start).max(0)
+        } else {
+            start
+        };
+        let last = if stop < 0 {
+            length + stop
+        } else {
+            stop.min(length - 1)
+        };
+        if first > last || first >= length {
+            return 0..0;
+        }
+        usize::try_from(first).unwrap_or_default()..usize::try_from(last + 1).unwrap_or_default()
     }
 
     /// Puts the member at the score, in the order of the scores and then of the names; `true` if
@@ -401,6 +512,18 @@ pub(crate) mod memory {
             assert_eq!(down.hash_delete("h", "f"), Err(DatabaseError::Unavailable));
             assert_eq!(down.hash_all("h"), Err(DatabaseError::Unavailable));
             assert_eq!(
+                down.list_push_front("l", "x"),
+                Err(DatabaseError::Unavailable)
+            );
+            assert_eq!(
+                down.list_push_back("l", "x"),
+                Err(DatabaseError::Unavailable)
+            );
+            assert_eq!(down.list_range("l", 0, -1), Err(DatabaseError::Unavailable));
+            assert_eq!(down.list_get("l", 0), Err(DatabaseError::Unavailable));
+            assert_eq!(down.list_len("l"), Err(DatabaseError::Unavailable));
+            assert_eq!(down.list_trim("l", 0, 1), Err(DatabaseError::Unavailable));
+            assert_eq!(
                 down.sorted_add("z", "m", 1.0),
                 Err(DatabaseError::Unavailable)
             );
@@ -436,6 +559,30 @@ pub(crate) mod memory {
             assert_eq!(database.hash_delete("none", "a"), Ok(false));
             assert_eq!(database.hash_delete("h", "b"), Ok(true));
             assert_eq!(database.exists("h"), Ok(false));
+        }
+
+        #[test]
+        fn a_list_is_pushed_read_and_trimmed() {
+            let database = MemoryDatabase::default().with_item("l", "b");
+
+            assert_eq!(database.list_push_front("l", "a"), Ok(2));
+            assert_eq!(database.list_push_back("l", "c"), Ok(3));
+            assert_eq!(database.list_len("l"), Ok(3));
+            assert_eq!(database.list_len("none"), Ok(0));
+            assert_eq!(
+                database.list_range("l", 0, -1),
+                Ok(vec!["a".to_owned(), "b".to_owned(), "c".to_owned()])
+            );
+            assert_eq!(database.list_range("l", 1, 1), Ok(vec!["b".to_owned()]));
+            assert_eq!(database.list_range("l", 5, 9), Ok(vec![]));
+            assert_eq!(database.list_range("none", 0, -1), Ok(vec![]));
+            assert_eq!(database.list_get("l", -1), Ok(Some("c".to_owned())));
+            assert_eq!(database.list_get("l", 3), Ok(None));
+            assert_eq!(database.list_get("l", -4), Ok(None));
+            assert_eq!(database.list_trim("l", 1, 1), Ok(()));
+            assert_eq!(database.list_range("l", 0, -1), Ok(vec!["b".to_owned()]));
+            assert_eq!(database.list_trim("l", 4, 9), Ok(()));
+            assert_eq!(database.exists("l"), Ok(false));
         }
 
         #[test]

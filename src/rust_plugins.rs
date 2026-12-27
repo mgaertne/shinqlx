@@ -15,7 +15,7 @@ use std::sync::Once;
 use log::{error, info};
 use parking_lot::Mutex;
 use shinqlx_plugin_api as api;
-use shinqlx_plugin_api::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
+use shinqlx_plugin_api::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
 
 use crate::composition;
 #[cfg(feature = "demo-recording")]
@@ -545,6 +545,44 @@ impl Hashes for PluginHost {
     fn hgetall(&self, key: &str) -> Result<Vec<(String, String)>, api::HostError> {
         composition::database()
             .hash_all(key)
+            .map_err(database_failed)
+    }
+}
+
+impl Lists for PluginHost {
+    fn lpush(&self, key: &str, value: &str) -> Result<usize, api::HostError> {
+        composition::database()
+            .list_push_front(key, value)
+            .map_err(database_failed)
+    }
+
+    fn rpush(&self, key: &str, value: &str) -> Result<usize, api::HostError> {
+        composition::database()
+            .list_push_back(key, value)
+            .map_err(database_failed)
+    }
+
+    fn lrange(&self, key: &str, start: i64, stop: i64) -> Result<Vec<String>, api::HostError> {
+        composition::database()
+            .list_range(key, start, stop)
+            .map_err(database_failed)
+    }
+
+    fn lindex(&self, key: &str, index: i64) -> Result<Option<String>, api::HostError> {
+        composition::database()
+            .list_get(key, index)
+            .map_err(database_failed)
+    }
+
+    fn llen(&self, key: &str) -> Result<usize, api::HostError> {
+        composition::database()
+            .list_len(key)
+            .map_err(database_failed)
+    }
+
+    fn ltrim(&self, key: &str, start: i64, stop: i64) -> Result<(), api::HostError> {
+        composition::database()
+            .list_trim(key, start, stop)
             .map_err(database_failed)
     }
 }
@@ -1295,7 +1333,7 @@ mod rust_plugins_tests {
     use serial_test::serial;
     use shinqlx_plugin_api as api;
     use shinqlx_plugin_api::Host;
-    use shinqlx_plugin_api::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
+    use shinqlx_plugin_api::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
 
     use super::{
         HANDLERS, PluginHost, PluginSubscriber, Queue, api_cause, api_channel,
@@ -2096,6 +2134,28 @@ mod rust_plugins_tests {
 
     #[test]
     #[serial]
+    fn a_plugin_keeps_the_names_of_a_player_in_a_list_of_the_database() {
+        let database = MemoryDatabase::default().with_item("minqlx:players:1", "old");
+        let _database = composition::replace_database(database.clone());
+
+        assert_eq!(PluginHost.lpush("minqlx:players:1", "new"), Ok(2));
+        assert_eq!(PluginHost.rpush("minqlx:players:1", "oldest"), Ok(3));
+        assert_eq!(PluginHost.llen("minqlx:players:1"), Ok(3));
+        assert_eq!(
+            PluginHost.lrange("minqlx:players:1", 0, 1),
+            Ok(vec!["new".to_owned(), "old".to_owned()])
+        );
+        assert_eq!(
+            PluginHost.lindex("minqlx:players:1", 0),
+            Ok(Some("new".to_owned()))
+        );
+        assert_eq!(PluginHost.ltrim("minqlx:players:1", 0, 1), Ok(()));
+
+        assert_eq!(database.list_len("minqlx:players:1"), Ok(2));
+    }
+
+    #[test]
+    #[serial]
     fn a_database_that_is_down_is_an_error_for_the_plugin() {
         let _database = composition::replace_database(MemoryDatabase::down());
 
@@ -2124,6 +2184,12 @@ mod rust_plugins_tests {
             Err(api::HostError::Database)
         );
         assert_eq!(PluginHost.zcard("z"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.lpush("l", "x"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.rpush("l", "x"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.lrange("l", 0, -1), Err(api::HostError::Database));
+        assert_eq!(PluginHost.lindex("l", 0), Err(api::HostError::Database));
+        assert_eq!(PluginHost.llen("l"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.ltrim("l", 0, 1), Err(api::HostError::Database));
     }
 
     #[test]

@@ -354,12 +354,13 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
 * ``set_player_name(client_id, name)`` changes the name of a player the way the player would, so the userinfo event
   follows; it answers ``HostError::NoSuchPlayer`` if there is no client in the slot. A test reads what a ``MemoryHost``
   renamed with ``renames()``.
-* The database of the plugins holds texts, sets, hashes and sorted sets under the keys the Python plugins use, so both
+* The database of the plugins holds texts, sets, hashes, lists and sorted sets under the keys the Python plugins use, so both
   sides see the same data. Its operations are traits of ``shinqlx_plugin_api::database``, one for each type of value,
   and a ``Host`` is all of them: ``Keyspace`` (``exists`` and ``del`` for a key of any type, and ``keys`` for the keys
   that match a glob pattern, which the server walks in steps with ``SCAN`` so a big database does not stop the game),
   ``Strings`` (``get`` and ``set``), ``Sets`` (``sadd``, ``srem`` and ``smembers``), ``Hashes`` (``hget``, ``hset``,
-  ``hdel`` and ``hgetall``) and ``SortedSets`` (``zadd``, ``zrem``, ``zrange_by_score`` with ``f64::NEG_INFINITY`` and
+  ``hdel`` and ``hgetall``), ``Lists`` (``lpush``, ``rpush``, ``lrange``, ``lindex``, ``llen`` and ``ltrim``, with
+  negative indexes counted from the back as in Redis) and ``SortedSets`` (``zadd``, ``zrem``, ``zrange_by_score`` with ``f64::NEG_INFINITY`` and
   ``f64::INFINITY`` for an open side, and ``zcard``). A plugin calls them on the host it is given; code that wants to
   be tested without a host takes a ``&dyn Database`` and imports the traits of the types it needs.
   The server connects to Redis itself, as the cvars ``qlx_database``, ``qlx_redisAddress``, ``qlx_redisDatabase``,
@@ -367,8 +368,8 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   was lost. Connecting, reading and writing wait one second at most, so a database that does not answer does not stop
   the server; the call answers ``HostError::Database``. The calls block the thread of the game like the Python ones do,
   so keep them out of code that runs every frame. A ``MemoryHost`` keeps the data in memory; ``with_text``,
-  ``with_member``, ``with_field``, ``with_scored`` and ``with_database_down`` set it up and ``text``, ``field`` and
-  ``score`` read it back; its ``keys`` knows ``*`` and ``?`` only.
+  ``with_member``, ``with_field``, ``with_item``, ``with_scored`` and ``with_database_down`` set it up and ``text``,
+  ``field``, ``list`` and ``score`` read it back; its ``keys`` knows ``*`` and ``?`` only.
 * ``player(client_id)`` and ``players()``, with the name, the SteamID64, the team and the ``ip`` (without the port, empty
   for a bot) of a player. A client that is still connecting has the name of its user info.
 * ``player_state(client_id)``, how a player is doing: alive or frozen, health, armor, the weapon in use
