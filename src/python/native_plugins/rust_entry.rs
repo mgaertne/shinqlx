@@ -20,15 +20,20 @@ fn start_once(started: &AtomicBool, start: impl FnOnce()) {
     }
 }
 
+/// Starts the plugin that is written in Rust the first time its entry is loaded. The Rust plugin runs
+/// until the server stops, whatever happens to the entry.
+pub(super) fn start_plugin(started: &AtomicBool, plugin: impl FnOnce() -> Arc<dyn api::Plugin>) {
+    start_once(started, || register_plugin(plugin()));
+}
+
 /// The entry of a plugin that is written in Rust and linked into the server: the plugin starts the
-/// first time the entry is loaded, and the entry itself has no hooks and no commands. The Rust plugin
-/// runs until the server stops, whatever happens to the entry.
+/// first time the entry is loaded, and the entry itself has no hooks and no commands.
 pub(super) fn rust_plugin_entry<'py>(
     py: Python<'py>,
     started: &AtomicBool,
     plugin: impl FnOnce() -> Arc<dyn api::Plugin>,
 ) -> PyResult<Bound<'py, Plugin>> {
-    start_once(started, || register_plugin(plugin()));
+    start_plugin(started, plugin);
     Bound::new(py, Plugin::py_new(py))
 }
 

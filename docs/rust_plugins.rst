@@ -55,8 +55,11 @@ configstring, with the key of the Python plugin ``clan``. ``shinqlx_names`` lets
 their Steam name with ``!name``, with the key of the Python plugin ``names``. ``shinqlx_permission`` gives players permission levels with ``!setperm`` and shows them
 with ``!getperm`` and ``!myperm``, with the keys of the Python plugin ``permission``; it uses ``resolve`` and
 ``NameSearches`` of ``shinqlx_plugin_api`` to find the players a command names, also by the names the database knows
-them by. All of them are linked into the server as the plugins ``log``, ``motd``, ``clan``, ``names`` and ``permission``
-as well; to load one of them as a library, build it with ``--features export``. A plugin exports itself with one line instead of a constructor:
+them by. ``shinqlx_silence`` mutes players for a while with ``!silence`` and lifts it with ``!unsilence``, with the keys
+of the Python plugin ``silence``; it keeps the entries with a time limit with the module ``timed`` of
+``shinqlx_plugin_api`` and looks up players who left lately with ``RecentDepartures``. All of them are linked into the
+server as the plugins ``log``, ``motd``, ``clan``, ``names``, ``permission`` and ``silence`` as well; to load one of them
+as a library, build it with ``--features export``. A plugin exports itself with one line instead of a constructor:
 
 .. code-block:: rust
 

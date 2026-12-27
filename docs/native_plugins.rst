@@ -133,6 +133,13 @@ command                                     level   description
 Other plugins can ask the plugin through ``self.plugins["silence"]``: ``is_silenced(steam_id)`` returns the expiry as
 :class:`datetime.datetime`, the score and the reason of the longest active silence, or ``None``.
 
+The plugin is written in Rust (the crate ``shinqlx_silence``) and linked into the server; the entry ``silence`` in the
+list of the plugins only starts it and still answers ``is_silenced``. The silences stay in the database of the plugins
+under the same keys as before. Unloading ``silence`` does not stop it, it runs until the server stops. A player is given
+by the client ID, the Steam ID or a part of the name, also of someone who left lately. A silenced player cannot chat; a
+message of someone whose silence has just run out is sent again in the next frame. A database that does not answer
+within a second ends the command with ``The database did not answer.``.
+
 essentials
 ==========
 

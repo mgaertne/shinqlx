@@ -1,7 +1,7 @@
 cargo-features = ["profile-rustflags"]
 
 [workspace]
-members = ["shinqlx_names", "shinqlx_clan", "shinqlx_permission", "shinqlx_motd", "shinqlx_chat_log", "ql_rcon", "ql_stats", "ql_zmq", "plugin_migration", "ql_sqx", "ql_demo", "ql_deck", "ql_sigscan", "shinqlx_plugin_api", "shinqlx_example_plugin", "shinqlx_example_library"]
+members = ["shinqlx_names", "shinqlx_clan", "shinqlx_permission", "shinqlx_silence", "shinqlx_motd", "shinqlx_chat_log", "ql_rcon", "ql_stats", "ql_zmq", "plugin_migration", "ql_sqx", "ql_demo", "ql_deck", "ql_sigscan", "shinqlx_plugin_api", "shinqlx_example_plugin", "shinqlx_example_library"]
 
 [workspace.package]
 rust-version = "1.95"
@@ -17,6 +17,7 @@ shinqlx_chat_log = { path = "shinqlx_chat_log", default-features = false }
 shinqlx_names = { path = "shinqlx_names", default-features = false }
 shinqlx_clan = { path = "shinqlx_clan", default-features = false }
 shinqlx_permission = { path = "shinqlx_permission", default-features = false }
+shinqlx_silence = { path = "shinqlx_silence", default-features = false }
 shinqlx_motd = { path = "shinqlx_motd", default-features = false }
 anyhow = { version = ">=1.0", default-features = false }
 arzmq = { version = ">=0.7", default-features = false, features = ["builder", "futures"] }
@@ -93,6 +94,7 @@ shinqlx_chat_log = { workspace = true }
 shinqlx_names = { workspace = true }
 shinqlx_clan = { workspace = true }
 shinqlx_permission = { workspace = true }
+shinqlx_silence = { workspace = true }
 shinqlx_motd = { workspace = true }
 serde_json = { workspace = true }
 regex-lite = { version = ">=0.1.9", default-features = false, features = ["std", "string"] }
@@ -209,7 +211,7 @@ ref_option = "warn"
 broken_intra_doc_links = "deny"
 
 [workspace.lints.cargo]
-# the sdist of maturin holds only shinqlx, ql_sqx, shinqlx_plugin_api, shinqlx_chat_log, shinqlx_motd, shinqlx_clan, shinqlx_names and shinqlx_permission, so the entries of the other members look unused there
+# the sdist of maturin holds only shinqlx, ql_sqx, shinqlx_plugin_api, shinqlx_chat_log, shinqlx_motd, shinqlx_clan, shinqlx_names, shinqlx_permission and shinqlx_silence, so the entries of the other members look unused there
 unused_workspace_dependencies = "allow"
 
 [lints]

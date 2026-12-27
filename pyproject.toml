@@ -45,6 +45,7 @@ include = [
     { path = "shinqlx_clan/**/*", format = "sdist" },
     { path = "shinqlx_names/**/*", format = "sdist" },
     { path = "shinqlx_permission/**/*", format = "sdist" },
+    { path = "shinqlx_silence/**/*", format = "sdist" },
     { path = "benches/**/*", format = "sdist" },
     { path = "docs/**/*", format = "sdist" },
     { path = "build.rs", format = "sdist" },
