@@ -78,6 +78,13 @@ command                   level   description
 
 The owner (``qlx_owner``) always has all permissions, whatever level is stored for them in the database.
 
+The plugin is written in Rust (the crate ``shinqlx_permission``) and linked into the server; the entry ``permission`` in
+the list of the plugins only starts it. The levels stay in the database of the plugins under the same keys as before.
+Unloading ``permission`` does not stop it, it runs until the server stops. A player is given by the client ID, the Steam
+ID or a part of the name. ``!getperm`` also finds players who are not on the server by the names the database knows
+them by; the search reads a batch of players in each frame, and the answer comes as a private message to the caller. A
+database that does not answer within a second ends the command with ``The database did not answer.``.
+
 ban
 ===
 

@@ -52,9 +52,11 @@ messages and commands of the players to a rotating ``chatlogs/chat.log`` with th
 seconds after the player loaded and keeps the message in the database of the plugins, with the commands and cvars of the
 Python plugin ``motd``. ``shinqlx_clan`` lets players choose a clan tag with ``!clan`` and puts it into their
 configstring, with the key of the Python plugin ``clan``. ``shinqlx_names`` lets players register a colored version of
-their Steam name with ``!name``, with the key of the Python plugin ``names``. All of them are linked into the server as
-the plugins ``log``, ``motd``, ``clan`` and ``names`` as well; to load one of them as a library, build it with
-``--features export``. A plugin exports itself with one line instead of a constructor:
+their Steam name with ``!name``, with the key of the Python plugin ``names``. ``shinqlx_permission`` gives players permission levels with ``!setperm`` and shows them
+with ``!getperm`` and ``!myperm``, with the keys of the Python plugin ``permission``; it uses ``resolve`` and
+``NameSearches`` of ``shinqlx_plugin_api`` to find the players a command names, also by the names the database knows
+them by. All of them are linked into the server as the plugins ``log``, ``motd``, ``clan``, ``names`` and ``permission``
+as well; to load one of them as a library, build it with ``--features export``. A plugin exports itself with one line instead of a constructor:
 
 .. code-block:: rust
 
