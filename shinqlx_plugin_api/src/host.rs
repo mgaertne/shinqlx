@@ -110,6 +110,40 @@ pub trait Host: Send + Sync {
         Err(HostError::EngineUnavailable)
     }
 
+    /// Reads a configstring of the game; the text is empty if it was never set.
+    ///
+    /// A host that does not know the engine answers [`HostError::EngineUnavailable`].
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn configstring(&self, _index: u32) -> Result<String, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Replaces a configstring of the game and sends it to the clients.
+    ///
+    /// The plugins do not see this change as the event `set_configstring`.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn set_configstring(&self, _index: u32, _value: &str) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Changes the name of a player. The players and the plugins see it as a change of the userinfo.
+    ///
+    /// A host that does not know the players answers [`HostError::EngineUnavailable`].
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::NoSuchPlayer`] if there is no client in the slot, and
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn set_player_name(&self, _client_id: ClientId, _name: &str) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
     /// Removes the client from the server and shows it the reason.
     ///
     /// A host that does not know the players answers [`HostError::EngineUnavailable`].
@@ -313,6 +347,15 @@ mod host_tests {
         );
         assert_eq!(
             Blind.send_server_command(ClientId::new(1), "playSound a.wav"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(Blind.configstring(544), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Blind.set_configstring(544, "ca"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Blind.set_player_name(ClientId::new(1), "Anna"),
             Err(HostError::EngineUnavailable)
         );
     }

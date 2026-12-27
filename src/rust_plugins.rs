@@ -594,6 +594,31 @@ impl api::Host for PluginHost {
         show_to_player(client_id, &[command.to_owned()])
     }
 
+    fn configstring(&self, index: u32) -> Result<String, api::HostError> {
+        let index = u16::try_from(index).map_err(|_| api::HostError::EngineUnavailable)?;
+        composition::configstrings()
+            .get(index)
+            .map_err(|EngineUnavailable| api::HostError::EngineUnavailable)
+    }
+
+    fn set_configstring(&self, index: u32, value: &str) -> Result<(), api::HostError> {
+        let index = u16::try_from(index).map_err(|_| api::HostError::EngineUnavailable)?;
+        composition::configstrings()
+            .set(index, value)
+            .map_err(|EngineUnavailable| api::HostError::EngineUnavailable)
+    }
+
+    fn set_player_name(&self, client_id: api::ClientId, name: &str) -> Result<(), api::HostError> {
+        let client = composition::players()
+            .client(client_id.get())
+            .filter(|client| !client.is_free())
+            .ok_or(api::HostError::NoSuchPlayer)?;
+        composition::client_commands()
+            .execute(client_id.get(), &client.userinfo_command_with("name", name))
+            .then_some(())
+            .ok_or(api::HostError::NoSuchPlayer)
+    }
+
     fn player(&self, client_id: api::ClientId) -> Option<api::PlayerInfo> {
         let players = composition::players();
         let id = client_id.get();
@@ -941,13 +966,18 @@ impl GameEvents for PluginSubscriber {
             .map(|(key, value)| format!("\\{key}\\{value}"))
             .collect();
         let event = api::UserinfoEvent::new(api::ClientId::new(client_id), &changed);
-        let allowed = self.guarded("userinfo", true, |plugin| {
-            plugin.userinfo(&PluginHost, &event) != api::Verdict::Block
+        let verdict = self.guarded("userinfo", api::TextVerdict::Pass, |plugin| {
+            plugin.userinfo(&PluginHost, &event)
         });
-        if allowed {
-            UserinfoDecision::Keep
-        } else {
-            UserinfoDecision::Drop
+        match verdict {
+            api::TextVerdict::Swallow => UserinfoDecision::Drop,
+            api::TextVerdict::Replace(text) => UserinfoDecision::Update(
+                api::UserinfoEvent::new(event.client_id, &text)
+                    .pairs()
+                    .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                    .collect(),
+            ),
+            _ => UserinfoDecision::Keep,
         }
     }
 
@@ -1747,6 +1777,57 @@ mod rust_plugins_tests {
             [ClientCall::ServerCommand {
                 client_id: Some(1),
                 command: "playSound a.wav".to_owned()
+            }]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_reads_and_writes_the_configstrings() {
+        let configstrings = MemoryConfigstrings::default().with(660, r"n\bob");
+        let _configstrings = composition::replace_configstrings(configstrings);
+
+        assert_eq!(PluginHost.configstring(660), Ok(r"n\bob".to_owned()));
+        assert_eq!(PluginHost.configstring(661), Ok(String::new()));
+        assert_eq!(PluginHost.set_configstring(661, r"n\amy\cn\ab"), Ok(()));
+        assert_eq!(PluginHost.configstring(661), Ok(r"n\amy\cn\ab".to_owned()));
+        assert_eq!(
+            PluginHost.configstring(70_000),
+            Err(api::HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            PluginHost.set_configstring(70_000, "x"),
+            Err(api::HostError::EngineUnavailable)
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_changes_the_name_of_a_player_and_keeps_the_rest_of_the_userinfo() {
+        let players = MemoryPlayers::default().with_client(
+            1,
+            CLIENT_ACTIVE,
+            r"\name\bob\rate\25000\model\sarge",
+            11,
+        );
+        let _players = composition::replace_players(players);
+        let clients = MemoryClientCommands::default().with_client(1);
+        let _clients = composition::replace_client_commands(clients.clone());
+
+        assert_eq!(
+            PluginHost.set_player_name(api::ClientId::new(1), "^1bob"),
+            Ok(())
+        );
+        assert_eq!(
+            PluginHost.set_player_name(api::ClientId::new(2), "^1bob"),
+            Err(api::HostError::NoSuchPlayer)
+        );
+
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::Execute {
+                client_id: 1,
+                command: r#"userinfo "\name\^1bob\rate\25000\model\sarge""#.to_owned()
             }]
         );
     }
@@ -2746,6 +2827,7 @@ mod derived_events_tests {
     struct Observer {
         seen: Mutex<Vec<String>>,
         blocks: bool,
+        rewrites: bool,
         panics: bool,
     }
 
@@ -2798,9 +2880,15 @@ mod derived_events_tests {
             self.verdict()
         }
 
-        fn userinfo(&self, _host: &dyn Host, event: &api::UserinfoEvent<'_>) -> api::Verdict {
+        fn userinfo(&self, _host: &dyn Host, event: &api::UserinfoEvent<'_>) -> api::TextVerdict {
             self.note(format!("userinfo {} {}", event.client_id, event.changed));
-            self.verdict()
+            if self.blocks {
+                api::TextVerdict::Swallow
+            } else if self.rewrites {
+                api::TextVerdict::Replace(r"\name\^1Anna\skill\5".to_owned())
+            } else {
+                api::TextVerdict::Pass
+            }
         }
 
         fn vote_started(&self, _host: &dyn Host, event: &api::VoteStartedEvent<'_>) {
@@ -3040,6 +3128,23 @@ mod derived_events_tests {
         assert!(!subscriber.vote(4, false));
         assert!(!subscriber.team_switch_attempt(5, Team::Red, TeamChoice::Any));
         assert_eq!(subscriber.userinfo(6, &[]), UserinfoDecision::Drop);
+    }
+
+    #[test]
+    fn a_plugin_can_rewrite_a_userinfo_change() {
+        let observer = Arc::new(Observer {
+            rewrites: true,
+            ..Observer::default()
+        });
+        let subscriber = subscriber(&observer);
+
+        assert_eq!(
+            subscriber.userinfo(6, &[("name".into(), "Anna".into())]),
+            UserinfoDecision::Update(vec![
+                ("name".to_owned(), "^1Anna".to_owned()),
+                ("skill".to_owned(), "5".to_owned()),
+            ])
+        );
     }
 
     #[test]

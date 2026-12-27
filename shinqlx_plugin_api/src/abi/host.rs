@@ -68,6 +68,9 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         tell,
         center_print,
         send_server_command,
+        configstring,
+        set_configstring,
+        set_player_name,
         player,
         players,
         player_state,
@@ -278,6 +281,40 @@ extern "C" fn send_server_command(context: *const c_void, client_id: i32, comman
         about_player(
             slot.host
                 .send_server_command(ClientId::new(client_id), unsafe { command.as_str() }),
+        )
+    })
+}
+
+extern "C" fn configstring(context: *const c_void, index: i32, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        match u32::try_from(index).map(|index| slot.host.configstring(index)) {
+            Ok(Ok(value)) => {
+                out.push(&value);
+                0
+            }
+            _ => UNAVAILABLE,
+        }
+    })
+}
+
+extern "C" fn set_configstring(context: *const c_void, index: i32, value: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        let value = unsafe { value.as_str() };
+        status(
+            u32::try_from(index)
+                .map_err(|_| HostError::EngineUnavailable)
+                .and_then(|index| slot.host.set_configstring(index, value)),
+        )
+    })
+}
+
+extern "C" fn set_player_name(context: *const c_void, client_id: i32, name: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        about_player(
+            slot.host
+                .set_player_name(ClientId::new(client_id), unsafe { name.as_str() }),
         )
     })
 }
@@ -924,12 +961,12 @@ impl Plugin for RemotePlugin {
         self.verdict("team_switch_attempt", &record)
     }
 
-    fn userinfo(&self, _host: &dyn Host, event: &UserinfoEvent<'_>) -> Verdict {
+    fn userinfo(&self, _host: &dyn Host, event: &UserinfoEvent<'_>) -> TextVerdict {
         let record = EventRecord {
             first: Text::new(event.changed),
             ..with_client(event::USERINFO, event.client_id)
         };
-        self.verdict("userinfo", &record)
+        self.text_verdict("userinfo", &record)
     }
 
     fn vote_started(&self, _host: &dyn Host, event: &VoteStartedEvent<'_>) {
@@ -1773,6 +1810,15 @@ mod bridge_tests {
             server.server_commands(),
             [(ClientId::new(1), "playSound a.wav".to_owned())]
         );
+        assert_eq!(remote.configstring(660), Ok(String::new()));
+        assert_eq!(remote.set_configstring(660, r"n\bob\cn\ab"), Ok(()));
+        assert_eq!(remote.configstring(660), Ok(r"n\bob\cn\ab".to_owned()));
+        assert_eq!(remote.set_player_name(ClientId::new(1), "^1bob"), Ok(()));
+        assert_eq!(
+            remote.set_player_name(ClientId::new(9), "^1bob"),
+            Err(HostError::NoSuchPlayer)
+        );
+        assert_eq!(server.renames(), [(ClientId::new(1), "^1bob".to_owned())]);
         assert_eq!(
             remote.change_player(ClientId::new(1), PlayerChange::Noclip(true)),
             Ok(())
@@ -2188,12 +2234,14 @@ mod event_bridge_tests {
             }
         }
 
-        fn userinfo(&self, host: &dyn Host, event: &UserinfoEvent<'_>) -> Verdict {
+        fn userinfo(&self, host: &dyn Host, event: &UserinfoEvent<'_>) -> TextVerdict {
             let _ = host.print(&format!("userinfo {} {}", event.client_id, event.changed));
             if event.pairs().any(|(key, _)| key == "model") {
-                Verdict::Block
+                TextVerdict::Swallow
+            } else if event.pairs().any(|(key, _)| key == "name") {
+                TextVerdict::Replace(r"\name\^1Anna".to_owned())
             } else {
-                Verdict::Allow
+                TextVerdict::Pass
             }
         }
 
@@ -2492,8 +2540,8 @@ mod event_bridge_tests {
                 Verdict::Allow,
                 Verdict::Block,
                 Verdict::Allow,
-                Verdict::Block,
-                Verdict::Allow
+                TextVerdict::Swallow,
+                TextVerdict::Replace(r"\name\^1Anna".to_owned())
             )
         );
         assert_eq!(

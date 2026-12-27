@@ -244,9 +244,10 @@ happened.
    ``TeamChoice::Team`` or ``TeamChoice::Any`` for ``auto``. Asking for the team the player is in is no attempt.
    ``Block`` keeps the player where they are.
 
-``userinfo(host, &UserinfoEvent) -> Verdict``
+``userinfo(host, &UserinfoEvent) -> TextVerdict``
    The userinfo of a player changes. ``changed`` holds the values that are new or differ, as ``\name\Anna\rate\25000``,
-   and ``pairs()`` reads them as pairs of key and value. ``Block`` drops the change.
+   and ``pairs()`` reads them as pairs of key and value. ``Swallow`` drops the change, and ``Replace`` carries the values
+   that go on instead, in the same form; a key that the userinfo does not have yet is added.
 
 ``vote_started(host, &VoteStartedEvent)`` and ``vote_ended(host, &VoteEndedEvent)``
    A vote started, with the ``caller`` if the server saw the call, or ended: the ``vote`` and its ``args``, the
@@ -344,6 +345,12 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
 * ``send_server_command(client_id, command)`` sends a server command, for example ``playSound <path>``, to one client; it
   is not checked, and it answers ``HostError::NoSuchPlayer`` if there is no client in the game in the slot. A test reads
   what a ``MemoryHost`` sent with ``server_commands()``.
+* ``configstring(index)`` reads a configstring of the game, empty if it was never set, and ``set_configstring(index,
+  value)`` replaces it and sends it to the clients; the plugins do not see that as the event ``set_configstring``. A test
+  gives a ``MemoryHost`` a configstring with ``with_configstring()``.
+* ``set_player_name(client_id, name)`` changes the name of a player the way the player would, so the userinfo event
+  follows; it answers ``HostError::NoSuchPlayer`` if there is no client in the slot. A test reads what a ``MemoryHost``
+  renamed with ``renames()``.
 * ``db_get``, ``db_set``, ``db_delete``, ``db_sadd``, ``db_srem`` and ``db_smembers`` read and write the database of the
   plugins, which holds texts and sets of texts, under the keys the Python plugins use, so both sides see the same data.
   The server connects to Redis itself, as the cvars ``qlx_database``, ``qlx_redisAddress``, ``qlx_redisDatabase``,

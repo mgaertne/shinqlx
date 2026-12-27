@@ -225,6 +225,32 @@ impl Host for RemoteHost {
         ))
     }
 
+    fn configstring(&self, index: u32) -> Result<String, HostError> {
+        let mut value = String::new();
+        let code = (self.table.configstring)(
+            self.table.context,
+            i32::try_from(index).map_err(|_| HostError::EngineUnavailable)?,
+            TextSink::appending_to(&mut value),
+        );
+        done(code).map(|()| value)
+    }
+
+    fn set_configstring(&self, index: u32, value: &str) -> Result<(), HostError> {
+        done((self.table.set_configstring)(
+            self.table.context,
+            i32::try_from(index).map_err(|_| HostError::EngineUnavailable)?,
+            Text::new(value),
+        ))
+    }
+
+    fn set_player_name(&self, client_id: ClientId, name: &str) -> Result<(), HostError> {
+        about_player((self.table.set_player_name)(
+            self.table.context,
+            client_id.get(),
+            Text::new(name),
+        ))
+    }
+
     fn player(&self, client_id: ClientId) -> Option<PlayerInfo> {
         let mut found = Vec::new();
         let code = (self.table.player)(
@@ -730,12 +756,12 @@ fn dispatch(slot: &Slot, record: &EventRecord, out: TextSink) -> i32 {
             return text_code(verdict, out);
         }
         event::RCON => plugin.rcon(host, &RconEvent::new(first)),
-        _ => return dispatch_derived(slot, record),
+        _ => return dispatch_derived(slot, record, out),
     }
     PASS
 }
 
-fn dispatch_derived(slot: &Slot, record: &EventRecord) -> i32 {
+fn dispatch_derived(slot: &Slot, record: &EventRecord, out: TextSink) -> i32 {
     let plugin = slot.plugin.as_ref();
     let host = &slot.host;
     // SAFETY: the texts are valid as long as the record is.
@@ -761,7 +787,7 @@ fn dispatch_derived(slot: &Slot, record: &EventRecord) -> i32 {
         }
         event::USERINFO => {
             let verdict = plugin.userinfo(host, &UserinfoEvent::new(client, first));
-            return verdict_code(verdict);
+            return text_code(verdict, out);
         }
         event::VOTE_STARTED => {
             plugin.vote_started(

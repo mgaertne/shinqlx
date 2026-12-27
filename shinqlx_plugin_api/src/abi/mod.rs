@@ -470,6 +470,12 @@ pub struct HostTable {
     pub center_print: extern "C" fn(*const c_void, i32, Text) -> i32,
     /// Sends a server command to one client: [`NONE`] if there is no player in the slot.
     pub send_server_command: extern "C" fn(*const c_void, i32, Text) -> i32,
+    /// Reads a configstring into the sink: `0`, or [`UNAVAILABLE`] if the engine is not there.
+    pub configstring: extern "C" fn(*const c_void, i32, TextSink) -> i32,
+    /// Replaces a configstring and sends it to the clients: `0` or [`UNAVAILABLE`].
+    pub set_configstring: extern "C" fn(*const c_void, i32, Text) -> i32,
+    /// Changes the name of a player: [`NONE`] if there is no player in the slot.
+    pub set_player_name: extern "C" fn(*const c_void, i32, Text) -> i32,
     /// Reads one player: `0` and the player in the sink, [`NONE`] if the slot is free.
     pub player: extern "C" fn(*const c_void, i32, PlayerSink) -> i32,
     /// Reads all the players.
@@ -613,7 +619,7 @@ pub mod event {
     /// asked for or `-1` for any; `1` as the answer keeps the player where they are.
     pub const TEAM_SWITCH_ATTEMPT: u32 = 22;
     /// The userinfo of a player changes; `first` is what changed as userinfo text; `1` as the answer
-    /// drops the change.
+    /// drops the change and a replacement text in the sink changes what goes on.
     pub const USERINFO: u32 = 23;
     /// A vote started; the client is the caller, if the server saw the call, `first` is the vote and
     /// `second` its arguments.

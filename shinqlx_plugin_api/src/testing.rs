@@ -34,6 +34,8 @@ struct State {
     tells: Vec<(ClientId, String)>,
     center_prints: Vec<(ClientId, String)>,
     server_commands: Vec<(ClientId, String)>,
+    configstrings: BTreeMap<u32, String>,
+    renames: Vec<(ClientId, String)>,
     kicks: Vec<(ClientId, String)>,
     changes: Vec<(ClientId, PlayerChange)>,
     permissions: BTreeMap<ClientId, i32>,
@@ -180,6 +182,19 @@ impl MemoryHost {
     #[must_use]
     pub fn server_commands(&self) -> Vec<(ClientId, String)> {
         self.state().server_commands.clone()
+    }
+
+    /// The names that the plugin gave to players, with the slot, in order.
+    #[must_use]
+    pub fn renames(&self) -> Vec<(ClientId, String)> {
+        self.state().renames.clone()
+    }
+
+    /// Gives the game a configstring with this value.
+    #[must_use]
+    pub fn with_configstring(self, index: u32, value: &str) -> Self {
+        self.state().configstrings.insert(index, value.to_owned());
+        self
     }
 
     /// The players that the plugin kicked, with the reason.
@@ -331,6 +346,32 @@ impl Host for MemoryHost {
             return Err(HostError::NoSuchPlayer);
         }
         state.server_commands.push((client_id, command.to_owned()));
+        Ok(())
+    }
+
+    fn configstring(&self, index: u32) -> Result<String, HostError> {
+        Ok(self
+            .state()
+            .configstrings
+            .get(&index)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn set_configstring(&self, index: u32, value: &str) -> Result<(), HostError> {
+        self.state().configstrings.insert(index, value.to_owned());
+        Ok(())
+    }
+
+    fn set_player_name(&self, client_id: ClientId, name: &str) -> Result<(), HostError> {
+        let mut state = self.state();
+        let player = state
+            .players
+            .iter_mut()
+            .find(|player| player.client_id == client_id)
+            .ok_or(HostError::NoSuchPlayer)?;
+        player.name = name.to_owned();
+        state.renames.push((client_id, name.to_owned()));
         Ok(())
     }
 

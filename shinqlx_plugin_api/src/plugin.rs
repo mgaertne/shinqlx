@@ -389,10 +389,12 @@ pub trait Plugin: Send + Sync {
         Verdict::Allow
     }
 
-    /// The userinfo of a player changes; [`Verdict::Block`] drops the change.
-    fn userinfo(&self, host: &dyn Host, event: &UserinfoEvent<'_>) -> Verdict {
+    /// The userinfo of a player changes; [`TextVerdict::Swallow`] drops the change and
+    /// [`TextVerdict::Replace`] carries the changed values instead, in the form of the userinfo:
+    /// `\name\Anna\rate\25000`. A key that the userinfo does not have yet is added.
+    fn userinfo(&self, host: &dyn Host, event: &UserinfoEvent<'_>) -> TextVerdict {
         let _ = (host, event);
-        Verdict::Allow
+        TextVerdict::Pass
     }
 
     /// A vote started.
@@ -594,7 +596,7 @@ mod plugin_tests {
         );
         assert_eq!(
             Quiet.userinfo(&host, &UserinfoEvent::new(id, "\\name\\Anna")),
-            Verdict::Allow
+            TextVerdict::Pass
         );
     }
 

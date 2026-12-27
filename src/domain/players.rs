@@ -198,6 +198,31 @@ impl ClientView {
         None
     }
 
+    /// The `userinfo` command that gives the key the value and keeps the rest; a key that the user
+    /// info does not have yet is added at the end.
+    pub(crate) fn userinfo_command_with(&self, key: &str, value: &str) -> String {
+        let mut pairs = Vec::new();
+        let mut fields = self.user_info.split('\\').skip(1);
+        while let Some(name) = fields.next() {
+            pairs.push((name, fields.next().unwrap_or_default()));
+        }
+        let mut found = false;
+        let values = pairs
+            .iter()
+            .flat_map(|&(name, old)| {
+                let same = name.eq_ignore_ascii_case(key);
+                found |= same;
+                [r"\", name, r"\", if same { value } else { old }]
+            })
+            .collect::<String>();
+        let added = if found {
+            String::new()
+        } else {
+            format!(r"\{key}\{value}")
+        };
+        format!(r#"userinfo "{values}{added}""#)
+    }
+
     /// The IP address the client connected from, without the port; empty if the user info has none.
     pub(crate) fn ip(&self) -> &str {
         self.info_value("ip")
@@ -438,6 +463,22 @@ mod memory_players_tests {
         let client = players.client(1).expect("client 1 is set");
 
         assert_eq!(client.ip(), expected);
+    }
+
+    #[rstest]
+    #[case(r"\name\Mynx\rate\25000", r#"userinfo "\name\^1Mynx\rate\25000""#)]
+    #[case(r"\Name\Mynx\rate\25000", r#"userinfo "\Name\^1Mynx\rate\25000""#)]
+    #[case(r"\rate\25000", r#"userinfo "\rate\25000\name\^1Mynx""#)]
+    #[case("", r#"userinfo "\name\^1Mynx""#)]
+    fn the_userinfo_command_changes_one_value_and_keeps_the_rest(
+        #[case] user_info: &str,
+        #[case] expected: &str,
+    ) {
+        let players = MemoryPlayers::default().with_client(1, CLIENT_ACTIVE, user_info, 1);
+
+        let client = players.client(1).expect("client 1 is set");
+
+        assert_eq!(client.userinfo_command_with("name", "^1Mynx"), expected);
     }
 
     #[test]
