@@ -6,11 +6,13 @@
 //! database does not stall the server, and hands the result to a callback; a plugin that uses it
 //! passes its [`frame`](crate::Plugin::frame) on to [`NameSearches::frame`].
 
+use alloc::collections::VecDeque;
 use alloc::sync::Arc;
 use core::error::Error;
 use core::fmt;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::host::{Host, HostError};
 use crate::text::clean_text;
@@ -19,6 +21,7 @@ use crate::types::{ClientId, PlayerInfo};
 
 const PLAYERS_PER_REQUEST: usize = 500;
 const LISTED_CANDIDATES: usize = 10;
+const REMEMBERED_DEPARTURES: usize = 20;
 const PLAYERS_KEY: &str = "minqlx:players";
 
 /// What a command says when a number is neither a client ID nor a Steam ID.
@@ -252,6 +255,65 @@ pub fn tell_candidates(host: &dyn Host, caller: ClientId, text: &str, candidates
     tell(host, caller, &lines.join("\n"));
 }
 
+/// The players who left lately, so that a command still finds them by name.
+#[derive(Debug, Default)]
+pub struct RecentDepartures(Mutex<VecDeque<(u64, String)>>);
+
+impl RecentDepartures {
+    fn departed(&self) -> MutexGuard<'_, VecDeque<(u64, String)>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Remembers a player who left, the twenty latest ones at most.
+    pub fn remember(&self, steam_id: u64, name: &str) {
+        let mut departed = self.departed();
+        departed.retain(|(known, _)| *known != steam_id);
+        departed.push_front((steam_id, without_color_reset(name).to_owned()));
+        departed.truncate(REMEMBERED_DEPARTURES);
+    }
+
+    /// Those whose name contains the text, ignoring case and colors, the latest first.
+    #[must_use]
+    pub fn matching(&self, text: &str) -> Vec<Candidate> {
+        let wanted = clean_text(text).to_lowercase();
+        if wanted.is_empty() {
+            return Vec::new();
+        }
+        self.departed()
+            .iter()
+            .filter(|(_, name)| clean_text(name).to_lowercase().contains(&wanted))
+            .map(|(steam_id, name)| Candidate {
+                steam_id: *steam_id,
+                name: name.clone(),
+            })
+            .collect()
+    }
+}
+
+/// Like [`resolve`], but a name that no player on the server has also stands for someone who left
+/// lately.
+pub fn resolve_with_departures(
+    host: &dyn Host,
+    caller: ClientId,
+    text: &str,
+    departures: &RecentDepartures,
+) -> Resolution {
+    let text = text.trim();
+    if !matches_no_connected_player(host, text) {
+        return resolve(host, caller, text);
+    }
+
+    let mut departed = departures.matching(text);
+    if departed.len() > 1 {
+        tell_candidates(host, caller, text, &departed);
+        return Resolution::Reported;
+    }
+    match departed.pop() {
+        Some(found) => Resolution::Target(found.into_target(host)),
+        None => resolve(host, caller, text),
+    }
+}
+
 /// A search for a name is still running.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SearchRunning;
@@ -425,8 +487,9 @@ mod targets_tests {
     use rstest::rstest;
 
     use super::{
-        Candidate, Lookup, NameSearches, Resolution, SearchRunning, Target, find_connected,
-        matches_no_connected_player, resolve, tell_candidates,
+        Candidate, Lookup, NameSearches, RecentDepartures, Resolution, SearchRunning, Target,
+        find_connected, matches_no_connected_player, resolve, resolve_with_departures,
+        tell_candidates,
     };
     use crate::host::HostError;
     use crate::testing::MemoryHost;
@@ -589,6 +652,120 @@ mod targets_tests {
             told[1]
                 .1
                 .ends_with("  and ^62^7 more, please be more precise.")
+        );
+    }
+
+    fn names(departures: &RecentDepartures, text: &str) -> Vec<(u64, String)> {
+        departures
+            .matching(text)
+            .into_iter()
+            .map(|candidate| (candidate.steam_id, candidate.name))
+            .collect()
+    }
+
+    #[test]
+    fn departures_are_matched_without_case_and_colors_and_the_latest_goes_first() {
+        let departures = RecentDepartures::default();
+        departures.remember(1, "^1Ma^2llory^7");
+        departures.remember(2, "Mallet");
+
+        assert_eq!(
+            names(&departures, "^3MAL"),
+            [(2, "Mallet".to_owned()), (1, "^1Ma^2llory".to_owned())]
+        );
+        assert_eq!(names(&departures, "llo"), [(1, "^1Ma^2llory".to_owned())]);
+        assert_eq!(names(&departures, "nobody"), []);
+        assert_eq!(names(&departures, "^1"), []);
+    }
+
+    #[test]
+    fn a_player_who_left_again_is_remembered_once_under_the_latest_name() {
+        let departures = RecentDepartures::default();
+        departures.remember(1, "Old");
+        departures.remember(2, "Other");
+        departures.remember(1, "New");
+
+        assert_eq!(
+            names(&departures, "e"),
+            [(1, "New".to_owned()), (2, "Other".to_owned())]
+        );
+        assert_eq!(names(&departures, "old"), []);
+    }
+
+    #[test]
+    fn only_the_twenty_latest_departures_are_remembered() {
+        let departures = RecentDepartures::default();
+        (1..=25).for_each(|steam_id| departures.remember(steam_id, &format!("player{steam_id}")));
+
+        assert_eq!(names(&departures, "player").len(), 20);
+        assert_eq!(names(&departures, "player5"), []);
+        assert_eq!(names(&departures, "player25").len(), 1);
+    }
+
+    #[test]
+    fn someone_who_left_is_found_by_name_when_nobody_on_the_server_matches() {
+        let host = server();
+        let departures = RecentDepartures::default();
+        departures.remember(BOB_ID, "Bob^7");
+
+        assert_eq!(
+            resolve_with_departures(&host, CALLER, "bob", &departures),
+            Resolution::Target(Target::Known {
+                steam_id: BOB_ID,
+                name: "Bob".to_owned()
+            })
+        );
+        assert_eq!(
+            resolve_with_departures(&host, CALLER, "ada", &departures),
+            Resolution::Target(Target::Connected(ada()))
+        );
+        assert_eq!(
+            resolve_with_departures(&host, CALLER, "2", &departures),
+            Resolution::Target(Target::Connected(ada()))
+        );
+        assert_eq!(host.tells(), []);
+    }
+
+    #[test]
+    fn someone_who_left_and_is_back_is_the_player() {
+        let host = server();
+        let departures = RecentDepartures::default();
+        departures.remember(ADA_ID, "Ada");
+
+        assert_eq!(
+            resolve_with_departures(&host, CALLER, "ada", &departures),
+            Resolution::Target(Target::Connected(ada()))
+        );
+    }
+
+    #[test]
+    fn several_who_left_are_listed_and_none_is_chosen() {
+        let host = server();
+        let departures = RecentDepartures::default();
+        departures.remember(10, "Zed");
+        departures.remember(11, "Zeta");
+
+        assert_eq!(
+            resolve_with_departures(&host, CALLER, "ze", &departures),
+            Resolution::Reported
+        );
+        assert_eq!(
+            host.tells()[0].1,
+            "A total of ^62^7 players matched for ze:"
+        );
+    }
+
+    #[test]
+    fn a_name_that_nobody_has_is_reported_even_with_departures() {
+        let host = server();
+
+        assert_eq!(
+            resolve_with_departures(&host, CALLER, "nobody", &RecentDepartures::default()),
+            Resolution::Reported
+        );
+        assert_eq!(
+            host.tells()[0].1,
+            "Sorry, but no players matched your tokens: nobody."
         );
     }
 

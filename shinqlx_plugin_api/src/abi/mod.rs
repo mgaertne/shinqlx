@@ -441,6 +441,14 @@ pub struct HostTable {
     pub broadcast: extern "C" fn(*const c_void, Text) -> i32,
     /// Removes a client and shows it the reason: [`NONE`] if there is no client in the slot.
     pub kick: extern "C" fn(*const c_void, i32, Text) -> i32,
+    /// Has the server run a command as if the client in the slot had typed it: [`NONE`] if there is
+    /// no connected client in the slot.
+    pub client_command: extern "C" fn(*const c_void, i32, Text) -> i32,
+    /// Writes the Unix time now into the number behind the pointer: `0`.
+    pub unix_time: extern "C" fn(*const c_void, *mut f64) -> i32,
+    /// Writes the local time at a Unix time into the sink: `0`, or [`UNAVAILABLE`] if the time is out
+    /// of range.
+    pub local_time: extern "C" fn(*const c_void, i64, TextSink) -> i32,
     /// Changes the player in the slot as [`change`] numbers it, to the value: [`NONE`] if there is no
     /// player and [`NOTHING_TO_CHANGE`] if the player is as wanted.
     pub change_player: extern "C" fn(*const c_void, i32, i32, i32) -> i32,

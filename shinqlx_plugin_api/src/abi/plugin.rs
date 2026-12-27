@@ -7,6 +7,7 @@ use core::ffi::c_void;
 use core::panic::AssertUnwindSafe;
 use core::slice;
 use std::panic;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
     ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
@@ -554,6 +555,36 @@ impl Host for RemoteHost {
             client_id.get(),
             Text::new(reason),
         ))
+    }
+
+    fn client_command(&self, client_id: ClientId, command: &str) -> Result<(), HostError> {
+        about_player((self.table.client_command)(
+            self.table.context,
+            client_id.get(),
+            Text::new(command),
+        ))
+    }
+
+    fn unix_time(&self) -> f64 {
+        let mut time = 0.0;
+        match (self.table.unix_time)(self.table.context, &raw mut time) {
+            0 => time,
+            _ => SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0.0, |elapsed| elapsed.as_secs_f64()),
+        }
+    }
+
+    fn local_time(&self, epoch_seconds: i64) -> Result<String, HostError> {
+        let mut time = String::new();
+        match (self.table.local_time)(
+            self.table.context,
+            epoch_seconds,
+            TextSink::appending_to(&mut time),
+        ) {
+            0 => Ok(time),
+            _ => Err(HostError::EngineUnavailable),
+        }
     }
 
     fn change_player(&self, client_id: ClientId, change: PlayerChange) -> Result<(), HostError> {

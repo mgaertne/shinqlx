@@ -19,6 +19,7 @@ extern crate alloc;
 
 use alloc::sync::Arc;
 
+use shinqlx_plugin_api::permissions::{level_of, owner, set_level};
 use shinqlx_plugin_api::{
     Channel, ClientId, CommandContext, CommandHandler, CommandOutcome, CommandSpec, Host,
     HostError, INVALID_CLIENT_ID, NameSearches, OWNER_LEVEL, Plugin, Resolution, SearchRunning,
@@ -28,32 +29,6 @@ use shinqlx_plugin_api::{
 const DATABASE_DID_NOT_ANSWER: &str = "The database did not answer.";
 const SEARCH_RUNNING: &str = "Another search for a name is still running, please try again.";
 const SEARCH_FAILED: &str = "The search for the name failed, see the log of the server.";
-
-fn permission_key(steam_id: u64) -> String {
-    format!("minqlx:players:{steam_id}:permission")
-}
-
-fn owner(host: &dyn Host) -> Option<u64> {
-    host.cvar("qlx_owner")
-        .ok()
-        .flatten()
-        .and_then(|value| value.trim().parse().ok())
-}
-
-fn level_of(host: &dyn Host, steam_id: u64) -> Result<i32, HostError> {
-    if owner(host) == Some(steam_id) {
-        return Ok(OWNER_LEVEL);
-    }
-    let Some(stored) = host.get(&permission_key(steam_id))? else {
-        return Ok(0);
-    };
-    Ok(stored.trim().parse().unwrap_or_else(|_| {
-        let _ = host.print(&format!(
-            "permission: the level of {steam_id} is not a number: {stored}\n"
-        ));
-        0
-    }))
-}
 
 fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
     let _ = host.tell(client_id, message);
@@ -93,9 +68,7 @@ fn set_permission(context: &CommandContext<'_>) -> Result<CommandOutcome, HostEr
         return Ok(CommandOutcome::Done);
     };
 
-    context
-        .host()
-        .set(&permission_key(target.steam_id()), &level.to_string())?;
+    set_level(context.host(), target.steam_id(), level)?;
     context.reply(&format!(
         "^6{}^7 was given permission level ^6{level}^7.",
         target.display_name()

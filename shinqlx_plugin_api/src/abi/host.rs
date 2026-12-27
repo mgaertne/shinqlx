@@ -57,6 +57,9 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         print,
         broadcast,
         kick,
+        client_command,
+        unix_time,
+        local_time,
         change_player,
         permission,
         db_get,
@@ -690,6 +693,36 @@ extern "C" fn kick(context: *const c_void, client_id: i32, reason: Text) -> i32 
             slot.host
                 .kick(ClientId::new(client_id), unsafe { reason.as_str() }),
         )
+    })
+}
+
+extern "C" fn client_command(context: *const c_void, client_id: i32, command: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        about_player(
+            slot.host
+                .client_command(ClientId::new(client_id), unsafe { command.as_str() }),
+        )
+    })
+}
+
+extern "C" fn unix_time(context: *const c_void, out: *mut f64) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: `out` is a place for a number, or null.
+        if let Some(out) = unsafe { out.as_mut() } {
+            *out = slot.host.unix_time();
+        }
+        0
+    })
+}
+
+extern "C" fn local_time(context: *const c_void, epoch_seconds: i64, out: TextSink) -> i32 {
+    guarded(context, |slot| match slot.host.local_time(epoch_seconds) {
+        Ok(time) => {
+            out.push(&time);
+            0
+        }
+        Err(_) => UNAVAILABLE,
     })
 }
 
@@ -2430,17 +2463,31 @@ mod bridge_tests {
             remote.change_player(ClientId::new(9), PlayerChange::Spawn),
             Err(HostError::NoSuchPlayer)
         );
+        assert_eq!(remote.client_command(ClientId::new(1), "say hi"), Ok(()));
+        assert_eq!(
+            remote.client_command(ClientId::new(9), "say hi"),
+            Err(HostError::NoSuchPlayer)
+        );
         assert_eq!(remote.kick(ClientId::new(1), "bye"), Ok(()));
         assert_eq!(
             remote.kick(ClientId::new(1), "bye"),
             Err(HostError::NoSuchPlayer)
         );
+        assert_eq!(
+            remote.local_time(1_700_000_000),
+            Ok("2023-11-14 22:13:20".to_owned())
+        );
+        assert_eq!(remote.unix_time(), 1_700_000_000.0);
 
         assert_eq!(
             server.changes(),
             [(ClientId::new(1), PlayerChange::Noclip(true))]
         );
         assert_eq!(server.kicks(), [(ClientId::new(1), "bye".to_owned())]);
+        assert_eq!(
+            server.client_commands(),
+            [(ClientId::new(1), "say hi".to_owned())]
+        );
     }
 
     #[test]
@@ -2606,6 +2653,17 @@ mod bridge_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "reads the clock of the system, which Miri does not allow"
+    )]
+    fn a_host_that_does_not_tell_the_time_reads_the_clock_through_the_table() {
+        let table: &'static HostTable = host_table(Arc::new(NoDatabase), log);
+
+        assert!(RemoteHost::new(table).unix_time() > 1_700_000_000.0);
+    }
+
+    #[test]
     fn a_host_without_a_database_answers_unavailable_through_the_table() {
         let table: &'static HostTable = host_table(Arc::new(NoDatabase), log);
         let remote = RemoteHost::new(table);
@@ -2666,6 +2724,11 @@ mod bridge_tests {
             remote.kick(ClientId::new(1), "a"),
             Err(HostError::EngineUnavailable)
         );
+        assert_eq!(
+            remote.client_command(ClientId::new(1), "a"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(remote.local_time(0), Err(HostError::EngineUnavailable));
         assert_eq!(
             remote.change_player(ClientId::new(1), PlayerChange::Spawn),
             Err(HostError::NothingToChange)

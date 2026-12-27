@@ -736,6 +736,32 @@ impl api::Host for PluginHost {
         }
     }
 
+    fn client_command(
+        &self,
+        client_id: api::ClientId,
+        command: &str,
+    ) -> Result<(), api::HostError> {
+        let id = client_id.get();
+        let is_connected = composition::players()
+            .client(id)
+            .is_some_and(|client| client.is_connected());
+        if is_connected && composition::client_commands().execute(id, command) {
+            Ok(())
+        } else {
+            Err(api::HostError::NoSuchPlayer)
+        }
+    }
+
+    fn local_time(&self, epoch_seconds: i64) -> Result<String, api::HostError> {
+        jiff::Timestamp::from_second(epoch_seconds)
+            .map(|time| {
+                time.to_zoned_datetime(jiff::tz::TimeZone::system())
+                    .strftime("%Y-%m-%d %H:%M:%S")
+                    .to_string()
+            })
+            .map_err(|_| api::HostError::EngineUnavailable)
+    }
+
     fn change_player(
         &self,
         client_id: api::ClientId,
@@ -2050,6 +2076,52 @@ mod rust_plugins_tests {
             );
         }
         assert_eq!(clients.calls(), []);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_has_the_server_run_a_command_of_a_client() {
+        let players = MemoryPlayers::default()
+            .with_client(1, CLIENT_ACTIVE, r"\name\bob", 11)
+            .with_client(2, CLIENT_FREE, "", 0);
+        let _players = composition::replace_players(players);
+        let clients = MemoryClientCommands::default().with_client(1);
+        let _clients = composition::replace_client_commands(clients.clone());
+
+        assert_eq!(
+            PluginHost.client_command(api::ClientId::new(1), "say hi"),
+            Ok(())
+        );
+        assert_eq!(
+            PluginHost.client_command(api::ClientId::new(2), "say hi"),
+            Err(api::HostError::NoSuchPlayer)
+        );
+
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::Execute {
+                client_id: 1,
+                command: "say hi".to_owned()
+            }]
+        );
+    }
+
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "reads the time zone of the system, which Miri does not allow"
+    )]
+    fn a_plugin_reads_the_local_time_of_the_server() {
+        let time = PluginHost
+            .local_time(1_700_000_000)
+            .expect("the time should be in range");
+
+        assert_eq!(time.len(), 19);
+        assert!(time.starts_with("2023-11-1"), "{time}");
+        assert_eq!(
+            PluginHost.local_time(i64::MAX),
+            Err(api::HostError::EngineUnavailable)
+        );
     }
 
     #[test]

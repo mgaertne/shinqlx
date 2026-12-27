@@ -3,6 +3,7 @@
 use alloc::sync::Arc;
 use core::error::Error;
 use core::fmt;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
 use crate::database::Database;
@@ -157,6 +158,38 @@ pub trait Host: Database + Send + Sync {
         Err(HostError::EngineUnavailable)
     }
 
+    /// Has the server run a command as if the client had typed it, for example to let a chat message
+    /// through that a plugin held back.
+    ///
+    /// A host that does not know the players answers [`HostError::EngineUnavailable`].
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::NoSuchPlayer`] if there is no connected client in the slot, and
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn client_command(&self, _client_id: ClientId, _command: &str) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// The Unix time now, in seconds with the fractions. A host that does not tell reads the clock of
+    /// the system.
+    fn unix_time(&self) -> f64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0.0, |elapsed| elapsed.as_secs_f64())
+    }
+
+    /// The time of the day at the given Unix time in the time zone of the server, as
+    /// `2025-12-31 23:59:59`.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the host cannot tell, for example because the time is
+    /// out of range.
+    fn local_time(&self, _epoch_seconds: i64) -> Result<String, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
     /// Changes something about the player in the game.
     ///
     /// A host that does not know the players answers [`HostError::EngineUnavailable`].
@@ -277,11 +310,25 @@ mod host_tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "reads the clock of the system, which Miri does not allow"
+    )]
+    fn a_host_that_does_not_tell_the_time_reads_the_clock_of_the_system() {
+        assert!(Blind.unix_time() > 1_700_000_000.0);
+    }
+
+    #[test]
     fn a_host_that_does_not_know_the_players_cannot_act_on_them() {
         assert_eq!(
             Blind.kick(ClientId::new(1), "bye"),
             Err(HostError::EngineUnavailable)
         );
+        assert_eq!(
+            Blind.client_command(ClientId::new(1), "say hi"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(Blind.local_time(0), Err(HostError::EngineUnavailable));
         assert_eq!(
             Blind.change_player(ClientId::new(1), PlayerChange::Spawn),
             Err(HostError::EngineUnavailable)

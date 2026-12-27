@@ -38,6 +38,8 @@ struct State {
     configstrings: BTreeMap<u32, String>,
     renames: Vec<(ClientId, String)>,
     kicks: Vec<(ClientId, String)>,
+    client_commands: Vec<(ClientId, String)>,
+    unix_time: Option<f64>,
     changes: Vec<(ClientId, PlayerChange)>,
     permissions: BTreeMap<ClientId, i32>,
     texts: BTreeMap<String, String>,
@@ -259,6 +261,20 @@ impl MemoryHost {
     pub fn with_configstring(self, index: u32, value: &str) -> Self {
         self.state().configstrings.insert(index, value.to_owned());
         self
+    }
+
+    /// Sets the Unix time that the host tells. Without it, the host tells a fixed time in November
+    /// 2023, so tests do not depend on the clock.
+    #[must_use]
+    pub fn with_unix_time(self, seconds: f64) -> Self {
+        self.state().unix_time = Some(seconds);
+        self
+    }
+
+    /// The commands that the plugin had the server run for a client, with the slot.
+    #[must_use]
+    pub fn client_commands(&self) -> Vec<(ClientId, String)> {
+        self.state().client_commands.clone()
     }
 
     /// The players that the plugin kicked, with the reason.
@@ -722,6 +738,31 @@ impl SortedSets for MemoryHost {
 
 /// Puts the member at the score, keeping the members in the order of their scores and, for the same
 /// score, of their names; `true` if the member is new.
+/// The time in UTC as the server shows local times, `2025-12-31 23:59:59`.
+fn utc_time(epoch_seconds: i64) -> String {
+    let seconds = epoch_seconds.rem_euclid(86_400);
+    let shifted = epoch_seconds.div_euclid(86_400) + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}",
+        seconds / 3_600,
+        seconds % 3_600 / 60,
+        seconds % 60
+    )
+}
+
 fn put_scored(members: &mut Vec<(String, f64)>, member: &str, score: f64) -> bool {
     let known = members.len();
     members.retain(|(name, _)| name != member);
@@ -855,6 +896,27 @@ impl Host for MemoryHost {
         state.kicks.push((client_id, reason.to_owned()));
         state.players.retain(|player| player.client_id != client_id);
         Ok(())
+    }
+
+    fn client_command(&self, client_id: ClientId, command: &str) -> Result<(), HostError> {
+        let mut state = self.state();
+        if !state
+            .players
+            .iter()
+            .any(|player| player.client_id == client_id)
+        {
+            return Err(HostError::NoSuchPlayer);
+        }
+        state.client_commands.push((client_id, command.to_owned()));
+        Ok(())
+    }
+
+    fn unix_time(&self) -> f64 {
+        self.state().unix_time.unwrap_or(1_700_000_000.0)
+    }
+
+    fn local_time(&self, epoch_seconds: i64) -> Result<String, HostError> {
+        Ok(utc_time(epoch_seconds))
     }
 
     fn change_player(&self, client_id: ClientId, change: PlayerChange) -> Result<(), HostError> {
@@ -1023,14 +1085,42 @@ mod memory_host_tests {
             host.change_player(ClientId::new(3), PlayerChange::Health(50)),
             Ok(())
         );
+        assert_eq!(host.client_command(ClientId::new(3), "say hi"), Ok(()));
         assert_eq!(host.kick(ClientId::new(3), "bye"), Ok(()));
+        assert_eq!(
+            host.client_command(ClientId::new(3), "say hi"),
+            Err(HostError::NoSuchPlayer)
+        );
 
         assert_eq!(
             host.changes(),
             [(ClientId::new(3), PlayerChange::Health(50))]
         );
         assert_eq!(host.kicks(), [(ClientId::new(3), "bye".to_owned())]);
+        assert_eq!(
+            host.client_commands(),
+            [(ClientId::new(3), "say hi".to_owned())]
+        );
         assert_eq!(host.player(ClientId::new(3)), None);
+    }
+
+    #[test]
+    fn the_host_tells_a_fixed_time_unless_it_is_given_one() {
+        assert_eq!(MemoryHost::default().unix_time(), 1_700_000_000.0);
+        assert_eq!(MemoryHost::default().with_unix_time(42.5).unix_time(), 42.5);
+    }
+
+    #[rstest]
+    #[case(0, "1970-01-01 00:00:00")]
+    #[case(86_399, "1970-01-01 23:59:59")]
+    #[case(951_782_400, "2000-02-29 00:00:00")]
+    #[case(1_700_000_000, "2023-11-14 22:13:20")]
+    #[case(-1, "1969-12-31 23:59:59")]
+    fn the_host_tells_the_time_in_utc(#[case] epoch: i64, #[case] expected: &str) {
+        assert_eq!(
+            MemoryHost::default().local_time(epoch).as_deref(),
+            Ok(expected)
+        );
     }
 
     #[test]

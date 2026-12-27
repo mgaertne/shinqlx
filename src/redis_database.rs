@@ -842,6 +842,7 @@ mod redis_database_tests {
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+    use serial_test::serial;
 
     use super::fake_redis::FakeRedis;
     use super::{RedisDatabase, Settings};
@@ -937,38 +938,52 @@ mod redis_database_tests {
         assert!(flagged.is_some_and(|settings| settings.unix_socket));
     }
 
+    fn sorted(mut texts: Vec<String>) -> Vec<String> {
+        texts.sort();
+        texts
+    }
+
     #[test]
     #[cfg_attr(miri, ignore = "opens sockets, which Miri does not support")]
     fn texts_and_sets_are_stored_in_the_selected_database() {
         let fake = FakeRedis::start("");
         let database = database_of(settings(&fake.address(), 2, ""));
 
+        check_texts_and_sets(&database);
+
+        assert_eq!(fake.text(2, "a"), Some("one".to_owned()));
+        assert_eq!(fake.text(0, "a"), None);
+        assert_eq!(fake.connections(), 1);
+        assert!(format!("{database:?}").contains("connected: true"));
+    }
+
+    fn check_texts_and_sets(database: &RedisDatabase) {
         assert_eq!(database.get("a"), Ok(None));
         assert_eq!(database.set("a", "one"), Ok(()));
         assert_eq!(database.get("a"), Ok(Some("one".to_owned())));
-        assert_eq!(fake.text(2, "a"), Some("one".to_owned()));
-        assert_eq!(fake.text(0, "a"), None);
         assert_eq!(database.set_add("s", "x"), Ok(true));
         assert_eq!(database.set_add("s", "x"), Ok(false));
         assert_eq!(database.set_add("s", "y"), Ok(true));
         assert_eq!(
-            database.set_members("s"),
-            Ok(vec!["x".to_owned(), "y".to_owned()])
+            sorted(database.set_members("s").expect("a set that is there")),
+            ["x", "y"]
         );
         assert_eq!(database.set_remove("s", "x"), Ok(true));
         assert_eq!(database.set_remove("s", "x"), Ok(false));
-        assert_eq!(database.delete("a"), Ok(true));
-        assert_eq!(database.delete("a"), Ok(false));
-        assert_eq!(fake.connections(), 1);
-        assert!(format!("{database:?}").contains("connected: true"));
+        assert_eq!(database.set("gone", "x"), Ok(()));
+        assert_eq!(database.delete("gone"), Ok(true));
+        assert_eq!(database.delete("gone"), Ok(false));
     }
 
     #[test]
     #[cfg_attr(miri, ignore = "opens sockets, which Miri does not support")]
     fn hashes_sorted_sets_and_keys_are_stored_in_the_selected_database() {
         let fake = FakeRedis::start("");
-        let database = database_of(settings(&fake.address(), 1, ""));
 
+        check_hashes_sorted_sets_and_keys(&database_of(settings(&fake.address(), 1, "")));
+    }
+
+    fn check_hashes_sorted_sets_and_keys(database: &RedisDatabase) {
         assert_eq!(database.hash_get("h", "a"), Ok(None));
         assert_eq!(database.hash_set("h", "a", "1"), Ok(true));
         assert_eq!(database.hash_set("h", "a", "2"), Ok(false));
@@ -1004,8 +1019,8 @@ mod redis_database_tests {
         assert_eq!(database.exists("h"), Ok(true));
         assert_eq!(database.exists("none"), Ok(false));
         assert_eq!(
-            database.keys("?"),
-            Ok(vec!["h".to_owned(), "t".to_owned(), "z".to_owned()])
+            sorted(database.keys("?").expect("keys of a server that answers")),
+            ["h", "t", "z"]
         );
         assert_eq!(database.keys("t*"), Ok(vec!["t".to_owned()]));
         assert_eq!(database.keys("none*"), Ok(vec![]));
@@ -1015,8 +1030,15 @@ mod redis_database_tests {
     #[cfg_attr(miri, ignore = "opens sockets, which Miri does not support")]
     fn a_sorted_set_is_ranked_scored_and_cleared_by_scores() {
         let fake = FakeRedis::start("");
-        let database = database_of(settings(&fake.address(), 0, ""));
 
+        check_a_sorted_set_is_ranked_scored_and_cleared_by_scores(&database_of(settings(
+            &fake.address(),
+            0,
+            "",
+        )));
+    }
+
+    fn check_a_sorted_set_is_ranked_scored_and_cleared_by_scores(database: &RedisDatabase) {
         assert_eq!(database.sorted_add("z", "low", 1.5), Ok(true));
         assert_eq!(database.sorted_add("z", "high", 9.0), Ok(true));
         assert_eq!(database.sorted_increment("z", "low", 0.25), Ok(1.75));
@@ -1046,8 +1068,11 @@ mod redis_database_tests {
     #[cfg_attr(miri, ignore = "opens sockets, which Miri does not support")]
     fn numbers_are_counted_and_several_texts_are_read_in_one_call() {
         let fake = FakeRedis::start("");
-        let database = database_of(settings(&fake.address(), 0, ""));
 
+        check_numbers_and_several_texts(&database_of(settings(&fake.address(), 0, "")));
+    }
+
+    fn check_numbers_and_several_texts(database: &RedisDatabase) {
         assert_eq!(database.increment("n", 5), Ok(5));
         assert_eq!(database.increment("n", -7), Ok(-2));
         assert_eq!(database.set("word", "x"), Ok(()));
@@ -1080,8 +1105,11 @@ mod redis_database_tests {
     #[cfg_attr(miri, ignore = "opens sockets, which Miri does not support")]
     fn lists_are_pushed_read_and_trimmed_in_the_selected_database() {
         let fake = FakeRedis::start("");
-        let database = database_of(settings(&fake.address(), 0, ""));
 
+        check_lists(&database_of(settings(&fake.address(), 0, "")));
+    }
+
+    fn check_lists(database: &RedisDatabase) {
         assert_eq!(database.list_len("l"), Ok(0));
         assert_eq!(database.list_push_back("l", "b"), Ok(1));
         assert_eq!(database.list_push_front("l", "a"), Ok(2));
@@ -1108,6 +1136,123 @@ mod redis_database_tests {
         assert_eq!(database.keys("l"), Ok(vec!["l".to_owned()]));
         assert_eq!(database.delete("l"), Ok(true));
         assert_eq!(database.list_len("l"), Ok(0));
+    }
+
+    fn empty(database: &dyn Database) {
+        for key in database.keys("*").expect("keys of a server that answers") {
+            assert_eq!(database.delete(&key), Ok(true));
+        }
+    }
+
+    #[test]
+    #[ignore = "needs a Redis or Valkey for tests at QLX_TEST_REDIS and empties its database 15"]
+    fn a_real_server_answers_like_the_fake_one() {
+        let address = std::env::var("QLX_TEST_REDIS")
+            .expect("QLX_TEST_REDIS names the server that this test may use");
+        let database = database_of(settings(&address, 15, ""));
+        let checks: [fn(&RedisDatabase); 5] = [
+            check_texts_and_sets,
+            check_hashes_sorted_sets_and_keys,
+            check_a_sorted_set_is_ranked_scored_and_cleared_by_scores,
+            check_numbers_and_several_texts,
+            check_lists,
+        ];
+
+        for check in checks {
+            empty(&database);
+            check(&database);
+        }
+        empty(&database);
+    }
+
+    #[test]
+    #[serial]
+    #[ignore = "needs a Redis or Valkey for tests at QLX_TEST_REDIS and empties its database 15"]
+    fn the_rust_plugins_keep_their_data_in_a_real_server_as_the_python_plugins_do() {
+        use alloc::sync::Arc;
+
+        use parking_lot::Mutex;
+        use shinqlx_plugin_api::{NameSearches, permissions, timed};
+
+        use crate::composition;
+        use crate::rust_plugins::PluginHost;
+
+        type Names = Vec<(u64, String)>;
+
+        const STEAM_ID: u64 = 76_561_198_000_000_001;
+        const SILENCES: &str = "minqlx:players:7:silences";
+
+        let address = std::env::var("QLX_TEST_REDIS")
+            .expect("QLX_TEST_REDIS names the server that this test may use");
+        let connected = database_of(settings(&address, 15, ""));
+        empty(&connected);
+        let _reset = composition::replace_database(connected);
+        let raw = composition::database();
+        let host = PluginHost;
+
+        permissions::set_level(&host, STEAM_ID, 3).expect("the level is stored");
+        assert_eq!(
+            raw.get("minqlx:players:76561198000000001:permission"),
+            Ok(Some("3".to_owned()))
+        );
+        assert_eq!(permissions::level_of(&host, STEAM_ID), Ok(3));
+
+        let first = timed::store_entry(&host, SILENCES, 9, 3_600.0, "spam")
+            .expect("the first entry is stored");
+        let second = timed::store_entry(&host, SILENCES, 9, 60.0, "caps")
+            .expect("the second entry is stored");
+        assert_eq!(raw.sorted_score(SILENCES, "0"), Ok(Some(first.score)));
+        assert_eq!(raw.sorted_score(SILENCES, "1"), Ok(Some(second.score)));
+        let mut details = raw
+            .hash_all("minqlx:players:7:silences:0")
+            .expect("the details are stored");
+        details.sort();
+        let fields: Vec<&str> = details.iter().map(|(field, _)| field.as_str()).collect();
+        assert_eq!(fields, ["expires", "issued", "issued_by", "reason"]);
+        assert_eq!(details[0].1, first.expires);
+        assert_eq!(details[2].1, "9");
+        assert_eq!(details[3].1, "spam");
+        let active = timed::active_entries(&host, SILENCES).expect("the entries are read");
+        assert_eq!(
+            active,
+            [
+                ("1".to_owned(), second.score),
+                ("0".to_owned(), first.score)
+            ]
+        );
+        let latest = timed::latest_entry(&host, SILENCES)
+            .expect("the latest entry is read")
+            .expect("there is a latest entry");
+        assert_eq!(latest.reason, "spam");
+        timed::revoke_entries(&host, SILENCES, &active).expect("the entries are revoked");
+        assert_eq!(timed::active_entries(&host, SILENCES), Ok(vec![]));
+
+        assert_eq!(raw.set_add("minqlx:players", "10"), Ok(true));
+        assert_eq!(raw.set_add("minqlx:players", "20"), Ok(true));
+        assert_eq!(raw.list_push_back("minqlx:players:10", "Zed^7"), Ok(1));
+        assert_eq!(raw.list_push_back("minqlx:players:10", "^2Old Adam"), Ok(2));
+        assert_eq!(raw.list_push_back("minqlx:players:20", "ADA"), Ok(1));
+        let found: Arc<Mutex<Option<Names>>> = Arc::default();
+        let sink = Arc::clone(&found);
+        let searches = NameSearches::default();
+        searches
+            .find("^3ada", move |_, result| {
+                let names = result.expect("the names are read");
+                *sink.lock() = Some(names.into_iter().map(|c| (c.steam_id, c.name)).collect());
+            })
+            .expect("the search starts");
+        for _ in 0..50 {
+            searches.frame(&host);
+        }
+        assert_eq!(
+            found.lock().take(),
+            Some(vec![
+                (20, "ADA".to_owned()),
+                (10, "^2Old Adam^7, last known as Zed".to_owned()),
+            ])
+        );
+
+        empty(raw.as_ref());
     }
 
     #[test]

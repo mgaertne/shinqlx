@@ -42,10 +42,12 @@ mod command;
 pub mod database;
 mod events;
 mod host;
+pub mod permissions;
 mod plugin;
 mod targets;
 pub mod testing;
 mod text;
+pub mod timed;
 mod timers;
 mod types;
 
@@ -67,8 +69,9 @@ pub use plugin::{
     DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,
 };
 pub use targets::{
-    Candidate, INVALID_CLIENT_ID, Lookup, NameSearches, Resolution, SearchRunning, Target,
-    find_connected, matches_no_connected_player, resolve, tell_candidates,
+    Candidate, INVALID_CLIENT_ID, Lookup, NameSearches, RecentDepartures, Resolution,
+    SearchRunning, Target, find_connected, matches_no_connected_player, resolve,
+    resolve_with_departures, tell_candidates,
 };
 pub use text::{clean_text, without_excessive_colors};
 pub use timers::Timers;
