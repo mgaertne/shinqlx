@@ -304,18 +304,6 @@ impl ServerCommands {
             .collect()
     }
 
-    /// The client commands the engine was told to execute, e.g. for a changed name.
-    pub(super) fn executed(&self) -> Vec<String> {
-        self.clients
-            .calls()
-            .into_iter()
-            .filter_map(|call| match call {
-                ClientCall::Execute { command, .. } => Some(command),
-                _ => None,
-            })
-            .collect()
-    }
-
     /// The texts of the `print` commands, which is what `tell` and the chat send.
     pub(super) fn printed(&self, py: Python<'_>) -> Vec<String> {
         let _ = pyshinqlx_test_support::run_all_frame_tasks(py);

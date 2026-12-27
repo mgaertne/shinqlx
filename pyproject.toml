@@ -43,6 +43,7 @@ include = [
     { path = "shinqlx_chat_log/**/*", format = "sdist" },
     { path = "shinqlx_motd/**/*", format = "sdist" },
     { path = "shinqlx_clan/**/*", format = "sdist" },
+    { path = "shinqlx_names/**/*", format = "sdist" },
     { path = "benches/**/*", format = "sdist" },
     { path = "docs/**/*", format = "sdist" },
     { path = "build.rs", format = "sdist" },

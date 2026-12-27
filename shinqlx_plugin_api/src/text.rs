@@ -75,6 +75,8 @@ mod text_tests {
     #[case("plain", "plain")]
     #[case("^1ab", "^1ab")]
     #[case("^1^2ab", "^2ab")]
+    #[case("^1A^2^3da", "^1A^3da")]
+    #[case("^1^2^3", "^3")]
     #[case("^1^2^3ab^4^5cd", "^3ab^5cd")]
     #[case("ab^", "ab^")]
     #[case("^1^", "^1^")]

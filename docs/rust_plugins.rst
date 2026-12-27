@@ -51,8 +51,10 @@ messages and commands of the players to a rotating ``chatlogs/chat.log`` with th
 ``qlx_chatlogsSize`` of the Python plugin ``log``. ``shinqlx_motd`` is the message of the day: it greets a player two
 seconds after the player loaded and keeps the message in the database of the plugins, with the commands and cvars of the
 Python plugin ``motd``. ``shinqlx_clan`` lets players choose a clan tag with ``!clan`` and puts it into their
-configstring, with the key of the Python plugin ``clan``. All three are linked into the server as the plugins ``log``,
-``motd`` and ``clan`` as well; to load one of them as a library, build it with ``--features export``. A plugin exports itself with one line instead of a constructor:
+configstring, with the key of the Python plugin ``clan``. ``shinqlx_names`` lets players register a colored version of
+their Steam name with ``!name``, with the key of the Python plugin ``names``. All of them are linked into the server as
+the plugins ``log``, ``motd``, ``clan`` and ``names`` as well; to load one of them as a library, build it with
+``--features export``. A plugin exports itself with one line instead of a constructor:
 
 .. code-block:: rust
 

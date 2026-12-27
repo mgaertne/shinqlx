@@ -19,10 +19,7 @@ mod test_support;
 mod timed_entries;
 mod workshop;
 
-use std::sync::LazyLock;
-
 use pyo3::intern;
-use regex_lite::Regex;
 
 use super::commands::{CommandNames, CommandPriorities};
 use super::plugin::{Plugin, PluginMethods, cvar_flag, cvar_float, cvar_int};
@@ -60,15 +57,6 @@ fn register_hook(
     priority: CommandPriorities,
 ) -> PyResult<()> {
     plugin.add_hook(event.as_str(), &plugin.getattr(handler)?, priority as i32)
-}
-
-static EXCESSIVE_COLORS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?:\^.)+(\^.)").expect("the pattern for excessive colors is a valid regex")
-});
-
-/// Removes excessive colors and only keeps the last of a run of color codes.
-fn without_excessive_colors(text: &str) -> String {
-    EXCESSIVE_COLORS.replace_all(text, "$1").into_owned()
 }
 
 fn tell(player: &Bound<'_, Player>, message: &str) -> PyResult<()> {
@@ -161,10 +149,7 @@ pub(super) fn is_native_plugin(plugin: &Bound<'_, PyAny>) -> bool {
 mod native_plugins_tests {
     use rstest::rstest;
 
-    use super::{
-        create_native_plugin, has_native_plugin, without_excessive_colors,
-        without_trailing_color_reset,
-    };
+    use super::{create_native_plugin, has_native_plugin, without_trailing_color_reset};
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
 
@@ -177,17 +162,6 @@ mod native_plugins_tests {
     #[case("", "")]
     fn the_trailing_color_reset_of_a_name_is_removed(#[case] name: &str, #[case] expected: &str) {
         assert_eq!(without_trailing_color_reset(name), expected);
-    }
-
-    #[rstest]
-    #[case("^1Ada", "^1Ada")]
-    #[case("^1^2^3Ada", "^3Ada")]
-    #[case("^1A^2^3da", "^1A^3da")]
-    #[case("Ada", "Ada")]
-    #[case("^1^2^3", "^3")]
-    #[case("", "")]
-    fn excessive_colors_keep_only_the_last_of_a_run(#[case] text: &str, #[case] expected: &str) {
-        assert_eq!(without_excessive_colors(text), expected);
     }
 
     #[rstest]

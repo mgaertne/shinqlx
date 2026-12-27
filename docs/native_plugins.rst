@@ -245,6 +245,11 @@ cvar                        default   description
 
 If the Steam name of a player is not known, the current name without colors is used instead of failing.
 
+The plugin is written in Rust (the crate ``shinqlx_names``) and linked into the server; the entry ``names`` in the list
+of the plugins only starts it. The names stay in the database of the plugins under the same keys as before. Unloading
+``names`` does not stop it, it runs until the server stops. A database that does not answer within a second ends the
+command with ``The database did not answer.``.
+
 clan
 ====
 
