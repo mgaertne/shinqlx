@@ -15,7 +15,7 @@ use std::sync::Once;
 use log::{error, info};
 use parking_lot::Mutex;
 use shinqlx_plugin_api as api;
-use shinqlx_plugin_api::database::{Keyspace, Sets, Strings};
+use shinqlx_plugin_api::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
 
 use crate::composition;
 #[cfg(feature = "demo-recording")]
@@ -483,6 +483,12 @@ impl Keyspace for PluginHost {
     fn del(&self, key: &str) -> Result<bool, api::HostError> {
         composition::database().delete(key).map_err(database_failed)
     }
+
+    fn keys(&self, pattern: &str) -> Result<Vec<String>, api::HostError> {
+        composition::database()
+            .keys(pattern)
+            .map_err(database_failed)
+    }
 }
 
 impl Strings for PluginHost {
@@ -513,6 +519,63 @@ impl Sets for PluginHost {
     fn smembers(&self, key: &str) -> Result<Vec<String>, api::HostError> {
         composition::database()
             .set_members(key)
+            .map_err(database_failed)
+    }
+}
+
+impl Hashes for PluginHost {
+    fn hget(&self, key: &str, field: &str) -> Result<Option<String>, api::HostError> {
+        composition::database()
+            .hash_get(key, field)
+            .map_err(database_failed)
+    }
+
+    fn hset(&self, key: &str, field: &str, value: &str) -> Result<bool, api::HostError> {
+        composition::database()
+            .hash_set(key, field, value)
+            .map_err(database_failed)
+    }
+
+    fn hdel(&self, key: &str, field: &str) -> Result<bool, api::HostError> {
+        composition::database()
+            .hash_delete(key, field)
+            .map_err(database_failed)
+    }
+
+    fn hgetall(&self, key: &str) -> Result<Vec<(String, String)>, api::HostError> {
+        composition::database()
+            .hash_all(key)
+            .map_err(database_failed)
+    }
+}
+
+impl SortedSets for PluginHost {
+    fn zadd(&self, key: &str, member: &str, score: f64) -> Result<bool, api::HostError> {
+        composition::database()
+            .sorted_add(key, member, score)
+            .map_err(database_failed)
+    }
+
+    fn zrem(&self, key: &str, member: &str) -> Result<bool, api::HostError> {
+        composition::database()
+            .sorted_remove(key, member)
+            .map_err(database_failed)
+    }
+
+    fn zrange_by_score(
+        &self,
+        key: &str,
+        min: f64,
+        max: f64,
+    ) -> Result<Vec<(String, f64)>, api::HostError> {
+        composition::database()
+            .sorted_range_by_score(key, min, max)
+            .map_err(database_failed)
+    }
+
+    fn zcard(&self, key: &str) -> Result<usize, api::HostError> {
+        composition::database()
+            .sorted_len(key)
             .map_err(database_failed)
     }
 }
@@ -1232,7 +1295,7 @@ mod rust_plugins_tests {
     use serial_test::serial;
     use shinqlx_plugin_api as api;
     use shinqlx_plugin_api::Host;
-    use shinqlx_plugin_api::database::{Keyspace, Sets, Strings};
+    use shinqlx_plugin_api::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
 
     use super::{
         HANDLERS, PluginHost, PluginSubscriber, Queue, api_cause, api_channel,
@@ -1992,6 +2055,47 @@ mod rust_plugins_tests {
 
     #[test]
     #[serial]
+    fn a_plugin_uses_hashes_sorted_sets_and_keys_of_the_database() {
+        let database = MemoryDatabase::default()
+            .with_field("minqlx:ban:1:0", "reason", "cheating")
+            .with_scored("minqlx:ban:1", "0", 100.0);
+        let _database = composition::replace_database(database.clone());
+
+        assert_eq!(
+            PluginHost.hget("minqlx:ban:1:0", "reason"),
+            Ok(Some("cheating".to_owned()))
+        );
+        assert_eq!(
+            PluginHost.hset("minqlx:ban:1:0", "expires", "soon"),
+            Ok(true)
+        );
+        assert_eq!(
+            PluginHost.hgetall("minqlx:ban:1:0"),
+            Ok(vec![
+                ("expires".to_owned(), "soon".to_owned()),
+                ("reason".to_owned(), "cheating".to_owned())
+            ])
+        );
+        assert_eq!(PluginHost.hdel("minqlx:ban:1:0", "expires"), Ok(true));
+        assert_eq!(PluginHost.zadd("minqlx:ban:1", "1", 200.0), Ok(true));
+        assert_eq!(PluginHost.zcard("minqlx:ban:1"), Ok(2));
+        assert_eq!(
+            PluginHost.zrange_by_score("minqlx:ban:1", 150.0, f64::INFINITY),
+            Ok(vec![("1".to_owned(), 200.0)])
+        );
+        assert_eq!(PluginHost.zrem("minqlx:ban:1", "0"), Ok(true));
+        let mut keys = PluginHost.keys("minqlx:ban:*").unwrap_or_default();
+        keys.sort();
+        assert_eq!(keys, ["minqlx:ban:1", "minqlx:ban:1:0"]);
+
+        assert_eq!(
+            database.hash_get("minqlx:ban:1:0", "reason"),
+            Ok(Some("cheating".to_owned()))
+        );
+    }
+
+    #[test]
+    #[serial]
     fn a_database_that_is_down_is_an_error_for_the_plugin() {
         let _database = composition::replace_database(MemoryDatabase::down());
 
@@ -2001,6 +2105,25 @@ mod rust_plugins_tests {
         assert_eq!(PluginHost.sadd("s", "x"), Err(api::HostError::Database));
         assert_eq!(PluginHost.srem("s", "x"), Err(api::HostError::Database));
         assert_eq!(PluginHost.smembers("s"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.exists("a"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.keys("*"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.hget("h", "f"), Err(api::HostError::Database));
+        assert_eq!(
+            PluginHost.hset("h", "f", "v"),
+            Err(api::HostError::Database)
+        );
+        assert_eq!(PluginHost.hdel("h", "f"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.hgetall("h"), Err(api::HostError::Database));
+        assert_eq!(
+            PluginHost.zadd("z", "m", 1.0),
+            Err(api::HostError::Database)
+        );
+        assert_eq!(PluginHost.zrem("z", "m"), Err(api::HostError::Database));
+        assert_eq!(
+            PluginHost.zrange_by_score("z", 0.0, 1.0),
+            Err(api::HostError::Database)
+        );
+        assert_eq!(PluginHost.zcard("z"), Err(api::HostError::Database));
     }
 
     #[test]

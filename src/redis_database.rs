@@ -7,6 +7,7 @@
 //! server for longer.
 
 use alloc::boxed::Box;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::time::Duration;
 use std::path::PathBuf;
 
@@ -197,6 +198,86 @@ impl Database for RedisDatabase {
     fn set_members(&self, key: &str) -> Result<Vec<String>, DatabaseError> {
         self.run(|connection| connection.smembers(key))
     }
+
+    fn keys(&self, pattern: &str) -> Result<Vec<String>, DatabaseError> {
+        self.run(|connection| {
+            let mut found = BTreeSet::new();
+            let mut cursor = 0_u64;
+            loop {
+                let (next, batch): (u64, Vec<String>) = redis::cmd("SCAN")
+                    .arg(cursor)
+                    .arg("MATCH")
+                    .arg(pattern)
+                    .arg("COUNT")
+                    .arg(SCAN_STEP)
+                    .query(connection)?;
+                found.extend(batch);
+                if next == 0 {
+                    return Ok(found.into_iter().collect());
+                }
+                cursor = next;
+            }
+        })
+    }
+
+    fn hash_get(&self, key: &str, field: &str) -> Result<Option<String>, DatabaseError> {
+        self.run(|connection| connection.hget(key, field))
+    }
+
+    fn hash_set(&self, key: &str, field: &str, value: &str) -> Result<bool, DatabaseError> {
+        self.run(|connection| connection.hset::<_, _, _, i64>(key, field, value))
+            .map(|added| added > 0)
+    }
+
+    fn hash_delete(&self, key: &str, field: &str) -> Result<bool, DatabaseError> {
+        self.run(|connection| connection.hdel::<_, _, i64>(key, field))
+            .map(|removed| removed > 0)
+    }
+
+    fn hash_all(&self, key: &str) -> Result<Vec<(String, String)>, DatabaseError> {
+        self.run(|connection| connection.hgetall::<_, BTreeMap<String, String>>(key))
+            .map(|fields| fields.into_iter().collect())
+    }
+
+    fn sorted_add(&self, key: &str, member: &str, score: f64) -> Result<bool, DatabaseError> {
+        self.run(|connection| connection.zadd::<_, _, _, i64>(key, member, score))
+            .map(|added| added > 0)
+    }
+
+    fn sorted_remove(&self, key: &str, member: &str) -> Result<bool, DatabaseError> {
+        self.run(|connection| connection.zrem::<_, _, i64>(key, member))
+            .map(|removed| removed > 0)
+    }
+
+    fn sorted_range_by_score(
+        &self,
+        key: &str,
+        min: f64,
+        max: f64,
+    ) -> Result<Vec<(String, f64)>, DatabaseError> {
+        let (min, max) = (score_bound(min), score_bound(max));
+        self.run(|connection| {
+            connection.zrangebyscore_withscores::<_, _, _, Vec<(String, f64)>>(key, &min, &max)
+        })
+    }
+
+    fn sorted_len(&self, key: &str) -> Result<usize, DatabaseError> {
+        self.run(|connection| connection.zcard(key))
+    }
+}
+
+/// How many keys a step of the scan looks at, so a big database does not stop the game.
+const SCAN_STEP: u32 = 500;
+
+/// A bound of a range of scores as Redis writes it; the infinities leave the side open.
+fn score_bound(score: f64) -> String {
+    if score == f64::INFINITY {
+        "+inf".to_owned()
+    } else if score == f64::NEG_INFINITY {
+        "-inf".to_owned()
+    } else {
+        score.to_string()
+    }
 }
 
 #[cfg(test)]
@@ -211,10 +292,14 @@ mod fake_redis {
 
     use parking_lot::Mutex;
 
+    use crate::domain::database::memory::glob_matches;
+
     #[derive(Debug, Default)]
     struct Store {
         texts: BTreeMap<(i64, String), String>,
         sets: BTreeMap<(i64, String), BTreeSet<String>>,
+        hashes: BTreeMap<(i64, String), BTreeMap<String, String>>,
+        sorted: BTreeMap<(i64, String), Vec<(String, f64)>>,
     }
 
     /// A server on the loopback interface that speaks as much of Redis as the adapter needs.
@@ -340,10 +425,109 @@ mod fake_redis {
                     store.texts.insert(slot, arguments[2].clone());
                     "+OK\r\n".to_owned()
                 }
+                "EXISTS" => {
+                    let exists = store.texts.contains_key(&slot)
+                        || store.sets.contains_key(&slot)
+                        || store.hashes.contains_key(&slot)
+                        || store.sorted.contains_key(&slot);
+                    format!(":{}\r\n", i32::from(exists))
+                }
                 "DEL" => {
-                    let removed =
-                        store.texts.remove(&slot).is_some() | store.sets.remove(&slot).is_some();
+                    let removed = store.texts.remove(&slot).is_some()
+                        | store.sets.remove(&slot).is_some()
+                        | store.hashes.remove(&slot).is_some()
+                        | store.sorted.remove(&slot).is_some();
                     format!(":{}\r\n", i32::from(removed))
+                }
+                "SCAN" => {
+                    let pattern = &arguments[3];
+                    let keys: Vec<_> = store
+                        .texts
+                        .keys()
+                        .chain(store.sets.keys())
+                        .chain(store.hashes.keys())
+                        .chain(store.sorted.keys())
+                        .filter(|(index, name)| *index == database && glob_matches(pattern, name))
+                        .map(|(_, name)| name.as_str())
+                        .collect();
+                    keys.iter().fold(
+                        format!("*2\r\n{}*{}\r\n", bulk("0"), keys.len()),
+                        |out, name| out + &bulk(name),
+                    )
+                }
+                "HGET" => store
+                    .hashes
+                    .get(&slot)
+                    .and_then(|fields| fields.get(&arguments[2]))
+                    .map_or("$-1\r\n".to_owned(), |text| bulk(text)),
+                "HSET" => {
+                    let added = store
+                        .hashes
+                        .entry(slot)
+                        .or_default()
+                        .insert(arguments[2].clone(), arguments[3].clone())
+                        .is_none();
+                    format!(":{}\r\n", i32::from(added))
+                }
+                "HDEL" => {
+                    let removed = store
+                        .hashes
+                        .get_mut(&slot)
+                        .is_some_and(|fields| fields.remove(&arguments[2]).is_some());
+                    if store.hashes.get(&slot).is_some_and(BTreeMap::is_empty) {
+                        store.hashes.remove(&slot);
+                    }
+                    format!(":{}\r\n", i32::from(removed))
+                }
+                "HGETALL" => {
+                    let fields: Vec<_> = store.hashes.get(&slot).into_iter().flatten().collect();
+                    fields.iter().fold(
+                        format!("*{}\r\n", fields.len() * 2),
+                        |out, (field, value)| out + &bulk(field) + &bulk(value),
+                    )
+                }
+                "ZADD" => {
+                    let score: f64 = arguments[2].parse().unwrap_or_default();
+                    let members = store.sorted.entry(slot).or_default();
+                    let known = members.len();
+                    members.retain(|(name, _)| name != &arguments[3]);
+                    let added = members.len() == known;
+                    members.push((arguments[3].clone(), score));
+                    members.sort_by(|(name, first), (other, second)| {
+                        first.total_cmp(second).then_with(|| name.cmp(other))
+                    });
+                    format!(":{}\r\n", i32::from(added))
+                }
+                "ZREM" => {
+                    let removed = store.sorted.get_mut(&slot).is_some_and(|members| {
+                        let before = members.len();
+                        members.retain(|(name, _)| name != &arguments[2]);
+                        members.len() < before
+                    });
+                    if store.sorted.get(&slot).is_some_and(Vec::is_empty) {
+                        store.sorted.remove(&slot);
+                    }
+                    format!(":{}\r\n", i32::from(removed))
+                }
+                "ZCARD" => format!(":{}\r\n", store.sorted.get(&slot).map_or(0, Vec::len)),
+                "ZRANGEBYSCORE" => {
+                    let bound = |text: &str| match text {
+                        "+inf" => f64::INFINITY,
+                        "-inf" => f64::NEG_INFINITY,
+                        number => number.parse().unwrap_or_default(),
+                    };
+                    let (min, max) = (bound(&arguments[2]), bound(&arguments[3]));
+                    let members: Vec<_> = store
+                        .sorted
+                        .get(&slot)
+                        .into_iter()
+                        .flatten()
+                        .filter(|(_, score)| (min..=max).contains(score))
+                        .collect();
+                    members.iter().fold(
+                        format!("*{}\r\n", members.len() * 2),
+                        |out, (member, score)| out + &bulk(member) + &bulk(&score.to_string()),
+                    )
                 }
                 "SADD" => {
                     let added = store
@@ -504,6 +688,54 @@ mod redis_database_tests {
         assert_eq!(database.delete("a"), Ok(false));
         assert_eq!(fake.connections(), 1);
         assert!(format!("{database:?}").contains("connected: true"));
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "opens sockets, which Miri does not support")]
+    fn hashes_sorted_sets_and_keys_are_stored_in_the_selected_database() {
+        let fake = FakeRedis::start("");
+        let database = database_of(settings(&fake.address(), 1, ""));
+
+        assert_eq!(database.hash_get("h", "a"), Ok(None));
+        assert_eq!(database.hash_set("h", "a", "1"), Ok(true));
+        assert_eq!(database.hash_set("h", "a", "2"), Ok(false));
+        assert_eq!(database.hash_set("h", "b", "3"), Ok(true));
+        assert_eq!(database.hash_get("h", "a"), Ok(Some("2".to_owned())));
+        assert_eq!(
+            database.hash_all("h"),
+            Ok(vec![
+                ("a".to_owned(), "2".to_owned()),
+                ("b".to_owned(), "3".to_owned())
+            ])
+        );
+        assert_eq!(database.hash_delete("h", "a"), Ok(true));
+        assert_eq!(database.hash_delete("h", "a"), Ok(false));
+
+        assert_eq!(database.sorted_add("z", "late", 30.5), Ok(true));
+        assert_eq!(database.sorted_add("z", "early", 10.0), Ok(true));
+        assert_eq!(database.sorted_add("z", "early", 12.0), Ok(false));
+        assert_eq!(database.sorted_len("z"), Ok(2));
+        assert_eq!(
+            database.sorted_range_by_score("z", f64::NEG_INFINITY, f64::INFINITY),
+            Ok(vec![("early".to_owned(), 12.0), ("late".to_owned(), 30.5)])
+        );
+        assert_eq!(
+            database.sorted_range_by_score("z", 20.0, f64::INFINITY),
+            Ok(vec![("late".to_owned(), 30.5)])
+        );
+        assert_eq!(database.sorted_remove("z", "early"), Ok(true));
+        assert_eq!(database.sorted_remove("z", "early"), Ok(false));
+
+        assert_eq!(database.set("t", "x"), Ok(()));
+        assert_eq!(database.exists("t"), Ok(true));
+        assert_eq!(database.exists("h"), Ok(true));
+        assert_eq!(database.exists("none"), Ok(false));
+        assert_eq!(
+            database.keys("?"),
+            Ok(vec!["h".to_owned(), "t".to_owned(), "z".to_owned()])
+        );
+        assert_eq!(database.keys("t*"), Ok(vec!["t".to_owned()]));
+        assert_eq!(database.keys("none*"), Ok(vec![]));
     }
 
     #[test]

@@ -13,7 +13,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
 };
-use crate::database::{Keyspace, Sets, Strings};
+use crate::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
 use crate::host::{Host, HostError};
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState};
 
@@ -42,6 +42,8 @@ struct State {
     permissions: BTreeMap<ClientId, i32>,
     texts: BTreeMap<String, String>,
     sets: BTreeMap<String, BTreeSet<String>>,
+    hashes: BTreeMap<String, BTreeMap<String, String>>,
+    sorted: BTreeMap<String, Vec<(String, f64)>>,
     database_down: bool,
     commands: Vec<Registered>,
     next_command_id: u64,
@@ -122,6 +124,28 @@ impl MemoryHost {
         self
     }
 
+    /// Puts a field with a text into the hash at a key of the database.
+    #[must_use]
+    pub fn with_field(self, key: &str, field: &str, value: &str) -> Self {
+        self.state()
+            .hashes
+            .entry(key.to_owned())
+            .or_default()
+            .insert(field.to_owned(), value.to_owned());
+        self
+    }
+
+    /// Puts a member with a score into the sorted set at a key of the database.
+    #[must_use]
+    pub fn with_scored(self, key: &str, member: &str, score: f64) -> Self {
+        put_scored(
+            self.state().sorted.entry(key.to_owned()).or_default(),
+            member,
+            score,
+        );
+        self
+    }
+
     /// Makes the database refuse every call, as one that is not reachable.
     #[must_use]
     pub fn with_database_down(self) -> Self {
@@ -133,6 +157,27 @@ impl MemoryHost {
     #[must_use]
     pub fn text(&self, key: &str) -> Option<String> {
         self.state().texts.get(key).cloned()
+    }
+
+    /// The text of a field of the hash at a key of the database, as the plugin left it.
+    #[must_use]
+    pub fn field(&self, key: &str, field: &str) -> Option<String> {
+        self.state()
+            .hashes
+            .get(key)
+            .and_then(|fields| fields.get(field))
+            .cloned()
+    }
+
+    /// The score of a member of the sorted set at a key of the database, as the plugin left it.
+    #[must_use]
+    pub fn score(&self, key: &str, member: &str) -> Option<f64> {
+        self.state().sorted.get(key).and_then(|members| {
+            members
+                .iter()
+                .find(|(name, _)| name == member)
+                .map(|(_, score)| *score)
+        })
     }
 
     /// Tells how the player in the slot is doing.
@@ -289,14 +334,32 @@ fn matches(spec: &CommandSpec, typed: &str, prefix: Option<&str>, channel: Chann
 impl Keyspace for MemoryHost {
     fn exists(&self, key: &str) -> Result<bool, HostError> {
         let state = self.database()?;
-        Ok(state.texts.contains_key(key) || state.sets.contains_key(key))
+        Ok(state.texts.contains_key(key)
+            || state.sets.contains_key(key)
+            || state.hashes.contains_key(key)
+            || state.sorted.contains_key(key))
     }
 
     fn del(&self, key: &str) -> Result<bool, HostError> {
         let mut state = self.database()?;
         let text = state.texts.remove(key).is_some();
         let set = state.sets.remove(key).is_some();
-        Ok(text || set)
+        let hash = state.hashes.remove(key).is_some();
+        let sorted = state.sorted.remove(key).is_some();
+        Ok(text || set || hash || sorted)
+    }
+
+    fn keys(&self, pattern: &str) -> Result<Vec<String>, HostError> {
+        let state = self.database()?;
+        Ok(state
+            .texts
+            .keys()
+            .chain(state.sets.keys())
+            .chain(state.hashes.keys())
+            .chain(state.sorted.keys())
+            .filter(|key| glob_matches(pattern, key))
+            .cloned()
+            .collect())
     }
 }
 
@@ -340,6 +403,131 @@ impl Sets for MemoryHost {
             .map(|set| set.iter().cloned().collect())
             .unwrap_or_default())
     }
+}
+
+impl Hashes for MemoryHost {
+    fn hget(&self, key: &str, field: &str) -> Result<Option<String>, HostError> {
+        Ok(self
+            .database()?
+            .hashes
+            .get(key)
+            .and_then(|fields| fields.get(field))
+            .cloned())
+    }
+
+    fn hset(&self, key: &str, field: &str, value: &str) -> Result<bool, HostError> {
+        Ok(self
+            .database()?
+            .hashes
+            .entry(key.to_owned())
+            .or_default()
+            .insert(field.to_owned(), value.to_owned())
+            .is_none())
+    }
+
+    fn hdel(&self, key: &str, field: &str) -> Result<bool, HostError> {
+        let mut state = self.database()?;
+        let Some(fields) = state.hashes.get_mut(key) else {
+            return Ok(false);
+        };
+        let removed = fields.remove(field).is_some();
+        if fields.is_empty() {
+            state.hashes.remove(key);
+        }
+        Ok(removed)
+    }
+
+    fn hgetall(&self, key: &str) -> Result<Vec<(String, String)>, HostError> {
+        Ok(self
+            .database()?
+            .hashes
+            .get(key)
+            .map(|fields| {
+                fields
+                    .iter()
+                    .map(|(field, value)| (field.clone(), value.clone()))
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+}
+
+impl SortedSets for MemoryHost {
+    fn zadd(&self, key: &str, member: &str, score: f64) -> Result<bool, HostError> {
+        Ok(put_scored(
+            self.database()?.sorted.entry(key.to_owned()).or_default(),
+            member,
+            score,
+        ))
+    }
+
+    fn zrem(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        let mut state = self.database()?;
+        let Some(members) = state.sorted.get_mut(key) else {
+            return Ok(false);
+        };
+        let before = members.len();
+        members.retain(|(name, _)| name != member);
+        let removed = members.len() < before;
+        if members.is_empty() {
+            state.sorted.remove(key);
+        }
+        Ok(removed)
+    }
+
+    fn zrange_by_score(
+        &self,
+        key: &str,
+        min: f64,
+        max: f64,
+    ) -> Result<Vec<(String, f64)>, HostError> {
+        Ok(self
+            .database()?
+            .sorted
+            .get(key)
+            .into_iter()
+            .flatten()
+            .filter(|(_, score)| (min..=max).contains(score))
+            .cloned()
+            .collect())
+    }
+
+    fn zcard(&self, key: &str) -> Result<usize, HostError> {
+        Ok(self.database()?.sorted.get(key).map_or(0, Vec::len))
+    }
+}
+
+/// Puts the member at the score, keeping the members in the order of their scores and, for the same
+/// score, of their names; `true` if the member is new.
+fn put_scored(members: &mut Vec<(String, f64)>, member: &str, score: f64) -> bool {
+    let known = members.len();
+    members.retain(|(name, _)| name != member);
+    let is_new = members.len() == known;
+    members.push((member.to_owned(), score));
+    members.sort_by(|(name, first), (other, second)| {
+        first.total_cmp(second).then_with(|| name.cmp(other))
+    });
+    is_new
+}
+
+/// Whether the text matches the pattern, where `*` stands for any text and `?` for any character.
+fn glob_matches(pattern: &str, text: &str) -> bool {
+    fn matches(pattern: &[char], text: &[char]) -> bool {
+        match pattern.split_first() {
+            None => text.is_empty(),
+            Some((&'*', rest)) => (0..=text.len()).any(|skipped| matches(rest, &text[skipped..])),
+            Some((&'?', rest)) => text
+                .split_first()
+                .is_some_and(|(_, tail)| matches(rest, tail)),
+            Some((expected, rest)) => text
+                .split_first()
+                .is_some_and(|(found, tail)| found == expected && matches(rest, tail)),
+        }
+    }
+    matches(
+        &pattern.chars().collect::<Vec<_>>(),
+        &text.chars().collect::<Vec<_>>(),
+    )
 }
 
 impl Host for MemoryHost {
@@ -539,7 +727,7 @@ mod memory_host_tests {
         Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
         CommandSpec, Priority,
     };
-    use crate::database::{Keyspace, Sets, Strings};
+    use crate::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
     use crate::host::{Host, HostError};
     use crate::types::{
         ClientId, GameInfo, GameState, PlayerChange, PlayerInfo, PlayerState, Team,
@@ -645,6 +833,92 @@ mod memory_host_tests {
     }
 
     #[test]
+    fn the_database_of_the_host_keeps_hashes() {
+        let host = MemoryHost::default().with_field("h", "a", "1");
+
+        assert_eq!(host.hget("h", "a"), Ok(Some("1".to_owned())));
+        assert_eq!(host.hget("h", "none"), Ok(None));
+        assert_eq!(host.hset("h", "a", "2"), Ok(false));
+        assert_eq!(host.hset("h", "b", "3"), Ok(true));
+        assert_eq!(host.field("h", "a"), Some("2".to_owned()));
+        assert_eq!(
+            host.hgetall("h"),
+            Ok(vec![
+                ("a".to_owned(), "2".to_owned()),
+                ("b".to_owned(), "3".to_owned())
+            ])
+        );
+        assert_eq!(host.hgetall("none"), Ok(vec![]));
+        assert_eq!(host.hdel("h", "a"), Ok(true));
+        assert_eq!(host.hdel("h", "a"), Ok(false));
+        assert_eq!(host.hdel("none", "a"), Ok(false));
+        assert_eq!(host.exists("h"), Ok(true));
+        assert_eq!(host.hdel("h", "b"), Ok(true));
+        assert_eq!(host.exists("h"), Ok(false));
+    }
+
+    #[test]
+    fn the_database_of_the_host_keeps_sorted_sets() {
+        let host = MemoryHost::default().with_scored("z", "late", 30.0);
+
+        assert_eq!(host.zadd("z", "early", 10.0), Ok(true));
+        assert_eq!(host.zadd("z", "mid", 20.0), Ok(true));
+        assert_eq!(host.zadd("z", "mid", 25.0), Ok(false));
+        assert_eq!(host.score("z", "mid"), Some(25.0));
+        assert_eq!(host.zcard("z"), Ok(3));
+        assert_eq!(host.zcard("none"), Ok(0));
+        assert_eq!(
+            host.zrange_by_score("z", 20.0, f64::INFINITY),
+            Ok(vec![("mid".to_owned(), 25.0), ("late".to_owned(), 30.0)])
+        );
+        assert_eq!(
+            host.zrange_by_score("z", f64::NEG_INFINITY, 10.0),
+            Ok(vec![("early".to_owned(), 10.0)])
+        );
+        assert_eq!(host.zrange_by_score("none", 0.0, 1.0), Ok(vec![]));
+        assert_eq!(host.zrem("z", "mid"), Ok(true));
+        assert_eq!(host.zrem("z", "mid"), Ok(false));
+        assert_eq!(host.zrem("none", "mid"), Ok(false));
+        assert_eq!(host.zrem("z", "early"), Ok(true));
+        assert_eq!(host.zrem("z", "late"), Ok(true));
+        assert_eq!(host.exists("z"), Ok(false));
+    }
+
+    #[rstest]
+    #[case("minqlx:*", &["minqlx:a", "minqlx:b:c", "minqlx:h", "minqlx:s", "minqlx:z"])]
+    #[case("minqlx:?", &["minqlx:a", "minqlx:h", "minqlx:s", "minqlx:z"])]
+    #[case("*:c", &["minqlx:b:c"])]
+    #[case("minqlx:a", &["minqlx:a"])]
+    #[case("other:*", &[])]
+    fn keys_of_every_type_are_found_by_a_pattern(#[case] pattern: &str, #[case] expected: &[&str]) {
+        let host = MemoryHost::default()
+            .with_text("minqlx:a", "1")
+            .with_text("minqlx:b:c", "2")
+            .with_member("minqlx:s", "x")
+            .with_field("minqlx:h", "f", "v")
+            .with_scored("minqlx:z", "m", 1.0);
+
+        let mut keys = host.keys(pattern).unwrap_or_default();
+        keys.sort();
+
+        assert_eq!(keys, expected);
+    }
+
+    #[test]
+    fn a_key_of_any_type_exists_and_is_removed() {
+        let host = MemoryHost::default()
+            .with_field("h", "f", "v")
+            .with_scored("z", "m", 1.0);
+
+        assert_eq!(host.exists("h"), Ok(true));
+        assert_eq!(host.exists("z"), Ok(true));
+        assert_eq!(host.del("h"), Ok(true));
+        assert_eq!(host.del("z"), Ok(true));
+        assert_eq!(host.exists("h"), Ok(false));
+        assert_eq!(host.exists("z"), Ok(false));
+    }
+
+    #[test]
     fn a_database_that_is_down_refuses_every_call() {
         let host = MemoryHost::default().with_database_down();
 
@@ -654,6 +928,19 @@ mod memory_host_tests {
         assert_eq!(host.sadd("s", "x"), Err(HostError::Database));
         assert_eq!(host.srem("s", "x"), Err(HostError::Database));
         assert_eq!(host.smembers("s"), Err(HostError::Database));
+        assert_eq!(host.exists("a"), Err(HostError::Database));
+        assert_eq!(host.keys("*"), Err(HostError::Database));
+        assert_eq!(host.hget("h", "f"), Err(HostError::Database));
+        assert_eq!(host.hset("h", "f", "v"), Err(HostError::Database));
+        assert_eq!(host.hdel("h", "f"), Err(HostError::Database));
+        assert_eq!(host.hgetall("h"), Err(HostError::Database));
+        assert_eq!(host.zadd("z", "m", 1.0), Err(HostError::Database));
+        assert_eq!(host.zrem("z", "m"), Err(HostError::Database));
+        assert_eq!(
+            host.zrange_by_score("z", 0.0, 1.0),
+            Err(HostError::Database)
+        );
+        assert_eq!(host.zcard("z"), Err(HostError::Database));
     }
 
     #[test]

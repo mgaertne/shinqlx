@@ -66,6 +66,15 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         db_sadd,
         db_srem,
         db_smembers,
+        db_keys,
+        db_hget,
+        db_hset,
+        db_hdel,
+        db_hgetall,
+        db_zadd,
+        db_zrem,
+        db_zrange_by_score,
+        db_zcard,
         tell,
         center_print,
         send_server_command,
@@ -172,6 +181,129 @@ extern "C" fn db_smembers(context: *const c_void, key: Text, out: TextSink) -> i
         match slot.host.smembers(unsafe { key.as_str() }) {
             Ok(members) => {
                 members.iter().for_each(|member| out.push(member));
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_keys(context: *const c_void, pattern: Text, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the pattern is valid for this call.
+        match slot.host.keys(unsafe { pattern.as_str() }) {
+            Ok(keys) => {
+                keys.iter().for_each(|key| out.push(key));
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_hget(context: *const c_void, key: Text, field: Text, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        let (key, field) = unsafe { (key.as_str(), field.as_str()) };
+        match slot.host.hget(key, field) {
+            Ok(Some(value)) => {
+                out.push(&value);
+                0
+            }
+            Ok(None) => NONE,
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_hset(context: *const c_void, key: Text, field: Text, value: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        database_answer(slot.host.hset(
+            unsafe { key.as_str() },
+            unsafe { field.as_str() },
+            unsafe { value.as_str() },
+        ))
+    })
+}
+
+extern "C" fn db_hdel(context: *const c_void, key: Text, field: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        database_answer(
+            slot.host
+                .hdel(unsafe { key.as_str() }, unsafe { field.as_str() }),
+        )
+    })
+}
+
+extern "C" fn db_hgetall(context: *const c_void, key: Text, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        match slot.host.hgetall(unsafe { key.as_str() }) {
+            Ok(fields) => {
+                fields.iter().for_each(|(field, value)| {
+                    out.push(field);
+                    out.push(value);
+                });
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_zadd(context: *const c_void, key: Text, member: Text, score: f64) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        database_answer(
+            slot.host
+                .zadd(unsafe { key.as_str() }, unsafe { member.as_str() }, score),
+        )
+    })
+}
+
+extern "C" fn db_zrem(context: *const c_void, key: Text, member: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        database_answer(
+            slot.host
+                .zrem(unsafe { key.as_str() }, unsafe { member.as_str() }),
+        )
+    })
+}
+
+extern "C" fn db_zrange_by_score(
+    context: *const c_void,
+    key: Text,
+    min: f64,
+    max: f64,
+    out: TextSink,
+) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        match slot.host.zrange_by_score(unsafe { key.as_str() }, min, max) {
+            Ok(members) => {
+                members.iter().for_each(|(member, score)| {
+                    out.push(member);
+                    out.push(&score.to_string());
+                });
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_zcard(context: *const c_void, key: Text, count: *mut u64) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        match slot.host.zcard(unsafe { key.as_str() }) {
+            Ok(members) => {
+                // SAFETY: `count` is a place for a number, or null.
+                if let Some(count) = unsafe { count.as_mut() } {
+                    *count = u64::try_from(members).unwrap_or(u64::MAX);
+                }
                 0
             }
             Err(error) => about_database(error),
@@ -1181,7 +1313,7 @@ mod bridge_tests {
     use crate::command::{
         Channel, CommandContext, CommandError, CommandId, CommandOutcome, CommandSpec, Priority,
     };
-    use crate::database::{Keyspace, Sets, Strings};
+    use crate::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
     use crate::host::{Host, HostError};
     use crate::plugin::{
         ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
@@ -1680,6 +1812,10 @@ mod bridge_tests {
         fn del(&self, _key: &str) -> Result<bool, HostError> {
             Err(HostError::Database)
         }
+
+        fn keys(&self, _pattern: &str) -> Result<Vec<String>, HostError> {
+            Err(HostError::Database)
+        }
     }
 
     impl Strings for Down {
@@ -1702,6 +1838,47 @@ mod bridge_tests {
         }
 
         fn smembers(&self, _key: &str) -> Result<Vec<String>, HostError> {
+            Err(HostError::Database)
+        }
+    }
+
+    impl Hashes for Down {
+        fn hget(&self, _key: &str, _field: &str) -> Result<Option<String>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn hset(&self, _key: &str, _field: &str, _value: &str) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn hdel(&self, _key: &str, _field: &str) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn hgetall(&self, _key: &str) -> Result<Vec<(String, String)>, HostError> {
+            Err(HostError::Database)
+        }
+    }
+
+    impl SortedSets for Down {
+        fn zadd(&self, _key: &str, _member: &str, _score: f64) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn zrem(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn zrange_by_score(
+            &self,
+            _key: &str,
+            _min: f64,
+            _max: f64,
+        ) -> Result<Vec<(String, f64)>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn zcard(&self, _key: &str) -> Result<usize, HostError> {
             Err(HostError::Database)
         }
     }
@@ -1761,6 +1938,8 @@ mod bridge_tests {
     impl Keyspace for NoDatabase {}
     impl Strings for NoDatabase {}
     impl Sets for NoDatabase {}
+    impl Hashes for NoDatabase {}
+    impl SortedSets for NoDatabase {}
 
     impl Host for NoDatabase {
         fn cvar(&self, _name: &str) -> Result<Option<String>, HostError> {
@@ -1891,6 +2070,50 @@ mod bridge_tests {
     }
 
     #[test]
+    fn a_plugin_uses_hashes_sorted_sets_and_keys_through_the_table() {
+        let server = Arc::new(
+            MemoryHost::default()
+                .with_field("h", "a", "1")
+                .with_scored("z", "late", 30.0),
+        );
+        let table: &'static HostTable = host_table(server.clone(), log);
+        let remote = RemoteHost::new(table);
+
+        assert_eq!(remote.hget("h", "a"), Ok(Some("1".to_owned())));
+        assert_eq!(remote.hget("h", "none"), Ok(None));
+        assert_eq!(remote.hset("h", "b", "2"), Ok(true));
+        assert_eq!(remote.hset("h", "b", "3"), Ok(false));
+        assert_eq!(
+            remote.hgetall("h"),
+            Ok(vec![
+                ("a".to_owned(), "1".to_owned()),
+                ("b".to_owned(), "3".to_owned())
+            ])
+        );
+        assert_eq!(remote.hdel("h", "a"), Ok(true));
+        assert_eq!(remote.hdel("h", "a"), Ok(false));
+
+        assert_eq!(remote.zadd("z", "early", 10.5), Ok(true));
+        assert_eq!(remote.zadd("z", "early", 11.5), Ok(false));
+        assert_eq!(remote.zcard("z"), Ok(2));
+        assert_eq!(
+            remote.zrange_by_score("z", f64::NEG_INFINITY, f64::INFINITY),
+            Ok(vec![("early".to_owned(), 11.5), ("late".to_owned(), 30.0)])
+        );
+        assert_eq!(remote.zrem("z", "late"), Ok(true));
+        assert_eq!(remote.zrem("z", "late"), Ok(false));
+
+        assert_eq!(remote.exists("h"), Ok(true));
+        assert_eq!(remote.exists("none"), Ok(false));
+        let mut keys = remote.keys("?").unwrap_or_default();
+        keys.sort();
+        assert_eq!(keys, ["h", "z"]);
+
+        assert_eq!(server.field("h", "b"), Some("3".to_owned()));
+        assert_eq!(server.score("z", "early"), Some(11.5));
+    }
+
+    #[test]
     fn a_host_without_a_database_answers_unavailable_through_the_table() {
         let table: &'static HostTable = host_table(Arc::new(NoDatabase), log);
         let remote = RemoteHost::new(table);
@@ -1898,6 +2121,10 @@ mod bridge_tests {
         assert_eq!(remote.get("a"), Err(HostError::EngineUnavailable));
         assert_eq!(remote.smembers("a"), Err(HostError::EngineUnavailable));
         assert_eq!(remote.set("a", "1"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.exists("a"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.keys("*"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.hgetall("a"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.zcard("a"), Err(HostError::EngineUnavailable));
     }
 
     #[test]
@@ -1958,6 +2185,19 @@ mod bridge_tests {
         assert_eq!(remote.sadd("k", "m"), Err(HostError::Database));
         assert_eq!(remote.srem("k", "m"), Err(HostError::Database));
         assert_eq!(remote.smembers("k"), Err(HostError::Database));
+        assert_eq!(remote.exists("k"), Err(HostError::Database));
+        assert_eq!(remote.keys("*"), Err(HostError::Database));
+        assert_eq!(remote.hget("k", "f"), Err(HostError::Database));
+        assert_eq!(remote.hset("k", "f", "v"), Err(HostError::Database));
+        assert_eq!(remote.hdel("k", "f"), Err(HostError::Database));
+        assert_eq!(remote.hgetall("k"), Err(HostError::Database));
+        assert_eq!(remote.zadd("k", "m", 1.0), Err(HostError::Database));
+        assert_eq!(remote.zrem("k", "m"), Err(HostError::Database));
+        assert_eq!(
+            remote.zrange_by_score("k", 0.0, 1.0),
+            Err(HostError::Database)
+        );
+        assert_eq!(remote.zcard("k"), Err(HostError::Database));
         assert_eq!(remote.player(ClientId::new(1)), None);
         assert_eq!(remote.players(), []);
         assert_eq!(

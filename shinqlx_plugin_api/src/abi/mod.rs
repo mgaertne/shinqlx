@@ -465,6 +465,33 @@ pub struct HostTable {
     /// Reads the members of a set of the database, one text each, into the sink: `0` or
     /// [`DATABASE`].
     pub db_smembers: extern "C" fn(*const c_void, Text, TextSink) -> i32,
+    /// Reads the keys of the database that match a glob pattern, one text each, into the sink: `0` or
+    /// [`DATABASE`].
+    pub db_keys: extern "C" fn(*const c_void, Text, TextSink) -> i32,
+    /// Reads the text of a field of a hash of the database into the sink: `0`, or [`NONE`] if there
+    /// is none and [`DATABASE`] if the database does not answer.
+    pub db_hget: extern "C" fn(*const c_void, Text, Text, TextSink) -> i32,
+    /// Stores a text in a field of a hash of the database: `0`, [`NONE`] if the field existed
+    /// already, or [`DATABASE`].
+    pub db_hset: extern "C" fn(*const c_void, Text, Text, Text) -> i32,
+    /// Removes a field from a hash of the database: `0`, [`NONE`] if there was none, or [`DATABASE`].
+    pub db_hdel: extern "C" fn(*const c_void, Text, Text) -> i32,
+    /// Reads the fields of a hash of the database into the sink, a field and its text after the
+    /// other: `0` or [`DATABASE`].
+    pub db_hgetall: extern "C" fn(*const c_void, Text, TextSink) -> i32,
+    /// Adds a member with a score to a sorted set of the database: `0`, [`NONE`] if it was a member
+    /// already, or [`DATABASE`].
+    pub db_zadd: extern "C" fn(*const c_void, Text, Text, f64) -> i32,
+    /// Removes a member from a sorted set of the database: `0`, [`NONE`] if it was none, or
+    /// [`DATABASE`].
+    pub db_zrem: extern "C" fn(*const c_void, Text, Text) -> i32,
+    /// Reads the members of a sorted set with a score from the first to the second number, both
+    /// included, into the sink, a member and its score as a text after the other: `0` or
+    /// [`DATABASE`].
+    pub db_zrange_by_score: extern "C" fn(*const c_void, Text, f64, f64, TextSink) -> i32,
+    /// Reads the number of members of a sorted set into the number behind the pointer: `0` or
+    /// [`DATABASE`].
+    pub db_zcard: extern "C" fn(*const c_void, Text, *mut u64) -> i32,
     /// Shows a message to one client in the console and the chat: [`NONE`] if there is no player in
     /// the slot.
     pub tell: extern "C" fn(*const c_void, i32, Text) -> i32,

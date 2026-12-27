@@ -31,6 +31,17 @@ pub trait Keyspace {
     fn del(&self, _key: &str) -> Result<bool, HostError> {
         Err(HostError::EngineUnavailable)
     }
+
+    /// The keys that match the glob pattern (`*`, `?` and `[...]` as in Redis), in no particular
+    /// order. The host walks the keys in steps, so a big database does not stop the game, but a
+    /// pattern that starts with `*` still looks at every key.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn keys(&self, _pattern: &str) -> Result<Vec<String>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
 }
 
 /// Keys that hold a text.
@@ -84,16 +95,102 @@ pub trait Sets: Keyspace {
     }
 }
 
-/// Everything the database can do, for what wants all of it.
-pub trait Database: Keyspace + Strings + Sets {}
+/// Keys that hold a hash, fields with a text each.
+pub trait Hashes: Keyspace {
+    /// The text of the field in the hash at the key, `None` if there is none.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn hget(&self, _key: &str, _field: &str) -> Result<Option<String>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
 
-impl<T: Keyspace + Strings + Sets + ?Sized> Database for T {}
+    /// Stores the text in the field of the hash at the key, `true` if the field is new.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn hset(&self, _key: &str, _field: &str, _value: &str) -> Result<bool, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Removes the field from the hash at the key, `false` if there was none.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn hdel(&self, _key: &str, _field: &str) -> Result<bool, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// All the fields of the hash at the key with their texts, in no particular order; none if the
+    /// key does not exist.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn hgetall(&self, _key: &str) -> Result<Vec<(String, String)>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+}
+
+/// Keys that hold a sorted set: members that are ordered by a score.
+pub trait SortedSets: Keyspace {
+    /// Adds the member with the score to the sorted set at the key, or moves it to the score if it
+    /// is a member already; `true` if the member is new.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn zadd(&self, _key: &str, _member: &str, _score: f64) -> Result<bool, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Removes the member from the sorted set at the key, `false` if it was not a member.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn zrem(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// The members with a score from `min` to `max`, both included, and their scores, the lowest
+    /// score first; `f64::NEG_INFINITY` and `f64::INFINITY` leave a side open.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn zrange_by_score(
+        &self,
+        _key: &str,
+        _min: f64,
+        _max: f64,
+    ) -> Result<Vec<(String, f64)>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// How many members the sorted set at the key has, none if the key does not exist.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn zcard(&self, _key: &str) -> Result<usize, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+}
+
+/// Everything the database can do, for what wants all of it.
+pub trait Database: Keyspace + Strings + Sets + Hashes + SortedSets {}
+
+impl<T: Keyspace + Strings + Sets + Hashes + SortedSets + ?Sized> Database for T {}
 
 #[cfg(test)]
 mod database_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Database, Keyspace, Sets, Strings};
+    use super::{Database, Hashes, Keyspace, Sets, SortedSets, Strings};
     use crate::HostError;
 
     struct Nothing;
@@ -101,6 +198,8 @@ mod database_tests {
     impl Keyspace for Nothing {}
     impl Strings for Nothing {}
     impl Sets for Nothing {}
+    impl Hashes for Nothing {}
+    impl SortedSets for Nothing {}
 
     fn through(database: &dyn Database) -> Result<Option<String>, HostError> {
         database.get("key")
@@ -115,6 +214,24 @@ mod database_tests {
         assert_eq!(Nothing.sadd("key", "x"), Err(HostError::EngineUnavailable));
         assert_eq!(Nothing.srem("key", "x"), Err(HostError::EngineUnavailable));
         assert_eq!(Nothing.smembers("key"), Err(HostError::EngineUnavailable));
+        assert_eq!(Nothing.keys("*"), Err(HostError::EngineUnavailable));
+        assert_eq!(Nothing.hget("key", "f"), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Nothing.hset("key", "f", "x"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(Nothing.hdel("key", "f"), Err(HostError::EngineUnavailable));
+        assert_eq!(Nothing.hgetall("key"), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Nothing.zadd("key", "m", 1.0),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(Nothing.zrem("key", "m"), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Nothing.zrange_by_score("key", 0.0, 1.0),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(Nothing.zcard("key"), Err(HostError::EngineUnavailable));
     }
 
     #[test]

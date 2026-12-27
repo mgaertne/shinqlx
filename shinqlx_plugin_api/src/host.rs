@@ -222,7 +222,7 @@ mod host_tests {
 
     use super::{Host, HostError};
     use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
-    use crate::database::{Keyspace, Sets, Strings};
+    use crate::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
     use crate::types::{ClientId, PlayerChange, PlayerInfo};
 
     struct Blind;
@@ -230,6 +230,8 @@ mod host_tests {
     impl Keyspace for Blind {}
     impl Strings for Blind {}
     impl Sets for Blind {}
+    impl Hashes for Blind {}
+    impl SortedSets for Blind {}
 
     impl Host for Blind {
         fn cvar(&self, _name: &str) -> Result<Option<String>, HostError> {

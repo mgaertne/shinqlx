@@ -20,7 +20,7 @@ use super::{
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec,
 };
-use crate::database::{Keyspace, Sets, Strings};
+use crate::database::{Hashes, Keyspace, Sets, SortedSets, Strings};
 use crate::events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
     CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
@@ -95,6 +95,18 @@ impl Keyspace for RemoteHost {
     fn del(&self, key: &str) -> Result<bool, HostError> {
         database_answer((self.table.db_delete)(self.table.context, Text::new(key)))
     }
+
+    fn keys(&self, pattern: &str) -> Result<Vec<String>, HostError> {
+        let mut keys = Vec::new();
+        match (self.table.db_keys)(
+            self.table.context,
+            Text::new(pattern),
+            TextSink::collecting_in(&mut keys),
+        ) {
+            0 => Ok(keys),
+            code => Err(about_database(code)),
+        }
+    }
 }
 
 impl Strings for RemoteHost {
@@ -145,6 +157,113 @@ impl Sets for RemoteHost {
             TextSink::collecting_in(&mut members),
         ) {
             0 => Ok(members),
+            code => Err(about_database(code)),
+        }
+    }
+}
+
+impl Hashes for RemoteHost {
+    fn hget(&self, key: &str, field: &str) -> Result<Option<String>, HostError> {
+        let mut value = String::new();
+        let code = (self.table.db_hget)(
+            self.table.context,
+            Text::new(key),
+            Text::new(field),
+            TextSink::appending_to(&mut value),
+        );
+        match code {
+            0 => Ok(Some(value)),
+            NONE => Ok(None),
+            _ => Err(about_database(code)),
+        }
+    }
+
+    fn hset(&self, key: &str, field: &str, value: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_hset)(
+            self.table.context,
+            Text::new(key),
+            Text::new(field),
+            Text::new(value),
+        ))
+    }
+
+    fn hdel(&self, key: &str, field: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_hdel)(
+            self.table.context,
+            Text::new(key),
+            Text::new(field),
+        ))
+    }
+
+    fn hgetall(&self, key: &str) -> Result<Vec<(String, String)>, HostError> {
+        let mut texts = Vec::new();
+        match (self.table.db_hgetall)(
+            self.table.context,
+            Text::new(key),
+            TextSink::collecting_in(&mut texts),
+        ) {
+            0 => Ok(texts
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[field, value]| (field.clone(), value.clone()))
+                .collect()),
+            code => Err(about_database(code)),
+        }
+    }
+}
+
+impl SortedSets for RemoteHost {
+    fn zadd(&self, key: &str, member: &str, score: f64) -> Result<bool, HostError> {
+        database_answer((self.table.db_zadd)(
+            self.table.context,
+            Text::new(key),
+            Text::new(member),
+            score,
+        ))
+    }
+
+    fn zrem(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_zrem)(
+            self.table.context,
+            Text::new(key),
+            Text::new(member),
+        ))
+    }
+
+    fn zrange_by_score(
+        &self,
+        key: &str,
+        min: f64,
+        max: f64,
+    ) -> Result<Vec<(String, f64)>, HostError> {
+        let mut texts = Vec::new();
+        match (self.table.db_zrange_by_score)(
+            self.table.context,
+            Text::new(key),
+            min,
+            max,
+            TextSink::collecting_in(&mut texts),
+        ) {
+            0 => texts
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[member, score]| {
+                    score
+                        .parse()
+                        .map(|score| (member.clone(), score))
+                        .map_err(|_| HostError::Database)
+                })
+                .collect(),
+            code => Err(about_database(code)),
+        }
+    }
+
+    fn zcard(&self, key: &str) -> Result<usize, HostError> {
+        let mut count = 0_u64;
+        match (self.table.db_zcard)(self.table.context, Text::new(key), &raw mut count) {
+            0 => Ok(usize::try_from(count).unwrap_or(usize::MAX)),
             code => Err(about_database(code)),
         }
     }

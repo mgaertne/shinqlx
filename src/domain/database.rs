@@ -34,6 +34,39 @@ pub(crate) trait Database: Send + Sync {
 
     /// The members of the set at the key, in no particular order; none if the key does not exist.
     fn set_members(&self, key: &str) -> Result<Vec<String>, DatabaseError>;
+
+    /// The keys that match the glob pattern, in no particular order.
+    fn keys(&self, pattern: &str) -> Result<Vec<String>, DatabaseError>;
+
+    /// The text of the field in the hash at the key, `None` if there is none.
+    fn hash_get(&self, key: &str, field: &str) -> Result<Option<String>, DatabaseError>;
+
+    /// Stores the text in the field of the hash at the key, `true` if the field is new.
+    fn hash_set(&self, key: &str, field: &str, value: &str) -> Result<bool, DatabaseError>;
+
+    /// Removes the field from the hash at the key, `false` if there was none.
+    fn hash_delete(&self, key: &str, field: &str) -> Result<bool, DatabaseError>;
+
+    /// All the fields of the hash at the key with their texts; none if the key does not exist.
+    fn hash_all(&self, key: &str) -> Result<Vec<(String, String)>, DatabaseError>;
+
+    /// Adds the member with the score to the sorted set at the key or moves it, `true` if the
+    /// member is new.
+    fn sorted_add(&self, key: &str, member: &str, score: f64) -> Result<bool, DatabaseError>;
+
+    /// Removes the member from the sorted set at the key, `false` if it was not a member.
+    fn sorted_remove(&self, key: &str, member: &str) -> Result<bool, DatabaseError>;
+
+    /// The members with a score from `min` to `max`, both included, the lowest score first.
+    fn sorted_range_by_score(
+        &self,
+        key: &str,
+        min: f64,
+        max: f64,
+    ) -> Result<Vec<(String, f64)>, DatabaseError>;
+
+    /// How many members the sorted set at the key has.
+    fn sorted_len(&self, key: &str) -> Result<usize, DatabaseError>;
 }
 
 #[cfg(test)]
@@ -49,6 +82,8 @@ pub(crate) mod memory {
     struct State {
         texts: BTreeMap<String, String>,
         sets: BTreeMap<String, BTreeSet<String>>,
+        hashes: BTreeMap<String, BTreeMap<String, String>>,
+        sorted: BTreeMap<String, Vec<(String, f64)>>,
         down: bool,
     }
 
@@ -86,6 +121,27 @@ pub(crate) mod memory {
             self
         }
 
+        /// Puts the field into the hash at the key.
+        pub(crate) fn with_field(self, key: &str, field: &str, value: &str) -> Self {
+            self.state
+                .lock()
+                .hashes
+                .entry(key.to_owned())
+                .or_default()
+                .insert(field.to_owned(), value.to_owned());
+            self
+        }
+
+        /// Puts the member with the score into the sorted set at the key.
+        pub(crate) fn with_scored(self, key: &str, member: &str, score: f64) -> Self {
+            put_scored(
+                self.state.lock().sorted.entry(key.to_owned()).or_default(),
+                member,
+                score,
+            );
+            self
+        }
+
         fn up(&self) -> Result<parking_lot::MutexGuard<'_, State>, DatabaseError> {
             let state = self.state.lock();
             if state.down {
@@ -108,14 +164,19 @@ pub(crate) mod memory {
 
         fn exists(&self, key: &str) -> Result<bool, DatabaseError> {
             let state = self.up()?;
-            Ok(state.texts.contains_key(key) || state.sets.contains_key(key))
+            Ok(state.texts.contains_key(key)
+                || state.sets.contains_key(key)
+                || state.hashes.contains_key(key)
+                || state.sorted.contains_key(key))
         }
 
         fn delete(&self, key: &str) -> Result<bool, DatabaseError> {
             let mut state = self.up()?;
             let text = state.texts.remove(key).is_some();
             let set = state.sets.remove(key).is_some();
-            Ok(text || set)
+            let hash = state.hashes.remove(key).is_some();
+            let sorted = state.sorted.remove(key).is_some();
+            Ok(text || set || hash || sorted)
         }
 
         fn set_add(&self, key: &str, member: &str) -> Result<bool, DatabaseError> {
@@ -143,6 +204,143 @@ pub(crate) mod memory {
                 .map(|set| set.iter().cloned().collect())
                 .unwrap_or_default())
         }
+
+        fn keys(&self, pattern: &str) -> Result<Vec<String>, DatabaseError> {
+            let state = self.up()?;
+            Ok(state
+                .texts
+                .keys()
+                .chain(state.sets.keys())
+                .chain(state.hashes.keys())
+                .chain(state.sorted.keys())
+                .filter(|key| glob_matches(pattern, key))
+                .cloned()
+                .collect())
+        }
+
+        fn hash_get(&self, key: &str, field: &str) -> Result<Option<String>, DatabaseError> {
+            Ok(self
+                .up()?
+                .hashes
+                .get(key)
+                .and_then(|fields| fields.get(field))
+                .cloned())
+        }
+
+        fn hash_set(&self, key: &str, field: &str, value: &str) -> Result<bool, DatabaseError> {
+            Ok(self
+                .up()?
+                .hashes
+                .entry(key.to_owned())
+                .or_default()
+                .insert(field.to_owned(), value.to_owned())
+                .is_none())
+        }
+
+        fn hash_delete(&self, key: &str, field: &str) -> Result<bool, DatabaseError> {
+            let mut state = self.up()?;
+            let Some(fields) = state.hashes.get_mut(key) else {
+                return Ok(false);
+            };
+            let removed = fields.remove(field).is_some();
+            if fields.is_empty() {
+                state.hashes.remove(key);
+            }
+            Ok(removed)
+        }
+
+        fn hash_all(&self, key: &str) -> Result<Vec<(String, String)>, DatabaseError> {
+            Ok(self
+                .up()?
+                .hashes
+                .get(key)
+                .map(|fields| {
+                    fields
+                        .iter()
+                        .map(|(field, value)| (field.clone(), value.clone()))
+                        .collect()
+                })
+                .unwrap_or_default())
+        }
+
+        fn sorted_add(&self, key: &str, member: &str, score: f64) -> Result<bool, DatabaseError> {
+            Ok(put_scored(
+                self.up()?.sorted.entry(key.to_owned()).or_default(),
+                member,
+                score,
+            ))
+        }
+
+        fn sorted_remove(&self, key: &str, member: &str) -> Result<bool, DatabaseError> {
+            let mut state = self.up()?;
+            let Some(members) = state.sorted.get_mut(key) else {
+                return Ok(false);
+            };
+            let before = members.len();
+            members.retain(|(name, _)| name != member);
+            let removed = members.len() < before;
+            if members.is_empty() {
+                state.sorted.remove(key);
+            }
+            Ok(removed)
+        }
+
+        fn sorted_range_by_score(
+            &self,
+            key: &str,
+            min: f64,
+            max: f64,
+        ) -> Result<Vec<(String, f64)>, DatabaseError> {
+            Ok(self
+                .up()?
+                .sorted
+                .get(key)
+                .into_iter()
+                .flatten()
+                .filter(|(_, score)| (min..=max).contains(score))
+                .cloned()
+                .collect())
+        }
+
+        fn sorted_len(&self, key: &str) -> Result<usize, DatabaseError> {
+            Ok(self.up()?.sorted.get(key).map_or(0, Vec::len))
+        }
+    }
+
+    /// Puts the member at the score, in the order of the scores and then of the names; `true` if
+    /// the member is new.
+    fn put_scored(members: &mut Vec<(String, f64)>, member: &str, score: f64) -> bool {
+        let known = members.len();
+        members.retain(|(name, _)| name != member);
+        let is_new = members.len() == known;
+        members.push((member.to_owned(), score));
+        members.sort_by(|(name, first), (other, second)| {
+            first.total_cmp(second).then_with(|| name.cmp(other))
+        });
+        is_new
+    }
+
+    /// Whether the text matches the pattern, where `*` stands for any text and `?` for any
+    /// character.
+    pub(crate) fn glob_matches(pattern: &str, text: &str) -> bool {
+        fn matches(pattern: &[char], text: &[char]) -> bool {
+            match pattern.split_first() {
+                None => text.is_empty(),
+                Some((&'*', rest)) => {
+                    (0..=text.len()).any(|skipped| matches(rest, &text[skipped..]))
+                }
+                Some((&'?', rest)) => text
+                    .split_first()
+                    .is_some_and(|(_, tail)| matches(rest, tail)),
+                Some((expected, rest)) => text
+                    .split_first()
+                    .is_some_and(|(found, tail)| found == expected && matches(rest, tail)),
+            }
+        }
+        matches(
+            &pattern.chars().collect::<Vec<_>>(),
+            &text.chars().collect::<Vec<_>>(),
+        )
     }
 
     #[cfg(test)]
@@ -193,6 +391,87 @@ pub(crate) mod memory {
             assert_eq!(down.set_add("s", "x"), Err(DatabaseError::Unavailable));
             assert_eq!(down.set_remove("s", "x"), Err(DatabaseError::Unavailable));
             assert_eq!(down.set_members("s"), Err(DatabaseError::Unavailable));
+            assert_eq!(down.exists("a"), Err(DatabaseError::Unavailable));
+            assert_eq!(down.keys("*"), Err(DatabaseError::Unavailable));
+            assert_eq!(down.hash_get("h", "f"), Err(DatabaseError::Unavailable));
+            assert_eq!(
+                down.hash_set("h", "f", "v"),
+                Err(DatabaseError::Unavailable)
+            );
+            assert_eq!(down.hash_delete("h", "f"), Err(DatabaseError::Unavailable));
+            assert_eq!(down.hash_all("h"), Err(DatabaseError::Unavailable));
+            assert_eq!(
+                down.sorted_add("z", "m", 1.0),
+                Err(DatabaseError::Unavailable)
+            );
+            assert_eq!(
+                down.sorted_remove("z", "m"),
+                Err(DatabaseError::Unavailable)
+            );
+            assert_eq!(
+                down.sorted_range_by_score("z", 0.0, 1.0),
+                Err(DatabaseError::Unavailable)
+            );
+            assert_eq!(down.sorted_len("z"), Err(DatabaseError::Unavailable));
+        }
+
+        #[test]
+        fn a_hash_keeps_its_fields() {
+            let database = MemoryDatabase::default().with_field("h", "a", "1");
+
+            assert_eq!(database.hash_get("h", "a"), Ok(Some("1".to_owned())));
+            assert_eq!(database.hash_get("h", "none"), Ok(None));
+            assert_eq!(database.hash_set("h", "a", "2"), Ok(false));
+            assert_eq!(database.hash_set("h", "b", "3"), Ok(true));
+            assert_eq!(
+                database.hash_all("h"),
+                Ok(vec![
+                    ("a".to_owned(), "2".to_owned()),
+                    ("b".to_owned(), "3".to_owned())
+                ])
+            );
+            assert_eq!(database.hash_all("none"), Ok(vec![]));
+            assert_eq!(database.hash_delete("h", "a"), Ok(true));
+            assert_eq!(database.hash_delete("h", "a"), Ok(false));
+            assert_eq!(database.hash_delete("none", "a"), Ok(false));
+            assert_eq!(database.hash_delete("h", "b"), Ok(true));
+            assert_eq!(database.exists("h"), Ok(false));
+        }
+
+        #[test]
+        fn a_sorted_set_orders_its_members_by_score() {
+            let database = MemoryDatabase::default().with_scored("z", "late", 30.0);
+
+            assert_eq!(database.sorted_add("z", "early", 10.0), Ok(true));
+            assert_eq!(database.sorted_add("z", "late", 20.0), Ok(false));
+            assert_eq!(database.sorted_len("z"), Ok(2));
+            assert_eq!(database.sorted_len("none"), Ok(0));
+            assert_eq!(
+                database.sorted_range_by_score("z", 15.0, f64::INFINITY),
+                Ok(vec![("late".to_owned(), 20.0)])
+            );
+            assert_eq!(database.sorted_range_by_score("none", 0.0, 1.0), Ok(vec![]));
+            assert_eq!(database.sorted_remove("z", "late"), Ok(true));
+            assert_eq!(database.sorted_remove("z", "late"), Ok(false));
+            assert_eq!(database.sorted_remove("none", "late"), Ok(false));
+            assert_eq!(database.sorted_remove("z", "early"), Ok(true));
+            assert_eq!(database.exists("z"), Ok(false));
+        }
+
+        #[test]
+        fn the_keys_of_every_type_are_found_by_a_pattern() {
+            let database = MemoryDatabase::default()
+                .with_text("q:a", "1")
+                .with_member("q:s", "x")
+                .with_field("q:h", "f", "v")
+                .with_scored("q:z", "m", 1.0);
+
+            let mut found = database.keys("q:?").unwrap_or_default();
+            found.sort();
+
+            assert_eq!(found, ["q:a", "q:h", "q:s", "q:z"]);
+            assert_eq!(database.keys("*:z"), Ok(vec!["q:z".to_owned()]));
+            assert_eq!(database.keys("other*"), Ok(vec![]));
         }
     }
 }
