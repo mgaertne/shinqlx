@@ -38,7 +38,7 @@ fn source_files(dir: &Path, files: &mut Vec<PathBuf>) {
 
 fn cvars_in_the_code() -> BTreeSet<String> {
     let mut files = Vec::new();
-    for dir in ["src", "python"] {
+    for dir in ["src", "python", "shinqlx_chat_log/src"] {
         source_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join(dir), &mut files);
     }
     files

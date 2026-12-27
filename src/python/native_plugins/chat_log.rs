@@ -1,394 +1,79 @@
-use core::hint::cold_path;
-use std::fs;
-use std::path::Path;
+use alloc::sync::Arc;
+use core::sync::atomic::{AtomicBool, Ordering};
 
-use jiff::ZonedDateTime;
-use log::{Level, Record};
-use log4rs::append::Append;
-use pyo3::exceptions::PyEnvironmentError;
+use shinqlx_plugin_api as api;
 
-use super::{create_cvar, cvar_int, register_hook};
-use crate::logging::RotationDefaults;
-use crate::python::commands::CommandPriorities;
-use crate::python::events_enum::EventName;
+use crate::python::Plugin;
 use crate::python::prelude::*;
-use crate::python::string_enums::ChatChannel;
-use crate::python::{
-    AbstractChannel, AbstractChannelMethods, Command, Player, PlayerMethods, Plugin,
-};
-use crate::{logging, python};
+use crate::rust_plugins;
 
-const CHATLOG_COUNT_CVAR: &str = "qlx_chatlogs";
-const CHATLOG_SIZE_CVAR: &str = "qlx_chatlogsSize";
+static REGISTERED: AtomicBool = AtomicBool::new(false);
 
-/// Writes the connects, disconnects, chat messages and commands of the players to a rotating
-/// chat log below the home path of the server.
-#[pyclass(name = "log", module = "shinqlx", extends = Plugin, frozen)]
-pub(super) struct ChatLog {
-    chatlog: Box<dyn Append>,
-}
-
-impl ChatLog {
-    fn write(&self, message: &str) -> PyResult<()> {
-        append_line(self.chatlog.as_ref(), message)
+/// Starts the chat log, which is a plugin in Rust, once, however often the plugin `log` is loaded.
+fn register_once(registered: &AtomicBool, register: impl FnOnce(Arc<dyn api::Plugin>)) {
+    if !registered.swap(true, Ordering::AcqRel) {
+        register(Arc::new(shinqlx_chat_log::ChatLog::default()));
     }
 }
 
-fn append_line(chatlog: &dyn Append, message: &str) -> PyResult<()> {
-    chatlog
-        .append(
-            &Record::builder()
-                .level(Level::Info)
-                .target("chat")
-                .args(format_args!("{message}"))
-                .build(),
-        )
-        .map_err(|error| PyEnvironmentError::new_err(error.to_string()))
-}
-
-#[pymethods]
-impl ChatLog {
-    fn handle_player_connect(slf: &Bound<'_, Self>, player: &Bound<'_, Player>) -> PyResult<()> {
-        let message = format!(
-            "{}:{}:{} connected.",
-            player.get_clean_name(),
-            player.get_steam_id(),
-            player.get_ip(),
-        );
-
-        slf.get().write(&message)
-    }
-
-    fn handle_player_disconnect(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        reason: &Bound<'_, PyAny>,
-    ) -> PyResult<()> {
-        let reason_text = match reason.extract::<String>() {
-            Ok(text) if !text.is_empty() && !text.ends_with(['?', '!', '.']) => format!("{text}."),
-            Ok(text) => text,
-            Err(_) => reason.str()?.to_string(),
-        };
-        let message = format!("{player}:{} {reason_text}", player.get_steam_id());
-
-        slf.get().write(&python::clean_text(&message))
-    }
-
-    fn handle_chat(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: &str,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<()> {
-        let name = channel.get_name();
-        let channel_name = match ChatChannel::from_name(&name) {
-            Some(ChatChannel::Chat) => String::new(),
-            _ => format!("[{}] ", name.to_uppercase()),
-        };
-        let message = format!("{channel_name}<{player}:{}> {msg}", player.get_steam_id());
-
-        slf.get().write(&python::clean_text(&message))
-    }
-
-    fn handle_command(
-        slf: &Bound<'_, Self>,
-        caller: &Bound<'_, Player>,
-        _command: &Bound<'_, Command>,
-        args: &str,
-    ) -> PyResult<()> {
-        let message = format!("[CMD] <{caller}:{}> {args}", caller.get_steam_id());
-
-        slf.get().write(&python::clean_text(&message))
-    }
-}
-
-const CHATLOG_PATTERN: &str = "[{d(%Y-%m-%d %H:%M:%S)}] {m}{n}";
-
-fn create_chatlog() -> PyResult<Box<dyn Append>> {
-    let home_path = python::get_cvar("fs_homepath")?.ok_or_else(|| {
-        cold_path();
-        PyEnvironmentError::new_err("cvar fs_homepath is not set")
-    })?;
-    let directory = Path::new(&home_path).join("chatlogs");
-    fs::create_dir_all(&directory)?;
-    let file_path = directory.join("chat.log");
-
-    let defaults = RotationDefaults {
-        max_size: u64::try_from(cvar_int(CHATLOG_SIZE_CVAR)?).unwrap_or(0),
-        count: u32::try_from(cvar_int(CHATLOG_COUNT_CVAR)?).unwrap_or(0),
-    };
-    let chatlog = logging::open_log_file(&file_path, CHATLOG_PATTERN, defaults)
-        .map_err(|error| PyEnvironmentError::new_err(format!("{error:#}")))?;
-
-    let started = ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S%.6f");
-    append_line(
-        chatlog.as_ref(),
-        &format!(
-            "============================= Logger started @ {started} ============================="
-        ),
-    )?;
-
-    Ok(chatlog)
-}
-
+/// The plugin `log` is the chat log of the server, written in Rust. It keeps its name and its place in
+/// the list of the plugins, but it has no hooks in Python; the Rust plugin runs until the server
+/// stops, whatever happens to this entry.
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
-    create_cvar(py, CHATLOG_COUNT_CVAR, "3")?;
-    create_cvar(py, CHATLOG_SIZE_CVAR, &(3 * 10_u32.pow(6)).to_string())?;
-    let chatlog = create_chatlog()?;
-
-    let plugin = Bound::new(
-        py,
-        PyClassInitializer::from(Plugin::py_new(py)).add_subclass(ChatLog { chatlog }),
-    )?;
-    for (event, handler) in [
-        (EventName::PlayerConnect, "handle_player_connect"),
-        (EventName::PlayerDisconnect, "handle_player_disconnect"),
-        (EventName::Chat, "handle_chat"),
-        (EventName::Command, "handle_command"),
-    ] {
-        register_hook(
-            plugin.as_super(),
-            event,
-            handler,
-            CommandPriorities::PRI_LOWEST,
-        )?;
-    }
-
-    Ok(plugin.into_super())
+    register_once(&REGISTERED, rust_plugins::register_plugin);
+    Bound::new(py, Plugin::py_new(py))
 }
 
 #[cfg(test)]
 mod chat_log_tests {
     use alloc::sync::Arc;
+    use core::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Mutex;
 
-    use log::Record;
-    use log4rs::append::Append;
-    use pyo3::intern;
+    use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{ChatLog, create};
-    use crate::python::events::{
-        ChatEventDispatcher, CommandDispatcher, EventDispatcherManager,
-        EventDispatcherManagerMethods, PlayerConnectDispatcher, PlayerDisconnectDispatcher,
-    };
-    use crate::python::native_plugins::test_support;
+    use super::register_once;
+    use crate::python::native_plugins::{create_native_plugin, has_native_plugin};
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
-    use crate::python::{Command, CommandNames, EVENT_DISPATCHERS, Player, Plugin};
-    use crate::test_prelude::*;
 
-    #[derive(Debug, Clone, Default)]
-    struct Recorder(Arc<Mutex<Vec<String>>>);
+    #[test]
+    fn the_chat_log_is_registered_once_however_often_it_is_loaded() {
+        let registered = AtomicBool::new(false);
+        let names = Arc::new(Mutex::new(Vec::new()));
 
-    impl Append for Recorder {
-        fn append(&self, record: &Record<'_>) -> anyhow::Result<()> {
-            self.0
-                .lock()
-                .expect("the messages are not poisoned")
-                .push(record.args().to_string());
-            Ok(())
+        for _ in 0..3 {
+            let names = Arc::clone(&names);
+            register_once(&registered, move |plugin| {
+                names.lock().expect("lock").push(plugin.name().to_owned());
+            });
         }
 
-        fn flush(&self) {}
+        assert_eq!(*names.lock().expect("lock"), ["chat_log"]);
+        assert!(registered.load(Ordering::Acquire));
     }
 
-    struct Fixtures<'py> {
-        plugin: Bound<'py, ChatLog>,
-        recorder: Recorder,
-        player: Bound<'py, Player>,
-    }
-
-    impl Fixtures<'_> {
-        fn messages(&self) -> Vec<String> {
-            self.recorder
-                .0
-                .lock()
-                .expect("the messages are not poisoned")
-                .clone()
-        }
-    }
-
-    fn fixtures(py: Python<'_>) -> Fixtures<'_> {
-        let recorder = Recorder::default();
-        let plugin = Bound::new(
-            py,
-            PyClassInitializer::from(Plugin::py_new(py)).add_subclass(ChatLog {
-                chatlog: Box::new(recorder.clone()),
-            }),
-        )
-        .expect("could not create the plugin");
-        let player = test_support::real_player(py, 1234, "^1Ada", "10.0.0.1");
-
-        Fixtures {
-            plugin,
-            recorder,
-            player,
-        }
+    #[test]
+    fn the_plugin_log_is_still_a_native_plugin() {
+        assert!(has_native_plugin("log"));
     }
 
     #[rstest]
     #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn connecting_players_are_logged_with_name_steam_id_and_ip(_pyshinqlx_setup: ()) {
+    fn the_entry_of_the_plugin_has_no_hooks_and_no_commands(_pyshinqlx_setup: ()) {
         Python::attach(|py| {
-            let fixtures = fixtures(py);
+            let plugin = create_native_plugin(py, "log")
+                .expect("log should be a native plugin")
+                .expect("the entry should be made");
 
-            ChatLog::handle_player_connect(&fixtures.plugin, &fixtures.player)
-                .expect("could not handle the connect");
-
-            assert_eq!(fixtures.messages(), ["Ada:1234:10.0.0.1 connected."]);
-        });
-    }
-
-    #[rstest]
-    #[case(Some("kicked"), "Ada:1234 kicked.")]
-    #[case(Some("left!"), "Ada:1234 left!")]
-    #[case(Some("timed out?"), "Ada:1234 timed out?")]
-    #[case(Some("done."), "Ada:1234 done.")]
-    #[case(Some(""), "Ada:1234 ")]
-    #[case(None, "Ada:1234 None")]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn disconnecting_players_are_logged_with_a_punctuated_reason(
-        _pyshinqlx_setup: (),
-        #[case] reason: Option<&str>,
-        #[case] expected: &str,
-    ) {
-        Python::attach(|py| {
-            let fixtures = fixtures(py);
-            let reason = match reason {
-                Some(text) => text
-                    .into_pyobject(py)
-                    .expect("this should not happen")
-                    .into_any(),
-                None => py.None().into_bound(py),
-            };
-
-            ChatLog::handle_player_disconnect(&fixtures.plugin, &fixtures.player, &reason)
-                .expect("could not handle the disconnect");
-
-            assert_eq!(fixtures.messages(), [expected]);
-        });
-    }
-
-    #[rstest]
-    #[case("chat", "hello", "<Ada:1234> hello")]
-    #[case("red_team_chat", "hello", "[RED_TEAM_CHAT] <Ada:1234> hello")]
-    #[case("chat", "^2colored ^7text", "<Ada:1234> colored text")]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn chat_messages_are_logged_with_their_channel(
-        _pyshinqlx_setup: (),
-        #[case] channel: &str,
-        #[case] msg: &str,
-        #[case] expected: &str,
-    ) {
-        Python::attach(|py| {
-            let fixtures = fixtures(py);
-
-            ChatLog::handle_chat(
-                &fixtures.plugin,
-                &fixtures.player,
-                msg,
-                &test_support::named_channel(py, channel),
-            )
-            .expect("could not handle the chat message");
-
-            assert_eq!(fixtures.messages(), [expected]);
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn commands_are_logged_with_their_caller_and_arguments(_pyshinqlx_setup: ()) {
-        Python::attach(|py| {
-            let fixtures = fixtures(py);
-
-            let handler = py
-                .import("builtins")
-                .and_then(|builtins| builtins.getattr("print"))
-                .expect("could not get a callable");
-            let command = Command::py_new(
-                fixtures.plugin.as_any(),
-                CommandNames::from(["slap"].as_slice()),
-                &handler,
-                0,
-                py.None().bind(py),
-                py.None().bind(py),
-                false,
-                0,
-                false,
-                "",
-            )
-            .and_then(|command| Bound::new(py, command))
-            .expect("could not create the command");
-
-            ChatLog::handle_command(&fixtures.plugin, &fixtures.player, &command, "^3Bob 10")
-                .expect("could not handle the command");
-
-            assert_eq!(fixtures.messages(), ["[CMD] <Ada:1234> Bob 10"]);
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn creating_the_plugin_opens_the_chat_log_and_hooks_the_events(_pyshinqlx_setup: ()) {
-        let home = tempfile::tempdir().expect("could not create the home path");
-        let _cvars = replace_cvars(
-            MemoryCvars::default()
-                .with("fs_homepath", &home.path().to_string_lossy())
-                .with("zmq_stats_enable", "0")
-                .with("qlx_chatlogs", "3")
-                .with("qlx_chatlogsSize", "3000000"),
-        );
-        Python::attach(|py| {
-            let dispatchers =
-                Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
-            dispatchers
-                .add_dispatcher(&py.get_type::<PlayerConnectDispatcher>())
-                .expect("could not add the player connect dispatcher");
-            dispatchers
-                .add_dispatcher(&py.get_type::<PlayerDisconnectDispatcher>())
-                .expect("could not add the player disconnect dispatcher");
-            dispatchers
-                .add_dispatcher(&py.get_type::<ChatEventDispatcher>())
-                .expect("could not add the chat dispatcher");
-            dispatchers
-                .add_dispatcher(&py.get_type::<CommandDispatcher>())
-                .expect("could not add the command dispatcher");
-            EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
-
-            let plugin = create(py).expect("could not create the plugin");
-
-            assert!(
+            assert_eq!(
                 plugin
-                    .getattr(intern!(py, "hooks"))
+                    .getattr("hooks")
                     .and_then(|hooks| hooks.len())
-                    .is_ok_and(|count| count == 4)
+                    .expect("could not read the hooks"),
+                0
             );
-            let log_file = home.path().join("chatlogs").join("chat.log");
-            let content = std::fs::read_to_string(&log_file).expect("could not read the chat log");
-            assert!(content.contains("Logger started @"));
-            assert!(content.starts_with('['), "{content}");
-        });
-    }
-
-    #[rstest]
-    #[cfg_attr(miri, ignore)]
-    #[serial]
-    fn creating_the_plugin_without_a_home_path_fails(_pyshinqlx_setup: ()) {
-        let _cvars = replace_cvars(
-            MemoryCvars::default()
-                .with("qlx_chatlogs", "0")
-                .with("qlx_chatlogsSize", "0"),
-        );
-        Python::attach(|py| {
-            let result = create(py);
-
-            assert!(result.is_err());
         });
     }
 }

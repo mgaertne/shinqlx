@@ -213,6 +213,7 @@ impl Plugin for ChatLog {
     }
 }
 
+#[cfg(feature = "export")]
 shinqlx_plugin_api::export_plugin!(ChatLog::default());
 
 #[cfg(test)]

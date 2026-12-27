@@ -71,9 +71,11 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use arc_swap::ArcSwapOption;
+#[cfg(test)]
+pub(crate) use channels::AbstractChannelMethods;
 pub(crate) use channels::{
-    AbstractChannel, AbstractChannelMethods, ChatChannel, ClientCommandChannel, ConsoleChannel,
-    MAX_MSG_LENGTH, TeamChatChannel, TellChannel,
+    AbstractChannel, ChatChannel, ClientCommandChannel, ConsoleChannel, MAX_MSG_LENGTH,
+    TeamChatChannel, TellChannel,
 };
 pub(crate) use commands::{
     Command, CommandInvoker, CommandInvokerMethods, CommandNames, PluginCommandEntry,

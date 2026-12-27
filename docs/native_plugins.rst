@@ -258,6 +258,10 @@ log
 Writes the chat and the commands of the players to ``chatlogs/chat.log`` in ``fs_homepath``, together with the
 connects and disconnects. The log files are rotated.
 
+The plugin is written in Rust (the crate ``shinqlx_chat_log``) and linked into the server; the entry ``log`` in the
+list of the plugins only starts it. Unloading ``log`` does not stop it, the log runs until the server stops. The lines
+are the same as before, and a connect is logged when the client asks to connect, before other plugins decide about it.
+
 =========================== ============= =====================================
 cvar                        default       description
 =========================== ============= =====================================

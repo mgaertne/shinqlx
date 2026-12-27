@@ -12,6 +12,11 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["export"]
+# Exports the entry point of the library; the server leaves it out where it links the plugin itself.
+export = []
+
 [dependencies]
 shinqlx_plugin_api = { workspace = true }
 jiff = { workspace = true }
