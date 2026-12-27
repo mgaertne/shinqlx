@@ -258,6 +258,11 @@ command                   level   description
 
 An empty tag removes the clan tag.
 
+The plugin is written in Rust (the crate ``shinqlx_clan``) and linked into the server; the entry ``clan`` in the list of
+the plugins only starts it. The tags stay in the database of the plugins under the same keys as before. Unloading
+``clan`` does not stop it, it runs until the server stops. The usage message names the command as the player typed it,
+with the command prefix.
+
 log
 ===
 

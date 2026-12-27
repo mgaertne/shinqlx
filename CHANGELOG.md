@@ -40,7 +40,7 @@ Changes since 0.9.3.
   is this Rust plugin now and only starts it, so unloading `log` does not stop it, and a connect is logged when the
   client asks to connect. `shinqlx_motd` is the message of the day the same way (the plugin `motd`), with the messages in
   the database under the keys of the Python plugin; a sound that cannot be played is left out and the message is shown
-  anyway. `Host::send_server_command` sends a server command to one client, `Host::configstring` and
+  anyway. `shinqlx_clan` does the same for the clan tags of the players (the plugin `clan`). `Host::send_server_command` sends a server command to one client, `Host::configstring` and
   `Host::set_configstring` read and write a configstring, and `Host::set_player_name` changes the name of a player. The
   event `userinfo` of the Rust plugins can rewrite the change now: `Plugin::userinfo` returns a `TextVerdict` instead of a
   `Verdict` (breaking for the plugin crate, which is still unpublished). See the page "Plugins in Rust" of the

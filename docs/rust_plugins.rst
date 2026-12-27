@@ -50,8 +50,9 @@ the server load that file. The crate ``shinqlx_example_library`` is a kill count
 messages and commands of the players to a rotating ``chatlogs/chat.log`` with the cvars ``qlx_chatlogs`` and
 ``qlx_chatlogsSize`` of the Python plugin ``log``. ``shinqlx_motd`` is the message of the day: it greets a player two
 seconds after the player loaded and keeps the message in the database of the plugins, with the commands and cvars of the
-Python plugin ``motd``. Both are linked into the server as the plugins ``log`` and ``motd`` as well; to load one of them
-as a library, build it with ``--features export``. A plugin exports itself with one line instead of a constructor:
+Python plugin ``motd``. ``shinqlx_clan`` lets players choose a clan tag with ``!clan`` and puts it into their
+configstring, with the key of the Python plugin ``clan``. All three are linked into the server as the plugins ``log``,
+``motd`` and ``clan`` as well; to load one of them as a library, build it with ``--features export``. A plugin exports itself with one line instead of a constructor:
 
 .. code-block:: rust
 
