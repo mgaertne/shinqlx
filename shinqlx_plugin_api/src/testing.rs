@@ -14,7 +14,7 @@ use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
 };
 use crate::host::{Host, HostError};
-use crate::types::{ClientId, GameInfo, PlayerInfo, PlayerState};
+use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState};
 
 struct Registered {
     id: CommandId,
@@ -33,6 +33,9 @@ struct State {
     broadcasts: Vec<String>,
     tells: Vec<(ClientId, String)>,
     center_prints: Vec<(ClientId, String)>,
+    kicks: Vec<(ClientId, String)>,
+    changes: Vec<(ClientId, PlayerChange)>,
+    permissions: BTreeMap<ClientId, i32>,
     commands: Vec<Registered>,
     next_command_id: u64,
 }
@@ -78,6 +81,13 @@ impl MemoryHost {
         self
     }
 
+    /// Gives the player in the slot a permission level.
+    #[must_use]
+    pub fn with_permission(self, client_id: ClientId, level: i32) -> Self {
+        self.state().permissions.insert(client_id, level);
+        self
+    }
+
     /// Tells how the player in the slot is doing.
     #[must_use]
     pub fn with_player_state(self, client_id: ClientId, state: PlayerState) -> Self {
@@ -120,6 +130,18 @@ impl MemoryHost {
     #[must_use]
     pub fn center_prints(&self) -> Vec<(ClientId, String)> {
         self.state().center_prints.clone()
+    }
+
+    /// The players that the plugin kicked, with the reason.
+    #[must_use]
+    pub fn kicks(&self) -> Vec<(ClientId, String)> {
+        self.state().kicks.clone()
+    }
+
+    /// The changes that the plugin made to players, in order.
+    #[must_use]
+    pub fn changes(&self) -> Vec<(ClientId, PlayerChange)> {
+        self.state().changes.clone()
     }
 
     /// The commands that are registered, in the order of their registration.
@@ -249,6 +271,48 @@ impl Host for MemoryHost {
         Ok(())
     }
 
+    fn kick(&self, client_id: ClientId, reason: &str) -> Result<(), HostError> {
+        let mut state = self.state();
+        if !state
+            .players
+            .iter()
+            .any(|player| player.client_id == client_id)
+        {
+            return Err(HostError::NoSuchPlayer);
+        }
+        state.kicks.push((client_id, reason.to_owned()));
+        state.players.retain(|player| player.client_id != client_id);
+        Ok(())
+    }
+
+    fn change_player(&self, client_id: ClientId, change: PlayerChange) -> Result<(), HostError> {
+        let mut state = self.state();
+        if !state
+            .players
+            .iter()
+            .any(|player| player.client_id == client_id)
+        {
+            return Err(HostError::NoSuchPlayer);
+        }
+        state.changes.push((client_id, change));
+        Ok(())
+    }
+
+    fn permission(&self, client_id: ClientId) -> Option<i32> {
+        let state = self.state();
+        state
+            .players
+            .iter()
+            .any(|player| player.client_id == client_id)
+            .then(|| {
+                state
+                    .permissions
+                    .get(&client_id)
+                    .copied()
+                    .unwrap_or_default()
+            })
+    }
+
     fn player(&self, client_id: ClientId) -> Option<PlayerInfo> {
         self.state()
             .players
@@ -315,7 +379,9 @@ mod memory_host_tests {
         CommandSpec, Priority,
     };
     use crate::host::{Host, HostError};
-    use crate::types::{ClientId, GameInfo, GameState, PlayerInfo, PlayerState, Team};
+    use crate::types::{
+        ClientId, GameInfo, GameState, PlayerChange, PlayerInfo, PlayerState, Team,
+    };
 
     const CALLER: ClientId = ClientId::new(2);
 
@@ -363,6 +429,56 @@ mod memory_host_tests {
             host.center_prints(),
             [(ClientId::new(3), "look".to_owned())]
         );
+    }
+
+    #[test]
+    fn the_host_records_what_is_done_to_a_player() {
+        let host = MemoryHost::default()
+            .with_player(PlayerInfo::new(ClientId::new(3), "^1carol", 33, Team::Red))
+            .with_permission(ClientId::new(3), 4);
+
+        assert_eq!(host.permission(ClientId::new(3)), Some(4));
+        assert_eq!(
+            host.change_player(ClientId::new(3), PlayerChange::Health(50)),
+            Ok(())
+        );
+        assert_eq!(host.kick(ClientId::new(3), "bye"), Ok(()));
+
+        assert_eq!(
+            host.changes(),
+            [(ClientId::new(3), PlayerChange::Health(50))]
+        );
+        assert_eq!(host.kicks(), [(ClientId::new(3), "bye".to_owned())]);
+        assert_eq!(host.player(ClientId::new(3)), None);
+    }
+
+    #[test]
+    fn a_player_without_a_permission_has_the_level_zero() {
+        let host = MemoryHost::default().with_player(PlayerInfo::new(
+            ClientId::new(3),
+            "^1carol",
+            33,
+            Team::Red,
+        ));
+
+        assert_eq!(host.permission(ClientId::new(3)), Some(0));
+    }
+
+    #[test]
+    fn nothing_is_done_to_an_empty_slot() {
+        let host = MemoryHost::default();
+
+        assert_eq!(
+            host.kick(ClientId::new(3), "bye"),
+            Err(HostError::NoSuchPlayer)
+        );
+        assert_eq!(
+            host.change_player(ClientId::new(3), PlayerChange::Spawn),
+            Err(HostError::NoSuchPlayer)
+        );
+        assert_eq!(host.permission(ClientId::new(3)), None);
+        assert_eq!(host.kicks(), []);
+        assert_eq!(host.changes(), []);
     }
 
     #[test]

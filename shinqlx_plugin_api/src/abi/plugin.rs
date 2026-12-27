@@ -11,10 +11,11 @@ use std::panic;
 use super::{
     ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
     ConnectRecord, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameSink,
-    HandlerRecord, HostTable, NONE, PANICKED, PASS, PlayerSink, PlayerStateSink, PluginTable,
-    REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_from_code,
-    channel_code, channel_from_code, death_kind_from_code, event, kind_from_code, level,
-    outcome_code, priority_code, scope_from_code, start_from_code, team_from_code,
+    HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PASS, PlayerSink, PlayerStateSink,
+    PluginTable, REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE, VERSION_MISMATCH,
+    cause_from_code, change_code, channel_code, channel_from_code, death_kind_from_code, event,
+    kind_from_code, level, outcome_code, priority_code, scope_from_code, start_from_code,
+    team_from_code,
 };
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec,
@@ -32,7 +33,7 @@ use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
 };
-use crate::types::{ClientId, GameInfo, PlayerInfo, PlayerState, TeamChoice};
+use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, TeamChoice};
 
 /// The server as a library sees it, a [`Host`] that calls the table of the server.
 #[derive(Debug, Clone, Copy)]
@@ -63,6 +64,7 @@ fn done(code: i32) -> Result<(), HostError> {
 fn about_player(code: i32) -> Result<(), HostError> {
     match code {
         NONE => Err(HostError::NoSuchPlayer),
+        NOTHING_TO_CHANGE => Err(HostError::NothingToChange),
         _ => done(code),
     }
 }
@@ -103,6 +105,30 @@ impl Host for RemoteHost {
             self.table.context,
             Text::new(command),
         ))
+    }
+
+    fn kick(&self, client_id: ClientId, reason: &str) -> Result<(), HostError> {
+        about_player((self.table.kick)(
+            self.table.context,
+            client_id.get(),
+            Text::new(reason),
+        ))
+    }
+
+    fn change_player(&self, client_id: ClientId, change: PlayerChange) -> Result<(), HostError> {
+        let (kind, value) = change_code(change);
+        about_player((self.table.change_player)(
+            self.table.context,
+            client_id.get(),
+            kind,
+            value,
+        ))
+    }
+
+    fn permission(&self, client_id: ClientId) -> Option<i32> {
+        let mut level = 0;
+        let code = (self.table.permission)(self.table.context, client_id.get(), &raw mut level);
+        (code == 0).then_some(level)
     }
 
     fn tell(&self, client_id: ClientId, message: &str) -> Result<(), HostError> {

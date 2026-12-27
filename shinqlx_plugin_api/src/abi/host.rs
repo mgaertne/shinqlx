@@ -12,11 +12,11 @@ use std::panic;
 use super::{
     ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
     ConnectRecord, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameRecord, GameSink,
-    HandlerRecord, HostTable, NONE, PANICKED, PlayerRecord, PlayerSink, PlayerStateRecord,
-    PlayerStateSink, PluginTable, REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE,
-    VERSION_MISMATCH, cause_code, channel_code, channel_from_code, death_kind_code, event,
-    game_state_code, kind_code, level, outcome_from_code, priority_from_code, round_state_code,
-    scope_code, start_code, team_code,
+    HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PlayerRecord, PlayerSink,
+    PlayerStateRecord, PlayerStateSink, PluginTable, REPLACE, SpecRecord, Text, TextSink,
+    UNAVAILABLE, VERSION_MISMATCH, cause_code, change_from_code, channel_code, channel_from_code,
+    death_kind_code, event, game_state_code, kind_code, level, outcome_from_code,
+    priority_from_code, round_state_code, scope_code, start_code, team_code,
 };
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
 use crate::events::{
@@ -56,6 +56,9 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         execute,
         print,
         broadcast,
+        kick,
+        change_player,
+        permission,
         tell,
         center_print,
         player,
@@ -136,8 +139,41 @@ fn about_player(result: Result<(), HostError>) -> i32 {
     match result {
         Ok(()) => 0,
         Err(HostError::NoSuchPlayer) => NONE,
+        Err(HostError::NothingToChange) => NOTHING_TO_CHANGE,
         Err(_) => UNAVAILABLE,
     }
+}
+
+extern "C" fn kick(context: *const c_void, client_id: i32, reason: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        about_player(
+            slot.host
+                .kick(ClientId::new(client_id), unsafe { reason.as_str() }),
+        )
+    })
+}
+
+extern "C" fn change_player(context: *const c_void, client_id: i32, kind: i32, value: i32) -> i32 {
+    guarded(context, |slot| {
+        change_from_code(kind, value).map_or(UNAVAILABLE, |change| {
+            about_player(slot.host.change_player(ClientId::new(client_id), change))
+        })
+    })
+}
+
+extern "C" fn permission(context: *const c_void, client_id: i32, out: *mut i32) -> i32 {
+    guarded(context, |slot| {
+        slot.host
+            .permission(ClientId::new(client_id))
+            .map_or(NONE, |level| {
+                // SAFETY: `out` is a place for a number, or null.
+                if let Some(out) = unsafe { out.as_mut() } {
+                    *out = level;
+                }
+                0
+            })
+    })
 }
 
 extern "C" fn tell(context: *const c_void, client_id: i32, message: Text) -> i32 {
@@ -1011,8 +1047,8 @@ mod bridge_tests {
     };
     use crate::testing::MemoryHost;
     use crate::types::{
-        ChatScope, ClientId, ConnectionState, GameInfo, GameState, MeansOfDeath, PlayerInfo,
-        PlayerState, PrivilegeLevel, RoundState, Team, Weapon,
+        ChatScope, ClientId, ConnectionState, GameInfo, GameState, MeansOfDeath, PlayerChange,
+        PlayerInfo, PlayerState, PrivilegeLevel, RoundState, Team, Weapon,
     };
 
     static LOG: Mutex<Vec<(thread::ThreadId, i32, String)>> = Mutex::new(Vec::new());
@@ -1515,6 +1551,14 @@ mod bridge_tests {
             Err(HostError::EngineUnavailable)
         }
 
+        fn change_player(
+            &self,
+            _client_id: ClientId,
+            _change: PlayerChange,
+        ) -> Result<(), HostError> {
+            Err(HostError::NothingToChange)
+        }
+
         fn player(&self, _client_id: ClientId) -> Option<PlayerInfo> {
             None
         }
@@ -1537,6 +1581,65 @@ mod bridge_tests {
     }
 
     #[test]
+    fn a_plugin_acts_on_players_through_the_table() {
+        let server = Arc::new(
+            MemoryHost::default()
+                .with_player(PlayerInfo::new(
+                    ClientId::new(1),
+                    "^2bob",
+                    76_561_198_000_000_001,
+                    Team::Red,
+                ))
+                .with_permission(ClientId::new(1), 3),
+        );
+        let table: &'static HostTable = host_table(server.clone(), log);
+        let remote = RemoteHost::new(table);
+
+        assert_eq!(remote.permission(ClientId::new(1)), Some(3));
+        assert_eq!(remote.permission(ClientId::new(9)), None);
+        assert_eq!(
+            remote.change_player(ClientId::new(1), PlayerChange::Noclip(true)),
+            Ok(())
+        );
+        assert_eq!(
+            remote.change_player(ClientId::new(9), PlayerChange::Spawn),
+            Err(HostError::NoSuchPlayer)
+        );
+        assert_eq!(remote.kick(ClientId::new(1), "bye"), Ok(()));
+        assert_eq!(
+            remote.kick(ClientId::new(1), "bye"),
+            Err(HostError::NoSuchPlayer)
+        );
+
+        assert_eq!(
+            server.changes(),
+            [(ClientId::new(1), PlayerChange::Noclip(true))]
+        );
+        assert_eq!(server.kicks(), [(ClientId::new(1), "bye".to_owned())]);
+    }
+
+    #[test]
+    fn the_table_refuses_a_change_it_does_not_know_and_a_permission_without_a_place() {
+        let server = Arc::new(MemoryHost::default().with_player(PlayerInfo::new(
+            ClientId::new(1),
+            "^2bob",
+            1,
+            Team::Red,
+        )));
+        let table: &'static HostTable = host_table(server, log);
+
+        assert_eq!((table.change_player)(table.context, 1, 99, 0), UNAVAILABLE);
+        assert_eq!(
+            (table.permission)(table.context, 1, core::ptr::null_mut()),
+            0
+        );
+        assert_eq!(
+            (table.permission)(table.context, 9, core::ptr::null_mut()),
+            NONE
+        );
+    }
+
+    #[test]
     fn a_host_that_is_down_answers_with_errors() {
         let table: &'static HostTable = host_table(Arc::new(Down), log);
         let remote = RemoteHost::new(table);
@@ -1554,6 +1657,15 @@ mod bridge_tests {
             remote.center_print(ClientId::new(1), "a"),
             Err(HostError::EngineUnavailable)
         );
+        assert_eq!(
+            remote.kick(ClientId::new(1), "a"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            remote.change_player(ClientId::new(1), PlayerChange::Spawn),
+            Err(HostError::NothingToChange)
+        );
+        assert_eq!(remote.permission(ClientId::new(1)), None);
         assert_eq!(remote.player(ClientId::new(1)), None);
         assert_eq!(remote.players(), []);
         assert_eq!(

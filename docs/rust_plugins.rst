@@ -302,6 +302,13 @@ Recordings
    watches; it cannot stop the command. The command of a player that a Rust plugin does not own is watched this way
    only, for example by a log.
 
+Timers
+------
+
+A plugin that wants to do something later owns a ``Timers`` and runs it from its ``frame``. ``after(delay, task)`` runs
+a task once, ``every(interval, task)`` again and again; each task gets the ``Host``. ``clear()`` drops the tasks that
+wait. The frame of the game is the clock, so a task runs at the first frame after its time.
+
 How the events reach the plugins
 --------------------------------
 
@@ -325,6 +332,12 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   player, or in the middle of the screen. ``tell`` splits long lines and goes on with the color that the line before
   ended with, as ``Player.tell`` does. Both answer ``HostError::NoSuchPlayer`` if there is no client in the game in the
   slot. A test reads what a ``MemoryHost`` was told with ``tells()`` and ``center_prints()``.
+* ``kick(client_id, reason)`` removes a client. ``change_player(client_id, change)`` sets the health, the armor or the
+  score of a player, switches noclip on or off, or spawns the player again (``PlayerChange``, which is
+  ``#[non_exhaustive]``); it answers ``HostError::NothingToChange`` if the player is as the change wants it.
+  ``permission(client_id)`` is the permission level of a player, ``OWNER_LEVEL`` (5) for the owner of the server, and
+  ``None`` for a free slot. A test gives a ``MemoryHost`` a level with ``with_permission`` and reads ``kicks()`` and
+  ``changes()``.
 * ``player(client_id)`` and ``players()``, with the name, the SteamID64, the team and the ``ip`` (without the port, empty
   for a bot) of a player. A client that is still connecting has the name of its user info.
 * ``player_state(client_id)``, how a player is doing: alive or frozen, health, armor, the weapon in use

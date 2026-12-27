@@ -28,6 +28,7 @@ use crate::domain::game_events::{
     ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult,
 };
 use crate::domain::game_info::{self, GameInfo, GameState, RoundState};
+use crate::domain::player_control::{PlayerChange, PlayerChangeError};
 use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
 use crate::domain::players::{
     ConnectionState, PlayerCondition, PlayerStateView, PlayerStatsView, PrivilegeLevel, Weapon,
@@ -490,6 +491,53 @@ impl api::Host for PluginHost {
         composition::console()
             .broadcast(command)
             .map_err(unavailable)
+    }
+
+    fn kick(&self, client_id: api::ClientId, reason: &str) -> Result<(), api::HostError> {
+        let id = client_id.get();
+        let is_there = composition::players()
+            .client(id)
+            .is_some_and(|client| !client.is_free());
+        if is_there && composition::client_commands().drop_client(id, reason) {
+            Ok(())
+        } else {
+            Err(api::HostError::NoSuchPlayer)
+        }
+    }
+
+    fn change_player(
+        &self,
+        client_id: api::ClientId,
+        change: api::PlayerChange,
+    ) -> Result<(), api::HostError> {
+        let change = match change {
+            api::PlayerChange::Health(value) => PlayerChange::Health(value),
+            api::PlayerChange::Armor(value) => PlayerChange::Armor(value),
+            api::PlayerChange::Score(value) => PlayerChange::Score(value),
+            api::PlayerChange::Noclip(on) => PlayerChange::Noclip(on),
+            api::PlayerChange::Spawn => PlayerChange::Spawn,
+            _ => return Err(api::HostError::EngineUnavailable),
+        };
+        composition::player_control()
+            .apply(client_id.get(), change)
+            .map_err(|error| match error {
+                PlayerChangeError::NoSuchPlayer => api::HostError::NoSuchPlayer,
+                PlayerChangeError::NothingToChange => api::HostError::NothingToChange,
+                PlayerChangeError::EngineUnavailable => api::HostError::EngineUnavailable,
+            })
+    }
+
+    fn permission(&self, client_id: api::ClientId) -> Option<i32> {
+        let client = composition::players()
+            .client(client_id.get())
+            .filter(|client| !client.is_free())?;
+        let steam_id = i64::try_from(client.steam_id).unwrap_or_default();
+        let levels = composition::permission_levels();
+        Some(if levels.is_owner(steam_id) {
+            api::OWNER_LEVEL
+        } else {
+            levels.level(steam_id)
+        })
     }
 
     fn tell(&self, client_id: api::ClientId, message: &str) -> Result<(), api::HostError> {
@@ -1117,6 +1165,9 @@ mod rust_plugins_tests {
     use crate::domain::game_events::{ChatScope, GameEvents, Team};
     use crate::domain::game_info::{GameInfo, GameState, RoundState};
     use crate::domain::level::memory::MemoryLevel;
+    use crate::domain::permission_levels::memory::MemoryPermissionLevels;
+    use crate::domain::player_control::memory::MemoryPlayerControl;
+    use crate::domain::player_control::{PlayerChange, PlayerChangeError, PlayerControl};
     use crate::domain::player_death::{DeathKind, PlayerDeath};
     use crate::domain::players::memory::MemoryPlayers;
     use crate::domain::players::{
@@ -1650,6 +1701,119 @@ mod rust_plugins_tests {
             );
         }
         assert_eq!(clients.calls(), []);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_kicks_a_client_through_the_port() {
+        let players = MemoryPlayers::default()
+            .with_client(1, CLIENT_ACTIVE, r"\name\bob", 11)
+            .with_client(2, CLIENT_FREE, "", 0);
+        let _players = composition::replace_players(players);
+        let clients = MemoryClientCommands::default().with_client(1);
+        let _clients = composition::replace_client_commands(clients.clone());
+
+        assert_eq!(PluginHost.kick(api::ClientId::new(1), "bye"), Ok(()));
+        assert_eq!(
+            PluginHost.kick(api::ClientId::new(2), "bye"),
+            Err(api::HostError::NoSuchPlayer)
+        );
+        assert_eq!(
+            PluginHost.kick(api::ClientId::new(3), "bye"),
+            Err(api::HostError::NoSuchPlayer)
+        );
+
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::Drop {
+                client_id: 1,
+                reason: "bye".to_owned()
+            }]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_changes_a_player_through_the_port() {
+        let control = MemoryPlayerControl::default().with_player(1);
+        let _control = composition::replace_player_control(control.clone());
+
+        for change in [
+            api::PlayerChange::Health(50),
+            api::PlayerChange::Armor(10),
+            api::PlayerChange::Score(3),
+            api::PlayerChange::Noclip(true),
+            api::PlayerChange::Spawn,
+        ] {
+            assert_eq!(
+                PluginHost.change_player(api::ClientId::new(1), change),
+                Ok(())
+            );
+        }
+        assert_eq!(
+            PluginHost.change_player(api::ClientId::new(2), api::PlayerChange::Spawn),
+            Err(api::HostError::NoSuchPlayer)
+        );
+
+        assert_eq!(
+            control.applied(),
+            [
+                (1, PlayerChange::Health(50)),
+                (1, PlayerChange::Armor(10)),
+                (1, PlayerChange::Score(3)),
+                (1, PlayerChange::Noclip(true)),
+                (1, PlayerChange::Spawn),
+            ]
+        );
+    }
+
+    struct Refusing(PlayerChangeError);
+
+    impl PlayerControl for Refusing {
+        fn apply(&self, _client_id: i32, _change: PlayerChange) -> Result<(), PlayerChangeError> {
+            Err(self.0)
+        }
+    }
+
+    #[rstest]
+    #[case(PlayerChangeError::NoSuchPlayer, api::HostError::NoSuchPlayer)]
+    #[case(PlayerChangeError::NothingToChange, api::HostError::NothingToChange)]
+    #[case(
+        PlayerChangeError::EngineUnavailable,
+        api::HostError::EngineUnavailable
+    )]
+    #[serial]
+    fn the_reason_why_a_change_did_not_happen_reaches_the_plugin(
+        #[case] refused: PlayerChangeError,
+        #[case] expected: api::HostError,
+    ) {
+        let _control = composition::replace_player_control(Refusing(refused));
+
+        assert_eq!(
+            PluginHost.change_player(api::ClientId::new(1), api::PlayerChange::Spawn),
+            Err(expected)
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_reads_the_permission_level_of_a_player() {
+        let players = MemoryPlayers::default()
+            .with_client(1, CLIENT_ACTIVE, r"\name\owner", 11)
+            .with_client(2, CLIENT_ACTIVE, r"\name\admin", 12)
+            .with_client(3, CLIENT_ACTIVE, r"\name\guest", 13)
+            .with_client(4, CLIENT_FREE, "", 0);
+        let _players = composition::replace_players(players);
+        let _levels = composition::replace_permission_levels(
+            MemoryPermissionLevels::default()
+                .with_owner(11)
+                .with_level(12, 3),
+        );
+
+        assert_eq!(
+            [1, 2, 3, 4, 5].map(|id| PluginHost.permission(api::ClientId::new(id))),
+            [Some(api::OWNER_LEVEL), Some(3), Some(0), None, None]
+        );
     }
 
     #[test]

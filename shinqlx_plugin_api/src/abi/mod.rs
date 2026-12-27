@@ -14,8 +14,8 @@ use core::slice;
 use crate::command::{Channel, Priority};
 use crate::plugin::{ClientKind, DeathKind, GameStart};
 use crate::types::{
-    ChatScope, ConnectionState, GameInfo, GameState, MeansOfDeath, PlayerState, PrivilegeLevel,
-    RoundState, Team, Weapon,
+    ChatScope, ConnectionState, GameInfo, GameState, MeansOfDeath, PlayerChange, PlayerState,
+    PrivilegeLevel, RoundState, Team, Weapon,
 };
 
 pub mod host;
@@ -31,6 +31,8 @@ pub const ENTRY_SYMBOL: &str = "shinqlx_plugin_entry";
 pub const NONE: i32 = 1;
 /// The engine is not available, so nothing was read or done.
 pub const UNAVAILABLE: i32 = -1;
+/// The player is as the change wants it already, or has nothing the change could act on.
+pub const NOTHING_TO_CHANGE: i32 = 4;
 /// The plugin panicked in the call.
 pub const PANICKED: i32 = -2;
 /// The entry point of a library refuses a table of another version of the interface.
@@ -420,6 +422,14 @@ pub struct HostTable {
     pub print: extern "C" fn(*const c_void, Text) -> i32,
     /// Sends a server command to every client.
     pub broadcast: extern "C" fn(*const c_void, Text) -> i32,
+    /// Removes a client and shows it the reason: [`NONE`] if there is no client in the slot.
+    pub kick: extern "C" fn(*const c_void, i32, Text) -> i32,
+    /// Changes the player in the slot as [`change`] numbers it, to the value: [`NONE`] if there is no
+    /// player and [`NOTHING_TO_CHANGE`] if the player is as wanted.
+    pub change_player: extern "C" fn(*const c_void, i32, i32, i32) -> i32,
+    /// Reads the permission level of a client into the number behind the pointer: [`NONE`] if the
+    /// slot is free.
+    pub permission: extern "C" fn(*const c_void, i32, *mut i32) -> i32,
     /// Shows a message to one client in the console and the chat: [`NONE`] if there is no player in
     /// the slot.
     pub tell: extern "C" fn(*const c_void, i32, Text) -> i32,
@@ -696,6 +706,45 @@ unsafe impl Send for PluginTable {}
 // SAFETY: see above.
 unsafe impl Sync for PluginTable {}
 
+/// The numbers of the changes of a player, as the first number of a change that crosses the border.
+pub mod change {
+    /// Sets the health to the value.
+    pub const HEALTH: i32 = 1;
+    /// Sets the armor to the value.
+    pub const ARMOR: i32 = 2;
+    /// Sets the score to the value.
+    pub const SCORE: i32 = 3;
+    /// Switches noclip on (a value that is not `0`) or off.
+    pub const NOCLIP: i32 = 4;
+    /// Spawns the player again.
+    pub const SPAWN: i32 = 5;
+}
+
+/// The kind and the value of a change, as they cross the border.
+#[must_use]
+pub fn change_code(change: PlayerChange) -> (i32, i32) {
+    match change {
+        PlayerChange::Health(value) => (change::HEALTH, value),
+        PlayerChange::Armor(value) => (change::ARMOR, value),
+        PlayerChange::Score(value) => (change::SCORE, value),
+        PlayerChange::Noclip(on) => (change::NOCLIP, i32::from(on)),
+        PlayerChange::Spawn => (change::SPAWN, 0),
+    }
+}
+
+/// The change of a kind and a value, `None` for a kind that is unknown.
+#[must_use]
+pub fn change_from_code(kind: i32, value: i32) -> Option<PlayerChange> {
+    match kind {
+        change::HEALTH => Some(PlayerChange::Health(value)),
+        change::ARMOR => Some(PlayerChange::Armor(value)),
+        change::SCORE => Some(PlayerChange::Score(value)),
+        change::NOCLIP => Some(PlayerChange::Noclip(value != 0)),
+        change::SPAWN => Some(PlayerChange::Spawn),
+        _ => None,
+    }
+}
+
 /// The numbers of the teams.
 #[must_use]
 pub fn team_code(team: Team) -> i32 {
@@ -954,14 +1003,32 @@ mod abi_tests {
     use rstest::rstest;
 
     use super::{
-        CHANNELS, PRIORITIES, Text, TextSink, cause_code, cause_from_code, channel_code,
-        channel_from_code, death_kind_code, death_kind_from_code, kind_code, kind_from_code,
-        outcome_code, outcome_from_code, priority_code, priority_from_code, scope_code,
-        scope_from_code, start_code, start_from_code, team_code, team_from_code,
+        CHANNELS, PRIORITIES, Text, TextSink, cause_code, cause_from_code, change_code,
+        change_from_code, channel_code, channel_from_code, death_kind_code, death_kind_from_code,
+        kind_code, kind_from_code, outcome_code, outcome_from_code, priority_code,
+        priority_from_code, scope_code, scope_from_code, start_code, start_from_code, team_code,
+        team_from_code,
     };
     use crate::command::CommandOutcome;
     use crate::plugin::{ClientKind, DeathKind, GameStart};
-    use crate::types::{ChatScope, MeansOfDeath, Team};
+    use crate::types::{ChatScope, MeansOfDeath, PlayerChange, Team};
+
+    #[test]
+    fn every_change_of_a_player_survives_the_trip() {
+        for change in [
+            PlayerChange::Health(50),
+            PlayerChange::Armor(-3),
+            PlayerChange::Score(7),
+            PlayerChange::Noclip(true),
+            PlayerChange::Noclip(false),
+            PlayerChange::Spawn,
+        ] {
+            let (kind, value) = change_code(change);
+            assert_eq!(change_from_code(kind, value), Some(change));
+        }
+        assert_eq!(change_from_code(0, 1), None);
+        assert_eq!(change_from_code(99, 1), None);
+    }
 
     #[test]
     fn a_text_is_read_back_and_an_invalid_one_is_empty() {

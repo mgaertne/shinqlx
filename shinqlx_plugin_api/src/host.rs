@@ -5,7 +5,7 @@ use core::error::Error;
 use core::fmt;
 
 use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
-use crate::types::{ClientId, GameInfo, PlayerInfo, PlayerState};
+use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState};
 
 /// Why the server could not do what a plugin asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub enum HostError {
     EngineUnavailable,
     /// There is no client in the game in the slot the call was about.
     NoSuchPlayer,
+    /// The player is as the change wants it already, or has nothing the change could act on.
+    NothingToChange,
 }
 
 impl fmt::Display for HostError {
@@ -23,6 +25,7 @@ impl fmt::Display for HostError {
         match self {
             Self::EngineUnavailable => f.write_str("the engine is not available"),
             Self::NoSuchPlayer => f.write_str("there is no player in that slot"),
+            Self::NothingToChange => f.write_str("there is nothing to change"),
         }
     }
 }
@@ -91,6 +94,39 @@ pub trait Host: Send + Sync {
         Err(HostError::EngineUnavailable)
     }
 
+    /// Removes the client from the server and shows it the reason.
+    ///
+    /// A host that does not know the players answers [`HostError::EngineUnavailable`].
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::NoSuchPlayer`] if there is no client in the slot, and
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn kick(&self, _client_id: ClientId, _reason: &str) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Changes something about the player in the game.
+    ///
+    /// A host that does not know the players answers [`HostError::EngineUnavailable`].
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::NoSuchPlayer`] if there is no player in the slot,
+    /// [`HostError::NothingToChange`] if the player is as the change wants it, and
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn change_player(&self, _client_id: ClientId, _change: PlayerChange) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// The permission level of the player in the slot, [`OWNER_LEVEL`](crate::OWNER_LEVEL) for the
+    /// owner of the server, `None` if the slot is free.
+    ///
+    /// A host that does not know the players answers `None`.
+    fn permission(&self, _client_id: ClientId) -> Option<i32> {
+        None
+    }
+
     /// The player in the slot, `None` if the slot is free.
     fn player(&self, client_id: ClientId) -> Option<PlayerInfo>;
 
@@ -135,7 +171,7 @@ mod host_tests {
 
     use super::{Host, HostError};
     use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
-    use crate::types::{ClientId, PlayerInfo};
+    use crate::types::{ClientId, PlayerChange, PlayerInfo};
 
     struct Blind;
 
@@ -182,6 +218,19 @@ mod host_tests {
     }
 
     #[test]
+    fn a_host_that_does_not_know_the_players_cannot_act_on_them() {
+        assert_eq!(
+            Blind.kick(ClientId::new(1), "bye"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Blind.change_player(ClientId::new(1), PlayerChange::Spawn),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(Blind.permission(ClientId::new(1)), None);
+    }
+
+    #[test]
     fn a_host_that_does_not_know_the_players_cannot_show_them_anything() {
         assert_eq!(
             Blind.tell(ClientId::new(1), "psst"),
@@ -202,6 +251,10 @@ mod host_tests {
         assert_eq!(
             HostError::NoSuchPlayer.to_string(),
             "there is no player in that slot"
+        );
+        assert_eq!(
+            HostError::NothingToChange.to_string(),
+            "there is nothing to change"
         );
     }
 }
