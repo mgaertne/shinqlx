@@ -11,12 +11,12 @@ use std::panic;
 
 use super::{
     ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
-    ConnectRecord, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameRecord, GameSink,
-    HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PlayerRecord, PlayerSink,
-    PlayerStateRecord, PlayerStateSink, PluginTable, REPLACE, SpecRecord, Text, TextSink,
-    UNAVAILABLE, VERSION_MISMATCH, cause_code, change_from_code, channel_code, channel_from_code,
-    death_kind_code, event, game_state_code, kind_code, level, outcome_from_code,
-    priority_from_code, round_state_code, scope_code, start_code, team_code,
+    ConnectRecord, DATABASE, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameRecord,
+    GameSink, HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PlayerRecord,
+    PlayerSink, PlayerStateRecord, PlayerStateSink, PluginTable, REPLACE, SpecRecord, Text,
+    TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_code, change_from_code, channel_code,
+    channel_from_code, death_kind_code, event, game_state_code, kind_code, level,
+    outcome_from_code, priority_from_code, round_state_code, scope_code, start_code, team_code,
 };
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
 use crate::events::{
@@ -59,6 +59,12 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         kick,
         change_player,
         permission,
+        db_get,
+        db_set,
+        db_delete,
+        db_sadd,
+        db_srem,
+        db_smembers,
         tell,
         center_print,
         player,
@@ -80,6 +86,85 @@ fn guarded(context: *const c_void, run: impl FnOnce(&HostSlot) -> i32) -> i32 {
 
 fn status<E>(result: Result<(), E>) -> i32 {
     if result.is_ok() { 0 } else { UNAVAILABLE }
+}
+
+fn about_database(error: HostError) -> i32 {
+    match error {
+        HostError::Database => DATABASE,
+        _ => UNAVAILABLE,
+    }
+}
+
+/// `0` for a yes, [`NONE`] for a no, as the calls of the database answer a question.
+fn database_answer(result: Result<bool, HostError>) -> i32 {
+    match result {
+        Ok(true) => 0,
+        Ok(false) => NONE,
+        Err(error) => about_database(error),
+    }
+}
+
+extern "C" fn db_get(context: *const c_void, key: Text, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        match slot.host.db_get(unsafe { key.as_str() }) {
+            Ok(Some(value)) => {
+                out.push(&value);
+                0
+            }
+            Ok(None) => NONE,
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_set(context: *const c_void, key: Text, value: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        slot.host
+            .db_set(unsafe { key.as_str() }, unsafe { value.as_str() })
+            .map_or_else(about_database, |()| 0)
+    })
+}
+
+extern "C" fn db_delete(context: *const c_void, key: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        database_answer(slot.host.db_delete(unsafe { key.as_str() }))
+    })
+}
+
+extern "C" fn db_sadd(context: *const c_void, key: Text, member: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        database_answer(
+            slot.host
+                .db_sadd(unsafe { key.as_str() }, unsafe { member.as_str() }),
+        )
+    })
+}
+
+extern "C" fn db_srem(context: *const c_void, key: Text, member: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        database_answer(
+            slot.host
+                .db_srem(unsafe { key.as_str() }, unsafe { member.as_str() }),
+        )
+    })
+}
+
+extern "C" fn db_smembers(context: *const c_void, key: Text, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        match slot.host.db_smembers(unsafe { key.as_str() }) {
+            Ok(members) => {
+                members.iter().for_each(|member| out.push(member));
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
 }
 
 extern "C" fn log_line(context: *const c_void, level: i32, text: Text) {
@@ -1559,6 +1644,74 @@ mod bridge_tests {
             Err(HostError::NothingToChange)
         }
 
+        fn db_get(&self, _key: &str) -> Result<Option<String>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn db_set(&self, _key: &str, _value: &str) -> Result<(), HostError> {
+            Err(HostError::Database)
+        }
+
+        fn db_delete(&self, _key: &str) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn db_sadd(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn db_srem(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn db_smembers(&self, _key: &str) -> Result<Vec<String>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn player(&self, _client_id: ClientId) -> Option<PlayerInfo> {
+            None
+        }
+
+        fn players(&self) -> Vec<PlayerInfo> {
+            Vec::new()
+        }
+
+        fn register_command(
+            &self,
+            _spec: CommandSpec,
+            _handler: Arc<dyn crate::command::CommandHandler>,
+        ) -> Result<CommandId, CommandError> {
+            Err(CommandError::Failed)
+        }
+
+        fn unregister_command(&self, _id: CommandId) -> bool {
+            false
+        }
+    }
+
+    struct NoDatabase;
+
+    impl Host for NoDatabase {
+        fn cvar(&self, _name: &str) -> Result<Option<String>, HostError> {
+            Ok(None)
+        }
+
+        fn set_cvar(&self, _name: &str, _value: &str) -> Result<(), HostError> {
+            Ok(())
+        }
+
+        fn execute(&self, _command: &str) -> Result<(), HostError> {
+            Ok(())
+        }
+
+        fn print(&self, _text: &str) -> Result<(), HostError> {
+            Ok(())
+        }
+
+        fn broadcast(&self, _command: &str) -> Result<(), HostError> {
+            Ok(())
+        }
+
         fn player(&self, _client_id: ClientId) -> Option<PlayerInfo> {
             None
         }
@@ -1619,6 +1772,43 @@ mod bridge_tests {
     }
 
     #[test]
+    fn a_plugin_uses_the_database_through_the_table() {
+        let server = Arc::new(
+            MemoryHost::default()
+                .with_text("a", "one")
+                .with_member("s", "x"),
+        );
+        let table: &'static HostTable = host_table(server.clone(), log);
+        let remote = RemoteHost::new(table);
+
+        assert_eq!(remote.db_get("a"), Ok(Some("one".to_owned())));
+        assert_eq!(remote.db_get("none"), Ok(None));
+        assert_eq!(remote.db_set("b", "two"), Ok(()));
+        assert_eq!(remote.db_sadd("s", "y"), Ok(true));
+        assert_eq!(remote.db_sadd("s", "y"), Ok(false));
+        assert_eq!(
+            remote.db_smembers("s"),
+            Ok(vec!["x".to_owned(), "y".to_owned()])
+        );
+        assert_eq!(remote.db_srem("s", "x"), Ok(true));
+        assert_eq!(remote.db_srem("s", "x"), Ok(false));
+        assert_eq!(remote.db_delete("a"), Ok(true));
+        assert_eq!(remote.db_delete("a"), Ok(false));
+
+        assert_eq!(server.text("b"), Some("two".to_owned()));
+    }
+
+    #[test]
+    fn a_host_without_a_database_answers_unavailable_through_the_table() {
+        let table: &'static HostTable = host_table(Arc::new(NoDatabase), log);
+        let remote = RemoteHost::new(table);
+
+        assert_eq!(remote.db_get("a"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.db_smembers("a"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.db_set("a", "1"), Err(HostError::EngineUnavailable));
+    }
+
+    #[test]
     fn the_table_refuses_a_change_it_does_not_know_and_a_permission_without_a_place() {
         let server = Arc::new(MemoryHost::default().with_player(PlayerInfo::new(
             ClientId::new(1),
@@ -1666,6 +1856,12 @@ mod bridge_tests {
             Err(HostError::NothingToChange)
         );
         assert_eq!(remote.permission(ClientId::new(1)), None);
+        assert_eq!(remote.db_get("k"), Err(HostError::Database));
+        assert_eq!(remote.db_set("k", "v"), Err(HostError::Database));
+        assert_eq!(remote.db_delete("k"), Err(HostError::Database));
+        assert_eq!(remote.db_sadd("k", "m"), Err(HostError::Database));
+        assert_eq!(remote.db_srem("k", "m"), Err(HostError::Database));
+        assert_eq!(remote.db_smembers("k"), Err(HostError::Database));
         assert_eq!(remote.player(ClientId::new(1)), None);
         assert_eq!(remote.players(), []);
         assert_eq!(

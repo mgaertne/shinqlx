@@ -33,7 +33,9 @@ Changes since 0.9.3.
   and color handling as `Player.tell`. A player has the `ip` of the client, and the event `command` shows a plugin every
   command of a player that is about to run, from Python plugins as well as from Rust plugins. It acts on players
   with `kick()`, `change_player()` (health, armor, score, noclip, spawn) and reads `permission()` (the owner has
-  `OWNER_LEVEL`), and `Timers` run its tasks later or again and again from the frame. `shinqlx_chat_log` is the chat
+  `OWNER_LEVEL`), `Timers` run its tasks later or again and again from the frame, and `db_get`, `db_set`,
+  `db_delete`, `db_sadd`, `db_srem` and `db_smembers` use the database of the plugins in Redis, with the keys of the
+  Python plugins, through a Redis client of the server itself that waits one second at most. `shinqlx_chat_log` is the chat
   log of the server as a library of its own, with the lines and the cvars of the Python plugin `log`; the plugin `log`
   is this Rust plugin now and only starts it, so unloading `log` does not stop it, and a connect is logged when the
   client asks to connect. See the page "Plugins in Rust" of the documentation.

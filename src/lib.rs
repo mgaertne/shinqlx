@@ -100,6 +100,7 @@ mod logging;
 mod maps;
 mod preload;
 mod python;
+mod redis_database;
 mod rust_plugins;
 pub use engine::patterns as quake_live_functions;
 use log::{debug, error};

@@ -23,6 +23,7 @@ use crate::domain::commands::{
     ChannelKind, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
     CommandSpec,
 };
+use crate::domain::database::DatabaseError;
 use crate::domain::event_hub::SubscriptionId;
 use crate::domain::game_events::{
     ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult,
@@ -468,6 +469,11 @@ impl CommandHandler for NativeHandler {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PluginHost;
 
+/// Both causes look the same to a plugin: the database did not give what it asked for.
+fn database_failed(_error: DatabaseError) -> api::HostError {
+    api::HostError::Database
+}
+
 impl api::Host for PluginHost {
     fn cvar(&self, name: &str) -> Result<Option<String>, api::HostError> {
         composition::cvars().get(name).map_err(unavailable)
@@ -525,6 +531,38 @@ impl api::Host for PluginHost {
                 PlayerChangeError::NothingToChange => api::HostError::NothingToChange,
                 PlayerChangeError::EngineUnavailable => api::HostError::EngineUnavailable,
             })
+    }
+
+    fn db_get(&self, key: &str) -> Result<Option<String>, api::HostError> {
+        composition::database().get(key).map_err(database_failed)
+    }
+
+    fn db_set(&self, key: &str, value: &str) -> Result<(), api::HostError> {
+        composition::database()
+            .set(key, value)
+            .map_err(database_failed)
+    }
+
+    fn db_delete(&self, key: &str) -> Result<bool, api::HostError> {
+        composition::database().delete(key).map_err(database_failed)
+    }
+
+    fn db_sadd(&self, key: &str, member: &str) -> Result<bool, api::HostError> {
+        composition::database()
+            .set_add(key, member)
+            .map_err(database_failed)
+    }
+
+    fn db_srem(&self, key: &str, member: &str) -> Result<bool, api::HostError> {
+        composition::database()
+            .set_remove(key, member)
+            .map_err(database_failed)
+    }
+
+    fn db_smembers(&self, key: &str) -> Result<Vec<String>, api::HostError> {
+        composition::database()
+            .set_members(key)
+            .map_err(database_failed)
     }
 
     fn permission(&self, client_id: api::ClientId) -> Option<i32> {
@@ -1162,6 +1200,8 @@ mod rust_plugins_tests {
     use crate::domain::configstring::memory::MemoryConfigstrings;
     use crate::domain::console::memory::MemoryConsole;
     use crate::domain::cvar::memory::MemoryCvars;
+    use crate::domain::database::Database;
+    use crate::domain::database::memory::MemoryDatabase;
     use crate::domain::game_events::{ChatScope, GameEvents, Team};
     use crate::domain::game_info::{GameInfo, GameState, RoundState};
     use crate::domain::level::memory::MemoryLevel;
@@ -1793,6 +1833,47 @@ mod rust_plugins_tests {
             PluginHost.change_player(api::ClientId::new(1), api::PlayerChange::Spawn),
             Err(expected)
         );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_reads_and_writes_the_database_of_the_plugins() {
+        let database = MemoryDatabase::default()
+            .with_text("minqlx:motd:home", "welcome")
+            .with_member("minqlx:motd", "home");
+        let _database = composition::replace_database(database.clone());
+
+        assert_eq!(
+            PluginHost.db_get("minqlx:motd:home"),
+            Ok(Some("welcome".to_owned()))
+        );
+        assert_eq!(PluginHost.db_get("none"), Ok(None));
+        assert_eq!(PluginHost.db_set("minqlx:motd:away", "bye"), Ok(()));
+        assert_eq!(PluginHost.db_sadd("minqlx:motd", "away"), Ok(true));
+        assert_eq!(PluginHost.db_sadd("minqlx:motd", "away"), Ok(false));
+        assert_eq!(
+            PluginHost.db_smembers("minqlx:motd"),
+            Ok(vec!["away".to_owned(), "home".to_owned()])
+        );
+        assert_eq!(PluginHost.db_srem("minqlx:motd", "home"), Ok(true));
+        assert_eq!(PluginHost.db_srem("minqlx:motd", "home"), Ok(false));
+        assert_eq!(PluginHost.db_delete("minqlx:motd:home"), Ok(true));
+        assert_eq!(PluginHost.db_delete("minqlx:motd:home"), Ok(false));
+
+        assert_eq!(database.get("minqlx:motd:away"), Ok(Some("bye".to_owned())));
+    }
+
+    #[test]
+    #[serial]
+    fn a_database_that_is_down_is_an_error_for_the_plugin() {
+        let _database = composition::replace_database(MemoryDatabase::down());
+
+        assert_eq!(PluginHost.db_get("a"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.db_set("a", "1"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.db_delete("a"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.db_sadd("s", "x"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.db_srem("s", "x"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.db_smembers("s"), Err(api::HostError::Database));
     }
 
     #[test]

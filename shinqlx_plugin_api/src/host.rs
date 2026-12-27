@@ -18,6 +18,8 @@ pub enum HostError {
     NoSuchPlayer,
     /// The player is as the change wants it already, or has nothing the change could act on.
     NothingToChange,
+    /// The database could not be reached or refused the command.
+    Database,
 }
 
 impl fmt::Display for HostError {
@@ -26,6 +28,7 @@ impl fmt::Display for HostError {
             Self::EngineUnavailable => f.write_str("the engine is not available"),
             Self::NoSuchPlayer => f.write_str("there is no player in that slot"),
             Self::NothingToChange => f.write_str("there is nothing to change"),
+            Self::Database => f.write_str("the database did not answer"),
         }
     }
 }
@@ -125,6 +128,61 @@ pub trait Host: Send + Sync {
     /// A host that does not know the players answers `None`.
     fn permission(&self, _client_id: ClientId) -> Option<i32> {
         None
+    }
+
+    /// The text at the key of the database that the Python plugins use, `None` if there is none.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::Database`] if the database does not answer, [`HostError::EngineUnavailable`]
+    /// if the host has none.
+    fn db_get(&self, _key: &str) -> Result<Option<String>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Stores the text at the key.
+    ///
+    /// # Errors
+    ///
+    /// As [`db_get`](Host::db_get).
+    fn db_set(&self, _key: &str, _value: &str) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Removes the key, `false` if there was none.
+    ///
+    /// # Errors
+    ///
+    /// As [`db_get`](Host::db_get).
+    fn db_delete(&self, _key: &str) -> Result<bool, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Adds the member to the set at the key, `false` if it was a member already.
+    ///
+    /// # Errors
+    ///
+    /// As [`db_get`](Host::db_get).
+    fn db_sadd(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Removes the member from the set at the key, `false` if it was not a member.
+    ///
+    /// # Errors
+    ///
+    /// As [`db_get`](Host::db_get).
+    fn db_srem(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// The members of the set at the key, in no particular order; none if the key does not exist.
+    ///
+    /// # Errors
+    ///
+    /// As [`db_get`](Host::db_get).
+    fn db_smembers(&self, _key: &str) -> Result<Vec<String>, HostError> {
+        Err(HostError::EngineUnavailable)
     }
 
     /// The player in the slot, `None` if the slot is free.
@@ -256,5 +314,19 @@ mod host_tests {
             HostError::NothingToChange.to_string(),
             "there is nothing to change"
         );
+        assert_eq!(
+            HostError::Database.to_string(),
+            "the database did not answer"
+        );
+    }
+
+    #[test]
+    fn a_host_without_a_database_cannot_be_asked() {
+        assert_eq!(Blind.db_get("k"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.db_set("k", "v"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.db_delete("k"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.db_sadd("k", "m"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.db_srem("k", "m"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.db_smembers("k"), Err(HostError::EngineUnavailable));
     }
 }

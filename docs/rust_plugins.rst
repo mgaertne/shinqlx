@@ -338,6 +338,14 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   ``permission(client_id)`` is the permission level of a player, ``OWNER_LEVEL`` (5) for the owner of the server, and
   ``None`` for a free slot. A test gives a ``MemoryHost`` a level with ``with_permission`` and reads ``kicks()`` and
   ``changes()``.
+* ``db_get``, ``db_set``, ``db_delete``, ``db_sadd``, ``db_srem`` and ``db_smembers`` read and write the database of the
+  plugins, which holds texts and sets of texts, under the keys the Python plugins use, so both sides see the same data.
+  The server connects to Redis itself, as the cvars ``qlx_database``, ``qlx_redisAddress``, ``qlx_redisDatabase``,
+  ``qlx_redisUnixSocket`` and ``qlx_redisPassword`` say, when the first call comes, and makes the connection again if it
+  was lost. Connecting, reading and writing wait one second at most, so a database that does not answer does not stop
+  the server; the call answers ``HostError::Database``. The calls block the thread of the game like the Python ones do,
+  so keep them out of code that runs every frame. A ``MemoryHost`` keeps the data in memory; ``with_text``,
+  ``with_member`` and ``with_database_down`` set it up and ``text`` reads it back.
 * ``player(client_id)`` and ``players()``, with the name, the SteamID64, the team and the ``ip`` (without the port, empty
   for a bot) of a player. A client that is still connecting has the name of its user info.
 * ``player_state(client_id)``, how a player is doing: alive or frozen, health, armor, the weapon in use

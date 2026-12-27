@@ -10,7 +10,7 @@ use std::panic;
 
 use super::{
     ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
-    ConnectRecord, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameSink,
+    ConnectRecord, DATABASE, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameSink,
     HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PASS, PlayerSink, PlayerStateSink,
     PluginTable, REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE, VERSION_MISMATCH,
     cause_from_code, change_code, channel_code, channel_from_code, death_kind_from_code, event,
@@ -58,6 +58,23 @@ fn done(code: i32) -> Result<(), HostError> {
         Ok(())
     } else {
         Err(HostError::EngineUnavailable)
+    }
+}
+
+fn about_database(code: i32) -> HostError {
+    if code == DATABASE {
+        HostError::Database
+    } else {
+        HostError::EngineUnavailable
+    }
+}
+
+/// `0` is a yes, [`NONE`] a no.
+fn database_answer(code: i32) -> Result<bool, HostError> {
+    match code {
+        0 => Ok(true),
+        NONE => Ok(false),
+        _ => Err(about_database(code)),
     }
 }
 
@@ -123,6 +140,59 @@ impl Host for RemoteHost {
             kind,
             value,
         ))
+    }
+
+    fn db_get(&self, key: &str) -> Result<Option<String>, HostError> {
+        let mut value = String::new();
+        let code = (self.table.db_get)(
+            self.table.context,
+            Text::new(key),
+            TextSink::appending_to(&mut value),
+        );
+        match code {
+            0 => Ok(Some(value)),
+            NONE => Ok(None),
+            _ => Err(about_database(code)),
+        }
+    }
+
+    fn db_set(&self, key: &str, value: &str) -> Result<(), HostError> {
+        match (self.table.db_set)(self.table.context, Text::new(key), Text::new(value)) {
+            0 => Ok(()),
+            code => Err(about_database(code)),
+        }
+    }
+
+    fn db_delete(&self, key: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_delete)(self.table.context, Text::new(key)))
+    }
+
+    fn db_sadd(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_sadd)(
+            self.table.context,
+            Text::new(key),
+            Text::new(member),
+        ))
+    }
+
+    fn db_srem(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_srem)(
+            self.table.context,
+            Text::new(key),
+            Text::new(member),
+        ))
+    }
+
+    fn db_smembers(&self, key: &str) -> Result<Vec<String>, HostError> {
+        let mut members = Vec::new();
+        match (self.table.db_smembers)(
+            self.table.context,
+            Text::new(key),
+            TextSink::collecting_in(&mut members),
+        ) {
+            0 => Ok(members),
+            code => Err(about_database(code)),
+        }
     }
 
     fn permission(&self, client_id: ClientId) -> Option<i32> {

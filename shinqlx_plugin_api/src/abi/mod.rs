@@ -35,6 +35,8 @@ pub const UNAVAILABLE: i32 = -1;
 pub const NOTHING_TO_CHANGE: i32 = 4;
 /// The plugin panicked in the call.
 pub const PANICKED: i32 = -2;
+/// The database did not answer, or refused the command.
+pub const DATABASE: i32 = -3;
 /// The entry point of a library refuses a table of another version of the interface.
 pub const VERSION_MISMATCH: i32 = 2;
 
@@ -101,6 +103,21 @@ impl TextSink {
             let out = unsafe { &mut *data.cast::<String>() };
             // SAFETY: the text is valid during the call that pushes it.
             out.push_str(unsafe { text.as_str() });
+        }
+        Self {
+            data: core::ptr::from_mut(out).cast(),
+            push,
+        }
+    }
+
+    /// A sink that keeps every text it is handed as an entry of its own, for as long as the borrow
+    /// lasts.
+    pub fn collecting_in(out: &mut Vec<String>) -> Self {
+        extern "C" fn push(data: *mut c_void, text: Text) {
+            // SAFETY: `data` comes from `collecting_in` and the vector outlives the call.
+            let out = unsafe { &mut *data.cast::<Vec<String>>() };
+            // SAFETY: the text is valid during the call that pushes it.
+            out.push(unsafe { text.as_str() }.to_owned());
         }
         Self {
             data: core::ptr::from_mut(out).cast(),
@@ -430,6 +447,21 @@ pub struct HostTable {
     /// Reads the permission level of a client into the number behind the pointer: [`NONE`] if the
     /// slot is free.
     pub permission: extern "C" fn(*const c_void, i32, *mut i32) -> i32,
+    /// Reads the text at a key of the database into the sink: `0`, or [`NONE`] if there is none and
+    /// [`DATABASE`] if the database does not answer.
+    pub db_get: extern "C" fn(*const c_void, Text, TextSink) -> i32,
+    /// Stores a text at a key of the database: `0` or [`DATABASE`].
+    pub db_set: extern "C" fn(*const c_void, Text, Text) -> i32,
+    /// Removes a key of the database: `0`, [`NONE`] if there was none, or [`DATABASE`].
+    pub db_delete: extern "C" fn(*const c_void, Text) -> i32,
+    /// Adds a member to a set of the database: `0`, [`NONE`] if it was a member already, or
+    /// [`DATABASE`].
+    pub db_sadd: extern "C" fn(*const c_void, Text, Text) -> i32,
+    /// Removes a member from a set of the database: `0`, [`NONE`] if it was none, or [`DATABASE`].
+    pub db_srem: extern "C" fn(*const c_void, Text, Text) -> i32,
+    /// Reads the members of a set of the database, one text each, into the sink: `0` or
+    /// [`DATABASE`].
+    pub db_smembers: extern "C" fn(*const c_void, Text, TextSink) -> i32,
     /// Shows a message to one client in the console and the chat: [`NONE`] if there is no player in
     /// the slot.
     pub tell: extern "C" fn(*const c_void, i32, Text) -> i32,

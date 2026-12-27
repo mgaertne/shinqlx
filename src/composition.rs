@@ -16,6 +16,7 @@ use crate::domain::commands::{CommandRegistry, Commands};
 use crate::domain::configstring::ConfigstringStore;
 use crate::domain::console::Console;
 use crate::domain::cvar::CvarStore;
+use crate::domain::database::Database;
 use crate::domain::derived_events::GameState;
 use crate::domain::entities::Entities;
 use crate::domain::entity_control::EntityControl;
@@ -67,6 +68,7 @@ use crate::hooks::{
     shinqlx_sys_setmoduleoffset, shinqlx_touch_item,
 };
 use crate::python::{PythonGameEvents, PythonPermissionLevels, PythonScripting};
+use crate::redis_database::RedisDatabase;
 use crate::rust_plugins;
 
 pub(crate) static ENGINE_CALLBACKS: EngineCallbacks = EngineCallbacks {
@@ -365,6 +367,20 @@ pub(crate) fn replace_permission_levels(
     levels: impl PermissionLevels + 'static,
 ) -> Reset<dyn PermissionLevels> {
     PERMISSION_LEVELS.replace(Arc::new(levels))
+}
+
+static DATABASE: LazyLock<Port<dyn Database>> =
+    LazyLock::new(|| Port::new(Arc::new(RedisDatabase::configured_by_cvars())));
+
+/// The database of the plugins in Rust; Redis, as the cvars configure it, unless a test replaced it.
+pub(crate) fn database() -> Arc<dyn Database> {
+    DATABASE.get()
+}
+
+/// Puts `database` in place of Redis until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_database(database: impl Database + 'static) -> Reset<dyn Database> {
+    DATABASE.replace(Arc::new(database))
 }
 
 static ENTITIES: LazyLock<Port<dyn Entities>> =

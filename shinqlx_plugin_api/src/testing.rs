@@ -5,7 +5,7 @@
 //! runs commands with [`MemoryHost::run_command`]. Permission levels are not simulated: every
 //! caller may run every command.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::RefCell;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -36,6 +36,9 @@ struct State {
     kicks: Vec<(ClientId, String)>,
     changes: Vec<(ClientId, PlayerChange)>,
     permissions: BTreeMap<ClientId, i32>,
+    texts: BTreeMap<String, String>,
+    sets: BTreeMap<String, BTreeSet<String>>,
+    database_down: bool,
     commands: Vec<Registered>,
     next_command_id: u64,
 }
@@ -67,6 +70,15 @@ impl MemoryHost {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn database(&self) -> Result<MutexGuard<'_, State>, HostError> {
+        let state = self.state();
+        if state.database_down {
+            Err(HostError::Database)
+        } else {
+            Ok(state)
+        }
+    }
+
     /// Gives the server a cvar with this value.
     #[must_use]
     pub fn with_cvar(self, name: &str, value: &str) -> Self {
@@ -86,6 +98,37 @@ impl MemoryHost {
     pub fn with_permission(self, client_id: ClientId, level: i32) -> Self {
         self.state().permissions.insert(client_id, level);
         self
+    }
+
+    /// Puts a text at a key of the database.
+    #[must_use]
+    pub fn with_text(self, key: &str, value: &str) -> Self {
+        self.state().texts.insert(key.to_owned(), value.to_owned());
+        self
+    }
+
+    /// Puts a member into the set at a key of the database.
+    #[must_use]
+    pub fn with_member(self, key: &str, member: &str) -> Self {
+        self.state()
+            .sets
+            .entry(key.to_owned())
+            .or_default()
+            .insert(member.to_owned());
+        self
+    }
+
+    /// Makes the database refuse every call, as one that is not reachable.
+    #[must_use]
+    pub fn with_database_down(self) -> Self {
+        self.state().database_down = true;
+        self
+    }
+
+    /// The text at a key of the database, as the plugin left it.
+    #[must_use]
+    pub fn text(&self, key: &str) -> Option<String> {
+        self.state().texts.get(key).cloned()
     }
 
     /// Tells how the player in the slot is doing.
@@ -298,6 +341,51 @@ impl Host for MemoryHost {
         Ok(())
     }
 
+    fn db_get(&self, key: &str) -> Result<Option<String>, HostError> {
+        let state = self.database()?;
+        Ok(state.texts.get(key).cloned())
+    }
+
+    fn db_set(&self, key: &str, value: &str) -> Result<(), HostError> {
+        self.database()?
+            .texts
+            .insert(key.to_owned(), value.to_owned());
+        Ok(())
+    }
+
+    fn db_delete(&self, key: &str) -> Result<bool, HostError> {
+        let mut state = self.database()?;
+        let text = state.texts.remove(key).is_some();
+        let set = state.sets.remove(key).is_some();
+        Ok(text || set)
+    }
+
+    fn db_sadd(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        Ok(self
+            .database()?
+            .sets
+            .entry(key.to_owned())
+            .or_default()
+            .insert(member.to_owned()))
+    }
+
+    fn db_srem(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        Ok(self
+            .database()?
+            .sets
+            .get_mut(key)
+            .is_some_and(|set| set.remove(member)))
+    }
+
+    fn db_smembers(&self, key: &str) -> Result<Vec<String>, HostError> {
+        Ok(self
+            .database()?
+            .sets
+            .get(key)
+            .map(|set| set.iter().cloned().collect())
+            .unwrap_or_default())
+    }
+
     fn permission(&self, client_id: ClientId) -> Option<i32> {
         let state = self.state();
         state
@@ -450,6 +538,43 @@ mod memory_host_tests {
         );
         assert_eq!(host.kicks(), [(ClientId::new(3), "bye".to_owned())]);
         assert_eq!(host.player(ClientId::new(3)), None);
+    }
+
+    #[test]
+    fn the_database_of_the_host_keeps_texts_and_sets() {
+        let host = MemoryHost::default()
+            .with_text("a", "1")
+            .with_member("s", "x");
+
+        assert_eq!(host.db_get("a"), Ok(Some("1".to_owned())));
+        assert_eq!(host.db_get("none"), Ok(None));
+        assert_eq!(host.db_set("b", "2"), Ok(()));
+        assert_eq!(host.text("b"), Some("2".to_owned()));
+        assert_eq!(host.db_sadd("s", "x"), Ok(false));
+        assert_eq!(host.db_sadd("s", "y"), Ok(true));
+        assert_eq!(
+            host.db_smembers("s"),
+            Ok(vec!["x".to_owned(), "y".to_owned()])
+        );
+        assert_eq!(host.db_srem("s", "x"), Ok(true));
+        assert_eq!(host.db_srem("s", "x"), Ok(false));
+        assert_eq!(host.db_srem("none", "x"), Ok(false));
+        assert_eq!(host.db_smembers("none"), Ok(vec![]));
+        assert_eq!(host.db_delete("a"), Ok(true));
+        assert_eq!(host.db_delete("a"), Ok(false));
+        assert_eq!(host.db_delete("s"), Ok(true));
+    }
+
+    #[test]
+    fn a_database_that_is_down_refuses_every_call() {
+        let host = MemoryHost::default().with_database_down();
+
+        assert_eq!(host.db_get("a"), Err(HostError::Database));
+        assert_eq!(host.db_set("a", "1"), Err(HostError::Database));
+        assert_eq!(host.db_delete("a"), Err(HostError::Database));
+        assert_eq!(host.db_sadd("s", "x"), Err(HostError::Database));
+        assert_eq!(host.db_srem("s", "x"), Err(HostError::Database));
+        assert_eq!(host.db_smembers("s"), Err(HostError::Database));
     }
 
     #[test]
