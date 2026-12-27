@@ -20,6 +20,16 @@ pub(crate) trait Database: Send + Sync {
     /// Stores the text at the key.
     fn set(&self, key: &str, value: &str) -> Result<(), DatabaseError>;
 
+    /// Stores the text at the key only if the key does not exist, `true` if it was stored.
+    fn set_if_absent(&self, key: &str, value: &str) -> Result<bool, DatabaseError>;
+
+    /// The texts at the keys, in the order of the keys, `None` where a key has no text.
+    fn get_many(&self, keys: &[&str]) -> Result<Vec<Option<String>>, DatabaseError>;
+
+    /// Adds the number to the whole number at the key, `0` where there is none, and gives the new
+    /// number; [`DatabaseError::Failed`] if the text is no whole number.
+    fn increment(&self, key: &str, delta: i64) -> Result<i64, DatabaseError>;
+
     /// Whether the key exists, with a value of any type.
     fn exists(&self, key: &str) -> Result<bool, DatabaseError>;
 
@@ -34,6 +44,13 @@ pub(crate) trait Database: Send + Sync {
 
     /// The members of the set at the key, in no particular order; none if the key does not exist.
     fn set_members(&self, key: &str) -> Result<Vec<String>, DatabaseError>;
+
+    /// Whether the member is in the set at the key.
+    fn set_contains(&self, key: &str, member: &str) -> Result<bool, DatabaseError>;
+
+    /// Adds the number to the whole number in the field of the hash at the key, `0` where there is
+    /// none, and gives the new number; [`DatabaseError::Failed`] if the field is no whole number.
+    fn hash_increment(&self, key: &str, field: &str, delta: i64) -> Result<i64, DatabaseError>;
 
     /// The keys that match the glob pattern, in no particular order.
     fn keys(&self, pattern: &str) -> Result<Vec<String>, DatabaseError>;
@@ -193,6 +210,38 @@ pub(crate) mod memory {
             Ok(())
         }
 
+        fn set_if_absent(&self, key: &str, value: &str) -> Result<bool, DatabaseError> {
+            let mut state = self.up()?;
+            let taken = state.texts.contains_key(key)
+                || state.sets.contains_key(key)
+                || state.hashes.contains_key(key)
+                || state.lists.contains_key(key)
+                || state.sorted.contains_key(key);
+            if !taken {
+                state.texts.insert(key.to_owned(), value.to_owned());
+            }
+            Ok(!taken)
+        }
+
+        fn get_many(&self, keys: &[&str]) -> Result<Vec<Option<String>>, DatabaseError> {
+            let state = self.up()?;
+            Ok(keys
+                .iter()
+                .map(|key| state.texts.get(*key).cloned())
+                .collect())
+        }
+
+        fn increment(&self, key: &str, delta: i64) -> Result<i64, DatabaseError> {
+            let mut state = self.up()?;
+            let current = match state.texts.get(key) {
+                Some(text) => text.parse::<i64>().map_err(|_| DatabaseError::Failed)?,
+                None => 0,
+            };
+            let number = current.checked_add(delta).ok_or(DatabaseError::Failed)?;
+            state.texts.insert(key.to_owned(), number.to_string());
+            Ok(number)
+        }
+
         fn exists(&self, key: &str) -> Result<bool, DatabaseError> {
             let state = self.up()?;
             Ok(state.texts.contains_key(key)
@@ -236,6 +285,26 @@ pub(crate) mod memory {
                 .get(key)
                 .map(|set| set.iter().cloned().collect())
                 .unwrap_or_default())
+        }
+
+        fn set_contains(&self, key: &str, member: &str) -> Result<bool, DatabaseError> {
+            Ok(self
+                .up()?
+                .sets
+                .get(key)
+                .is_some_and(|set| set.contains(member)))
+        }
+
+        fn hash_increment(&self, key: &str, field: &str, delta: i64) -> Result<i64, DatabaseError> {
+            let mut state = self.up()?;
+            let fields = state.hashes.entry(key.to_owned()).or_default();
+            let current = match fields.get(field) {
+                Some(text) => text.parse::<i64>().map_err(|_| DatabaseError::Failed)?,
+                None => 0,
+            };
+            let number = current.checked_add(delta).ok_or(DatabaseError::Failed)?;
+            fields.insert(field.to_owned(), number.to_string());
+            Ok(number)
         }
 
         fn keys(&self, pattern: &str) -> Result<Vec<String>, DatabaseError> {
@@ -472,6 +541,44 @@ pub(crate) mod memory {
         }
 
         #[test]
+        fn a_number_is_counted_and_several_texts_are_read_at_once() {
+            let database = MemoryDatabase::default()
+                .with_text("a", "1")
+                .with_text("word", "x");
+
+            assert_eq!(database.increment("a", 4), Ok(5));
+            assert_eq!(database.increment("new", -1), Ok(-1));
+            assert_eq!(database.increment("word", 1), Err(DatabaseError::Failed));
+            assert_eq!(
+                database.increment("a", i64::MAX),
+                Err(DatabaseError::Failed)
+            );
+            assert_eq!(database.set_if_absent("a", "other"), Ok(false));
+            assert_eq!(database.set_if_absent("fresh", "first"), Ok(true));
+            assert_eq!(
+                database.get_many(&["word", "none", "fresh"]),
+                Ok(vec![Some("x".to_owned()), None, Some("first".to_owned())])
+            );
+            assert_eq!(database.get_many(&[]), Ok(vec![]));
+        }
+
+        #[test]
+        fn a_member_and_a_counter_in_a_hash_are_found() {
+            let database = MemoryDatabase::default().with_member("s", "x");
+
+            assert_eq!(database.set_contains("s", "x"), Ok(true));
+            assert_eq!(database.set_contains("s", "y"), Ok(false));
+            assert_eq!(database.set_contains("none", "x"), Ok(false));
+            assert_eq!(database.hash_increment("h", "kills", 2), Ok(2));
+            assert_eq!(database.hash_increment("h", "kills", 3), Ok(5));
+            assert_eq!(database.hash_set("h", "name", "bob"), Ok(true));
+            assert_eq!(
+                database.hash_increment("h", "name", 1),
+                Err(DatabaseError::Failed)
+            );
+        }
+
+        #[test]
         fn a_set_keeps_its_members_once() {
             let database = MemoryDatabase::default().with_member("s", "x");
 
@@ -503,6 +610,17 @@ pub(crate) mod memory {
             assert_eq!(down.set_remove("s", "x"), Err(DatabaseError::Unavailable));
             assert_eq!(down.set_members("s"), Err(DatabaseError::Unavailable));
             assert_eq!(down.exists("a"), Err(DatabaseError::Unavailable));
+            assert_eq!(
+                down.set_if_absent("a", "1"),
+                Err(DatabaseError::Unavailable)
+            );
+            assert_eq!(down.get_many(&["a"]), Err(DatabaseError::Unavailable));
+            assert_eq!(down.increment("a", 1), Err(DatabaseError::Unavailable));
+            assert_eq!(down.set_contains("s", "x"), Err(DatabaseError::Unavailable));
+            assert_eq!(
+                down.hash_increment("h", "f", 1),
+                Err(DatabaseError::Unavailable)
+            );
             assert_eq!(down.keys("*"), Err(DatabaseError::Unavailable));
             assert_eq!(down.hash_get("h", "f"), Err(DatabaseError::Unavailable));
             assert_eq!(

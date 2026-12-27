@@ -501,6 +501,24 @@ impl Strings for PluginHost {
             .set(key, value)
             .map_err(database_failed)
     }
+
+    fn set_nx(&self, key: &str, value: &str) -> Result<bool, api::HostError> {
+        composition::database()
+            .set_if_absent(key, value)
+            .map_err(database_failed)
+    }
+
+    fn mget(&self, keys: &[&str]) -> Result<Vec<Option<String>>, api::HostError> {
+        composition::database()
+            .get_many(keys)
+            .map_err(database_failed)
+    }
+
+    fn incr_by(&self, key: &str, delta: i64) -> Result<i64, api::HostError> {
+        composition::database()
+            .increment(key, delta)
+            .map_err(database_failed)
+    }
 }
 
 impl Sets for PluginHost {
@@ -521,6 +539,12 @@ impl Sets for PluginHost {
             .set_members(key)
             .map_err(database_failed)
     }
+
+    fn sismember(&self, key: &str, member: &str) -> Result<bool, api::HostError> {
+        composition::database()
+            .set_contains(key, member)
+            .map_err(database_failed)
+    }
 }
 
 impl Hashes for PluginHost {
@@ -539,6 +563,12 @@ impl Hashes for PluginHost {
     fn hdel(&self, key: &str, field: &str) -> Result<bool, api::HostError> {
         composition::database()
             .hash_delete(key, field)
+            .map_err(database_failed)
+    }
+
+    fn hincr_by(&self, key: &str, field: &str, delta: i64) -> Result<i64, api::HostError> {
+        composition::database()
+            .hash_increment(key, field, delta)
             .map_err(database_failed)
     }
 
@@ -2134,6 +2164,37 @@ mod rust_plugins_tests {
 
     #[test]
     #[serial]
+    fn a_plugin_counts_and_reads_many_texts_of_the_database() {
+        let database = MemoryDatabase::default()
+            .with_text("minqlx:players:1:kills", "9")
+            .with_member("minqlx:banvote", "1");
+        let _database = composition::replace_database(database.clone());
+
+        assert_eq!(PluginHost.incr_by("minqlx:players:1:kills", 1), Ok(10));
+        assert_eq!(PluginHost.incr_by("minqlx:players:2:kills", 1), Ok(1));
+        assert_eq!(PluginHost.set_nx("minqlx:lock", "me"), Ok(true));
+        assert_eq!(PluginHost.set_nx("minqlx:lock", "you"), Ok(false));
+        assert_eq!(
+            PluginHost.mget(&["minqlx:players:1:kills", "none", "minqlx:lock"]),
+            Ok(vec![Some("10".to_owned()), None, Some("me".to_owned())])
+        );
+        assert_eq!(PluginHost.sismember("minqlx:banvote", "1"), Ok(true));
+        assert_eq!(PluginHost.sismember("minqlx:banvote", "2"), Ok(false));
+        assert_eq!(PluginHost.hincr_by("minqlx:stats", "games", 1), Ok(1));
+        assert_eq!(PluginHost.hincr_by("minqlx:stats", "games", 1), Ok(2));
+        PluginHost
+            .set("minqlx:word", "x")
+            .expect("memory should store");
+        assert_eq!(
+            PluginHost.incr_by("minqlx:word", 1),
+            Err(api::HostError::Database)
+        );
+
+        assert_eq!(database.get("minqlx:lock"), Ok(Some("me".to_owned())));
+    }
+
+    #[test]
+    #[serial]
     fn a_plugin_keeps_the_names_of_a_player_in_a_list_of_the_database() {
         let database = MemoryDatabase::default().with_item("minqlx:players:1", "old");
         let _database = composition::replace_database(database.clone());
@@ -2184,6 +2245,17 @@ mod rust_plugins_tests {
             Err(api::HostError::Database)
         );
         assert_eq!(PluginHost.zcard("z"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.set_nx("a", "1"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.mget(&["a"]), Err(api::HostError::Database));
+        assert_eq!(PluginHost.incr_by("a", 1), Err(api::HostError::Database));
+        assert_eq!(
+            PluginHost.sismember("s", "x"),
+            Err(api::HostError::Database)
+        );
+        assert_eq!(
+            PluginHost.hincr_by("h", "f", 1),
+            Err(api::HostError::Database)
+        );
         assert_eq!(PluginHost.lpush("l", "x"), Err(api::HostError::Database));
         assert_eq!(PluginHost.rpush("l", "x"), Err(api::HostError::Database));
         assert_eq!(PluginHost.lrange("l", 0, -1), Err(api::HostError::Database));

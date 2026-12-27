@@ -62,6 +62,11 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         db_get,
         db_exists,
         db_set,
+        db_set_nx,
+        db_mget,
+        db_incr_by,
+        db_sismember,
+        db_hincr_by,
         db_delete,
         db_sadd,
         db_srem,
@@ -312,6 +317,91 @@ extern "C" fn db_zcard(context: *const c_void, key: Text, count: *mut u64) -> i3
             Err(error) => about_database(error),
         }
     })
+}
+
+extern "C" fn db_set_nx(context: *const c_void, key: Text, value: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        let (key, value) = unsafe { (key.as_str(), value.as_str()) };
+        database_answer(slot.host.set_nx(key, value))
+    })
+}
+
+extern "C" fn db_mget(
+    context: *const c_void,
+    keys: *const Text,
+    count: usize,
+    out: TextSink,
+) -> i32 {
+    guarded(context, |slot| {
+        let keys = if keys.is_null() {
+            &[]
+        } else {
+            // SAFETY: the caller hands over `count` texts that are valid for this call.
+            unsafe { slice::from_raw_parts(keys, count) }
+        };
+        // SAFETY: every text is valid for this call.
+        let keys: Vec<&str> = keys.iter().map(|key| unsafe { key.as_str() }).collect();
+        match slot.host.mget(&keys) {
+            Ok(texts) => {
+                for text in texts {
+                    out.push(if text.is_some() { "1" } else { "0" });
+                    out.push(text.as_deref().unwrap_or_default());
+                }
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_incr_by(context: *const c_void, key: Text, delta: i64, number: *mut i64) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        match slot.host.incr_by(unsafe { key.as_str() }, delta) {
+            Ok(value) => {
+                write_number(number, value);
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_sismember(context: *const c_void, key: Text, member: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        let (key, member) = unsafe { (key.as_str(), member.as_str()) };
+        database_answer(slot.host.sismember(key, member))
+    })
+}
+
+extern "C" fn db_hincr_by(
+    context: *const c_void,
+    key: Text,
+    field: Text,
+    delta: i64,
+    number: *mut i64,
+) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        let (key, field) = unsafe { (key.as_str(), field.as_str()) };
+        match slot.host.hincr_by(key, field, delta) {
+            Ok(value) => {
+                write_number(number, value);
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+/// Writes a number into the place behind the pointer, if there is one.
+fn write_number(place: *mut i64, number: i64) {
+    // SAFETY: `place` is a place for a number, or null.
+    if let Some(place) = unsafe { place.as_mut() } {
+        *place = number;
+    }
 }
 
 /// Writes a length into the place behind the pointer, if there is one.
@@ -1918,6 +2008,18 @@ mod bridge_tests {
             Err(HostError::Database)
         }
 
+        fn set_nx(&self, _key: &str, _value: &str) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn mget(&self, _keys: &[&str]) -> Result<Vec<Option<String>>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn incr_by(&self, _key: &str, _delta: i64) -> Result<i64, HostError> {
+            Err(HostError::Database)
+        }
+
         fn set(&self, _key: &str, _value: &str) -> Result<(), HostError> {
             Err(HostError::Database)
         }
@@ -1933,6 +2035,10 @@ mod bridge_tests {
         }
 
         fn smembers(&self, _key: &str) -> Result<Vec<String>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn sismember(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
             Err(HostError::Database)
         }
     }
@@ -1951,6 +2057,10 @@ mod bridge_tests {
         }
 
         fn hgetall(&self, _key: &str) -> Result<Vec<(String, String)>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn hincr_by(&self, _key: &str, _field: &str, _delta: i64) -> Result<i64, HostError> {
             Err(HostError::Database)
         }
     }
@@ -2236,6 +2346,39 @@ mod bridge_tests {
     }
 
     #[test]
+    fn a_plugin_counts_and_reads_many_texts_through_the_table() {
+        let server = Arc::new(
+            MemoryHost::default()
+                .with_text("a", "one")
+                .with_member("s", "x"),
+        );
+        let table: &'static HostTable = host_table(server.clone(), log);
+        let remote = RemoteHost::new(table);
+
+        assert_eq!(remote.incr_by("n", 5), Ok(5));
+        assert_eq!(remote.incr_by("n", -2), Ok(3));
+        assert_eq!(remote.incr_by("a", 1), Err(HostError::Database));
+        assert_eq!(remote.set_nx("a", "two"), Ok(false));
+        assert_eq!(remote.set_nx("b", "two"), Ok(true));
+        assert_eq!(
+            remote.mget(&["a", "none", "b", "n"]),
+            Ok(vec![
+                Some("one".to_owned()),
+                None,
+                Some("two".to_owned()),
+                Some("3".to_owned())
+            ])
+        );
+        assert_eq!(remote.mget(&[]), Ok(vec![]));
+        assert_eq!(remote.sismember("s", "x"), Ok(true));
+        assert_eq!(remote.sismember("s", "y"), Ok(false));
+        assert_eq!(remote.hincr_by("h", "kills", 7), Ok(7));
+        assert_eq!(remote.hincr_by("h", "kills", 1), Ok(8));
+
+        assert_eq!(server.field("h", "kills"), Some("8".to_owned()));
+    }
+
+    #[test]
     fn a_plugin_uses_lists_through_the_table() {
         let server = Arc::new(MemoryHost::default().with_item("l", "b"));
         let table: &'static HostTable = host_table(server.clone(), log);
@@ -2270,6 +2413,8 @@ mod bridge_tests {
         assert_eq!(remote.zcard("a"), Err(HostError::EngineUnavailable));
         assert_eq!(remote.lpush("a", "x"), Err(HostError::EngineUnavailable));
         assert_eq!(remote.llen("a"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.incr_by("a", 1), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.mget(&["a"]), Err(HostError::EngineUnavailable));
     }
 
     #[test]
@@ -2343,6 +2488,11 @@ mod bridge_tests {
             Err(HostError::Database)
         );
         assert_eq!(remote.zcard("k"), Err(HostError::Database));
+        assert_eq!(remote.set_nx("k", "v"), Err(HostError::Database));
+        assert_eq!(remote.mget(&["k"]), Err(HostError::Database));
+        assert_eq!(remote.incr_by("k", 1), Err(HostError::Database));
+        assert_eq!(remote.sismember("k", "m"), Err(HostError::Database));
+        assert_eq!(remote.hincr_by("k", "f", 1), Err(HostError::Database));
         assert_eq!(remote.lpush("k", "x"), Err(HostError::Database));
         assert_eq!(remote.rpush("k", "x"), Err(HostError::Database));
         assert_eq!(remote.lrange("k", 0, -1), Err(HostError::Database));

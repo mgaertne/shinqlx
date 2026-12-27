@@ -63,6 +63,36 @@ pub trait Strings: Keyspace {
     fn set(&self, _key: &str, _value: &str) -> Result<(), HostError> {
         Err(HostError::EngineUnavailable)
     }
+
+    /// Stores the text at the key only if the key does not exist; `true` if it was stored.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn set_nx(&self, _key: &str, _value: &str) -> Result<bool, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// The texts at the keys, one answer for each key in the order of the keys: `None` where a key
+    /// has no text. One call to the database serves all the keys.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn mget(&self, _keys: &[&str]) -> Result<Vec<Option<String>>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Adds the number to the number that the text at the key holds, which is `0` where there is
+    /// no key, and gives the new number. `-1` counts down, and the text has to be a whole number
+    /// or the call answers [`HostError::Database`].
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn incr_by(&self, _key: &str, _delta: i64) -> Result<i64, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
 }
 
 /// Keys that hold a set of texts.
@@ -91,6 +121,15 @@ pub trait Sets: Keyspace {
     ///
     /// As [`exists`](Keyspace::exists).
     fn smembers(&self, _key: &str) -> Result<Vec<String>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Whether the member is in the set at the key.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn sismember(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
         Err(HostError::EngineUnavailable)
     }
 }
@@ -131,6 +170,17 @@ pub trait Hashes: Keyspace {
     ///
     /// As [`exists`](Keyspace::exists).
     fn hgetall(&self, _key: &str) -> Result<Vec<(String, String)>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Adds the number to the number that the field of the hash at the key holds, which is `0`
+    /// where there is none, and gives the new number.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists), and [`HostError::Database`] if the field holds no whole
+    /// number.
+    fn hincr_by(&self, _key: &str, _field: &str, _delta: i64) -> Result<i64, HostError> {
         Err(HostError::EngineUnavailable)
     }
 }
@@ -276,6 +326,20 @@ mod database_tests {
         assert_eq!(Nothing.srem("key", "x"), Err(HostError::EngineUnavailable));
         assert_eq!(Nothing.smembers("key"), Err(HostError::EngineUnavailable));
         assert_eq!(Nothing.keys("*"), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Nothing.set_nx("key", "x"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(Nothing.mget(&["key"]), Err(HostError::EngineUnavailable));
+        assert_eq!(Nothing.incr_by("key", 1), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Nothing.sismember("key", "x"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Nothing.hincr_by("key", "f", 1),
+            Err(HostError::EngineUnavailable)
+        );
         assert_eq!(Nothing.hget("key", "f"), Err(HostError::EngineUnavailable));
         assert_eq!(
             Nothing.hset("key", "f", "x"),

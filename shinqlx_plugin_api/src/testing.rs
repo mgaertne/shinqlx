@@ -396,6 +396,38 @@ impl Strings for MemoryHost {
             .insert(key.to_owned(), value.to_owned());
         Ok(())
     }
+
+    fn set_nx(&self, key: &str, value: &str) -> Result<bool, HostError> {
+        let mut state = self.database()?;
+        let taken = state.texts.contains_key(key)
+            || state.sets.contains_key(key)
+            || state.hashes.contains_key(key)
+            || state.lists.contains_key(key)
+            || state.sorted.contains_key(key);
+        if !taken {
+            state.texts.insert(key.to_owned(), value.to_owned());
+        }
+        Ok(!taken)
+    }
+
+    fn mget(&self, keys: &[&str]) -> Result<Vec<Option<String>>, HostError> {
+        let state = self.database()?;
+        Ok(keys
+            .iter()
+            .map(|key| state.texts.get(*key).cloned())
+            .collect())
+    }
+
+    fn incr_by(&self, key: &str, delta: i64) -> Result<i64, HostError> {
+        let mut state = self.database()?;
+        let current = match state.texts.get(key) {
+            Some(text) => text.parse::<i64>().map_err(|_| HostError::Database)?,
+            None => 0,
+        };
+        let number = current.checked_add(delta).ok_or(HostError::Database)?;
+        state.texts.insert(key.to_owned(), number.to_string());
+        Ok(number)
+    }
 }
 
 impl Sets for MemoryHost {
@@ -423,6 +455,14 @@ impl Sets for MemoryHost {
             .get(key)
             .map(|set| set.iter().cloned().collect())
             .unwrap_or_default())
+    }
+
+    fn sismember(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        Ok(self
+            .database()?
+            .sets
+            .get(key)
+            .is_some_and(|set| set.contains(member)))
     }
 }
 
@@ -456,6 +496,18 @@ impl Hashes for MemoryHost {
             state.hashes.remove(key);
         }
         Ok(removed)
+    }
+
+    fn hincr_by(&self, key: &str, field: &str, delta: i64) -> Result<i64, HostError> {
+        let mut state = self.database()?;
+        let fields = state.hashes.entry(key.to_owned()).or_default();
+        let current = match fields.get(field) {
+            Some(text) => text.parse::<i64>().map_err(|_| HostError::Database)?,
+            None => 0,
+        };
+        let number = current.checked_add(delta).ok_or(HostError::Database)?;
+        fields.insert(field.to_owned(), number.to_string());
+        Ok(number)
     }
 
     fn hgetall(&self, key: &str) -> Result<Vec<(String, String)>, HostError> {
@@ -928,6 +980,44 @@ mod memory_host_tests {
     }
 
     #[test]
+    fn the_database_of_the_host_counts_and_reads_many_texts_at_once() {
+        let host = MemoryHost::default()
+            .with_text("a", "1")
+            .with_text("word", "x");
+
+        assert_eq!(host.incr_by("a", 4), Ok(5));
+        assert_eq!(host.incr_by("a", -7), Ok(-2));
+        assert_eq!(host.incr_by("new", 1), Ok(1));
+        assert_eq!(host.text("new"), Some("1".to_owned()));
+        assert_eq!(host.incr_by("word", 1), Err(HostError::Database));
+        assert_eq!(host.incr_by("a", i64::MAX), Ok(i64::MAX - 2));
+        assert_eq!(host.incr_by("a", 9), Err(HostError::Database));
+        assert_eq!(host.set_nx("a", "other"), Ok(false));
+        assert_eq!(host.set_nx("fresh", "first"), Ok(true));
+        assert_eq!(host.set_nx("fresh", "second"), Ok(false));
+        assert_eq!(host.text("fresh"), Some("first".to_owned()));
+        assert_eq!(
+            host.mget(&["word", "none", "fresh"]),
+            Ok(vec![Some("x".to_owned()), None, Some("first".to_owned())])
+        );
+        assert_eq!(host.mget(&[]), Ok(vec![]));
+    }
+
+    #[test]
+    fn the_database_of_the_host_knows_the_members_of_a_set_and_counts_in_a_hash() {
+        let host = MemoryHost::default().with_member("s", "x");
+
+        assert_eq!(host.sismember("s", "x"), Ok(true));
+        assert_eq!(host.sismember("s", "y"), Ok(false));
+        assert_eq!(host.sismember("none", "x"), Ok(false));
+        assert_eq!(host.hincr_by("h", "kills", 2), Ok(2));
+        assert_eq!(host.hincr_by("h", "kills", 3), Ok(5));
+        assert_eq!(host.field("h", "kills"), Some("5".to_owned()));
+        assert_eq!(host.hset("h", "name", "bob"), Ok(true));
+        assert_eq!(host.hincr_by("h", "name", 1), Err(HostError::Database));
+    }
+
+    #[test]
     fn the_database_of_the_host_keeps_hashes() {
         let host = MemoryHost::default().with_field("h", "a", "1");
 
@@ -1085,6 +1175,11 @@ mod memory_host_tests {
             Err(HostError::Database)
         );
         assert_eq!(host.zcard("z"), Err(HostError::Database));
+        assert_eq!(host.set_nx("a", "1"), Err(HostError::Database));
+        assert_eq!(host.mget(&["a"]), Err(HostError::Database));
+        assert_eq!(host.incr_by("a", 1), Err(HostError::Database));
+        assert_eq!(host.sismember("s", "x"), Err(HostError::Database));
+        assert_eq!(host.hincr_by("h", "f", 1), Err(HostError::Database));
         assert_eq!(host.lpush("l", "x"), Err(HostError::Database));
         assert_eq!(host.rpush("l", "x"), Err(HostError::Database));
         assert_eq!(host.lrange("l", 0, -1), Err(HostError::Database));

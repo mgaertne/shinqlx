@@ -455,6 +455,22 @@ pub struct HostTable {
     pub db_exists: extern "C" fn(*const c_void, Text) -> i32,
     /// Stores a text at a key of the database: `0` or [`DATABASE`].
     pub db_set: extern "C" fn(*const c_void, Text, Text) -> i32,
+    /// Stores a text at a key of the database only if the key does not exist: `0`, [`NONE`] if it
+    /// did exist, or [`DATABASE`].
+    pub db_set_nx: extern "C" fn(*const c_void, Text, Text) -> i32,
+    /// Reads the texts at a number of keys of the database, given as a pointer and a count, into the
+    /// sink, two texts for each key: `"1"` and the text where the key has one, `"0"` and an empty
+    /// text where it has none. `0` or [`DATABASE`].
+    pub db_mget: extern "C" fn(*const c_void, *const Text, usize, TextSink) -> i32,
+    /// Adds a number to the whole number at a key of the database and writes the new number into the
+    /// number behind the pointer: `0` or [`DATABASE`], also where the text is no whole number.
+    pub db_incr_by: extern "C" fn(*const c_void, Text, i64, *mut i64) -> i32,
+    /// Asks whether a text is a member of a set of the database: `0` for a member, [`NONE`] if it is
+    /// none, or [`DATABASE`].
+    pub db_sismember: extern "C" fn(*const c_void, Text, Text) -> i32,
+    /// Adds a number to the whole number in a field of a hash of the database and writes the new
+    /// number into the number behind the pointer: `0` or [`DATABASE`].
+    pub db_hincr_by: extern "C" fn(*const c_void, Text, Text, i64, *mut i64) -> i32,
     /// Removes a key of the database: `0`, [`NONE`] if there was none, or [`DATABASE`].
     pub db_delete: extern "C" fn(*const c_void, Text) -> i32,
     /// Adds a member to a set of the database: `0`, [`NONE`] if it was a member already, or

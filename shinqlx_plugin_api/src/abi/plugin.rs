@@ -130,9 +130,52 @@ impl Strings for RemoteHost {
             code => Err(about_database(code)),
         }
     }
+
+    fn set_nx(&self, key: &str, value: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_set_nx)(
+            self.table.context,
+            Text::new(key),
+            Text::new(value),
+        ))
+    }
+
+    fn mget(&self, keys: &[&str]) -> Result<Vec<Option<String>>, HostError> {
+        let texts: Vec<Text> = keys.iter().map(|key| Text::new(key)).collect();
+        let mut answers = Vec::with_capacity(keys.len() * 2);
+        match (self.table.db_mget)(
+            self.table.context,
+            texts.as_ptr(),
+            texts.len(),
+            TextSink::collecting_in(&mut answers),
+        ) {
+            0 => Ok(answers
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[present, text]| (present == "1").then(|| text.clone()))
+                .collect()),
+            code => Err(about_database(code)),
+        }
+    }
+
+    fn incr_by(&self, key: &str, delta: i64) -> Result<i64, HostError> {
+        let mut number = 0_i64;
+        match (self.table.db_incr_by)(self.table.context, Text::new(key), delta, &raw mut number) {
+            0 => Ok(number),
+            code => Err(about_database(code)),
+        }
+    }
 }
 
 impl Sets for RemoteHost {
+    fn sismember(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_sismember)(
+            self.table.context,
+            Text::new(key),
+            Text::new(member),
+        ))
+    }
+
     fn sadd(&self, key: &str, member: &str) -> Result<bool, HostError> {
         database_answer((self.table.db_sadd)(
             self.table.context,
@@ -193,6 +236,20 @@ impl Hashes for RemoteHost {
             Text::new(key),
             Text::new(field),
         ))
+    }
+
+    fn hincr_by(&self, key: &str, field: &str, delta: i64) -> Result<i64, HostError> {
+        let mut number = 0_i64;
+        match (self.table.db_hincr_by)(
+            self.table.context,
+            Text::new(key),
+            Text::new(field),
+            delta,
+            &raw mut number,
+        ) {
+            0 => Ok(number),
+            code => Err(about_database(code)),
+        }
     }
 
     fn hgetall(&self, key: &str) -> Result<Vec<(String, String)>, HostError> {

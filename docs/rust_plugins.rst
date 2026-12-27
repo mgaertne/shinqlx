@@ -358,8 +358,9 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   sides see the same data. Its operations are traits of ``shinqlx_plugin_api::database``, one for each type of value,
   and a ``Host`` is all of them: ``Keyspace`` (``exists`` and ``del`` for a key of any type, and ``keys`` for the keys
   that match a glob pattern, which the server walks in steps with ``SCAN`` so a big database does not stop the game),
-  ``Strings`` (``get`` and ``set``), ``Sets`` (``sadd``, ``srem`` and ``smembers``), ``Hashes`` (``hget``, ``hset``,
-  ``hdel`` and ``hgetall``), ``Lists`` (``lpush``, ``rpush``, ``lrange``, ``lindex``, ``llen`` and ``ltrim``, with
+  ``Strings`` (``get``, ``set``, ``set_nx``, ``mget`` for many keys in one call and ``incr_by``, which counts up or down
+  and answers ``HostError::Database`` where the text is no whole number), ``Sets`` (``sadd``, ``srem``, ``smembers``
+  and ``sismember``), ``Hashes`` (``hget``, ``hset``, ``hdel``, ``hgetall`` and ``hincr_by``), ``Lists`` (``lpush``, ``rpush``, ``lrange``, ``lindex``, ``llen`` and ``ltrim``, with
   negative indexes counted from the back as in Redis) and ``SortedSets`` (``zadd``, ``zrem``, ``zrange_by_score`` with ``f64::NEG_INFINITY`` and
   ``f64::INFINITY`` for an open side, and ``zcard``). A plugin calls them on the host it is given; code that wants to
   be tested without a host takes a ``&dyn Database`` and imports the traits of the types it needs.

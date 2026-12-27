@@ -176,6 +176,21 @@ impl Database for RedisDatabase {
         self.run(|connection| connection.set(key, value))
     }
 
+    fn set_if_absent(&self, key: &str, value: &str) -> Result<bool, DatabaseError> {
+        self.run(|connection| connection.set_nx::<_, _, bool>(key, value))
+    }
+
+    fn get_many(&self, keys: &[&str]) -> Result<Vec<Option<String>>, DatabaseError> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.run(|connection| connection.mget(keys))
+    }
+
+    fn increment(&self, key: &str, delta: i64) -> Result<i64, DatabaseError> {
+        self.run(|connection| connection.incr(key, delta))
+    }
+
     fn exists(&self, key: &str) -> Result<bool, DatabaseError> {
         self.run(|connection| connection.exists::<_, bool>(key))
     }
@@ -197,6 +212,14 @@ impl Database for RedisDatabase {
 
     fn set_members(&self, key: &str) -> Result<Vec<String>, DatabaseError> {
         self.run(|connection| connection.smembers(key))
+    }
+
+    fn set_contains(&self, key: &str, member: &str) -> Result<bool, DatabaseError> {
+        self.run(|connection| connection.sismember(key, member))
+    }
+
+    fn hash_increment(&self, key: &str, field: &str, delta: i64) -> Result<i64, DatabaseError> {
+        self.run(|connection| connection.hincr(key, field, delta))
     }
 
     fn keys(&self, pattern: &str) -> Result<Vec<String>, DatabaseError> {
@@ -465,6 +488,62 @@ mod fake_redis {
                 "SET" => {
                     store.texts.insert(slot, arguments[2].clone());
                     "+OK\r\n".to_owned()
+                }
+                "SETNX" => {
+                    let taken = store.texts.contains_key(&slot)
+                        || store.sets.contains_key(&slot)
+                        || store.hashes.contains_key(&slot)
+                        || store.lists.contains_key(&slot)
+                        || store.sorted.contains_key(&slot);
+                    if !taken {
+                        store.texts.insert(slot, arguments[2].clone());
+                    }
+                    format!(":{}\r\n", i32::from(!taken))
+                }
+                "MGET" => {
+                    let keys = &arguments[1..];
+                    keys.iter()
+                        .fold(format!("*{}\r\n", keys.len()), |out, key| {
+                            out + &store
+                                .texts
+                                .get(&(database, key.clone()))
+                                .map_or("$-1\r\n".to_owned(), |text| bulk(text))
+                        })
+                }
+                "INCRBY" => {
+                    let delta: i64 = arguments[2].parse().unwrap_or_default();
+                    let current = store
+                        .texts
+                        .get(&slot)
+                        .map_or(Ok(0), |text| text.parse::<i64>());
+                    match current.ok().and_then(|number| number.checked_add(delta)) {
+                        Some(number) => {
+                            store.texts.insert(slot, number.to_string());
+                            format!(":{number}\r\n")
+                        }
+                        None => "-ERR value is not an integer or out of range\r\n".to_owned(),
+                    }
+                }
+                "SISMEMBER" => {
+                    let member = store
+                        .sets
+                        .get(&slot)
+                        .is_some_and(|set| set.contains(&arguments[2]));
+                    format!(":{}\r\n", i32::from(member))
+                }
+                "HINCRBY" => {
+                    let delta: i64 = arguments[3].parse().unwrap_or_default();
+                    let fields = store.hashes.entry(slot).or_default();
+                    let current = fields
+                        .get(&arguments[2])
+                        .map_or(Ok(0), |text| text.parse::<i64>());
+                    match current.ok().and_then(|number| number.checked_add(delta)) {
+                        Some(number) => {
+                            fields.insert(arguments[2].clone(), number.to_string());
+                            format!(":{number}\r\n")
+                        }
+                        None => "-ERR hash value is not an integer\r\n".to_owned(),
+                    }
                 }
                 "EXISTS" => {
                     let exists = store.texts.contains_key(&slot)
@@ -819,6 +898,40 @@ mod redis_database_tests {
         );
         assert_eq!(database.keys("t*"), Ok(vec!["t".to_owned()]));
         assert_eq!(database.keys("none*"), Ok(vec![]));
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "opens sockets, which Miri does not support")]
+    fn numbers_are_counted_and_several_texts_are_read_in_one_call() {
+        let fake = FakeRedis::start("");
+        let database = database_of(settings(&fake.address(), 0, ""));
+
+        assert_eq!(database.increment("n", 5), Ok(5));
+        assert_eq!(database.increment("n", -7), Ok(-2));
+        assert_eq!(database.set("word", "x"), Ok(()));
+        assert_eq!(database.increment("word", 1), Err(DatabaseError::Failed));
+        assert_eq!(database.set_if_absent("n", "other"), Ok(false));
+        assert_eq!(database.set_if_absent("fresh", "first"), Ok(true));
+        assert_eq!(
+            database.get_many(&["word", "none", "fresh", "n"]),
+            Ok(vec![
+                Some("x".to_owned()),
+                None,
+                Some("first".to_owned()),
+                Some("-2".to_owned())
+            ])
+        );
+        assert_eq!(database.get_many(&[]), Ok(vec![]));
+        assert_eq!(database.set_add("s", "x"), Ok(true));
+        assert_eq!(database.set_contains("s", "x"), Ok(true));
+        assert_eq!(database.set_contains("s", "y"), Ok(false));
+        assert_eq!(database.hash_increment("h", "kills", 2), Ok(2));
+        assert_eq!(database.hash_increment("h", "kills", 3), Ok(5));
+        assert_eq!(database.hash_set("h", "name", "bob"), Ok(true));
+        assert_eq!(
+            database.hash_increment("h", "name", 1),
+            Err(DatabaseError::Failed)
+        );
     }
 
     #[test]
