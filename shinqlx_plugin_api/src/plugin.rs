@@ -1,8 +1,8 @@
 //! The events a plugin reacts to, and the plugin itself.
 
 use crate::events::{
-    ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
+    ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
+    CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
     KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent,
     RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent,
     TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
@@ -460,6 +460,12 @@ pub trait Plugin: Send + Sync {
     fn demo_finished(&self, host: &dyn Host, event: &DemoFinishedEvent<'_>) {
         let _ = (host, event);
     }
+
+    /// A command of a player is about to run, whoever owns the command. The plugin only watches; the
+    /// command runs or stops by the rules of its owner.
+    fn command(&self, host: &dyn Host, event: &CommandEvent<'_>) {
+        let _ = (host, event);
+    }
 }
 
 #[cfg(test)]
@@ -471,12 +477,12 @@ mod plugin_tests {
         DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,
     };
     use crate::events::{
-        ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-        DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
-        KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent,
-        RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent,
-        TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
-        VoteEvent, VoteStartedEvent, WeaponFiredEvent,
+        ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
+        CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent,
+        ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent,
+        RconEvent, RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent,
+        TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict,
+        VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent, WeaponFiredEvent,
     };
     use crate::testing::MemoryHost;
     use crate::types::{ChatScope, ClientId, MeansOfDeath, Team, TeamChoice};
@@ -608,6 +614,7 @@ mod plugin_tests {
             &TeamSwitchEvent::new(id, Team::Spectator, Team::Blue),
         );
         Quiet.stats(&host, &StatsEvent::new("PLAYER_MEDAL", "{}"));
+        Quiet.command(&host, &CommandEvent::new(id, "kills", "!kills"));
         Quiet.demo_finished(
             &host,
             &DemoFinishedEvent::new("ca-1", "/demos/ca-1.sqx", true, "{}"),

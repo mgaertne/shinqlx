@@ -20,8 +20,8 @@ use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec,
 };
 use crate::events::{
-    ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
+    ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
+    CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
     KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent,
     RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent,
     TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
@@ -545,6 +545,7 @@ fn event_name(kind: u32) -> &'static str {
         event::TEAM_SWITCH => "team_switch",
         event::STATS => "stats",
         event::DEMO_FINISHED => "demo_finished",
+        event::COMMAND => "command",
         _ => "an unknown event",
     }
 }
@@ -713,6 +714,10 @@ fn dispatch_stats(slot: &Slot, record: &EventRecord) {
             let event = DemoFinishedEvent::new(first, second, record.a == 1, third);
             plugin.demo_finished(host, &event);
         }
+        event::COMMAND => plugin.command(
+            host,
+            &CommandEvent::new(ClientId::new(record.client_id), first, second),
+        ),
         _ => {}
     }
 }

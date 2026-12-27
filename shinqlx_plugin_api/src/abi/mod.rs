@@ -124,6 +124,8 @@ pub struct PlayerRecord {
     pub team: i32,
     /// The name with its color codes.
     pub name: Text,
+    /// The IP address of the client without its port.
+    pub ip: Text,
 }
 
 /// Where a call puts the players it returns.
@@ -144,13 +146,17 @@ impl PlayerSink {
             let Some(record) = (unsafe { record.as_ref() }) else {
                 return;
             };
-            out.push(crate::types::PlayerInfo::new(
-                crate::types::ClientId::new(record.client_id),
-                // SAFETY: the name is valid during the call that pushes it.
-                unsafe { record.name.as_str() },
-                record.steam_id,
-                team_from_code(record.team),
-            ));
+            out.push(
+                crate::types::PlayerInfo::new(
+                    crate::types::ClientId::new(record.client_id),
+                    // SAFETY: the name is valid during the call that pushes it.
+                    unsafe { record.name.as_str() },
+                    record.steam_id,
+                    team_from_code(record.team),
+                )
+                // SAFETY: the address is valid during the call that pushes it.
+                .with_ip(unsafe { record.ip.as_str() }),
+            );
         }
         Self {
             data: core::ptr::from_mut(out).cast(),
@@ -594,6 +600,9 @@ pub mod event {
     /// A recording is finished; `a` is `1` if a match was played, `first` is the name, `second` the
     /// path and `third` the recording as JSON.
     pub const DEMO_FINISHED: u32 = 35;
+    /// A command of a player is about to run; `client_id` is the caller, `first` the name that was
+    /// typed and `second` the whole message.
+    pub const COMMAND: u32 = 36;
 }
 
 /// What `b` of a [`event::TEAM_SWITCH_ATTEMPT`] holds if the player leaves the team to the server,

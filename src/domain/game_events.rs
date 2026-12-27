@@ -176,6 +176,11 @@ pub(crate) trait GameEvents: Send + Sync {
     #[cfg(feature = "demo-recording")]
     fn demo_finished(&self, recording: &RecordingInfo) {}
 
+    /// A command of a player is about to run, whoever owns it. `name` is the first name of the
+    /// command, `message` what the player typed. The subscribers only watch; the invoker of the
+    /// commands decides whether it runs.
+    fn command(&self, caller_id: i32, name: &str, message: &str) {}
+
     /// A client was damaged, the attacker is unknown for damage from the world.
     fn damage(
         &self,
@@ -353,6 +358,11 @@ pub(crate) mod memory {
         CatalogReady,
         #[cfg(feature = "demo-recording")]
         DemoFinished(String),
+        Command {
+            caller_id: i32,
+            name: String,
+            message: String,
+        },
         Damage {
             target_client_id: i32,
             attacker_client_id: Option<i32>,
@@ -685,6 +695,14 @@ pub(crate) mod memory {
         #[cfg(feature = "demo-recording")]
         fn demo_finished(&self, recording: &RecordingInfo) {
             self.record(GameEvent::DemoFinished(recording.name.clone()));
+        }
+
+        fn command(&self, caller_id: i32, name: &str, message: &str) {
+            self.record(GameEvent::Command {
+                caller_id,
+                name: name.to_owned(),
+                message: message.to_owned(),
+            });
         }
 
         fn damage(

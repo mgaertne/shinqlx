@@ -193,6 +193,9 @@ pub struct PlayerInfo {
     pub steam_id: u64,
     /// The team the player plays in.
     pub team: Team,
+    /// The IP address the client connected from, without the port; empty if the server does not
+    /// know it.
+    pub ip: String,
 }
 
 /// What the game knows about a player in the game: how well the player is and how the player did.
@@ -517,7 +520,15 @@ impl PlayerInfo {
             name: name.into(),
             steam_id,
             team,
+            ip: String::new(),
         }
+    }
+
+    /// The same player, connected from the IP address.
+    #[must_use]
+    pub fn with_ip(mut self, ip: impl Into<String>) -> Self {
+        self.ip = ip.into();
+        self
     }
 }
 
@@ -607,5 +618,13 @@ mod types_tests {
         assert_eq!(player.name, "^1bob");
         assert_eq!(player.steam_id, 76_561_198_000_000_000);
         assert_eq!(player.team, Team::Red);
+        assert_eq!(player.ip, "");
+    }
+
+    #[test]
+    fn a_player_can_be_given_the_address_it_connected_from() {
+        let player = PlayerInfo::new(ClientId::new(3), "^1bob", 1, Team::Red).with_ip("192.0.2.7");
+
+        assert_eq!(player.ip, "192.0.2.7");
     }
 }

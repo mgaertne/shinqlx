@@ -508,12 +508,20 @@ impl api::Host for PluginHost {
         let team = entity
             .as_ref()
             .map_or(api::Team::Free, |entity| api_domain_team(entity.team));
-        Some(api::PlayerInfo::new(
-            client_id,
-            entity.as_ref().map_or("", |entity| entity.name.as_str()),
-            client.steam_id,
-            team,
-        ))
+        Some(
+            api::PlayerInfo::new(
+                client_id,
+                entity
+                    .as_ref()
+                    .map(|entity| entity.name.as_str())
+                    .filter(|name| !name.is_empty())
+                    .or_else(|| client.info_value("name"))
+                    .unwrap_or_default(),
+                client.steam_id,
+                team,
+            )
+            .with_ip(client.ip()),
+        )
     }
 
     fn players(&self) -> Vec<api::PlayerInfo> {
@@ -725,6 +733,13 @@ impl GameEvents for PluginSubscriber {
             api::KamikazeExplodeEvent::new(api::ClientId::new(client_id), is_used_on_demand);
         self.guarded("kamikaze_explode", (), |plugin| {
             plugin.kamikaze_explode(&PluginHost, &event);
+        });
+    }
+
+    fn command(&self, caller_id: i32, name: &str, message: &str) {
+        let event = api::CommandEvent::new(api::ClientId::new(caller_id), name, message);
+        self.guarded("command", (), |plugin| {
+            plugin.command(&PluginHost, &event);
         });
     }
 
@@ -1542,18 +1557,32 @@ mod rust_plugins_tests {
     fn a_plugin_sees_the_players_that_are_connected() {
         let players = MemoryPlayers::default()
             .with_max_clients(4)
-            .with_client(1, CLIENT_ACTIVE, r"\name\bob", 11)
+            .with_client(1, CLIENT_ACTIVE, r"\name\bob\ip\192.0.2.1:27960", 11)
             .with_entity(1, "bob", 1, 0)
             .with_client(2, CLIENT_FREE, "", 0)
             .with_client(3, CLIENT_ACTIVE, r"\name\eve", 33);
         let _reset = composition::replace_players(players);
-        let bob = api::PlayerInfo::new(api::ClientId::new(1), "bob", 11, api::Team::Red);
-        let eve = api::PlayerInfo::new(api::ClientId::new(3), "", 33, api::Team::Free);
+        let bob = api::PlayerInfo::new(api::ClientId::new(1), "bob", 11, api::Team::Red)
+            .with_ip("192.0.2.1");
+        let eve = api::PlayerInfo::new(api::ClientId::new(3), "eve", 33, api::Team::Free);
 
         assert_eq!(PluginHost.player(api::ClientId::new(1)), Some(bob.clone()));
         assert_eq!(PluginHost.player(api::ClientId::new(2)), None);
         assert_eq!(PluginHost.player(api::ClientId::new(0)), None);
         assert_eq!(PluginHost.players(), [bob, eve]);
+    }
+
+    #[test]
+    #[serial]
+    fn a_player_that_is_still_connecting_has_the_name_of_the_user_info() {
+        let players = MemoryPlayers::default()
+            .with_client(1, CLIENT_ACTIVE, r"\name\^1bob\ip\192.0.2.1:27960", 11)
+            .with_entity(1, "", 0, 0);
+        let _reset = composition::replace_players(players);
+
+        let player = PluginHost.player(api::ClientId::new(1));
+
+        assert_eq!(player.map(|player| player.name), Some("^1bob".to_owned()));
     }
 
     #[test]
@@ -2171,6 +2200,13 @@ mod more_events_tests {
             self.note(format!("weapon {} {}", event.client_id, event.weapon));
         }
 
+        fn command(&self, _host: &dyn Host, event: &api::CommandEvent<'_>) {
+            self.note(format!(
+                "command {} {} {}",
+                event.caller, event.name, event.message
+            ));
+        }
+
         fn objective(&self, _host: &dyn Host, event: &api::ObjectiveEvent<'_>) {
             self.note(format!(
                 "objective {} {} {}",
@@ -2289,6 +2325,7 @@ mod more_events_tests {
         subscriber.kamikaze_explode(3, true);
         subscriber.weapon_fired(3, 7);
         subscriber.objective(3, "CAPTURE", 2);
+        subscriber.command(3, "kills", "!kills now");
         subscriber.medal(3, "EXCELLENT", 5);
         subscriber.flag_status(2, 1, Some(3));
         subscriber.flag_status(1, 0, None);
@@ -2307,6 +2344,7 @@ mod more_events_tests {
                 "kamikaze_explode 3 true",
                 "weapon 3 7",
                 "objective 3 CAPTURE 2",
+                "command 3 kills !kills now",
                 "medal 3 EXCELLENT 5",
                 "flag Blue 1 Some(ClientId(3))",
                 "flag Red 0 None",

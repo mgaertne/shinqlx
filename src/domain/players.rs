@@ -185,6 +185,25 @@ impl ClientView {
             ConnectionState::Free | ConnectionState::Zombie
         )
     }
+
+    /// The value of a key in the user info of the client.
+    pub(crate) fn info_value(&self, key: &str) -> Option<&str> {
+        let mut fields = self.user_info.split('\\').skip(1);
+        while let Some(name) = fields.next() {
+            let value = fields.next()?;
+            if name.eq_ignore_ascii_case(key) {
+                return Some(value);
+            }
+        }
+        None
+    }
+
+    /// The IP address the client connected from, without the port; empty if the user info has none.
+    pub(crate) fn ip(&self) -> &str {
+        self.info_value("ip")
+            .and_then(|address| address.split(':').next())
+            .unwrap_or_default()
+    }
 }
 
 /// What the game knows about the player behind a client slot.
@@ -367,10 +386,12 @@ pub(crate) mod memory {
 #[cfg(test)]
 mod memory_players_tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::memory::MemoryPlayers;
     use super::{
-        CLIENT_FREE, ConnectionState, EngineUnavailable, Players, PrivilegeLevel, Team, Weapon,
+        CLIENT_ACTIVE, CLIENT_FREE, ConnectionState, EngineUnavailable, Players, PrivilegeLevel,
+        Team, Weapon,
     };
 
     #[test]
@@ -400,6 +421,23 @@ mod memory_players_tests {
         );
         assert_eq!(players.client(3), None);
         assert_eq!(players.entity(3), None);
+    }
+
+    #[rstest]
+    #[case(r"\name\Mynx\ip\192.0.2.7:27960\rate\25000", "192.0.2.7")]
+    #[case(r"\IP\192.0.2.8\name\Mynx", "192.0.2.8")]
+    #[case(r"\name\Mynx", "")]
+    #[case(r"\name\Mynx\ip", "")]
+    #[case("", "")]
+    fn the_ip_of_a_client_comes_from_its_user_info_without_the_port(
+        #[case] user_info: &str,
+        #[case] expected: &str,
+    ) {
+        let players = MemoryPlayers::default().with_client(1, CLIENT_ACTIVE, user_info, 1);
+
+        let client = players.client(1).expect("client 1 is set");
+
+        assert_eq!(client.ip(), expected);
     }
 
     #[test]

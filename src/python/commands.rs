@@ -1955,6 +1955,7 @@ def remove_command(cmd):
                 if is_false(&dispatcher_result) {
                     return Ok(true);
                 }
+                tell_about_command(player.get().id, &bound_cmd.get().name, msg);
 
                 let cmd_result = bound_cmd.execute(player, msg, channel)?;
                 match cmd_result.extract::<PythonReturnCodes>() {
@@ -2095,7 +2096,17 @@ fn announce_command(
         &Bound::new(py, command)?,
         call.msg,
     )?;
-    Ok(!is_false(&dispatcher_result))
+    let allowed = !is_false(&dispatcher_result);
+    if allowed {
+        tell_about_command(call.player.get().id, &spec.names, call.msg);
+    }
+    Ok(allowed)
+}
+
+/// Lets the subscribers that are not Python watch a command that is about to run.
+fn tell_about_command(caller_id: i32, names: &[String], message: &str) {
+    let name = names.first().map_or("", String::as_str);
+    composition::game_events().command(caller_id, name, message);
 }
 
 #[cfg(test)]
@@ -3127,6 +3138,79 @@ mod native_command_tests {
         });
 
         assert_eq!(*ran.lock(), 1);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn the_subscribers_see_a_native_command_that_is_about_to_run(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let events = MemoryGameEvents::default();
+        let _events = composition::replace_game_events(events.clone());
+        let _ran = register(|_| (), CommandOutcome::Done);
+
+        Python::attach(|py| {
+            assert!(invoke(py, None, None).is_ok_and(|pass_through| pass_through));
+        });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::Command {
+                caller_id: 2,
+                name: "cmd_name".to_owned(),
+                message: "cmd_name".to_owned()
+            }]
+        );
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn the_subscribers_see_a_python_command_that_is_about_to_run(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let events = MemoryGameEvents::default();
+        let _events = composition::replace_game_events(events.clone());
+
+        Python::attach(|py| {
+            assert!(
+                invoke(py, Some(PythonReturnCodes::RET_NONE), None)
+                    .is_ok_and(|pass_through| pass_through)
+            );
+        });
+
+        assert_eq!(
+            events.events(),
+            [GameEvent::Command {
+                caller_id: 2,
+                name: "cmd_name".to_owned(),
+                message: "cmd_name".to_owned()
+            }]
+        );
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn the_subscribers_do_not_see_a_command_that_a_plugin_stopped(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let events = MemoryGameEvents::default();
+        let _events = composition::replace_game_events(events.clone());
+        let _ran = register(|_| (), CommandOutcome::Done);
+
+        Python::attach(|py| {
+            assert!(
+                invoke(py, None, Some(PythonReturnCodes::RET_STOP_EVENT))
+                    .is_ok_and(|pass_through| pass_through)
+            );
+        });
+
+        assert_eq!(events.events(), []);
     }
 
     #[rstest]

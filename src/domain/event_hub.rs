@@ -433,6 +433,10 @@ impl GameEvents for EventHub {
         self.each(|subscriber| subscriber.demo_finished(recording));
     }
 
+    fn command(&self, caller_id: i32, name: &str, message: &str) {
+        self.each(|subscriber| subscriber.command(caller_id, name, message));
+    }
+
     fn damage(
         &self,
         target_client_id: i32,
@@ -857,6 +861,7 @@ mod event_hub_tests {
         silent.item_pickup(1, 2, "item_armor_body");
         silent.kamikaze_explode(1, false);
         silent.catalog_ready();
+        silent.command(1, "kills", "!kills");
         silent.damage(1, Some(2), 10, 0, 3);
         silent.player_death(&death());
 
@@ -904,6 +909,7 @@ mod event_hub_tests {
         hub.kamikaze_explode(17, true);
         hub.map_change_attempt("campgrounds", Some("ca"));
         hub.catalog_ready();
+        hub.command(4, "kills", "!kills now");
         hub.damage(18, None, 20, 1, 3);
         hub.player_death(&death());
         let chat_allowed = hub.chat(19, ChatScope::Everybody, "hi");
@@ -982,6 +988,11 @@ mod event_hub_tests {
                     factory: Some("ca".to_owned())
                 },
                 GameEvent::CatalogReady,
+                GameEvent::Command {
+                    caller_id: 4,
+                    name: "kills".to_owned(),
+                    message: "!kills now".to_owned()
+                },
                 GameEvent::Damage {
                     target_client_id: 18,
                     attacker_client_id: None,

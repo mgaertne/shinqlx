@@ -628,14 +628,40 @@ impl<'a> DemoFinishedEvent<'a> {
     }
 }
 
+/// A command of a player is about to run: one that a plugin registered here, or one of a Python
+/// plugin. A plugin only sees it; the command is stopped by the plugin that owns it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CommandEvent<'a> {
+    /// The player that typed the command.
+    pub caller: ClientId,
+    /// The first name of the command, as the plugin that owns it names it.
+    pub name: &'a str,
+    /// What the player typed, with the name of the command and its arguments.
+    pub message: &'a str,
+}
+
+impl<'a> CommandEvent<'a> {
+    /// The event for a command of a player.
+    #[must_use]
+    pub fn new(caller: ClientId, name: &'a str, message: &'a str) -> Self {
+        Self {
+            caller,
+            name,
+            message,
+        }
+    }
+}
+
 #[cfg(test)]
 mod events_tests {
     use pretty_assertions::assert_eq;
 
     use super::{
-        ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-        FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MedalEvent,
-        ObjectiveEvent, RconEvent, ServerCommandEvent, TextVerdict, Verdict, WeaponFiredEvent,
+        ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
+        CvarChangedEvent, FlagStatusEvent, ItemEvent, KamikazeExplodeEvent, MapChangeEvent,
+        MedalEvent, ObjectiveEvent, RconEvent, ServerCommandEvent, TextVerdict, Verdict,
+        WeaponFiredEvent,
     };
     use crate::types::{ClientId, Team};
 
@@ -648,6 +674,11 @@ mod events_tests {
         assert_eq!((kamikaze.client_id, kamikaze.on_demand), (id, true));
         let shot = WeaponFiredEvent::new(id, 7);
         assert_eq!((shot.client_id, shot.weapon), (id, 7));
+        let command = CommandEvent::new(id, "kills", "!kills now");
+        assert_eq!(
+            (command.caller, command.name, command.message),
+            (id, "kills", "!kills now")
+        );
         let objective = ObjectiveEvent::new(id, "CAPTURE", 3);
         assert_eq!((objective.kind, objective.count), ("CAPTURE", 3));
         let medal = MedalEvent::new(id, "EXCELLENT", 2);

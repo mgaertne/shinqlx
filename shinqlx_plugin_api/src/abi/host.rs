@@ -20,8 +20,8 @@ use super::{
 };
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
 use crate::events::{
-    ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-    DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
+    ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
+    CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
     KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent,
     RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent,
     TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
@@ -166,6 +166,7 @@ fn player_record(info: &PlayerInfo) -> PlayerRecord {
         steam_id: info.steam_id,
         team: team_code(info.team),
         name: Text::new(&info.name),
+        ip: Text::new(&info.ip),
     }
 }
 
@@ -909,6 +910,15 @@ impl Plugin for RemotePlugin {
             ..EventRecord::of(event::DEMO_FINISHED)
         };
         self.notify("demo_finished", &record);
+    }
+
+    fn command(&self, _host: &dyn Host, event: &CommandEvent<'_>) {
+        let record = EventRecord {
+            first: Text::new(event.name),
+            second: Text::new(event.message),
+            ..with_client(event::COMMAND, event.caller)
+        };
+        self.notify("command", &record);
     }
 }
 
@@ -1675,12 +1685,12 @@ mod event_bridge_tests {
     use crate::abi::plugin::entry;
     use crate::abi::{EventRecord, HostTable, PASS, PluginTable, TextSink};
     use crate::events::{
-        ClientCommandEvent, ClientEvent, ConfigstringEvent, ConsolePrintEvent, CvarChangedEvent,
-        DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
-        KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent, RconEvent,
-        RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent, TeamSwitchAttemptEvent,
-        TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
-        VoteEvent, VoteStartedEvent, WeaponFiredEvent,
+        ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
+        CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent,
+        ItemEvent, KamikazeExplodeEvent, MapChangeEvent, MapEvent, MedalEvent, ObjectiveEvent,
+        RconEvent, RoundEndEvent, RoundEvent, ServerCommandEvent, StatsEvent,
+        TeamSwitchAttemptEvent, TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict,
+        VoteCalledEvent, VoteEndedEvent, VoteEvent, VoteStartedEvent, WeaponFiredEvent,
     };
     use crate::host::Host;
     use crate::plugin::Plugin;
@@ -1920,6 +1930,13 @@ mod event_bridge_tests {
                 event.name, event.path, event.match_played, event.json
             ));
         }
+
+        fn command(&self, host: &dyn Host, event: &CommandEvent<'_>) {
+            let _ = host.print(&format!(
+                "command {} {} {}",
+                event.caller, event.name, event.message
+            ));
+        }
     }
 
     unsafe extern "C" fn recorder_entry(host: *const HostTable, out: *mut PluginTable) -> i32 {
@@ -2092,6 +2109,10 @@ mod event_bridge_tests {
             &host,
             &DemoFinishedEvent::new("ca-1", "/demos/ca-1.sqx", true, r#"{"size":9}"#),
         );
+        plugin.command(
+            &host,
+            &CommandEvent::new(ClientId::new(5), "kills", "!KILLS now"),
+        );
 
         assert_eq!(
             server.printed(),
@@ -2103,6 +2124,7 @@ mod event_bridge_tests {
                 "team_switch 4 Spectator Red",
                 r#"stats PLAYER_MEDAL {"TYPE":"PLAYER_MEDAL"}"#,
                 r#"demo_finished ca-1 /demos/ca-1.sqx true {"size":9}"#,
+                "command 5 kills !KILLS now",
             ]
         );
         assert!(!plugin.is_stopped());
