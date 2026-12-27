@@ -598,6 +598,17 @@ impl Lists for PluginHost {
             .map_err(database_failed)
     }
 
+    fn lrange_many(
+        &self,
+        keys: &[&str],
+        start: i64,
+        stop: i64,
+    ) -> Result<Vec<Vec<String>>, api::HostError> {
+        composition::database()
+            .list_range_many(keys, start, stop)
+            .map_err(database_failed)
+    }
+
     fn lindex(&self, key: &str, index: i64) -> Result<Option<String>, api::HostError> {
         composition::database()
             .list_get(key, index)
@@ -2277,6 +2288,10 @@ mod rust_plugins_tests {
             PluginHost.lindex("minqlx:players:1", 0),
             Ok(Some("new".to_owned()))
         );
+        assert_eq!(
+            PluginHost.lrange_many(&["minqlx:players:1", "minqlx:players:2"], 0, 0),
+            Ok(vec![vec!["new".to_owned()], vec![]])
+        );
         assert_eq!(PluginHost.ltrim("minqlx:players:1", 0, 1), Ok(()));
 
         assert_eq!(database.list_len("minqlx:players:1"), Ok(2));
@@ -2340,6 +2355,10 @@ mod rust_plugins_tests {
         assert_eq!(PluginHost.lpush("l", "x"), Err(api::HostError::Database));
         assert_eq!(PluginHost.rpush("l", "x"), Err(api::HostError::Database));
         assert_eq!(PluginHost.lrange("l", 0, -1), Err(api::HostError::Database));
+        assert_eq!(
+            PluginHost.lrange_many(&["l"], 0, -1),
+            Err(api::HostError::Database)
+        );
         assert_eq!(PluginHost.lindex("l", 0), Err(api::HostError::Database));
         assert_eq!(PluginHost.llen("l"), Err(api::HostError::Database));
         assert_eq!(PluginHost.ltrim("l", 0, 1), Err(api::HostError::Database));

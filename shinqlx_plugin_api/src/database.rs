@@ -217,6 +217,22 @@ pub trait Lists: Keyspace {
         Err(HostError::EngineUnavailable)
     }
 
+    /// The items from `start` to `stop` of the lists at all the keys, one list for each key in the
+    /// order of the keys, empty where a key does not exist. One call to the database serves all
+    /// the keys.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn lrange_many(
+        &self,
+        _keys: &[&str],
+        _start: i64,
+        _stop: i64,
+    ) -> Result<Vec<Vec<String>>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
     /// The item at the index of the list at the key, `None` if the index is out of the list.
     ///
     /// # Errors
@@ -435,6 +451,10 @@ mod database_tests {
         assert_eq!(Nothing.rpush("key", "x"), Err(HostError::EngineUnavailable));
         assert_eq!(
             Nothing.lrange("key", 0, -1),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Nothing.lrange_many(&["key"], 0, -1),
             Err(HostError::EngineUnavailable)
         );
         assert_eq!(Nothing.lindex("key", 0), Err(HostError::EngineUnavailable));

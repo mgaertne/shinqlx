@@ -549,6 +549,25 @@ impl Lists for MemoryHost {
             .unwrap_or_default())
     }
 
+    fn lrange_many(
+        &self,
+        keys: &[&str],
+        start: i64,
+        stop: i64,
+    ) -> Result<Vec<Vec<String>>, HostError> {
+        let state = self.database()?;
+        Ok(keys
+            .iter()
+            .map(|key| {
+                state
+                    .lists
+                    .get(*key)
+                    .map(|items| items[list_window(items.len(), start, stop)].to_vec())
+                    .unwrap_or_default()
+            })
+            .collect())
+    }
+
     fn lindex(&self, key: &str, index: i64) -> Result<Option<String>, HostError> {
         Ok(self.database()?.lists.get(key).and_then(|items| {
             let at = if index < 0 {
@@ -1122,6 +1141,28 @@ mod memory_host_tests {
         assert_eq!(host.exists("l"), Ok(false));
     }
 
+    #[test]
+    fn the_lists_at_many_keys_are_read_in_one_call() {
+        let host = MemoryHost::default()
+            .with_item("l1", "a")
+            .with_item("l1", "b")
+            .with_item("l2", "c");
+
+        assert_eq!(
+            host.lrange_many(&["l1", "none", "l2"], 0, -1),
+            Ok(vec![
+                vec!["a".to_owned(), "b".to_owned()],
+                vec![],
+                vec!["c".to_owned()]
+            ])
+        );
+        assert_eq!(
+            host.lrange_many(&["l1"], 1, 1),
+            Ok(vec![vec!["b".to_owned()]])
+        );
+        assert_eq!(host.lrange_many(&[], 0, -1), Ok(vec![]));
+    }
+
     #[rstest]
     #[case(0, -1, &["a", "b", "c", "d"])]
     #[case(1, 2, &["b", "c"])]
@@ -1292,6 +1333,7 @@ mod memory_host_tests {
         assert_eq!(host.rpush("l", "x"), Err(HostError::Database));
         assert_eq!(host.lrange("l", 0, -1), Err(HostError::Database));
         assert_eq!(host.lindex("l", 0), Err(HostError::Database));
+        assert_eq!(host.lrange_many(&["l"], 0, -1), Err(HostError::Database));
         assert_eq!(host.llen("l"), Err(HostError::Database));
         assert_eq!(host.ltrim("l", 0, 1), Err(HostError::Database));
     }

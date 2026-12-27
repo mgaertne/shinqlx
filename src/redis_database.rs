@@ -280,6 +280,25 @@ impl Database for RedisDatabase {
         })
     }
 
+    fn list_range_many(
+        &self,
+        keys: &[&str],
+        start: i64,
+        stop: i64,
+    ) -> Result<Vec<Vec<String>>, DatabaseError> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (start, stop) = (rank(start), rank(stop));
+        self.run(|connection| {
+            let mut pipeline = redis::pipe();
+            for key in keys {
+                pipeline.lrange(*key, start, stop);
+            }
+            pipeline.query::<Vec<Vec<String>>>(connection)
+        })
+    }
+
     fn list_get(&self, key: &str, index: i64) -> Result<Option<String>, DatabaseError> {
         self.run(|connection| connection.lindex(key, isize::try_from(index).unwrap_or(isize::MAX)))
     }
@@ -1075,6 +1094,11 @@ mod redis_database_tests {
             database.list_range("l", -2, -1),
             Ok(vec!["b".to_owned(), "c".to_owned()])
         );
+        assert_eq!(
+            database.list_range_many(&["l", "none", "l"], 0, 0),
+            Ok(vec![vec!["a".to_owned()], vec![], vec!["a".to_owned()]])
+        );
+        assert_eq!(database.list_range_many(&[], 0, -1), Ok(vec![]));
         assert_eq!(database.list_get("l", 0), Ok(Some("a".to_owned())));
         assert_eq!(database.list_get("l", -1), Ok(Some("c".to_owned())));
         assert_eq!(database.list_get("l", 5), Ok(None));

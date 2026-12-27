@@ -43,6 +43,7 @@ pub mod database;
 mod events;
 mod host;
 mod plugin;
+mod targets;
 pub mod testing;
 mod text;
 mod timers;
@@ -64,6 +65,10 @@ pub use host::{Host, HostError};
 pub use plugin::{
     ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
     DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,
+};
+pub use targets::{
+    Candidate, INVALID_CLIENT_ID, Lookup, NameSearches, Resolution, SearchRunning, Target,
+    find_connected, matches_no_connected_player, resolve, tell_candidates,
 };
 pub use text::{clean_text, without_excessive_colors};
 pub use timers::Timers;

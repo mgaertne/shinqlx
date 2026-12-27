@@ -77,6 +77,15 @@ pub(crate) trait Database: Send + Sync {
     /// counts from the back.
     fn list_range(&self, key: &str, start: i64, stop: i64) -> Result<Vec<String>, DatabaseError>;
 
+    /// The items from `start` to `stop` of the lists at all the keys, one list for each key, in
+    /// one call to the database.
+    fn list_range_many(
+        &self,
+        keys: &[&str],
+        start: i64,
+        stop: i64,
+    ) -> Result<Vec<Vec<String>>, DatabaseError>;
+
     /// The item at the index of the list at the key, `None` if the index is out of the list.
     fn list_get(&self, key: &str, index: i64) -> Result<Option<String>, DatabaseError>;
 
@@ -425,6 +434,25 @@ pub(crate) mod memory {
                 .unwrap_or_default())
         }
 
+        fn list_range_many(
+            &self,
+            keys: &[&str],
+            start: i64,
+            stop: i64,
+        ) -> Result<Vec<Vec<String>>, DatabaseError> {
+            let state = self.up()?;
+            Ok(keys
+                .iter()
+                .map(|key| {
+                    state
+                        .lists
+                        .get(*key)
+                        .map(|items| items[list_window(items.len(), start, stop)].to_vec())
+                        .unwrap_or_default()
+                })
+                .collect())
+        }
+
         fn list_get(&self, key: &str, index: i64) -> Result<Option<String>, DatabaseError> {
             Ok(self.up()?.lists.get(key).and_then(|items| {
                 let at = if index < 0 {
@@ -746,6 +774,10 @@ pub(crate) mod memory {
                 Err(DatabaseError::Unavailable)
             );
             assert_eq!(down.list_range("l", 0, -1), Err(DatabaseError::Unavailable));
+            assert_eq!(
+                down.list_range_many(&["l"], 0, -1),
+                Err(DatabaseError::Unavailable)
+            );
             assert_eq!(down.list_get("l", 0), Err(DatabaseError::Unavailable));
             assert_eq!(down.list_len("l"), Err(DatabaseError::Unavailable));
             assert_eq!(down.list_trim("l", 0, 1), Err(DatabaseError::Unavailable));
@@ -819,6 +851,11 @@ pub(crate) mod memory {
             assert_eq!(database.list_range("l", 1, 1), Ok(vec!["b".to_owned()]));
             assert_eq!(database.list_range("l", 5, 9), Ok(vec![]));
             assert_eq!(database.list_range("none", 0, -1), Ok(vec![]));
+            assert_eq!(
+                database.list_range_many(&["l", "none"], 0, 0),
+                Ok(vec![vec!["a".to_owned()], vec![]])
+            );
+            assert_eq!(database.list_range_many(&[], 0, -1), Ok(vec![]));
             assert_eq!(database.list_get("l", -1), Ok(Some("c".to_owned())));
             assert_eq!(database.list_get("l", 3), Ok(None));
             assert_eq!(database.list_get("l", -4), Ok(None));

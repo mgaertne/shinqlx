@@ -531,6 +531,10 @@ pub struct HostTable {
     /// Reads the items of a list of the database from the first index to the second, both included,
     /// one text each, into the sink: `0` or [`DATABASE`].
     pub db_lrange: extern "C" fn(*const c_void, Text, i64, i64, TextSink) -> i32,
+    /// Reads the items from the first index to the second, both included, of the lists at a number
+    /// of keys of the database, given as a pointer and a count, into the sink: for each key the
+    /// number of its items as a text, then the items. `0` or [`DATABASE`].
+    pub db_lrange_many: extern "C" fn(*const c_void, *const Text, usize, i64, i64, TextSink) -> i32,
     /// Reads the item at an index of a list of the database into the sink: `0`, [`NONE`] if the
     /// index is out of the list, or [`DATABASE`].
     pub db_lindex: extern "C" fn(*const c_void, Text, i64, TextSink) -> i32,

@@ -87,6 +87,7 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         db_lpush,
         db_rpush,
         db_lrange,
+        db_lrange_many,
         db_lindex,
         db_llen,
         db_ltrim,
@@ -546,6 +547,36 @@ extern "C" fn db_lrange(
         match slot.host.lrange(unsafe { key.as_str() }, start, stop) {
             Ok(items) => {
                 items.iter().for_each(|item| out.push(item));
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_lrange_many(
+    context: *const c_void,
+    keys: *const Text,
+    count: usize,
+    start: i64,
+    stop: i64,
+    out: TextSink,
+) -> i32 {
+    guarded(context, |slot| {
+        let keys = if keys.is_null() {
+            &[]
+        } else {
+            // SAFETY: the caller hands over `count` texts that are valid for this call.
+            unsafe { slice::from_raw_parts(keys, count) }
+        };
+        // SAFETY: every text is valid for this call.
+        let keys: Vec<&str> = keys.iter().map(|key| unsafe { key.as_str() }).collect();
+        match slot.host.lrange_many(&keys, start, stop) {
+            Ok(lists) => {
+                for items in lists {
+                    out.push(&items.len().to_string());
+                    items.iter().for_each(|item| out.push(item));
+                }
                 0
             }
             Err(error) => about_database(error),
@@ -2172,6 +2203,15 @@ mod bridge_tests {
             Err(HostError::Database)
         }
 
+        fn lrange_many(
+            &self,
+            _keys: &[&str],
+            _start: i64,
+            _stop: i64,
+        ) -> Result<Vec<Vec<String>>, HostError> {
+            Err(HostError::Database)
+        }
+
         fn lindex(&self, _key: &str, _index: i64) -> Result<Option<String>, HostError> {
             Err(HostError::Database)
         }
@@ -2550,6 +2590,15 @@ mod bridge_tests {
         );
         assert_eq!(remote.lindex("l", 1), Ok(Some("b".to_owned())));
         assert_eq!(remote.lindex("l", 9), Ok(None));
+        assert_eq!(
+            remote.lrange_many(&["l", "none", "l"], 0, 1),
+            Ok(vec![
+                vec!["a".to_owned(), "b".to_owned()],
+                vec![],
+                vec!["a".to_owned(), "b".to_owned()]
+            ])
+        );
+        assert_eq!(remote.lrange_many(&[], 0, -1), Ok(vec![]));
         assert_eq!(remote.ltrim("l", 0, 0), Ok(()));
         assert_eq!(remote.llen("none"), Ok(0));
 
@@ -2662,6 +2711,7 @@ mod bridge_tests {
         assert_eq!(remote.rpush("k", "x"), Err(HostError::Database));
         assert_eq!(remote.lrange("k", 0, -1), Err(HostError::Database));
         assert_eq!(remote.lindex("k", 0), Err(HostError::Database));
+        assert_eq!(remote.lrange_many(&["k"], 0, -1), Err(HostError::Database));
         assert_eq!(remote.llen("k"), Err(HostError::Database));
         assert_eq!(remote.ltrim("k", 0, 1), Err(HostError::Database));
         assert_eq!(remote.player(ClientId::new(1)), None);

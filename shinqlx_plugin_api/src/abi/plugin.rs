@@ -344,6 +344,35 @@ impl Lists for RemoteHost {
         }
     }
 
+    fn lrange_many(
+        &self,
+        keys: &[&str],
+        start: i64,
+        stop: i64,
+    ) -> Result<Vec<Vec<String>>, HostError> {
+        let texts: Vec<Text> = keys.iter().map(|key| Text::new(key)).collect();
+        let mut answers = Vec::new();
+        match (self.table.db_lrange_many)(
+            self.table.context,
+            texts.as_ptr(),
+            texts.len(),
+            start,
+            stop,
+            TextSink::collecting_in(&mut answers),
+        ) {
+            0 => {
+                let mut answers = answers.into_iter();
+                let mut lists = Vec::with_capacity(keys.len());
+                while let Some(count) = answers.next() {
+                    let count = count.parse::<usize>().map_err(|_| HostError::Database)?;
+                    lists.push(answers.by_ref().take(count).collect());
+                }
+                Ok(lists)
+            }
+            code => Err(about_database(code)),
+        }
+    }
+
     fn lindex(&self, key: &str, index: i64) -> Result<Option<String>, HostError> {
         let mut item = String::new();
         let code = (self.table.db_lindex)(
