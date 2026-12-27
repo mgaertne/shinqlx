@@ -43,6 +43,7 @@ mod events;
 mod host;
 mod plugin;
 pub mod testing;
+mod text;
 mod timers;
 mod types;
 
@@ -63,8 +64,10 @@ pub use plugin::{
     ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
     DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,
 };
+pub use text::{clean_text, without_excessive_colors};
 pub use timers::Timers;
 pub use types::{
-    ChatScope, ClientId, ConnectionState, GameInfo, GameState, MeansOfDeath, OWNER_LEVEL,
-    PlayerChange, PlayerInfo, PlayerState, PrivilegeLevel, RoundState, Team, TeamChoice, Weapon,
+    CS_PLAYERS, ChatScope, ClientId, ConnectionState, GameInfo, GameState, MAX_CLIENTS,
+    MeansOfDeath, OWNER_LEVEL, PlayerChange, PlayerInfo, PlayerState, PrivilegeLevel, RoundState,
+    Team, TeamChoice, Weapon,
 };

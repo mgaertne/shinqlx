@@ -217,6 +217,12 @@ pub enum PlayerChange {
 /// The permission level of the owner of the server, who may run every command.
 pub const OWNER_LEVEL: i32 = 5;
 
+/// The index of the configstring of the first client; the one of client `n` is `CS_PLAYERS + n`.
+pub const CS_PLAYERS: u32 = 529;
+
+/// The number of client slots that a server can have at most.
+pub const MAX_CLIENTS: u32 = 64;
+
 /// What the game knows about a player in the game: how well the player is and how the player did.
 ///
 /// The fields are public to read and to set when a test builds one with [`PlayerState::new`].

@@ -25,7 +25,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use jiff::ZonedDateTime;
 use shinqlx_plugin_api::{
     ChatEvent, ChatScope, ChatVerdict, ClientId, CommandEvent, ConnectEvent, ConnectVerdict,
-    DisconnectEvent, Host, PlayerInfo, Plugin,
+    DisconnectEvent, Host, PlayerInfo, Plugin, clean_text,
 };
 
 use crate::rotating_file::RotatingFile;
@@ -35,29 +35,6 @@ const SIZE_CVAR: &str = "qlx_chatlogsSize";
 const DEFAULT_COUNT: u32 = 3;
 const DEFAULT_SIZE: u64 = 3_000_000;
 const TIMESTAMP: &str = "%Y-%m-%d %H:%M:%S";
-
-/// Removes the color tags: a caret and a digit from 0 to 7.
-#[must_use]
-pub fn clean_text(text: &str) -> String {
-    let mut clean = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(caret) = rest.find('^') {
-        let (before, tagged) = rest.split_at(caret);
-        clean.push_str(before);
-        if tagged
-            .as_bytes()
-            .get(1)
-            .is_some_and(|digit| (b'0'..=b'7').contains(digit))
-        {
-            rest = &tagged[2..];
-        } else {
-            clean.push('^');
-            rest = &tagged[1..];
-        }
-    }
-    clean.push_str(rest);
-    clean
-}
 
 /// The line for a player that disconnects: the reason ends with a full stop unless it ends with
 /// punctuation already.
