@@ -1,23 +1,14 @@
-//! The message of the day of shinqlx as a plugin in Rust that is built as a library of its own.
+//! The message of the day, the plugin `motd`.
 //!
 //! It greets a player who loaded into the game with the message of this server, two seconds
 //! later, and has the commands of the Python plugin `motd` (`!setmotd`, `!addmotd`, `!getmotd`,
 //! `!clearmotd` and the `all` variants for every server that shares the database). The messages
 //! live in the database of the plugins under the keys of the Python plugin, so both read the same
-//! data. It depends on `shinqlx_plugin_api` only; the server loads the file at runtime when
-//! `qlx_rustPlugins` names it.
-//!
-//! ```text
-//! cargo build --release -p shinqlx_motd --features export
-//! cp target/release/libshinqlx_motd.so <working directory of the server>/shinqlx-rust-plugins/
-//! +set qlx_rustPlugins shinqlx_motd
-//! ```
+//! data.
 //!
 //! The cvars `qlx_motdHeader` (the line above the message) and `qlx_motdSound` (a sound that the
 //! player hears with it, `0` for none) are the ones of the Python plugin, and so is the flag
 //! `essentials:sounds_enabled` of a player who does not want to hear sounds.
-
-extern crate alloc;
 
 use alloc::sync::Arc;
 use core::time::Duration;
@@ -351,9 +342,6 @@ impl Plugin for Motd {
         self.timers.run(host);
     }
 }
-
-#[cfg(feature = "export")]
-shinqlx_plugin_api::export_plugin!(Motd::default());
 
 #[cfg(test)]
 mod motd_tests {

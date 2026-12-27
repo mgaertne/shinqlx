@@ -45,21 +45,12 @@ A plugin as a library of its own
 =================================
 
 A plugin does not have to bring shinqlx along. It can depend on ``shinqlx_plugin_api`` only, build a ``cdylib`` and let
-the server load that file. The crate ``shinqlx_example_library`` is a kill counter that does this, and
-``shinqlx_chat_log`` is the chat log of the server, written the same way: it logs the connects, disconnects, chat
-messages and commands of the players to a rotating ``chatlogs/chat.log`` with the cvars ``qlx_chatlogs`` and
-``qlx_chatlogsSize`` of the Python plugin ``log``. ``shinqlx_motd`` is the message of the day: it greets a player two
-seconds after the player loaded and keeps the message in the database of the plugins, with the commands and cvars of the
-Python plugin ``motd``. ``shinqlx_clan`` lets players choose a clan tag with ``!clan`` and puts it into their
-configstring, with the key of the Python plugin ``clan``. ``shinqlx_names`` lets players register a colored version of
-their Steam name with ``!name``, with the key of the Python plugin ``names``. ``shinqlx_permission`` gives players permission levels with ``!setperm`` and shows them
-with ``!getperm`` and ``!myperm``, with the keys of the Python plugin ``permission``; it uses ``resolve`` and
-``NameSearches`` of ``shinqlx_plugin_api`` to find the players a command names, also by the names the database knows
-them by. ``shinqlx_silence`` mutes players for a while with ``!silence`` and lifts it with ``!unsilence``, with the keys
-of the Python plugin ``silence``; it keeps the entries with a time limit with the module ``timed`` of
-``shinqlx_plugin_api`` and looks up players who left lately with ``RecentDepartures``. All of them are linked into the
-server as the plugins ``log``, ``motd``, ``clan``, ``names``, ``permission`` and ``silence`` as well; to load one of them
-as a library, build it with ``--features export``. A plugin exports itself with one line instead of a constructor:
+the server load that file. The crate ``shinqlx_example_library`` is a kill counter that does this. The plugins
+that are built into the server (``log``, ``motd``, ``clan``, ``names``, ``permission`` and ``silence``, in
+``src/native_plugins``) are written against the same API, so they show how to use it: ``resolve`` and ``NameSearches``
+find the players a command names, also by the names the database knows them by, the module ``timed`` keeps entries with
+a time limit, the module ``permissions`` reads and sets the permission levels, and ``RecentDepartures`` finds players who
+left lately. A plugin exports itself with one line instead of a constructor:
 
 .. code-block:: rust
 

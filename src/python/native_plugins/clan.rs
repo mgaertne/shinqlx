@@ -10,7 +10,7 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 /// The plugin `clan` lets players choose their clan tag, written in Rust. It keeps its name and its
 /// place in the list of the plugins, but it has no hooks and no commands in Python.
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
-    rust_entry::rust_plugin_entry(py, &STARTED, || Arc::new(shinqlx_clan::Clan))
+    rust_entry::rust_plugin_entry(py, &STARTED, || Arc::new(crate::native_plugins::clan::Clan))
 }
 
 #[cfg(test)]

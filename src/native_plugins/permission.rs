@@ -1,4 +1,4 @@
-//! The permission levels of shinqlx as a plugin in Rust that is built as a library of its own.
+//! The permission levels, the plugin `permission`.
 //!
 //! `!setperm <player> <level>` gives a player a level from 0 to 5, `!getperm <player>` shows the
 //! level of a player, and `!myperm` shows the own one. The levels live in the database of the
@@ -6,16 +6,7 @@
 //! the server, `qlx_owner`, always has level 5. A player is given by the client ID, the Steam ID or
 //! a part of the name; `!getperm` also finds players who are not on the server by the names the
 //! database knows them by, and shows the answer to the caller as a private message once the search
-//! is done. It depends on `shinqlx_plugin_api` only; the server loads the file at runtime when
-//! `qlx_rustPlugins` names it.
-//!
-//! ```text
-//! cargo build --release -p shinqlx_permission --features export
-//! cp target/release/libshinqlx_permission.so <working directory of the server>/shinqlx-rust-plugins/
-//! +set qlx_rustPlugins shinqlx_permission
-//! ```
-
-extern crate alloc;
+//! is done.
 
 use alloc::sync::Arc;
 
@@ -216,9 +207,6 @@ impl Plugin for Permission {
         self.searches.frame(host);
     }
 }
-
-#[cfg(feature = "export")]
-shinqlx_plugin_api::export_plugin!(Permission::default());
 
 #[cfg(test)]
 mod permission_tests {

@@ -78,7 +78,7 @@ command                   level   description
 
 The owner (``qlx_owner``) always has all permissions, whatever level is stored for them in the database.
 
-The plugin is written in Rust (the crate ``shinqlx_permission``) and linked into the server; the entry ``permission`` in
+The plugin is written in Rust and built into the server; the entry ``permission`` in
 the list of the plugins only starts it. The levels stay in the database of the plugins under the same keys as before.
 Unloading ``permission`` does not stop it, it runs until the server stops. A player is given by the client ID, the Steam
 ID or a part of the name. ``!getperm`` also finds players who are not on the server by the names the database knows
@@ -133,7 +133,7 @@ command                                     level   description
 Other plugins can ask the plugin through ``self.plugins["silence"]``: ``is_silenced(steam_id)`` returns the expiry as
 :class:`datetime.datetime`, the score and the reason of the longest active silence, or ``None``.
 
-The plugin is written in Rust (the crate ``shinqlx_silence``) and linked into the server; the entry ``silence`` in the
+The plugin is written in Rust and built into the server; the entry ``silence`` in the
 list of the plugins only starts it and still answers ``is_silenced``. The silences stay in the database of the plugins
 under the same keys as before. Unloading ``silence`` does not stop it, it runs until the server stops. A player is given
 by the client ID, the Steam ID or a part of the name, also of someone who left lately. A silenced player cannot chat; a
@@ -234,7 +234,7 @@ command                                                     level   description
      - ``^6======= ^7Message of the Day ^6=======^7``
      - The header shown above the message.
 
-The plugin is written in Rust (the crate ``shinqlx_motd``) and linked into the server; the entry ``motd`` in the list of
+The plugin is written in Rust and built into the server; the entry ``motd`` in the list of
 the plugins only starts it. It keeps the messages in the database of the plugins under the same keys as before, so
 nothing has to be moved. Unloading ``motd`` does not stop it, it runs until the server stops. A sound that cannot be
 played (it names music or has a semicolon or a quote in it) is left out, and the message is shown anyway. A database that
@@ -259,7 +259,7 @@ cvar                        default   description
 
 If the Steam name of a player is not known, the current name without colors is used instead of failing.
 
-The plugin is written in Rust (the crate ``shinqlx_names``) and linked into the server; the entry ``names`` in the list
+The plugin is written in Rust and built into the server; the entry ``names`` in the list
 of the plugins only starts it. The names stay in the database of the plugins under the same keys as before. Unloading
 ``names`` does not stop it, it runs until the server stops. A database that does not answer within a second ends the
 command with ``The database did not answer.``.
@@ -277,7 +277,7 @@ command                   level   description
 
 An empty tag removes the clan tag.
 
-The plugin is written in Rust (the crate ``shinqlx_clan``) and linked into the server; the entry ``clan`` in the list of
+The plugin is written in Rust and built into the server; the entry ``clan`` in the list of
 the plugins only starts it. The tags stay in the database of the plugins under the same keys as before. Unloading
 ``clan`` does not stop it, it runs until the server stops. The usage message names the command as the player typed it,
 with the command prefix.
@@ -288,7 +288,7 @@ log
 Writes the chat and the commands of the players to ``chatlogs/chat.log`` in ``fs_homepath``, together with the
 connects and disconnects. The log files are rotated.
 
-The plugin is written in Rust (the crate ``shinqlx_chat_log``) and linked into the server; the entry ``log`` in the
+The plugin is written in Rust and built into the server; the entry ``log`` in the
 list of the plugins only starts it. Unloading ``log`` does not stop it, the log runs until the server stops. The lines
 are the same as before, and a connect is logged when the client asks to connect, before other plugins decide about it.
 

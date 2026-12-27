@@ -98,6 +98,7 @@ mod logging;
     reason = "the scan that uses the module follows in the next steps"
 )]
 mod maps;
+mod native_plugins;
 mod preload;
 mod python;
 mod redis_database;

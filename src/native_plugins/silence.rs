@@ -1,4 +1,4 @@
-//! The silences of shinqlx as a plugin in Rust that is built as a library of its own.
+//! The silences, the plugin `silence`.
 //!
 //! `!silence <player> <length> <unit> [reason]` mutes a player for a while, `!unsilence <player>`
 //! lifts every active silence, and `!checksilence <player>` shows the silence of a player. The
@@ -6,16 +6,7 @@
 //! both read the same data, and they last across restarts of the server. A silenced player cannot
 //! chat and cannot change the name; players with permission level 2 or more cannot be silenced. A
 //! player is given by the client ID, the Steam ID or a part of the name, also of someone who left
-//! lately. It depends on `shinqlx_plugin_api` only; the server loads the file at runtime when
-//! `qlx_rustPlugins` names it.
-//!
-//! ```text
-//! cargo build --release -p shinqlx_silence --features export
-//! cp target/release/libshinqlx_silence.so <working directory of the server>/shinqlx-rust-plugins/
-//! +set qlx_rustPlugins shinqlx_silence
-//! ```
-
-extern crate alloc;
+//! lately.
 
 use alloc::sync::Arc;
 use core::time::Duration;
@@ -332,9 +323,6 @@ impl Plugin for Silence {
         self.silences.timers.run(host);
     }
 }
-
-#[cfg(feature = "export")]
-shinqlx_plugin_api::export_plugin!(Silence::default());
 
 #[cfg(test)]
 mod silence_tests {

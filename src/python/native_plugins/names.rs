@@ -12,7 +12,7 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 /// Python.
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
     rust_entry::rust_plugin_entry(py, &STARTED, || {
-        Arc::new(shinqlx_names::ColoredNames::default())
+        Arc::new(crate::native_plugins::names::ColoredNames::default())
     })
 }
 

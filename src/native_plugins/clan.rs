@@ -1,18 +1,9 @@
-//! The clan tags of shinqlx as a plugin in Rust that is built as a library of its own.
+//! The clan tags, the plugin `clan`.
 //!
 //! A player sets a clan tag with `!clan <tag>` (or `!setclan`) and clears it with the bare command.
 //! The tag lives in the database of the plugins under the key of the Python plugin `clan`, so both
 //! read the same data, and it is put into the configstring of the player whenever the game writes
-//! that. It depends on `shinqlx_plugin_api` only; the server loads the file at runtime when
-//! `qlx_rustPlugins` names it.
-//!
-//! ```text
-//! cargo build --release -p shinqlx_clan --features export
-//! cp target/release/libshinqlx_clan.so <working directory of the server>/shinqlx-rust-plugins/
-//! +set qlx_rustPlugins shinqlx_clan
-//! ```
-
-extern crate alloc;
+//! that.
 
 use alloc::sync::Arc;
 
@@ -189,9 +180,6 @@ impl Plugin for Clan {
         }
     }
 }
-
-#[cfg(feature = "export")]
-shinqlx_plugin_api::export_plugin!(Clan);
 
 #[cfg(test)]
 mod clan_tests {

@@ -1,18 +1,9 @@
-//! The colored names of shinqlx as a plugin in Rust that is built as a library of its own.
+//! The colored names, the plugin `names`.
 //!
 //! A player registers a colored version of the Steam name with `!name <name>` (or `!setname`) and
 //! drops it with the bare command. The name lives in the database of the plugins under the key of
 //! the Python plugin `names`, so both read the same data. The cvar `qlx_enforceSteamName` (default
-//! `1`) allows only a name that matches the Steam name without the colors. It depends on
-//! `shinqlx_plugin_api` only; the server loads the file at runtime when `qlx_rustPlugins` names it.
-//!
-//! ```text
-//! cargo build --release -p shinqlx_names --features export
-//! cp target/release/libshinqlx_names.so <working directory of the server>/shinqlx-rust-plugins/
-//! +set qlx_rustPlugins shinqlx_names
-//! ```
-
-extern crate alloc;
+//! `1`) allows only a name that matches the Steam name without the colors.
 
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -216,9 +207,6 @@ impl Plugin for ColoredNames {
             .map_or(TextVerdict::Pass, TextVerdict::Replace)
     }
 }
-
-#[cfg(feature = "export")]
-shinqlx_plugin_api::export_plugin!(ColoredNames::default());
 
 #[cfg(test)]
 mod names_tests {

@@ -1,21 +1,11 @@
-//! The chat log of shinqlx as a plugin in Rust that is built as a library of its own.
+//! The chat log of the server, the plugin `log`.
 //!
 //! It writes the connects, disconnects, chat messages and commands of the players to a rotating
-//! file `chatlogs/chat.log` below `fs_homepath`, in the lines of the Python plugin `log`. It depends
-//! on `shinqlx_plugin_api` only; the server loads the file at runtime when `qlx_rustPlugins` names
-//! it.
-//!
-//! ```text
-//! cargo build --release -p shinqlx_chat_log --features export
-//! cp target/release/libshinqlx_chat_log.so <working directory of the server>/shinqlx-rust-plugins/
-//! +set qlx_rustPlugins shinqlx_chat_log
-//! ```
+//! file `chatlogs/chat.log` below `fs_homepath`, in the lines of the Python plugin `log`.
 //!
 //! The cvars `qlx_chatlogs` (how many old files are kept, default 3) and `qlx_chatlogsSize` (the size
 //! in bytes at which the file is rotated, default 3000000, `0` for never) are the ones of the Python
 //! plugin.
-
-extern crate alloc;
 
 mod rotating_file;
 
@@ -28,7 +18,7 @@ use shinqlx_plugin_api::{
     DisconnectEvent, Host, PlayerInfo, Plugin, clean_text,
 };
 
-use crate::rotating_file::RotatingFile;
+use self::rotating_file::RotatingFile;
 
 const COUNT_CVAR: &str = "qlx_chatlogs";
 const SIZE_CVAR: &str = "qlx_chatlogsSize";
@@ -189,9 +179,6 @@ impl Plugin for ChatLog {
         );
     }
 }
-
-#[cfg(feature = "export")]
-shinqlx_plugin_api::export_plugin!(ChatLog::default());
 
 #[cfg(test)]
 mod chat_log_tests {

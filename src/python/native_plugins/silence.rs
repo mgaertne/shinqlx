@@ -39,7 +39,9 @@ impl Silence {
 }
 
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
-    rust_entry::start_plugin(&STARTED, || Arc::new(shinqlx_silence::Silence::default()));
+    rust_entry::start_plugin(&STARTED, || {
+        Arc::new(crate::native_plugins::silence::Silence::default())
+    });
     let plugin = Bound::new(
         py,
         PyClassInitializer::from(Plugin::py_new(py)).add_subclass(Silence),

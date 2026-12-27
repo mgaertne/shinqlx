@@ -11,7 +11,7 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 /// the list of the plugins, but it has no hooks in Python.
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
     rust_entry::rust_plugin_entry(py, &STARTED, || {
-        Arc::new(shinqlx_chat_log::ChatLog::default())
+        Arc::new(crate::native_plugins::chat_log::ChatLog::default())
     })
 }
 
