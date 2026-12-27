@@ -74,6 +74,19 @@ pub trait Host: Database + Send + Sync {
     /// [`HostError::EngineUnavailable`] if the engine is not there.
     fn broadcast(&self, command: &str) -> Result<(), HostError>;
 
+    /// Says the message in the chat of everybody, like `Plugin.msg` of the Python plugins does: long
+    /// messages are split into lines of at most 100 characters, and a message goes on with the color
+    /// the one before it ended with.
+    ///
+    /// A host that does not know the chat answers [`HostError::EngineUnavailable`].
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn say(&self, _message: &str) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
     /// Shows the message in the console and the chat of one player. Long messages are split into
     /// several, and a message goes on with the color the one before it ended with.
     ///
@@ -338,6 +351,7 @@ mod host_tests {
 
     #[test]
     fn a_host_that_does_not_know_the_players_cannot_show_them_anything() {
+        assert_eq!(Blind.say("hello"), Err(HostError::EngineUnavailable));
         assert_eq!(
             Blind.tell(ClientId::new(1), "psst"),
             Err(HostError::EngineUnavailable)

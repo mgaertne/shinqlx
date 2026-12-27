@@ -14,6 +14,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use crate::command::{CommandContext, CommandOutcome};
 use crate::host::{Host, HostError};
 use crate::text::clean_text;
 use crate::timers::Timers;
@@ -476,6 +477,94 @@ impl NameSearches {
         .schedule();
         Ok(())
     }
+}
+
+const DATABASE_DID_NOT_ANSWER: &str = "The database did not answer.";
+const SEARCH_RUNNING: &str = "Another search for a name is still running, please try again.";
+const SEARCH_FAILED: &str = "The search for the name failed, see the log of the server.";
+
+fn answer_found<F>(
+    host: &dyn Host,
+    caller: ClientId,
+    plugin: &str,
+    text: &str,
+    result: Result<Vec<Candidate>, HostError>,
+    action: F,
+) -> Result<(), HostError>
+where
+    F: FnOnce(&dyn Host, &Target) -> Result<String, HostError>,
+{
+    let mut candidates = match result {
+        Ok(candidates) => candidates,
+        Err(error) => {
+            tell(host, caller, SEARCH_FAILED);
+            host.print(&format!("{plugin}: {error}\n"))?;
+            return Ok(());
+        }
+    };
+    if candidates.len() > 1 {
+        tell_candidates(host, caller, text, &candidates);
+        return Ok(());
+    }
+    let Some(candidate) = candidates.pop() else {
+        tell(
+            host,
+            caller,
+            &format!("Sorry, but no players matched your tokens: {text}."),
+        );
+        return Ok(());
+    };
+    tell(host, caller, &action(host, &candidate.into_target(host))?);
+    Ok(())
+}
+
+/// Runs `action` on the player that the first word after the command names, and answers with the
+/// text that it returns.
+///
+/// A client ID, a Steam ID or a part of the name of a player on the server is answered at once, to
+/// the channel the command came from. A name that no player on the server has is looked up in the
+/// database with `searches`, so the answer comes in a later frame as a private message to the
+/// caller, and a name that several players had is listed instead. `plugin` names the plugin in the
+/// log of the server. Without that word, the command is a [`CommandOutcome::Usage`].
+///
+/// # Errors
+///
+/// What `action` returns when the answer comes at once. When it comes later, the caller is told
+/// that the database did not answer instead.
+pub fn with_known_player<F>(
+    plugin: &str,
+    searches: &NameSearches,
+    context: &CommandContext<'_>,
+    action: F,
+) -> Result<CommandOutcome, HostError>
+where
+    F: FnOnce(&dyn Host, &Target) -> Result<String, HostError> + Send + 'static,
+{
+    let (host, caller) = (context.host(), context.caller());
+    let Some(text) = context.words().get(1).map(|text| text.trim().to_owned()) else {
+        return Ok(CommandOutcome::Usage);
+    };
+
+    if !matches_no_connected_player(host, &text) {
+        match resolve(host, caller, &text) {
+            Resolution::Target(target) => context.reply(&action(host, &target)?),
+            Resolution::UnknownClientId => context.reply(INVALID_CLIENT_ID),
+            _ => return Ok(CommandOutcome::StopAll),
+        }
+        return Ok(CommandOutcome::Done);
+    }
+
+    let (asked, plugin) = (text.clone(), plugin.to_owned());
+    let started = searches.find(&text, move |host, result| {
+        if answer_found(host, caller, &plugin, &asked, result, action).is_err() {
+            tell(host, caller, DATABASE_DID_NOT_ANSWER);
+        }
+    });
+    if started == Err(SearchRunning) {
+        tell(host, caller, SEARCH_RUNNING);
+        return Ok(CommandOutcome::StopAll);
+    }
+    Ok(CommandOutcome::Done)
 }
 
 #[cfg(test)]

@@ -19,6 +19,7 @@ use shinqlx_plugin_api::{
 };
 
 use self::rotating_file::RotatingFile;
+use super::cvars;
 
 const COUNT_CVAR: &str = "qlx_chatlogs";
 const SIZE_CVAR: &str = "qlx_chatlogsSize";
@@ -49,20 +50,6 @@ fn started_line(timestamp: &str) -> String {
     format!(
         "============================= Logger started @ {timestamp} ============================="
     )
-}
-
-fn cvar_number<T: core::str::FromStr>(host: &dyn Host, name: &str, default: T) -> T {
-    host.cvar(name)
-        .ok()
-        .flatten()
-        .and_then(|value| value.trim().parse().ok())
-        .unwrap_or(default)
-}
-
-fn create_cvar(host: &dyn Host, name: &str, default: &str) {
-    if matches!(host.cvar(name), Ok(None)) {
-        let _ = host.set_cvar(name, default);
-    }
 }
 
 /// Writes what the players do to a rotating file.
@@ -96,8 +83,8 @@ impl ChatLog {
             .flatten()
             .filter(|path| !path.is_empty())
             .ok_or("cvar fs_homepath is not set")?;
-        let count = cvar_number(host, COUNT_CVAR, DEFAULT_COUNT);
-        let size = cvar_number(host, SIZE_CVAR, DEFAULT_SIZE);
+        let count = cvars::number(host, COUNT_CVAR, DEFAULT_COUNT);
+        let size = cvars::number(host, SIZE_CVAR, DEFAULT_SIZE);
         RotatingFile::open(
             &Path::new(&home_path).join("chatlogs").join("chat.log"),
             size,
@@ -124,8 +111,8 @@ impl Plugin for ChatLog {
     }
 
     fn init(&self, host: &dyn Host) {
-        create_cvar(host, COUNT_CVAR, &DEFAULT_COUNT.to_string());
-        create_cvar(host, SIZE_CVAR, &DEFAULT_SIZE.to_string());
+        cvars::create(host, COUNT_CVAR, &DEFAULT_COUNT.to_string());
+        cvars::create(host, SIZE_CVAR, &DEFAULT_SIZE.to_string());
         match Self::open(host) {
             Ok(file) => *self.file() = Some(file),
             Err(error) => {

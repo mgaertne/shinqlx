@@ -19,6 +19,8 @@ use shinqlx_plugin_api::{
     Timers,
 };
 
+use super::cvars;
+
 const MOTD_SET_KEY: &str = "minqlx:motd";
 const SOUNDS_ENABLED_FLAG: &str = "essentials:sounds_enabled";
 const SOUND_CVAR: &str = "qlx_motdSound";
@@ -44,12 +46,6 @@ fn appended(existing: &str, addition: &str) -> String {
         " "
     };
     format!("{existing}{leading_space}{addition}")
-}
-
-fn create_cvar(host: &dyn Host, name: &str, default: &str) {
-    if matches!(host.cvar(name), Ok(None)) {
-        let _ = host.set_cvar(name, default);
-    }
 }
 
 fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
@@ -325,8 +321,8 @@ impl Plugin for Motd {
         if host.sadd(MOTD_SET_KEY, &server.home).is_err() {
             let _ = host.print("motd: could not register the server in the database\n");
         }
-        create_cvar(host, SOUND_CVAR, DEFAULT_SOUND);
-        create_cvar(host, HEADER_CVAR, DEFAULT_HEADER);
+        cvars::create(host, SOUND_CVAR, DEFAULT_SOUND);
+        cvars::create(host, HEADER_CVAR, DEFAULT_HEADER);
     }
 
     fn client_loaded(&self, _host: &dyn Host, event: &ClientEvent) {

@@ -16,6 +16,8 @@ use shinqlx_plugin_api::{
     clean_text, without_excessive_colors,
 };
 
+use super::cvars;
+
 const ENFORCE_STEAM_NAME_CVAR: &str = "qlx_enforceSteamName";
 const MAX_NAME_BYTES: usize = 36;
 
@@ -170,9 +172,7 @@ impl Plugin for ColoredNames {
         if let Err(error) = host.register_command(spec, Arc::new(handler)) {
             let _ = host.print(&format!("names: {error}\n"));
         }
-        if matches!(host.cvar(ENFORCE_STEAM_NAME_CVAR), Ok(None)) {
-            let _ = host.set_cvar(ENFORCE_STEAM_NAME_CVAR, "1");
-        }
+        cvars::create(host, ENFORCE_STEAM_NAME_CVAR, "1");
     }
 
     fn client_connect(&self, host: &dyn Host, event: &ConnectEvent) -> ConnectVerdict {

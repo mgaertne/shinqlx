@@ -724,6 +724,12 @@ impl api::Host for PluginHost {
             .map_err(unavailable)
     }
 
+    fn say(&self, message: &str) -> Result<(), api::HostError> {
+        messages::channel_messages(message, 100, " ")
+            .iter()
+            .try_for_each(|line| self.broadcast(&format!("print \"{line}\n\"\n")))
+    }
+
     fn kick(&self, client_id: api::ClientId, reason: &str) -> Result<(), api::HostError> {
         let id = client_id.get();
         let is_there = composition::players()
@@ -1899,6 +1905,25 @@ mod rust_plugins_tests {
         assert_eq!(console.executed(), ["map campgrounds"]);
         assert_eq!(console.printed(), ["hello"]);
         assert_eq!(console.broadcasts(), ["cp \"hi\""]);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_says_a_message_in_the_chat_of_everybody() {
+        let console = MemoryConsole::default();
+        let _reset = composition::replace_console(console.clone());
+
+        assert_eq!(PluginHost.say("^7Leavers: ^6bob \"x\""), Ok(()));
+        assert_eq!(
+            PluginHost.say(&format!("^1{}", "word ".repeat(30).trim_end())),
+            Ok(())
+        );
+
+        let broadcasts = console.broadcasts();
+        assert_eq!(broadcasts[0], "print \"^7Leavers: ^6bob 'x'\n\"\n");
+        assert_eq!(broadcasts.len(), 2);
+        assert!(broadcasts[1].starts_with("print \"^1word word"));
+        assert!(broadcasts[1].contains(" \nword word"));
     }
 
     #[test]

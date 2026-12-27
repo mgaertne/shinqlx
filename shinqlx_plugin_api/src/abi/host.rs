@@ -56,6 +56,7 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         execute,
         print,
         broadcast,
+        say,
         kick,
         client_command,
         unix_time,
@@ -745,6 +746,13 @@ extern "C" fn permission(context: *const c_void, client_id: i32, out: *mut i32) 
                 }
                 0
             })
+    })
+}
+
+extern "C" fn say(context: *const c_void, message: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        status(slot.host.say(unsafe { message.as_str() }))
     })
 }
 
@@ -1702,6 +1710,7 @@ mod bridge_tests {
             let _ = host.set_cvar("g_gametype", "4");
             let _ = host.execute("map campgrounds");
             let _ = host.broadcast("cp \"hi\"");
+            let _ = host.say("hello all");
             let _ = host.print(&format!("tell1 {:?}", host.tell(ClientId::new(1), "psst")));
             let _ = host.print(&format!("tell9 {:?}", host.tell(ClientId::new(9), "psst")));
             let _ = host.print(&format!(
@@ -1891,6 +1900,7 @@ mod bridge_tests {
 
         assert_eq!(host.executed(), ["map campgrounds"]);
         assert_eq!(host.broadcasts(), ["cp \"hi\""]);
+        assert_eq!(host.said(), ["hello all"]);
         assert_eq!(host.tells(), [(ClientId::new(1), "psst".to_owned())]);
         assert_eq!(
             host.center_prints(),
@@ -2712,6 +2722,7 @@ mod bridge_tests {
         assert_eq!(remote.execute("a"), Err(HostError::EngineUnavailable));
         assert_eq!(remote.print("a"), Err(HostError::EngineUnavailable));
         assert_eq!(remote.broadcast("a"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.say("a"), Err(HostError::EngineUnavailable));
         assert_eq!(
             remote.tell(ClientId::new(1), "a"),
             Err(HostError::EngineUnavailable)

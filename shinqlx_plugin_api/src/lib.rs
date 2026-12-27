@@ -71,7 +71,7 @@ pub use plugin::{
 pub use targets::{
     Candidate, INVALID_CLIENT_ID, Lookup, NameSearches, RecentDepartures, Resolution,
     SearchRunning, Target, find_connected, matches_no_connected_player, resolve,
-    resolve_with_departures, tell_candidates,
+    resolve_with_departures, tell_candidates, with_known_player,
 };
 pub use text::{clean_text, without_excessive_colors};
 pub use timers::Timers;

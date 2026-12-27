@@ -32,6 +32,7 @@ struct State {
     executed: Vec<String>,
     printed: Vec<String>,
     broadcasts: Vec<String>,
+    said: Vec<String>,
     tells: Vec<(ClientId, String)>,
     center_prints: Vec<(ClientId, String)>,
     server_commands: Vec<(ClientId, String)>,
@@ -230,6 +231,12 @@ impl MemoryHost {
     #[must_use]
     pub fn broadcasts(&self) -> Vec<String> {
         self.state().broadcasts.clone()
+    }
+
+    /// The messages that the plugin said in the chat of everybody.
+    #[must_use]
+    pub fn said(&self) -> Vec<String> {
+        self.state().said.clone()
     }
 
     /// The messages that the plugin told to one player, with the slot.
@@ -819,6 +826,11 @@ impl Host for MemoryHost {
         Ok(())
     }
 
+    fn say(&self, message: &str) -> Result<(), HostError> {
+        self.state().said.push(message.to_owned());
+        Ok(())
+    }
+
     fn tell(&self, client_id: ClientId, message: &str) -> Result<(), HostError> {
         let mut state = self.state();
         if !state
@@ -1041,10 +1053,12 @@ mod memory_host_tests {
         assert_eq!(host.execute("map campgrounds"), Ok(()));
         assert_eq!(host.print("hello"), Ok(()));
         assert_eq!(host.broadcast("cp \"hi\""), Ok(()));
+        assert_eq!(host.say("hello all"), Ok(()));
 
         assert_eq!(host.executed(), ["map campgrounds"]);
         assert_eq!(host.printed(), ["hello"]);
         assert_eq!(host.broadcasts(), ["cp \"hi\""]);
+        assert_eq!(host.said(), ["hello all"]);
     }
 
     #[test]

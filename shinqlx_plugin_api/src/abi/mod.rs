@@ -439,6 +439,8 @@ pub struct HostTable {
     pub print: extern "C" fn(*const c_void, Text) -> i32,
     /// Sends a server command to every client.
     pub broadcast: extern "C" fn(*const c_void, Text) -> i32,
+    /// Says a message in the chat of everybody: `0`, or [`UNAVAILABLE`] if the engine is not there.
+    pub say: extern "C" fn(*const c_void, Text) -> i32,
     /// Removes a client and shows it the reason: [`NONE`] if there is no client in the slot.
     pub kick: extern "C" fn(*const c_void, i32, Text) -> i32,
     /// Has the server run a command as if the client in the slot had typed it: [`NONE`] if there is

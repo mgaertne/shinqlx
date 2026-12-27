@@ -549,6 +549,10 @@ impl Host for RemoteHost {
         ))
     }
 
+    fn say(&self, message: &str) -> Result<(), HostError> {
+        done((self.table.say)(self.table.context, Text::new(message)))
+    }
+
     fn kick(&self, client_id: ClientId, reason: &str) -> Result<(), HostError> {
         about_player((self.table.kick)(
             self.table.context,

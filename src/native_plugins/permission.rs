@@ -12,18 +12,12 @@ use alloc::sync::Arc;
 
 use shinqlx_plugin_api::permissions::{level_of, owner, set_level};
 use shinqlx_plugin_api::{
-    Channel, ClientId, CommandContext, CommandHandler, CommandOutcome, CommandSpec, Host,
-    HostError, INVALID_CLIENT_ID, NameSearches, OWNER_LEVEL, Plugin, Resolution, SearchRunning,
-    Target, matches_no_connected_player, resolve, tell_candidates,
+    Channel, CommandContext, CommandHandler, CommandOutcome, CommandSpec, Host, HostError,
+    INVALID_CLIENT_ID, NameSearches, OWNER_LEVEL, Plugin, Resolution, Target, resolve,
+    with_known_player,
 };
 
 const DATABASE_DID_NOT_ANSWER: &str = "The database did not answer.";
-const SEARCH_RUNNING: &str = "Another search for a name is still running, please try again.";
-const SEARCH_FAILED: &str = "The search for the name failed, see the log of the server.";
-
-fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
-    let _ = host.tell(client_id, message);
-}
 
 fn describe(host: &dyn Host, target: &Target) -> Result<String, HostError> {
     if owner(host) == Some(target.steam_id()) {
@@ -83,66 +77,13 @@ fn my_permission(context: &CommandContext<'_>) -> Result<CommandOutcome, HostErr
     Ok(CommandOutcome::Done)
 }
 
-/// What the caller learns about the player that a name found in the database stands for.
-fn tell_found(
-    host: &dyn Host,
-    caller: ClientId,
-    text: &str,
-    result: Result<Vec<shinqlx_plugin_api::Candidate>, HostError>,
-) -> Result<(), HostError> {
-    let mut candidates = match result {
-        Ok(candidates) => candidates,
-        Err(error) => {
-            tell(host, caller, SEARCH_FAILED);
-            host.print(&format!("permission: {error}\n"))?;
-            return Ok(());
-        }
-    };
-    if candidates.len() > 1 {
-        tell_candidates(host, caller, text, &candidates);
-        return Ok(());
-    }
-    let Some(candidate) = candidates.pop() else {
-        tell(
-            host,
-            caller,
-            &format!("Sorry, but no players matched your tokens: {text}."),
-        );
-        return Ok(());
-    };
-    tell(host, caller, &describe(host, &candidate.into_target(host))?);
-    Ok(())
-}
-
 fn get_permission(
     searches: &NameSearches,
     context: &CommandContext<'_>,
 ) -> Result<CommandOutcome, HostError> {
-    let (host, caller) = (context.host(), context.caller());
-    let Some(text) = context.words().get(1).map(|text| text.trim().to_owned()) else {
-        return Ok(CommandOutcome::Usage);
-    };
-
-    if !matches_no_connected_player(host, &text) {
-        match resolve(host, caller, &text) {
-            Resolution::Target(target) => context.reply(&describe(host, &target)?),
-            Resolution::UnknownClientId => context.reply(INVALID_CLIENT_ID),
-            _ => return Ok(CommandOutcome::StopAll),
-        }
-        return Ok(CommandOutcome::Done);
-    }
-
-    let asked = text.clone();
-    let started = searches.find(&text, move |host, result| {
-        if tell_found(host, caller, &asked, result).is_err() {
-            tell(host, caller, DATABASE_DID_NOT_ANSWER);
-        }
-    });
-    if started == Err(SearchRunning) {
-        tell(host, caller, SEARCH_RUNNING);
-        return Ok(CommandOutcome::StopAll);
-    }
-    Ok(CommandOutcome::Done)
+    with_known_player("permission", searches, context, |host, target| {
+        describe(host, target)
+    })
 }
 
 fn answered(
