@@ -22,7 +22,7 @@ pub mod host;
 pub mod plugin;
 
 /// The version of the interface. A library that was built for another version is not loaded.
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 
 /// The name of the function that a library exports to hand its plugin to the server.
 pub const ENTRY_SYMBOL: &str = "shinqlx_plugin_entry";
@@ -414,6 +414,12 @@ pub struct HostTable {
     pub print: extern "C" fn(*const c_void, Text) -> i32,
     /// Sends a server command to every client.
     pub broadcast: extern "C" fn(*const c_void, Text) -> i32,
+    /// Shows a message to one client in the console and the chat: [`NONE`] if there is no player in
+    /// the slot.
+    pub tell: extern "C" fn(*const c_void, i32, Text) -> i32,
+    /// Shows a message in the middle of the screen of one client: [`NONE`] if there is no player in
+    /// the slot.
+    pub center_print: extern "C" fn(*const c_void, i32, Text) -> i32,
     /// Reads one player: `0` and the player in the sink, [`NONE`] if the slot is free.
     pub player: extern "C" fn(*const c_void, i32, PlayerSink) -> i32,
     /// Reads all the players.

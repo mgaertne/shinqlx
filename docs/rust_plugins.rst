@@ -312,6 +312,10 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
 
 * ``cvar``, ``set_cvar``
 * ``execute`` (a console command), ``print`` (text on the console), ``broadcast`` (a server command to every client)
+* ``tell(client_id, message)`` and ``center_print(client_id, message)``, a message in the console and the chat of one
+  player, or in the middle of the screen. ``tell`` splits long lines and goes on with the color that the line before
+  ended with, as ``Player.tell`` does. Both answer ``HostError::NoSuchPlayer`` if there is no client in the game in the
+  slot. A test reads what a ``MemoryHost`` was told with ``tells()`` and ``center_prints()``.
 * ``player(client_id)`` and ``players()``, with the name, the SteamID64 and the team of a player
 * ``player_state(client_id)``, how a player is doing: alive or frozen, health, armor, the weapon in use
   (``Weapon``, ``None`` for none), how far the client is connected (``ConnectionState``) and its ``PrivilegeLevel``, the

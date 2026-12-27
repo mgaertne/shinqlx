@@ -4,7 +4,8 @@ use pyo3::exceptions::PyNotImplementedError;
 use pyo3::types::{PyBool, PyDict, PyNotImplemented, PyString, PyType};
 use pyo3::{BoundObject, intern};
 
-use super::{Teams, last_color_tag};
+use super::Teams;
+use crate::domain::messages::{self, MAX_MESSAGE_LENGTH};
 use crate::python::embed;
 use crate::python::embed::pyshinqlx_send_server_command;
 use crate::python::prelude::*;
@@ -98,31 +99,8 @@ impl AbstractChannel {
         limit: i32,
         delimiter: &str,
     ) -> Vec<String> {
-        cls.py().detach(|| {
-            let split_string = msg.split('\n').flat_map(|value| {
-                if value.len() <= limit as usize {
-                    vec![value.to_string()]
-                } else {
-                    let mut result = vec![];
-                    let mut next_string = "".to_string();
-                    for item in value.split_inclusive(&delimiter) {
-                        if next_string.len() + item.len() <= limit as usize {
-                            next_string.push_str(item);
-                        } else {
-                            if !next_string.is_empty() {
-                                result.push(next_string);
-                            }
-                            next_string = item.to_string();
-                        }
-                    }
-                    if !next_string.is_empty() {
-                        result.push(next_string);
-                    }
-                    result
-                }
-            });
-            split_string.collect()
-        })
+        cls.py()
+            .detach(|| messages::split_long_lines(msg, limit as usize, delimiter))
     }
 }
 
@@ -531,7 +509,7 @@ console_channel = shinqlx.ConsoleChannel()
     }
 }
 
-pub(crate) const MAX_MSG_LENGTH: i32 = 1000;
+pub(crate) const MAX_MSG_LENGTH: i32 = MAX_MESSAGE_LENGTH as i32;
 
 /// An abstract subclass of AbstractChannel for chat to and from the server.
 #[pyclass(
@@ -608,33 +586,11 @@ impl AbstractChannelMethods for Bound<'_, ChatChannel> {
 
     fn reply(&self, msg: &str, limit: i32, delimiter: &str) -> PyResult<()> {
         let fmt = self.get().fmt.read().to_owned();
-        let cleaned_msg = msg.replace('"', "'");
         let targets: Option<Vec<i32>> = self
             .call_method0(intern!(self.py(), "recipients"))?
             .extract()?;
 
-        let split_msgs = AbstractChannel::split_long_lines(
-            &self.py().get_type::<AbstractChannel>(),
-            &cleaned_msg,
-            limit,
-            delimiter,
-        );
-
-        let mut joined_msgs = vec![];
-        for s in split_msgs {
-            match joined_msgs.pop() {
-                None => joined_msgs.push(s),
-                Some(last_msg) => {
-                    let s_new = format!("{last_msg}\n{s}");
-                    if s_new.len() > MAX_MSG_LENGTH as usize {
-                        joined_msgs.push(last_msg);
-                        joined_msgs.push(s);
-                    } else {
-                        joined_msgs.push(s_new);
-                    }
-                }
-            }
-        }
+        let channel_messages = messages::channel_messages(msg, limit as usize, delimiter);
 
         let next_frame_tasks = self
             .py()
@@ -642,9 +598,7 @@ impl AbstractChannelMethods for Bound<'_, ChatChannel> {
             .getattr(intern!(self.py(), "next_frame_tasks"))?;
         let called_func = wrap_pyfunction!(pyshinqlx_send_server_command, self.py())?;
 
-        let mut last_color = "".to_string();
-        for s in joined_msgs {
-            let message = format!("{last_color}{s}");
+        for message in channel_messages {
             let server_command = PyString::new(self.py(), &fmt)
                 .call_method1(intern!(self.py(), "format"), (&message,))?
                 .extract::<String>()?;
@@ -670,10 +624,6 @@ impl AbstractChannelMethods for Bound<'_, ChatChannel> {
                         })
                         .collect::<PyResult<Vec<_>>>()?;
                 }
-            }
-
-            if let Some(color_tag) = last_color_tag(&message) {
-                last_color = color_tag.to_string();
             }
         }
 

@@ -27,7 +27,7 @@ use crate::events::{
     TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
     VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
-use crate::host::Host;
+use crate::host::{Host, HostError};
 use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
@@ -56,6 +56,8 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         execute,
         print,
         broadcast,
+        tell,
+        center_print,
         player,
         players,
         player_state,
@@ -127,6 +129,34 @@ extern "C" fn broadcast(context: *const c_void, command: Text) -> i32 {
     guarded(context, |slot| {
         // SAFETY: the text is valid for this call.
         status(slot.host.broadcast(unsafe { command.as_str() }))
+    })
+}
+
+fn about_player(result: Result<(), HostError>) -> i32 {
+    match result {
+        Ok(()) => 0,
+        Err(HostError::NoSuchPlayer) => NONE,
+        Err(_) => UNAVAILABLE,
+    }
+}
+
+extern "C" fn tell(context: *const c_void, client_id: i32, message: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        about_player(
+            slot.host
+                .tell(ClientId::new(client_id), unsafe { message.as_str() }),
+        )
+    })
+}
+
+extern "C" fn center_print(context: *const c_void, client_id: i32, message: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        about_player(
+            slot.host
+                .center_print(ClientId::new(client_id), unsafe { message.as_str() }),
+        )
     })
 }
 
@@ -1009,6 +1039,16 @@ mod bridge_tests {
             let _ = host.set_cvar("g_gametype", "4");
             let _ = host.execute("map campgrounds");
             let _ = host.broadcast("cp \"hi\"");
+            let _ = host.print(&format!("tell1 {:?}", host.tell(ClientId::new(1), "psst")));
+            let _ = host.print(&format!("tell9 {:?}", host.tell(ClientId::new(9), "psst")));
+            let _ = host.print(&format!(
+                "center1 {:?}",
+                host.center_print(ClientId::new(1), "look")
+            ));
+            let _ = host.print(&format!(
+                "center9 {:?}",
+                host.center_print(ClientId::new(9), "look")
+            ));
             let _ = host.print(&format!("players {:?}", host.players()));
             let _ = host.print(&format!("player1 {:?}", host.player(ClientId::new(1))));
             let _ = host.print(&format!("player9 {:?}", host.player(ClientId::new(9))));
@@ -1188,7 +1228,16 @@ mod bridge_tests {
 
         assert_eq!(host.executed(), ["map campgrounds"]);
         assert_eq!(host.broadcasts(), ["cp \"hi\""]);
+        assert_eq!(host.tells(), [(ClientId::new(1), "psst".to_owned())]);
+        assert_eq!(
+            host.center_prints(),
+            [(ClientId::new(1), "look".to_owned())]
+        );
         let printed = host.printed();
+        assert!(printed.contains(&"tell1 Ok(())".to_owned()));
+        assert!(printed.contains(&"tell9 Err(NoSuchPlayer)".to_owned()));
+        assert!(printed.contains(&"center1 Ok(())".to_owned()));
+        assert!(printed.contains(&"center9 Err(NoSuchPlayer)".to_owned()));
         assert!(printed.contains(&r#"cvar Ok(Some("^1crimson arena"))"#.to_owned()));
         assert!(printed.contains(&"missing Ok(None)".to_owned()));
         assert!(
@@ -1487,6 +1536,14 @@ mod bridge_tests {
         assert_eq!(remote.execute("a"), Err(HostError::EngineUnavailable));
         assert_eq!(remote.print("a"), Err(HostError::EngineUnavailable));
         assert_eq!(remote.broadcast("a"), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            remote.tell(ClientId::new(1), "a"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            remote.center_print(ClientId::new(1), "a"),
+            Err(HostError::EngineUnavailable)
+        );
         assert_eq!(remote.player(ClientId::new(1)), None);
         assert_eq!(remote.players(), []);
         assert_eq!(

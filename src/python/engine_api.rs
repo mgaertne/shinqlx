@@ -196,11 +196,6 @@ pub(crate) fn console_text(text: &str) -> String {
         .collect()
 }
 
-/// The text for a command with a quoted argument, where a `"` would end the quote.
-pub(crate) fn quoted_text(text: &str) -> String {
-    text.replace('"', "＂")
-}
-
 /// An argument of a command that has to be taken as it is, e.g. a map name or the path of a sound.
 pub(crate) fn console_word<'a>(name: &str, value: &'a str) -> PyResult<&'a str> {
     if value.contains([';', '"', '\n', '\r']) {
@@ -218,7 +213,7 @@ mod command_text_tests {
     use pyo3::exceptions::PyValueError;
     use rstest::rstest;
 
-    use super::{console_text, console_word, quoted_text};
+    use super::{console_text, console_word};
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
 
@@ -229,12 +224,6 @@ mod command_text_tests {
     #[case("a\r\nquit", "a  quit")]
     fn console_text_cannot_start_another_command(#[case] text: &str, #[case] expected: &str) {
         assert_eq!(console_text(text), expected);
-    }
-
-    #[test]
-    fn quoted_text_cannot_end_the_quote() {
-        assert_eq!(quoted_text(r#"say "hi""#), "say ＂hi＂");
-        assert_eq!(quoted_text("plain"), "plain");
     }
 
     #[rstest]

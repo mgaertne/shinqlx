@@ -7,6 +7,7 @@ use pyo3::gc::PyVisit;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PySet, PyString, PyTuple, PyType};
 use pyo3::{PyTraverseError, intern};
 
+use crate::domain::messages;
 use crate::python::channels::AbstractChannelMethods;
 use crate::python::events::{VoteStartedDispatcher, VoteStartedDispatcherMethods};
 use crate::python::player_ref::find_by_clean_name;
@@ -24,8 +25,8 @@ use super::{
     BLUE_TEAM_CHAT_CHANNEL, CHAT_CHANNEL, COMMANDS, CONSOLE_CHANNEL, CommandInvokerMethods,
     EVENT_DISPATCHERS, RED_TEAM_CHAT_CHANNEL, Teams, abort, addadmin, addmod, addscore,
     addteamscore, allready, ban, change_map, console_word, demote, event_dispatcher,
-    is_vote_active, lock, mute, opsay, pause, put, pyshinqlx_get_logger, quoted_text, set_teamsize,
-    shuffle, tempban, unban, unlock, unmute, unpause,
+    is_vote_active, lock, mute, opsay, pause, put, pyshinqlx_get_logger, set_teamsize, shuffle,
+    tempban, unban, unlock, unmute, unpause,
 };
 use crate::engine::types::{CS_VOTE_NO, CS_VOTE_YES};
 
@@ -738,7 +739,7 @@ impl Plugin {
     ) -> PyResult<()> {
         let client_id = recipient.and_then(|recipient| recipient.connected_client_id(cls.py()));
 
-        let center_printed_cmd = format!(r#"cp "{}""#, quoted_text(msg));
+        let center_printed_cmd = messages::center_print_command(msg);
         embed::pyshinqlx_send_server_command(cls.py(), client_id, &center_printed_cmd).map(|_| ())
     }
 

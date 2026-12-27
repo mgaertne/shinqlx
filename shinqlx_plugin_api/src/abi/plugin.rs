@@ -60,6 +60,13 @@ fn done(code: i32) -> Result<(), HostError> {
     }
 }
 
+fn about_player(code: i32) -> Result<(), HostError> {
+    match code {
+        NONE => Err(HostError::NoSuchPlayer),
+        _ => done(code),
+    }
+}
+
 impl Host for RemoteHost {
     fn cvar(&self, name: &str) -> Result<Option<String>, HostError> {
         let mut value = String::new();
@@ -95,6 +102,22 @@ impl Host for RemoteHost {
         done((self.table.broadcast)(
             self.table.context,
             Text::new(command),
+        ))
+    }
+
+    fn tell(&self, client_id: ClientId, message: &str) -> Result<(), HostError> {
+        about_player((self.table.tell)(
+            self.table.context,
+            client_id.get(),
+            Text::new(message),
+        ))
+    }
+
+    fn center_print(&self, client_id: ClientId, message: &str) -> Result<(), HostError> {
+        about_player((self.table.center_print)(
+            self.table.context,
+            client_id.get(),
+            Text::new(message),
         ))
     }
 

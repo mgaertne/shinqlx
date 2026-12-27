@@ -31,6 +31,8 @@ struct State {
     executed: Vec<String>,
     printed: Vec<String>,
     broadcasts: Vec<String>,
+    tells: Vec<(ClientId, String)>,
+    center_prints: Vec<(ClientId, String)>,
     commands: Vec<Registered>,
     next_command_id: u64,
 }
@@ -106,6 +108,18 @@ impl MemoryHost {
     #[must_use]
     pub fn broadcasts(&self) -> Vec<String> {
         self.state().broadcasts.clone()
+    }
+
+    /// The messages that the plugin told to one player, with the slot.
+    #[must_use]
+    pub fn tells(&self) -> Vec<(ClientId, String)> {
+        self.state().tells.clone()
+    }
+
+    /// The messages that the plugin showed in the middle of the screen of one player, with the slot.
+    #[must_use]
+    pub fn center_prints(&self) -> Vec<(ClientId, String)> {
+        self.state().center_prints.clone()
     }
 
     /// The commands that are registered, in the order of their registration.
@@ -209,6 +223,32 @@ impl Host for MemoryHost {
         Ok(())
     }
 
+    fn tell(&self, client_id: ClientId, message: &str) -> Result<(), HostError> {
+        let mut state = self.state();
+        if !state
+            .players
+            .iter()
+            .any(|player| player.client_id == client_id)
+        {
+            return Err(HostError::NoSuchPlayer);
+        }
+        state.tells.push((client_id, message.to_owned()));
+        Ok(())
+    }
+
+    fn center_print(&self, client_id: ClientId, message: &str) -> Result<(), HostError> {
+        let mut state = self.state();
+        if !state
+            .players
+            .iter()
+            .any(|player| player.client_id == client_id)
+        {
+            return Err(HostError::NoSuchPlayer);
+        }
+        state.center_prints.push((client_id, message.to_owned()));
+        Ok(())
+    }
+
     fn player(&self, client_id: ClientId) -> Option<PlayerInfo> {
         self.state()
             .players
@@ -274,7 +314,7 @@ mod memory_host_tests {
         Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
         CommandSpec, Priority,
     };
-    use crate::host::Host;
+    use crate::host::{Host, HostError};
     use crate::types::{ClientId, GameInfo, GameState, PlayerInfo, PlayerState, Team};
 
     const CALLER: ClientId = ClientId::new(2);
@@ -304,6 +344,41 @@ mod memory_host_tests {
         assert_eq!(host.executed(), ["map campgrounds"]);
         assert_eq!(host.printed(), ["hello"]);
         assert_eq!(host.broadcasts(), ["cp \"hi\""]);
+    }
+
+    #[test]
+    fn the_host_records_what_it_shows_to_a_player() {
+        let host = MemoryHost::default().with_player(PlayerInfo::new(
+            ClientId::new(3),
+            "^1carol",
+            33,
+            Team::Red,
+        ));
+
+        assert_eq!(host.tell(ClientId::new(3), "psst"), Ok(()));
+        assert_eq!(host.center_print(ClientId::new(3), "look"), Ok(()));
+
+        assert_eq!(host.tells(), [(ClientId::new(3), "psst".to_owned())]);
+        assert_eq!(
+            host.center_prints(),
+            [(ClientId::new(3), "look".to_owned())]
+        );
+    }
+
+    #[test]
+    fn the_host_does_not_show_anything_to_an_empty_slot() {
+        let host = MemoryHost::default();
+
+        assert_eq!(
+            host.tell(ClientId::new(3), "psst"),
+            Err(HostError::NoSuchPlayer)
+        );
+        assert_eq!(
+            host.center_print(ClientId::new(3), "look"),
+            Err(HostError::NoSuchPlayer)
+        );
+        assert_eq!(host.tells(), []);
+        assert_eq!(host.center_prints(), []);
     }
 
     #[test]

@@ -7,11 +7,8 @@ use itertools::Itertools;
 use log::warn;
 use pyo3::types::{IntoPyDict, PyDict, PyString};
 
+use crate::domain::messages::{is_color_tag_digit, last_color_tag};
 use crate::python::prelude::*;
-
-fn is_color_tag_digit(byte: Option<&u8>) -> bool {
-    byte.is_some_and(|digit| (b'0'..=b'7').contains(digit))
-}
 
 /// Writes the text without its color tags (a caret followed by a digit from 0 to 7).
 fn write_clean_text(text: &str, output: &mut impl fmt::Write) -> fmt::Result {
@@ -56,13 +53,6 @@ pub(crate) fn clean_py_text<'py>(text: &Bound<'py, PyString>) -> PyResult<Bound<
         return Ok(PyString::new(text.py(), &buffer));
     }
     Ok(PyString::new(text.py(), &clean_text(&plain)))
-}
-
-/// Returns the last color tag (a caret followed by a digit from 0 to 7) of a text.
-pub(crate) fn last_color_tag(text: &str) -> Option<&str> {
-    text.rmatch_indices('^').find_map(|(caret, _)| {
-        is_color_tag_digit(text.as_bytes().get(caret + 1)).then(|| &text[caret..caret + 2])
-    })
 }
 
 #[cfg(test)]

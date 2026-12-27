@@ -1,25 +1,7 @@
-use alloc::borrow::Cow;
-
 use super::validate_client_id;
 use crate::composition;
+use crate::domain::messages::{self, without_percent_signs};
 use crate::python::prelude::*;
-
-const FULL_WIDTH_PERCENT: char = '\u{ff05}';
-const DISPLAYED_COMMANDS: [&str; 4] = ["print", "chat", "tchat", "cp"];
-
-/// The server treats a `%` in the text of a command as the start of a printf placeholder and does not
-/// display the text. Commands that show text therefore get the full width percent sign instead.
-fn without_percent_signs(cmd: &str) -> Cow<'_, str> {
-    let shows_text = cmd
-        .split_whitespace()
-        .next()
-        .is_some_and(|command| DISPLAYED_COMMANDS.contains(&command));
-    if shows_text && cmd.contains('%') {
-        Cow::Owned(cmd.replace('%', &FULL_WIDTH_PERCENT.to_string()))
-    } else {
-        Cow::Borrowed(cmd)
-    }
-}
 
 /// Sends a server command to either one specific client or all the clients.
 #[pyfunction]
@@ -30,46 +12,23 @@ pub(crate) fn pyshinqlx_send_server_command(
     client_id: Option<i32>,
     cmd: &str,
 ) -> PyResult<bool> {
-    let cmd = without_percent_signs(cmd);
     py.detach(|| match client_id {
         None => {
-            composition::client_commands().send_server_command(None, cmd.as_ref());
+            composition::client_commands()
+                .send_server_command(None, without_percent_signs(cmd).as_ref());
             Ok(true)
         }
         Some(actual_client_id) => {
             validate_client_id(actual_client_id)?;
 
-            let is_active = composition::players()
-                .client(actual_client_id)
-                .is_some_and(|client| client.is_active());
-            Ok(is_active
-                && composition::client_commands()
-                    .send_server_command(Some(actual_client_id), cmd.as_ref()))
+            Ok(messages::send_to_active_client(
+                composition::players().as_ref(),
+                composition::client_commands().as_ref(),
+                actual_client_id,
+                cmd,
+            ))
         }
     })
-}
-
-#[cfg(test)]
-mod percent_sign_tests {
-    use rstest::rstest;
-
-    use super::without_percent_signs;
-
-    #[rstest]
-    #[case("print \"100% sure\n\"", "print \"100％ sure\n\"")]
-    #[case("chat \"%s %d\"", "chat \"％s ％d\"")]
-    #[case("tchat \"50%\"", "tchat \"50％\"")]
-    #[case("cp \"%n\"", "cp \"％n\"")]
-    #[case("print \"no placeholder\n\"", "print \"no placeholder\n\"")]
-    #[case("cs 0 \"a%b\"", "cs 0 \"a%b\"")]
-    #[case("clearSounds", "clearSounds")]
-    #[case("", "")]
-    fn percent_signs_are_replaced_in_commands_that_show_text(
-        #[case] cmd: &str,
-        #[case] expected: &str,
-    ) {
-        assert_eq!(without_percent_signs(cmd), expected);
-    }
 }
 
 #[cfg(test)]

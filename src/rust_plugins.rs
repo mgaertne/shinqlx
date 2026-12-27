@@ -19,7 +19,6 @@ use shinqlx_plugin_api as api;
 use crate::composition;
 #[cfg(feature = "demo-recording")]
 use crate::demo_capture::catalog::RecordingInfo;
-use crate::domain::EngineUnavailable;
 use crate::domain::commands::{
     ChannelKind, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
     CommandSpec,
@@ -35,6 +34,7 @@ use crate::domain::players::{
 };
 use crate::domain::priority::Priority;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
+use crate::domain::{EngineUnavailable, messages};
 
 mod library;
 
@@ -131,6 +131,23 @@ fn start_plugin(plugin: Arc<dyn api::Plugin>) -> Option<SubscriptionId> {
 
 fn unavailable(_error: EngineUnavailable) -> api::HostError {
     api::HostError::EngineUnavailable
+}
+
+fn show_to_player(client_id: api::ClientId, commands: &[String]) -> Result<(), api::HostError> {
+    let players = composition::players();
+    let client_commands = composition::client_commands();
+    commands
+        .iter()
+        .all(|command| {
+            messages::send_to_active_client(
+                players.as_ref(),
+                client_commands.as_ref(),
+                client_id.get(),
+                command,
+            )
+        })
+        .then_some(())
+        .ok_or(api::HostError::NoSuchPlayer)
 }
 
 fn api_channel(channel: ChannelKind) -> api::Channel {
@@ -473,6 +490,14 @@ impl api::Host for PluginHost {
         composition::console()
             .broadcast(command)
             .map_err(unavailable)
+    }
+
+    fn tell(&self, client_id: api::ClientId, message: &str) -> Result<(), api::HostError> {
+        show_to_player(client_id, &messages::tell_commands(message))
+    }
+
+    fn center_print(&self, client_id: api::ClientId, message: &str) -> Result<(), api::HostError> {
+        show_to_player(client_id, &[messages::center_print_command(message)])
     }
 
     fn player(&self, client_id: api::ClientId) -> Option<api::PlayerInfo> {
@@ -1066,6 +1091,8 @@ mod rust_plugins_tests {
     };
     use crate::composition;
     use crate::domain::EngineUnavailable;
+    use crate::domain::client_commands::ClientCall;
+    use crate::domain::client_commands::memory::MemoryClientCommands;
     use crate::domain::commands::{
         Caller, ChannelKind, CommandContext, CommandOutcome, CommandRegistry,
     };
@@ -1078,8 +1105,8 @@ mod rust_plugins_tests {
     use crate::domain::player_death::{DeathKind, PlayerDeath};
     use crate::domain::players::memory::MemoryPlayers;
     use crate::domain::players::{
-        CLIENT_ACTIVE, CLIENT_FREE, ConnectionState, PlayerCondition, PlayerStateView,
-        PlayerStatsView, PrivilegeLevel, Weapon,
+        CLIENT_ACTIVE, CLIENT_FREE, CLIENT_ZOMBIE, ConnectionState, PlayerCondition,
+        PlayerStateView, PlayerStatsView, PrivilegeLevel, Weapon,
     };
     use crate::domain::priority::Priority;
     use crate::engine::types::meansOfDeath_t;
@@ -1527,6 +1554,73 @@ mod rust_plugins_tests {
         assert_eq!(PluginHost.player(api::ClientId::new(2)), None);
         assert_eq!(PluginHost.player(api::ClientId::new(0)), None);
         assert_eq!(PluginHost.players(), [bob, eve]);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_tells_a_player_through_the_port() {
+        let players = MemoryPlayers::default().with_client(1, CLIENT_ACTIVE, r"\name\bob", 11);
+        let _players = composition::replace_players(players);
+        let clients = MemoryClientCommands::default().with_client(1);
+        let _clients = composition::replace_client_commands(clients.clone());
+
+        assert_eq!(PluginHost.tell(api::ClientId::new(1), "100% sure"), Ok(()));
+
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::ServerCommand {
+                client_id: Some(1),
+                command: "print \"100％ sure\n\"\n".to_owned()
+            }]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_shows_a_player_a_text_in_the_middle_of_the_screen() {
+        let players = MemoryPlayers::default().with_client(1, CLIENT_ACTIVE, r"\name\bob", 11);
+        let _players = composition::replace_players(players);
+        let clients = MemoryClientCommands::default().with_client(1);
+        let _clients = composition::replace_client_commands(clients.clone());
+
+        assert_eq!(
+            PluginHost.center_print(api::ClientId::new(1), r#"say "hi""#),
+            Ok(())
+        );
+
+        assert_eq!(
+            clients.calls(),
+            [ClientCall::ServerCommand {
+                client_id: Some(1),
+                command: "cp \"say ＂hi＂\"".to_owned()
+            }]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_cannot_show_anything_to_a_slot_that_is_not_in_the_game() {
+        let players = MemoryPlayers::default()
+            .with_client(1, CLIENT_ZOMBIE, "", 11)
+            .with_client(2, CLIENT_FREE, "", 0);
+        let _players = composition::replace_players(players);
+        let clients = MemoryClientCommands::default()
+            .with_client(1)
+            .with_client(2);
+        let _clients = composition::replace_client_commands(clients.clone());
+
+        for id in [1, 2, 3] {
+            let id = api::ClientId::new(id);
+            assert_eq!(
+                PluginHost.tell(id, "hello"),
+                Err(api::HostError::NoSuchPlayer)
+            );
+            assert_eq!(
+                PluginHost.center_print(id, "hello"),
+                Err(api::HostError::NoSuchPlayer)
+            );
+        }
+        assert_eq!(clients.calls(), []);
     }
 
     #[test]

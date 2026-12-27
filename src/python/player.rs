@@ -11,8 +11,9 @@ use pyo3::{BoundObject, IntoPyObjectExt, create_exception, intern};
 
 use super::{
     ConnectionStates, MemberName, PlayerRef, Teams, addadmin, addmod, addscore, ban, demote, mute,
-    put, quoted_text, tempban, unmute,
+    put, tempban, unmute,
 };
+use crate::domain::messages;
 use crate::domain::player_control::{PlayerChange, PlayerEvent};
 use crate::engine::types::{CS_PLAYERS, clientState_t, privileges_t, weapon_t};
 use crate::python::channels::AbstractChannelMethods;
@@ -1716,7 +1717,7 @@ impl<'py> PlayerMethods<'py> for Bound<'py, Player> {
     }
 
     fn center_print(&self, msg: &str) -> PyResult<()> {
-        let cmd = format!(r#"cp "{}""#, quoted_text(msg));
+        let cmd = messages::center_print_command(msg);
         embed::pyshinqlx_send_server_command(self.py(), Some(self.get().id), &cmd).map(|_| ())
     }
 

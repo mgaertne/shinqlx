@@ -92,8 +92,8 @@ use derive_more::Display;
 pub(crate) use engine_api::{
     abort, addadmin, addmod, addscore, addteamscore, allready, ban, change_map, console_command,
     console_word, demote, get_configstring, get_cvar, is_vote_active, lock, mute, opsay, pause,
-    put, quoted_text, set_configstring, set_cvar, set_map_subtitles, set_teamsize, shuffle,
-    tempban, unban, unlock, unmute, unpause, with_configstrings,
+    put, set_configstring, set_cvar, set_map_subtitles, set_teamsize, shuffle, tempban, unban,
+    unlock, unmute, unpause, with_configstrings,
 };
 pub(crate) use entity_info::EntityInfo;
 use events::EventDispatcherManager;
@@ -148,7 +148,7 @@ use pyo3::{append_to_inittab, create_exception, intern};
 pub(crate) use stats_listener::socket::StatsListener;
 use tap::TapOptional;
 use text::pyshinqlx_parse_variables;
-pub(crate) use text::{clean_py_text, clean_text, last_color_tag, parse_variables};
+pub(crate) use text::{clean_py_text, clean_text, parse_variables};
 pub(crate) use vector3::Vector3;
 pub(crate) use weapons::Weapons;
 #[cfg(test)]

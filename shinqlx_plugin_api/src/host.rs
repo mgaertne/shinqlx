@@ -14,12 +14,15 @@ use crate::types::{ClientId, GameInfo, PlayerInfo, PlayerState};
 pub enum HostError {
     /// The engine of the game is not there, so there is nothing to read or to act on.
     EngineUnavailable,
+    /// There is no client in the game in the slot the call was about.
+    NoSuchPlayer,
 }
 
 impl fmt::Display for HostError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EngineUnavailable => f.write_str("the engine is not available"),
+            Self::NoSuchPlayer => f.write_str("there is no player in that slot"),
         }
     }
 }
@@ -63,6 +66,31 @@ pub trait Host: Send + Sync {
     /// [`HostError::EngineUnavailable`] if the engine is not there.
     fn broadcast(&self, command: &str) -> Result<(), HostError>;
 
+    /// Shows the message in the console and the chat of one player. Long messages are split into
+    /// several, and a message goes on with the color the one before it ended with.
+    ///
+    /// A host that does not know the players answers [`HostError::EngineUnavailable`].
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::NoSuchPlayer`] if there is no client in the game in the slot, and
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn tell(&self, _client_id: ClientId, _message: &str) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Shows the message in the middle of the screen of one player.
+    ///
+    /// A host that does not know the players answers [`HostError::EngineUnavailable`].
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::NoSuchPlayer`] if there is no client in the game in the slot, and
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn center_print(&self, _client_id: ClientId, _message: &str) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
     /// The player in the slot, `None` if the slot is free.
     fn player(&self, client_id: ClientId) -> Option<PlayerInfo>;
 
@@ -101,15 +129,79 @@ pub trait Host: Send + Sync {
 
 #[cfg(test)]
 mod host_tests {
+    use alloc::sync::Arc;
+
     use pretty_assertions::assert_eq;
 
-    use super::HostError;
+    use super::{Host, HostError};
+    use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
+    use crate::types::{ClientId, PlayerInfo};
+
+    struct Blind;
+
+    impl Host for Blind {
+        fn cvar(&self, _name: &str) -> Result<Option<String>, HostError> {
+            Ok(None)
+        }
+
+        fn set_cvar(&self, _name: &str, _value: &str) -> Result<(), HostError> {
+            Ok(())
+        }
+
+        fn execute(&self, _command: &str) -> Result<(), HostError> {
+            Ok(())
+        }
+
+        fn print(&self, _text: &str) -> Result<(), HostError> {
+            Ok(())
+        }
+
+        fn broadcast(&self, _command: &str) -> Result<(), HostError> {
+            Ok(())
+        }
+
+        fn player(&self, _client_id: ClientId) -> Option<PlayerInfo> {
+            None
+        }
+
+        fn players(&self) -> Vec<PlayerInfo> {
+            Vec::new()
+        }
+
+        fn register_command(
+            &self,
+            _spec: CommandSpec,
+            _handler: Arc<dyn CommandHandler>,
+        ) -> Result<CommandId, CommandError> {
+            Err(CommandError::Failed)
+        }
+
+        fn unregister_command(&self, _id: CommandId) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn a_host_that_does_not_know_the_players_cannot_show_them_anything() {
+        assert_eq!(
+            Blind.tell(ClientId::new(1), "psst"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Blind.center_print(ClientId::new(1), "look"),
+            Err(HostError::EngineUnavailable)
+        );
+    }
 
     #[test]
     fn the_error_says_what_is_missing() {
         assert_eq!(
             HostError::EngineUnavailable.to_string(),
             "the engine is not available"
+        );
+        assert_eq!(
+            HostError::NoSuchPlayer.to_string(),
+            "there is no player in that slot"
         );
     }
 }
