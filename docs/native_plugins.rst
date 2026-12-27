@@ -89,7 +89,9 @@ ban
 ===
 
 Bans players temporarily, also across server restarts, and optionally for leaving too many games. Hooks ``game_start`` and
-``game_end``.
+``game_end``. A player is given by the client ID, the Steam ID or a part of the name; ``!ban`` and ``!forgive`` also find
+someone who left lately, ``!unban`` and ``!checkban`` also players who are not on the server, by the names the database
+knows them by, and answer as a private message once the search is done.
 
 =========================================== ======= =======================================================
 command                                     level   description
@@ -116,6 +118,12 @@ Other plugins can ask the plugin through ``self.plugins["ban"]``, as with the Py
 ``is_banned(steam_id)`` returns the expiry as :class:`datetime.datetime` and the reason of the longest active ban or
 ``None``, ``leave_status(steam_id)`` returns the action (``"warn"``, ``"ban"`` or ``None``) and the share of
 completed games or ``None``, and ``warn_player(player, ratio)`` tells a player about their leaves.
+
+The plugin is written in Rust and built into the server; the entry ``ban`` in the list of the plugins only starts it
+and still answers these three methods. The bans stay in the database of the plugins under the same keys as before.
+Unloading ``ban`` does not stop it, it runs until the server stops. The cvars are created with the defaults when they
+are missing, and a share above ``1`` or below ``0`` counts as ``1`` or ``0``. A player who is warned hears it four
+seconds after the map has loaded, and a database that does not answer lets the player in.
 
 silence
 =======

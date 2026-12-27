@@ -3,7 +3,6 @@ mod ban;
 mod chat_log;
 mod clan;
 mod demos;
-mod departures;
 mod essentials;
 mod mapnames;
 mod motd;

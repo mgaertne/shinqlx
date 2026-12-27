@@ -11,7 +11,6 @@ use crate::python::{AbstractChannel, Player, pyshinqlx_test_support};
 use crate::test_prelude::*;
 
 pub(super) const REDIS_5: &CStr = c"VERSION = (5, 0, 0)\n";
-pub(super) const REDIS_2: &CStr = c"VERSION = (2, 10, 6)\n";
 
 /// A stand-in for the `redis` module that only knows its `VERSION`, restored on drop.
 pub(super) struct FakeRedis<'py> {

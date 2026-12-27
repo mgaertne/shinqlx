@@ -192,7 +192,7 @@ Members of the default plugins
 
 The default plugins are built into shinqlx as Rust plugins, see :ref:`native_plugins`. Plugins that call methods of the
 default plugins with ``self.plugins["name"]`` find the ones that other community plugins commonly use: ``ban`` offers
-``is_banned``, ``leave_status``, ``warn_player``, ``deliver_warning`` and ``remember_players``, ``silence`` offers
+``is_banned``, ``leave_status`` and ``warn_player``, ``silence`` offers
 ``is_silenced``, and a few more. Members that were only used inside of a default plugin are not rebuilt, for example
 ``update_player`` and ``force`` of ``essentials``, or ``clean_tag`` of ``clan``. The tool warns for every access to a
 member that is missing. Fix those by hand, by copying the original default plugin to the plugins directory under the

@@ -1,6 +1,5 @@
 use pyo3::intern;
 
-use super::departures::RecentDepartures;
 use super::{tell, without_trailing_color_reset};
 use crate::python::plugin::TargetLookup;
 use crate::python::prelude::*;
@@ -128,29 +127,6 @@ pub(super) fn tell_candidates(
         lines.push(format!("  and ^6{more}^7 more, please be more precise."));
     }
     tell(caller, &lines.join("\n"))
-}
-
-/// Like [`resolve_text`], but a name that no connected player has also stands for someone who left
-/// lately.
-pub(super) fn resolve_with_departures<'py>(
-    py: Python<'py>,
-    caller: &Bound<'py, Player>,
-    text: &str,
-    departures: &RecentDepartures,
-) -> PyResult<Resolution<'py>> {
-    let text = text.trim();
-    if !matches_no_connected_player(py, text)? {
-        return resolve_text(py, caller, text);
-    }
-
-    let mut departed = departures.matching(text);
-    if departed.len() > 1 {
-        return tell_candidates(caller, text, &departed).map(|()| Resolution::Reported);
-    }
-    match departed.pop() {
-        Some(found) => absent_target(py, found).map(Resolution::Target),
-        None => resolve_text(py, caller, text),
-    }
 }
 
 /// Whether the text is a name, rather than a number, that nobody on the server has.

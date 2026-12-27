@@ -46,7 +46,7 @@ A plugin as a library of its own
 
 A plugin does not have to bring shinqlx along. It can depend on ``shinqlx_plugin_api`` only, build a ``cdylib`` and let
 the server load that file. The crate ``shinqlx_example_library`` is a kill counter that does this. The plugins
-that are built into the server (``log``, ``motd``, ``clan``, ``names``, ``permission`` and ``silence``, in
+that are built into the server (``log``, ``motd``, ``clan``, ``names``, ``permission``, ``silence`` and ``ban``, in
 ``src/native_plugins``) are written against the same API, so they show how to use it: ``resolve`` and ``NameSearches``
 find the players a command names, also by the names the database knows them by, the module ``timed`` keeps entries with
 a time limit, the module ``permissions`` reads and sets the permission levels, and ``RecentDepartures`` finds players who
@@ -335,6 +335,8 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   player, or in the middle of the screen. ``tell`` splits long lines and goes on with the color that the line before
   ended with, as ``Player.tell`` does. Both answer ``HostError::NoSuchPlayer`` if there is no client in the game in the
   slot. A test reads what a ``MemoryHost`` was told with ``tells()`` and ``center_prints()``.
+* ``say(message)`` writes in the chat of everybody, as ``Plugin.msg`` does: it splits long messages into lines of
+  at most 100 characters and goes on with the color that the line before ended with. A test reads it with ``said()``.
 * ``kick(client_id, reason)`` removes a client. ``change_player(client_id, change)`` sets the health, the armor or the
   score of a player, switches noclip on or off, or spawns the player again (``PlayerChange``, which is
   ``#[non_exhaustive]``); it answers ``HostError::NothingToChange`` if the player is as the change wants it.

@@ -3,6 +3,7 @@
 //! The Python side only starts them: the entries in `python::native_plugins` keep the names of the
 //! plugins in the list of the plugins.
 
+pub(crate) mod ban;
 pub(crate) mod chat_log;
 pub(crate) mod clan;
 mod cvars;

@@ -16,13 +16,7 @@ const NATIVE_PLUGINS: [NativePlugin; 10] = [
     },
     NativePlugin {
         name: "ban",
-        members: &[
-            "is_banned",
-            "leave_status",
-            "warn_player",
-            "deliver_warning",
-            "remember_players",
-        ],
+        members: &["is_banned", "leave_status", "warn_player"],
     },
     NativePlugin {
         name: "silence",
