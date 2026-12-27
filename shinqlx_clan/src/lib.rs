@@ -76,7 +76,7 @@ fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
 }
 
 fn clear(host: &dyn Host, caller: ClientId, key: &str, index: u32) -> Result<(), HostError> {
-    host.db_delete(key)?;
+    host.del(key)?;
     let _ = host
         .configstring(index)
         .and_then(|configstring| host.set_configstring(index, &without_clan_tag(&configstring)));
@@ -92,7 +92,7 @@ fn set(
     requested: &str,
 ) -> Result<(), HostError> {
     let tag = without_excessive_colors(requested);
-    host.db_set(key, &tag)?;
+    host.set(key, &tag)?;
     let _ = host
         .configstring(index)
         .and_then(|configstring| host.set_configstring(index, &with_clan_tag(&configstring, &tag)));
@@ -120,7 +120,7 @@ fn command(context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
     };
 
     let Some(requested) = words.get(1) else {
-        if host.db_get(&key)?.is_some() {
+        if host.get(&key)?.is_some() {
             clear(host, caller, &key, index)?;
         } else {
             let command = words.first().copied().unwrap_or("clan");
@@ -181,7 +181,7 @@ impl Plugin for Clan {
         let Some(player) = host.player(client_id) else {
             return TextVerdict::Pass;
         };
-        match host.db_get(&tag_key(player.steam_id)) {
+        match host.get(&tag_key(player.steam_id)) {
             Ok(Some(tag)) => {
                 TextVerdict::Replace(format!("{}\\cn\\{tag}\\xcn\\{tag}", event.value))
             }
@@ -197,6 +197,7 @@ shinqlx_plugin_api::export_plugin!(Clan);
 mod clan_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+    use shinqlx_plugin_api::database::Strings;
     use shinqlx_plugin_api::testing::MemoryHost;
     use shinqlx_plugin_api::{
         CS_PLAYERS, Channel, ClientId, CommandOutcome, ConfigstringEvent, Host, PlayerInfo, Plugin,
@@ -326,7 +327,7 @@ mod clan_tests {
     fn configstrings_of_players_with_a_tag_get_the_tag_appended() {
         let host = server();
         let plugin = started(&host);
-        host.db_set(KEY, "^1Tag").unwrap_or_default();
+        host.set(KEY, "^1Tag").unwrap_or_default();
 
         assert_eq!(
             plugin.set_configstring(&host, &ConfigstringEvent::new(CS_PLAYERS + 2, r"n\Ada")),
@@ -352,12 +353,12 @@ mod clan_tests {
     fn clan_without_a_tag_clears_the_registered_one() {
         let host = server().with_configstring(CS_PLAYERS + 2, r"n\Ada\cn\Tag\xcn\Tag\t\1");
         let _plugin = started(&host);
-        host.db_set(KEY, "Tag").unwrap_or_default();
+        host.set(KEY, "Tag").unwrap_or_default();
 
         let (outcome, _) = run(&host, "!clan");
 
         assert_eq!(outcome, CommandOutcome::StopEvent);
-        assert_eq!(host.db_get(KEY), Ok(None));
+        assert_eq!(host.get(KEY), Ok(None));
         assert_eq!(told(&host, ADA), ["The clan tag has been cleared."]);
         assert_eq!(
             host.configstring(CS_PLAYERS + 2),
@@ -373,7 +374,7 @@ mod clan_tests {
         let (outcome, _) = run(&host, "!clan ^1abcdef");
 
         assert_eq!(outcome, CommandOutcome::StopEvent);
-        assert_eq!(host.db_get(KEY), Ok(None));
+        assert_eq!(host.get(KEY), Ok(None));
         assert_eq!(
             told(&host, ADA),
             ["The clan tag can only be at most 5 characters long, excluding colors."]
@@ -388,7 +389,7 @@ mod clan_tests {
         let (outcome, _) = run(&host, "!clan ^1^2ab");
 
         assert_eq!(outcome, CommandOutcome::StopEvent);
-        assert_eq!(host.db_get(KEY), Ok(Some("^2ab".to_owned())));
+        assert_eq!(host.get(KEY), Ok(Some("^2ab".to_owned())));
         assert_eq!(
             host.configstring(CS_PLAYERS + 2),
             Ok(r"\n\Ada\t\1\xcn\^2ab\cn\^2ab".to_owned())

@@ -5,6 +5,7 @@ use core::error::Error;
 use core::fmt;
 
 use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
+use crate::database::Database;
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState};
 
 /// Why the server could not do what a plugin asked for.
@@ -36,7 +37,7 @@ impl fmt::Display for HostError {
 impl Error for HostError {}
 
 /// The server as a plugin sees it. The server hands it to every event and every command.
-pub trait Host: Send + Sync {
+pub trait Host: Database + Send + Sync {
     /// The value of the cvar, `None` if there is no such cvar.
     ///
     /// # Errors
@@ -177,61 +178,6 @@ pub trait Host: Send + Sync {
         None
     }
 
-    /// The text at the key of the database that the Python plugins use, `None` if there is none.
-    ///
-    /// # Errors
-    ///
-    /// [`HostError::Database`] if the database does not answer, [`HostError::EngineUnavailable`]
-    /// if the host has none.
-    fn db_get(&self, _key: &str) -> Result<Option<String>, HostError> {
-        Err(HostError::EngineUnavailable)
-    }
-
-    /// Stores the text at the key.
-    ///
-    /// # Errors
-    ///
-    /// As [`db_get`](Host::db_get).
-    fn db_set(&self, _key: &str, _value: &str) -> Result<(), HostError> {
-        Err(HostError::EngineUnavailable)
-    }
-
-    /// Removes the key, `false` if there was none.
-    ///
-    /// # Errors
-    ///
-    /// As [`db_get`](Host::db_get).
-    fn db_delete(&self, _key: &str) -> Result<bool, HostError> {
-        Err(HostError::EngineUnavailable)
-    }
-
-    /// Adds the member to the set at the key, `false` if it was a member already.
-    ///
-    /// # Errors
-    ///
-    /// As [`db_get`](Host::db_get).
-    fn db_sadd(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
-        Err(HostError::EngineUnavailable)
-    }
-
-    /// Removes the member from the set at the key, `false` if it was not a member.
-    ///
-    /// # Errors
-    ///
-    /// As [`db_get`](Host::db_get).
-    fn db_srem(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
-        Err(HostError::EngineUnavailable)
-    }
-
-    /// The members of the set at the key, in no particular order; none if the key does not exist.
-    ///
-    /// # Errors
-    ///
-    /// As [`db_get`](Host::db_get).
-    fn db_smembers(&self, _key: &str) -> Result<Vec<String>, HostError> {
-        Err(HostError::EngineUnavailable)
-    }
-
     /// The player in the slot, `None` if the slot is free.
     fn player(&self, client_id: ClientId) -> Option<PlayerInfo>;
 
@@ -276,9 +222,14 @@ mod host_tests {
 
     use super::{Host, HostError};
     use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
+    use crate::database::{Keyspace, Sets, Strings};
     use crate::types::{ClientId, PlayerChange, PlayerInfo};
 
     struct Blind;
+
+    impl Keyspace for Blind {}
+    impl Strings for Blind {}
+    impl Sets for Blind {}
 
     impl Host for Blind {
         fn cvar(&self, _name: &str) -> Result<Option<String>, HostError> {
@@ -382,11 +333,12 @@ mod host_tests {
 
     #[test]
     fn a_host_without_a_database_cannot_be_asked() {
-        assert_eq!(Blind.db_get("k"), Err(HostError::EngineUnavailable));
-        assert_eq!(Blind.db_set("k", "v"), Err(HostError::EngineUnavailable));
-        assert_eq!(Blind.db_delete("k"), Err(HostError::EngineUnavailable));
-        assert_eq!(Blind.db_sadd("k", "m"), Err(HostError::EngineUnavailable));
-        assert_eq!(Blind.db_srem("k", "m"), Err(HostError::EngineUnavailable));
-        assert_eq!(Blind.db_smembers("k"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.exists("k"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.get("k"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.set("k", "v"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.del("k"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.sadd("k", "m"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.srem("k", "m"), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.smembers("k"), Err(HostError::EngineUnavailable));
     }
 }

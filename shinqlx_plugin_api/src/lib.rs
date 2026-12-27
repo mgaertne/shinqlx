@@ -39,6 +39,7 @@ extern crate alloc;
 #[doc(hidden)]
 pub mod abi;
 mod command;
+pub mod database;
 mod events;
 mod host;
 mod plugin;

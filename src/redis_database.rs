@@ -175,6 +175,10 @@ impl Database for RedisDatabase {
         self.run(|connection| connection.set(key, value))
     }
 
+    fn exists(&self, key: &str) -> Result<bool, DatabaseError> {
+        self.run(|connection| connection.exists::<_, bool>(key))
+    }
+
     fn delete(&self, key: &str) -> Result<bool, DatabaseError> {
         self.run(|connection| connection.del::<_, i64>(key))
             .map(|removed| removed > 0)

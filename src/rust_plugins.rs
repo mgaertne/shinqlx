@@ -15,6 +15,7 @@ use std::sync::Once;
 use log::{error, info};
 use parking_lot::Mutex;
 use shinqlx_plugin_api as api;
+use shinqlx_plugin_api::database::{Keyspace, Sets, Strings};
 
 use crate::composition;
 #[cfg(feature = "demo-recording")]
@@ -474,6 +475,48 @@ fn database_failed(_error: DatabaseError) -> api::HostError {
     api::HostError::Database
 }
 
+impl Keyspace for PluginHost {
+    fn exists(&self, key: &str) -> Result<bool, api::HostError> {
+        composition::database().exists(key).map_err(database_failed)
+    }
+
+    fn del(&self, key: &str) -> Result<bool, api::HostError> {
+        composition::database().delete(key).map_err(database_failed)
+    }
+}
+
+impl Strings for PluginHost {
+    fn get(&self, key: &str) -> Result<Option<String>, api::HostError> {
+        composition::database().get(key).map_err(database_failed)
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), api::HostError> {
+        composition::database()
+            .set(key, value)
+            .map_err(database_failed)
+    }
+}
+
+impl Sets for PluginHost {
+    fn sadd(&self, key: &str, member: &str) -> Result<bool, api::HostError> {
+        composition::database()
+            .set_add(key, member)
+            .map_err(database_failed)
+    }
+
+    fn srem(&self, key: &str, member: &str) -> Result<bool, api::HostError> {
+        composition::database()
+            .set_remove(key, member)
+            .map_err(database_failed)
+    }
+
+    fn smembers(&self, key: &str) -> Result<Vec<String>, api::HostError> {
+        composition::database()
+            .set_members(key)
+            .map_err(database_failed)
+    }
+}
+
 impl api::Host for PluginHost {
     fn cvar(&self, name: &str) -> Result<Option<String>, api::HostError> {
         composition::cvars().get(name).map_err(unavailable)
@@ -531,38 +574,6 @@ impl api::Host for PluginHost {
                 PlayerChangeError::NothingToChange => api::HostError::NothingToChange,
                 PlayerChangeError::EngineUnavailable => api::HostError::EngineUnavailable,
             })
-    }
-
-    fn db_get(&self, key: &str) -> Result<Option<String>, api::HostError> {
-        composition::database().get(key).map_err(database_failed)
-    }
-
-    fn db_set(&self, key: &str, value: &str) -> Result<(), api::HostError> {
-        composition::database()
-            .set(key, value)
-            .map_err(database_failed)
-    }
-
-    fn db_delete(&self, key: &str) -> Result<bool, api::HostError> {
-        composition::database().delete(key).map_err(database_failed)
-    }
-
-    fn db_sadd(&self, key: &str, member: &str) -> Result<bool, api::HostError> {
-        composition::database()
-            .set_add(key, member)
-            .map_err(database_failed)
-    }
-
-    fn db_srem(&self, key: &str, member: &str) -> Result<bool, api::HostError> {
-        composition::database()
-            .set_remove(key, member)
-            .map_err(database_failed)
-    }
-
-    fn db_smembers(&self, key: &str) -> Result<Vec<String>, api::HostError> {
-        composition::database()
-            .set_members(key)
-            .map_err(database_failed)
     }
 
     fn permission(&self, client_id: api::ClientId) -> Option<i32> {
@@ -1221,6 +1232,7 @@ mod rust_plugins_tests {
     use serial_test::serial;
     use shinqlx_plugin_api as api;
     use shinqlx_plugin_api::Host;
+    use shinqlx_plugin_api::database::{Keyspace, Sets, Strings};
 
     use super::{
         HANDLERS, PluginHost, PluginSubscriber, Queue, api_cause, api_channel,
@@ -1959,21 +1971,21 @@ mod rust_plugins_tests {
         let _database = composition::replace_database(database.clone());
 
         assert_eq!(
-            PluginHost.db_get("minqlx:motd:home"),
+            PluginHost.get("minqlx:motd:home"),
             Ok(Some("welcome".to_owned()))
         );
-        assert_eq!(PluginHost.db_get("none"), Ok(None));
-        assert_eq!(PluginHost.db_set("minqlx:motd:away", "bye"), Ok(()));
-        assert_eq!(PluginHost.db_sadd("minqlx:motd", "away"), Ok(true));
-        assert_eq!(PluginHost.db_sadd("minqlx:motd", "away"), Ok(false));
+        assert_eq!(PluginHost.get("none"), Ok(None));
+        assert_eq!(PluginHost.set("minqlx:motd:away", "bye"), Ok(()));
+        assert_eq!(PluginHost.sadd("minqlx:motd", "away"), Ok(true));
+        assert_eq!(PluginHost.sadd("minqlx:motd", "away"), Ok(false));
         assert_eq!(
-            PluginHost.db_smembers("minqlx:motd"),
+            PluginHost.smembers("minqlx:motd"),
             Ok(vec!["away".to_owned(), "home".to_owned()])
         );
-        assert_eq!(PluginHost.db_srem("minqlx:motd", "home"), Ok(true));
-        assert_eq!(PluginHost.db_srem("minqlx:motd", "home"), Ok(false));
-        assert_eq!(PluginHost.db_delete("minqlx:motd:home"), Ok(true));
-        assert_eq!(PluginHost.db_delete("minqlx:motd:home"), Ok(false));
+        assert_eq!(PluginHost.srem("minqlx:motd", "home"), Ok(true));
+        assert_eq!(PluginHost.srem("minqlx:motd", "home"), Ok(false));
+        assert_eq!(PluginHost.del("minqlx:motd:home"), Ok(true));
+        assert_eq!(PluginHost.del("minqlx:motd:home"), Ok(false));
 
         assert_eq!(database.get("minqlx:motd:away"), Ok(Some("bye".to_owned())));
     }
@@ -1983,12 +1995,12 @@ mod rust_plugins_tests {
     fn a_database_that_is_down_is_an_error_for_the_plugin() {
         let _database = composition::replace_database(MemoryDatabase::down());
 
-        assert_eq!(PluginHost.db_get("a"), Err(api::HostError::Database));
-        assert_eq!(PluginHost.db_set("a", "1"), Err(api::HostError::Database));
-        assert_eq!(PluginHost.db_delete("a"), Err(api::HostError::Database));
-        assert_eq!(PluginHost.db_sadd("s", "x"), Err(api::HostError::Database));
-        assert_eq!(PluginHost.db_srem("s", "x"), Err(api::HostError::Database));
-        assert_eq!(PluginHost.db_smembers("s"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.get("a"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.set("a", "1"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.del("a"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.sadd("s", "x"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.srem("s", "x"), Err(api::HostError::Database));
+        assert_eq!(PluginHost.smembers("s"), Err(api::HostError::Database));
     }
 
     #[test]

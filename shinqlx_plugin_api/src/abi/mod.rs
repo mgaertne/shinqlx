@@ -450,6 +450,9 @@ pub struct HostTable {
     /// Reads the text at a key of the database into the sink: `0`, or [`NONE`] if there is none and
     /// [`DATABASE`] if the database does not answer.
     pub db_get: extern "C" fn(*const c_void, Text, TextSink) -> i32,
+    /// Asks whether a key of the database exists, with a value of any type: `0`, [`NONE`] if there
+    /// is none, or [`DATABASE`].
+    pub db_exists: extern "C" fn(*const c_void, Text) -> i32,
     /// Stores a text at a key of the database: `0` or [`DATABASE`].
     pub db_set: extern "C" fn(*const c_void, Text, Text) -> i32,
     /// Removes a key of the database: `0`, [`NONE`] if there was none, or [`DATABASE`].

@@ -71,7 +71,7 @@ fn sound_is_playable(sound: &str) -> bool {
 
 fn sounds_enabled(host: &dyn Host, steam_id: u64) -> bool {
     let key = format!("minqlx:players:{steam_id}:flags:{SOUNDS_ENABLED_FLAG}");
-    host.db_get(&key)
+    host.get(&key)
         .ok()
         .flatten()
         .is_none_or(|value| value != "0")
@@ -93,7 +93,7 @@ impl Server {
     }
 
     fn deliver(&self, host: &dyn Host, client_id: ClientId) {
-        let Ok(Some(motd)) = host.db_get(&self.key) else {
+        let Ok(Some(motd)) = host.get(&self.key) else {
             return;
         };
         let Some(player) = host.player(client_id) else {
@@ -127,8 +127,8 @@ impl Server {
         if words.len() < 2 {
             return Ok(CommandOutcome::Usage);
         }
-        host.db_sadd(MOTD_SET_KEY, &self.home)?;
-        host.db_set(&self.key, &joined_arguments(words))?;
+        host.sadd(MOTD_SET_KEY, &self.home)?;
+        host.set(&self.key, &joined_arguments(words))?;
         tell(host, caller, "The MOTD has been set.");
         Ok(CommandOutcome::StopEvent)
     }
@@ -140,8 +140,8 @@ impl Server {
         words: &[&str],
     ) -> Result<CommandOutcome, HostError> {
         let motd = joined_arguments(words);
-        for home in host.db_smembers(MOTD_SET_KEY)? {
-            host.db_set(&motd_key_of(&home), &motd)?;
+        for home in host.smembers(MOTD_SET_KEY)? {
+            host.set(&motd_key_of(&home), &motd)?;
         }
         tell(host, caller, "All MOTDs have been set.");
         Ok(CommandOutcome::StopEvent)
@@ -153,7 +153,7 @@ impl Server {
         caller: ClientId,
         _words: &[&str],
     ) -> Result<CommandOutcome, HostError> {
-        match host.db_get(&self.key)? {
+        match host.get(&self.key)? {
             Some(motd) => Self::show(host, caller, &motd),
             None => tell(host, caller, "No MOTD has been set."),
         }
@@ -166,7 +166,7 @@ impl Server {
         caller: ClientId,
         _words: &[&str],
     ) -> Result<CommandOutcome, HostError> {
-        let message = if host.db_delete(&self.key)? {
+        let message = if host.del(&self.key)? {
             "The MOTD has been cleared."
         } else {
             "No MOTD has been set."
@@ -181,8 +181,8 @@ impl Server {
         caller: ClientId,
         _words: &[&str],
     ) -> Result<CommandOutcome, HostError> {
-        for home in host.db_smembers(MOTD_SET_KEY)? {
-            host.db_delete(&motd_key_of(&home))?;
+        for home in host.smembers(MOTD_SET_KEY)? {
+            host.del(&motd_key_of(&home))?;
         }
         tell(host, caller, "All MOTDs have been cleared.");
         Ok(CommandOutcome::StopEvent)
@@ -195,13 +195,13 @@ impl Server {
         words: &[&str],
     ) -> Result<CommandOutcome, HostError> {
         let addition = joined_arguments(words);
-        let message = match host.db_get(&self.key)?.filter(|motd| !motd.is_empty()) {
+        let message = match host.get(&self.key)?.filter(|motd| !motd.is_empty()) {
             None => {
-                host.db_set(&self.key, &addition)?;
+                host.set(&self.key, &addition)?;
                 "No MOTD was set, so a new one was made."
             }
             Some(motd) => {
-                host.db_set(&self.key, &appended(&motd, &addition))?;
+                host.set(&self.key, &appended(&motd, &addition))?;
                 "The MOTD has been updated."
             }
         };
@@ -216,13 +216,13 @@ impl Server {
         words: &[&str],
     ) -> Result<CommandOutcome, HostError> {
         let addition = joined_arguments(words);
-        for home in host.db_smembers(MOTD_SET_KEY)? {
+        for home in host.smembers(MOTD_SET_KEY)? {
             let key = motd_key_of(&home);
-            let updated = match host.db_get(&key)? {
+            let updated = match host.get(&key)? {
                 None => addition.clone(),
                 Some(motd) => appended(&motd, &addition),
             };
-            host.db_set(&key, &updated)?;
+            host.set(&key, &updated)?;
         }
         tell(host, caller, "Added to all MOTDs.");
         Ok(CommandOutcome::StopEvent)
@@ -331,7 +331,7 @@ impl Plugin for Motd {
         for (names, permission, usage, operation) in COMMANDS {
             register(host, &server, names, permission, usage, operation);
         }
-        if host.db_sadd(MOTD_SET_KEY, &server.home).is_err() {
+        if host.sadd(MOTD_SET_KEY, &server.home).is_err() {
             let _ = host.print("motd: could not register the server in the database\n");
         }
         create_cvar(host, SOUND_CVAR, DEFAULT_SOUND);
@@ -361,6 +361,7 @@ mod motd_tests {
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+    use shinqlx_plugin_api::database::Sets;
     use shinqlx_plugin_api::testing::MemoryHost;
     use shinqlx_plugin_api::{
         Channel, ClientEvent, ClientId, CommandOutcome, Host, PlayerInfo, Plugin, Team,
@@ -446,7 +447,7 @@ mod motd_tests {
         let host = server();
         let _plugin = started(&host);
 
-        assert_eq!(host.db_smembers("minqlx:motd"), Ok(vec![HOME.to_owned()]));
+        assert_eq!(host.smembers("minqlx:motd"), Ok(vec![HOME.to_owned()]));
         assert_eq!(
             host.cvar("qlx_motdSound"),
             Ok(Some("sound/vo/crash_new/37b_07_alt.wav".to_owned()))
@@ -517,7 +518,7 @@ mod motd_tests {
         assert_eq!(host.text(KEY), Some("Have fun!".to_owned()));
         assert_eq!(told(&host, ADMIN), ["The MOTD has been set."]);
         assert_eq!(
-            host.db_smembers("minqlx:motd"),
+            host.smembers("minqlx:motd"),
             Ok(vec!["/other".to_owned(), "/ql".to_owned()])
         );
     }

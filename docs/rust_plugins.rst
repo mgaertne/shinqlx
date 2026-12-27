@@ -354,8 +354,11 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
 * ``set_player_name(client_id, name)`` changes the name of a player the way the player would, so the userinfo event
   follows; it answers ``HostError::NoSuchPlayer`` if there is no client in the slot. A test reads what a ``MemoryHost``
   renamed with ``renames()``.
-* ``db_get``, ``db_set``, ``db_delete``, ``db_sadd``, ``db_srem`` and ``db_smembers`` read and write the database of the
-  plugins, which holds texts and sets of texts, under the keys the Python plugins use, so both sides see the same data.
+* The database of the plugins holds texts and sets of texts under the keys the Python plugins use, so both sides see the
+  same data. Its operations are traits of ``shinqlx_plugin_api::database``, one for each type of value, and a ``Host``
+  is all of them: ``Keyspace`` (``exists`` and ``del`` for a key of any type), ``Strings`` (``get`` and ``set``) and
+  ``Sets`` (``sadd``, ``srem`` and ``smembers``). A plugin calls them on the host it is given; code that wants to be
+  tested without a host takes a ``&dyn Database`` and imports the traits of the types it needs.
   The server connects to Redis itself, as the cvars ``qlx_database``, ``qlx_redisAddress``, ``qlx_redisDatabase``,
   ``qlx_redisUnixSocket`` and ``qlx_redisPassword`` say, when the first call comes, and makes the connection again if it
   was lost. Connecting, reading and writing wait one second at most, so a database that does not answer does not stop

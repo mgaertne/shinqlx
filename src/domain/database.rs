@@ -20,6 +20,9 @@ pub(crate) trait Database: Send + Sync {
     /// Stores the text at the key.
     fn set(&self, key: &str, value: &str) -> Result<(), DatabaseError>;
 
+    /// Whether the key exists, with a value of any type.
+    fn exists(&self, key: &str) -> Result<bool, DatabaseError>;
+
     /// Removes the key, `false` if there was none.
     fn delete(&self, key: &str) -> Result<bool, DatabaseError>;
 
@@ -101,6 +104,11 @@ pub(crate) mod memory {
         fn set(&self, key: &str, value: &str) -> Result<(), DatabaseError> {
             self.up()?.texts.insert(key.to_owned(), value.to_owned());
             Ok(())
+        }
+
+        fn exists(&self, key: &str) -> Result<bool, DatabaseError> {
+            let state = self.up()?;
+            Ok(state.texts.contains_key(key) || state.sets.contains_key(key))
         }
 
         fn delete(&self, key: &str) -> Result<bool, DatabaseError> {

@@ -13,6 +13,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
 };
+use crate::database::{Keyspace, Sets, Strings};
 use crate::host::{Host, HostError};
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState};
 
@@ -285,6 +286,62 @@ fn matches(spec: &CommandSpec, typed: &str, prefix: Option<&str>, channel: Chann
         && !spec.exclude_channels.contains(&channel)
 }
 
+impl Keyspace for MemoryHost {
+    fn exists(&self, key: &str) -> Result<bool, HostError> {
+        let state = self.database()?;
+        Ok(state.texts.contains_key(key) || state.sets.contains_key(key))
+    }
+
+    fn del(&self, key: &str) -> Result<bool, HostError> {
+        let mut state = self.database()?;
+        let text = state.texts.remove(key).is_some();
+        let set = state.sets.remove(key).is_some();
+        Ok(text || set)
+    }
+}
+
+impl Strings for MemoryHost {
+    fn get(&self, key: &str) -> Result<Option<String>, HostError> {
+        let state = self.database()?;
+        Ok(state.texts.get(key).cloned())
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), HostError> {
+        self.database()?
+            .texts
+            .insert(key.to_owned(), value.to_owned());
+        Ok(())
+    }
+}
+
+impl Sets for MemoryHost {
+    fn sadd(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        Ok(self
+            .database()?
+            .sets
+            .entry(key.to_owned())
+            .or_default()
+            .insert(member.to_owned()))
+    }
+
+    fn srem(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        Ok(self
+            .database()?
+            .sets
+            .get_mut(key)
+            .is_some_and(|set| set.remove(member)))
+    }
+
+    fn smembers(&self, key: &str) -> Result<Vec<String>, HostError> {
+        Ok(self
+            .database()?
+            .sets
+            .get(key)
+            .map(|set| set.iter().cloned().collect())
+            .unwrap_or_default())
+    }
+}
+
 impl Host for MemoryHost {
     fn cvar(&self, name: &str) -> Result<Option<String>, HostError> {
         Ok(self.state().cvars.get(name).cloned())
@@ -402,51 +459,6 @@ impl Host for MemoryHost {
         Ok(())
     }
 
-    fn db_get(&self, key: &str) -> Result<Option<String>, HostError> {
-        let state = self.database()?;
-        Ok(state.texts.get(key).cloned())
-    }
-
-    fn db_set(&self, key: &str, value: &str) -> Result<(), HostError> {
-        self.database()?
-            .texts
-            .insert(key.to_owned(), value.to_owned());
-        Ok(())
-    }
-
-    fn db_delete(&self, key: &str) -> Result<bool, HostError> {
-        let mut state = self.database()?;
-        let text = state.texts.remove(key).is_some();
-        let set = state.sets.remove(key).is_some();
-        Ok(text || set)
-    }
-
-    fn db_sadd(&self, key: &str, member: &str) -> Result<bool, HostError> {
-        Ok(self
-            .database()?
-            .sets
-            .entry(key.to_owned())
-            .or_default()
-            .insert(member.to_owned()))
-    }
-
-    fn db_srem(&self, key: &str, member: &str) -> Result<bool, HostError> {
-        Ok(self
-            .database()?
-            .sets
-            .get_mut(key)
-            .is_some_and(|set| set.remove(member)))
-    }
-
-    fn db_smembers(&self, key: &str) -> Result<Vec<String>, HostError> {
-        Ok(self
-            .database()?
-            .sets
-            .get(key)
-            .map(|set| set.iter().cloned().collect())
-            .unwrap_or_default())
-    }
-
     fn permission(&self, client_id: ClientId) -> Option<i32> {
         let state = self.state();
         state
@@ -527,6 +539,7 @@ mod memory_host_tests {
         Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
         CommandSpec, Priority,
     };
+    use crate::database::{Keyspace, Sets, Strings};
     use crate::host::{Host, HostError};
     use crate::types::{
         ClientId, GameInfo, GameState, PlayerChange, PlayerInfo, PlayerState, Team,
@@ -615,35 +628,32 @@ mod memory_host_tests {
             .with_text("a", "1")
             .with_member("s", "x");
 
-        assert_eq!(host.db_get("a"), Ok(Some("1".to_owned())));
-        assert_eq!(host.db_get("none"), Ok(None));
-        assert_eq!(host.db_set("b", "2"), Ok(()));
+        assert_eq!(host.get("a"), Ok(Some("1".to_owned())));
+        assert_eq!(host.get("none"), Ok(None));
+        assert_eq!(host.set("b", "2"), Ok(()));
         assert_eq!(host.text("b"), Some("2".to_owned()));
-        assert_eq!(host.db_sadd("s", "x"), Ok(false));
-        assert_eq!(host.db_sadd("s", "y"), Ok(true));
-        assert_eq!(
-            host.db_smembers("s"),
-            Ok(vec!["x".to_owned(), "y".to_owned()])
-        );
-        assert_eq!(host.db_srem("s", "x"), Ok(true));
-        assert_eq!(host.db_srem("s", "x"), Ok(false));
-        assert_eq!(host.db_srem("none", "x"), Ok(false));
-        assert_eq!(host.db_smembers("none"), Ok(vec![]));
-        assert_eq!(host.db_delete("a"), Ok(true));
-        assert_eq!(host.db_delete("a"), Ok(false));
-        assert_eq!(host.db_delete("s"), Ok(true));
+        assert_eq!(host.sadd("s", "x"), Ok(false));
+        assert_eq!(host.sadd("s", "y"), Ok(true));
+        assert_eq!(host.smembers("s"), Ok(vec!["x".to_owned(), "y".to_owned()]));
+        assert_eq!(host.srem("s", "x"), Ok(true));
+        assert_eq!(host.srem("s", "x"), Ok(false));
+        assert_eq!(host.srem("none", "x"), Ok(false));
+        assert_eq!(host.smembers("none"), Ok(vec![]));
+        assert_eq!(host.del("a"), Ok(true));
+        assert_eq!(host.del("a"), Ok(false));
+        assert_eq!(host.del("s"), Ok(true));
     }
 
     #[test]
     fn a_database_that_is_down_refuses_every_call() {
         let host = MemoryHost::default().with_database_down();
 
-        assert_eq!(host.db_get("a"), Err(HostError::Database));
-        assert_eq!(host.db_set("a", "1"), Err(HostError::Database));
-        assert_eq!(host.db_delete("a"), Err(HostError::Database));
-        assert_eq!(host.db_sadd("s", "x"), Err(HostError::Database));
-        assert_eq!(host.db_srem("s", "x"), Err(HostError::Database));
-        assert_eq!(host.db_smembers("s"), Err(HostError::Database));
+        assert_eq!(host.get("a"), Err(HostError::Database));
+        assert_eq!(host.set("a", "1"), Err(HostError::Database));
+        assert_eq!(host.del("a"), Err(HostError::Database));
+        assert_eq!(host.sadd("s", "x"), Err(HostError::Database));
+        assert_eq!(host.srem("s", "x"), Err(HostError::Database));
+        assert_eq!(host.smembers("s"), Err(HostError::Database));
     }
 
     #[test]

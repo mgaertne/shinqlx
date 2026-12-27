@@ -69,7 +69,7 @@ impl Names {
         let player = host.player(event.client_id)?;
         let key = name_key(player.steam_id);
         let new_clean_name = clean_text(new_name);
-        let Ok(registered) = host.db_get(&key) else {
+        let Ok(registered) = host.get(&key) else {
             return None;
         };
         let Some(registered) = registered else {
@@ -86,7 +86,7 @@ impl Names {
             return Some(format!("\\name\\{registered}"));
         }
 
-        let _ = host.db_delete(&key);
+        let _ = host.del(&key);
         tell(
             host,
             event.client_id,
@@ -107,10 +107,10 @@ impl Names {
         let key = name_key(player.steam_id);
 
         if words.len() < 2 {
-            if host.db_get(&key)?.is_none() {
+            if host.get(&key)?.is_none() {
                 return Ok(CommandOutcome::Usage);
             }
-            host.db_delete(&key)?;
+            host.del(&key)?;
             tell(host, caller, "Your registered name has been removed.");
             return Ok(CommandOutcome::StopAll);
         }
@@ -135,7 +135,7 @@ impl Names {
         let name = format!("^7{name}");
         self.name_set.store(true, Ordering::Release);
         host.set_player_name(caller, &name)?;
-        host.db_set(&key, &name)?;
+        host.set(&key, &name)?;
         let prefix = host
             .cvar("qlx_commandPrefix")
             .ok()
@@ -197,7 +197,7 @@ impl Plugin for ColoredNames {
         let Some(player) = host.player(event.client_id) else {
             return;
         };
-        let Ok(Some(registered)) = host.db_get(&name_key(player.steam_id)) else {
+        let Ok(Some(registered)) = host.get(&name_key(player.steam_id)) else {
             return;
         };
         if !enforces_steam_name(host) || matches_steam_name(&registered, &player.name) {

@@ -60,6 +60,7 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         change_player,
         permission,
         db_get,
+        db_exists,
         db_set,
         db_delete,
         db_sadd,
@@ -111,7 +112,7 @@ fn database_answer(result: Result<bool, HostError>) -> i32 {
 extern "C" fn db_get(context: *const c_void, key: Text, out: TextSink) -> i32 {
     guarded(context, |slot| {
         // SAFETY: the key is valid for this call.
-        match slot.host.db_get(unsafe { key.as_str() }) {
+        match slot.host.get(unsafe { key.as_str() }) {
             Ok(Some(value)) => {
                 out.push(&value);
                 0
@@ -122,11 +123,18 @@ extern "C" fn db_get(context: *const c_void, key: Text, out: TextSink) -> i32 {
     })
 }
 
+extern "C" fn db_exists(context: *const c_void, key: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        database_answer(slot.host.exists(unsafe { key.as_str() }))
+    })
+}
+
 extern "C" fn db_set(context: *const c_void, key: Text, value: Text) -> i32 {
     guarded(context, |slot| {
         // SAFETY: the texts are valid for this call.
         slot.host
-            .db_set(unsafe { key.as_str() }, unsafe { value.as_str() })
+            .set(unsafe { key.as_str() }, unsafe { value.as_str() })
             .map_or_else(about_database, |()| 0)
     })
 }
@@ -134,7 +142,7 @@ extern "C" fn db_set(context: *const c_void, key: Text, value: Text) -> i32 {
 extern "C" fn db_delete(context: *const c_void, key: Text) -> i32 {
     guarded(context, |slot| {
         // SAFETY: the key is valid for this call.
-        database_answer(slot.host.db_delete(unsafe { key.as_str() }))
+        database_answer(slot.host.del(unsafe { key.as_str() }))
     })
 }
 
@@ -143,7 +151,7 @@ extern "C" fn db_sadd(context: *const c_void, key: Text, member: Text) -> i32 {
         // SAFETY: the texts are valid for this call.
         database_answer(
             slot.host
-                .db_sadd(unsafe { key.as_str() }, unsafe { member.as_str() }),
+                .sadd(unsafe { key.as_str() }, unsafe { member.as_str() }),
         )
     })
 }
@@ -153,7 +161,7 @@ extern "C" fn db_srem(context: *const c_void, key: Text, member: Text) -> i32 {
         // SAFETY: the texts are valid for this call.
         database_answer(
             slot.host
-                .db_srem(unsafe { key.as_str() }, unsafe { member.as_str() }),
+                .srem(unsafe { key.as_str() }, unsafe { member.as_str() }),
         )
     })
 }
@@ -161,7 +169,7 @@ extern "C" fn db_srem(context: *const c_void, key: Text, member: Text) -> i32 {
 extern "C" fn db_smembers(context: *const c_void, key: Text, out: TextSink) -> i32 {
     guarded(context, |slot| {
         // SAFETY: the key is valid for this call.
-        match slot.host.db_smembers(unsafe { key.as_str() }) {
+        match slot.host.smembers(unsafe { key.as_str() }) {
             Ok(members) => {
                 members.iter().for_each(|member| out.push(member));
                 0
@@ -1173,6 +1181,7 @@ mod bridge_tests {
     use crate::command::{
         Channel, CommandContext, CommandError, CommandId, CommandOutcome, CommandSpec, Priority,
     };
+    use crate::database::{Keyspace, Sets, Strings};
     use crate::host::{Host, HostError};
     use crate::plugin::{
         ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
@@ -1663,6 +1672,40 @@ mod bridge_tests {
 
     struct Down;
 
+    impl Keyspace for Down {
+        fn exists(&self, _key: &str) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn del(&self, _key: &str) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+    }
+
+    impl Strings for Down {
+        fn get(&self, _key: &str) -> Result<Option<String>, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn set(&self, _key: &str, _value: &str) -> Result<(), HostError> {
+            Err(HostError::Database)
+        }
+    }
+
+    impl Sets for Down {
+        fn sadd(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn srem(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
+            Err(HostError::Database)
+        }
+
+        fn smembers(&self, _key: &str) -> Result<Vec<String>, HostError> {
+            Err(HostError::Database)
+        }
+    }
+
     impl Host for Down {
         fn cvar(&self, _name: &str) -> Result<Option<String>, HostError> {
             Err(HostError::EngineUnavailable)
@@ -1692,30 +1735,6 @@ mod bridge_tests {
             Err(HostError::NothingToChange)
         }
 
-        fn db_get(&self, _key: &str) -> Result<Option<String>, HostError> {
-            Err(HostError::Database)
-        }
-
-        fn db_set(&self, _key: &str, _value: &str) -> Result<(), HostError> {
-            Err(HostError::Database)
-        }
-
-        fn db_delete(&self, _key: &str) -> Result<bool, HostError> {
-            Err(HostError::Database)
-        }
-
-        fn db_sadd(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
-            Err(HostError::Database)
-        }
-
-        fn db_srem(&self, _key: &str, _member: &str) -> Result<bool, HostError> {
-            Err(HostError::Database)
-        }
-
-        fn db_smembers(&self, _key: &str) -> Result<Vec<String>, HostError> {
-            Err(HostError::Database)
-        }
-
         fn player(&self, _client_id: ClientId) -> Option<PlayerInfo> {
             None
         }
@@ -1738,6 +1757,10 @@ mod bridge_tests {
     }
 
     struct NoDatabase;
+
+    impl Keyspace for NoDatabase {}
+    impl Strings for NoDatabase {}
+    impl Sets for NoDatabase {}
 
     impl Host for NoDatabase {
         fn cvar(&self, _name: &str) -> Result<Option<String>, HostError> {
@@ -1850,19 +1873,19 @@ mod bridge_tests {
         let table: &'static HostTable = host_table(server.clone(), log);
         let remote = RemoteHost::new(table);
 
-        assert_eq!(remote.db_get("a"), Ok(Some("one".to_owned())));
-        assert_eq!(remote.db_get("none"), Ok(None));
-        assert_eq!(remote.db_set("b", "two"), Ok(()));
-        assert_eq!(remote.db_sadd("s", "y"), Ok(true));
-        assert_eq!(remote.db_sadd("s", "y"), Ok(false));
+        assert_eq!(remote.get("a"), Ok(Some("one".to_owned())));
+        assert_eq!(remote.get("none"), Ok(None));
+        assert_eq!(remote.set("b", "two"), Ok(()));
+        assert_eq!(remote.sadd("s", "y"), Ok(true));
+        assert_eq!(remote.sadd("s", "y"), Ok(false));
         assert_eq!(
-            remote.db_smembers("s"),
+            remote.smembers("s"),
             Ok(vec!["x".to_owned(), "y".to_owned()])
         );
-        assert_eq!(remote.db_srem("s", "x"), Ok(true));
-        assert_eq!(remote.db_srem("s", "x"), Ok(false));
-        assert_eq!(remote.db_delete("a"), Ok(true));
-        assert_eq!(remote.db_delete("a"), Ok(false));
+        assert_eq!(remote.srem("s", "x"), Ok(true));
+        assert_eq!(remote.srem("s", "x"), Ok(false));
+        assert_eq!(remote.del("a"), Ok(true));
+        assert_eq!(remote.del("a"), Ok(false));
 
         assert_eq!(server.text("b"), Some("two".to_owned()));
     }
@@ -1872,9 +1895,9 @@ mod bridge_tests {
         let table: &'static HostTable = host_table(Arc::new(NoDatabase), log);
         let remote = RemoteHost::new(table);
 
-        assert_eq!(remote.db_get("a"), Err(HostError::EngineUnavailable));
-        assert_eq!(remote.db_smembers("a"), Err(HostError::EngineUnavailable));
-        assert_eq!(remote.db_set("a", "1"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.get("a"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.smembers("a"), Err(HostError::EngineUnavailable));
+        assert_eq!(remote.set("a", "1"), Err(HostError::EngineUnavailable));
     }
 
     #[test]
@@ -1929,12 +1952,12 @@ mod bridge_tests {
             remote.send_server_command(ClientId::new(1), "a"),
             Err(HostError::EngineUnavailable)
         );
-        assert_eq!(remote.db_get("k"), Err(HostError::Database));
-        assert_eq!(remote.db_set("k", "v"), Err(HostError::Database));
-        assert_eq!(remote.db_delete("k"), Err(HostError::Database));
-        assert_eq!(remote.db_sadd("k", "m"), Err(HostError::Database));
-        assert_eq!(remote.db_srem("k", "m"), Err(HostError::Database));
-        assert_eq!(remote.db_smembers("k"), Err(HostError::Database));
+        assert_eq!(remote.get("k"), Err(HostError::Database));
+        assert_eq!(remote.set("k", "v"), Err(HostError::Database));
+        assert_eq!(remote.del("k"), Err(HostError::Database));
+        assert_eq!(remote.sadd("k", "m"), Err(HostError::Database));
+        assert_eq!(remote.srem("k", "m"), Err(HostError::Database));
+        assert_eq!(remote.smembers("k"), Err(HostError::Database));
         assert_eq!(remote.player(ClientId::new(1)), None);
         assert_eq!(remote.players(), []);
         assert_eq!(

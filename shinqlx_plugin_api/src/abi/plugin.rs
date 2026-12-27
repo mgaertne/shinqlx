@@ -20,6 +20,7 @@ use super::{
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec,
 };
+use crate::database::{Keyspace, Sets, Strings};
 use crate::events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
     CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
@@ -86,6 +87,69 @@ fn about_player(code: i32) -> Result<(), HostError> {
     }
 }
 
+impl Keyspace for RemoteHost {
+    fn exists(&self, key: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_exists)(self.table.context, Text::new(key)))
+    }
+
+    fn del(&self, key: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_delete)(self.table.context, Text::new(key)))
+    }
+}
+
+impl Strings for RemoteHost {
+    fn get(&self, key: &str) -> Result<Option<String>, HostError> {
+        let mut value = String::new();
+        let code = (self.table.db_get)(
+            self.table.context,
+            Text::new(key),
+            TextSink::appending_to(&mut value),
+        );
+        match code {
+            0 => Ok(Some(value)),
+            NONE => Ok(None),
+            _ => Err(about_database(code)),
+        }
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), HostError> {
+        match (self.table.db_set)(self.table.context, Text::new(key), Text::new(value)) {
+            0 => Ok(()),
+            code => Err(about_database(code)),
+        }
+    }
+}
+
+impl Sets for RemoteHost {
+    fn sadd(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_sadd)(
+            self.table.context,
+            Text::new(key),
+            Text::new(member),
+        ))
+    }
+
+    fn srem(&self, key: &str, member: &str) -> Result<bool, HostError> {
+        database_answer((self.table.db_srem)(
+            self.table.context,
+            Text::new(key),
+            Text::new(member),
+        ))
+    }
+
+    fn smembers(&self, key: &str) -> Result<Vec<String>, HostError> {
+        let mut members = Vec::new();
+        match (self.table.db_smembers)(
+            self.table.context,
+            Text::new(key),
+            TextSink::collecting_in(&mut members),
+        ) {
+            0 => Ok(members),
+            code => Err(about_database(code)),
+        }
+    }
+}
+
 impl Host for RemoteHost {
     fn cvar(&self, name: &str) -> Result<Option<String>, HostError> {
         let mut value = String::new();
@@ -140,59 +204,6 @@ impl Host for RemoteHost {
             kind,
             value,
         ))
-    }
-
-    fn db_get(&self, key: &str) -> Result<Option<String>, HostError> {
-        let mut value = String::new();
-        let code = (self.table.db_get)(
-            self.table.context,
-            Text::new(key),
-            TextSink::appending_to(&mut value),
-        );
-        match code {
-            0 => Ok(Some(value)),
-            NONE => Ok(None),
-            _ => Err(about_database(code)),
-        }
-    }
-
-    fn db_set(&self, key: &str, value: &str) -> Result<(), HostError> {
-        match (self.table.db_set)(self.table.context, Text::new(key), Text::new(value)) {
-            0 => Ok(()),
-            code => Err(about_database(code)),
-        }
-    }
-
-    fn db_delete(&self, key: &str) -> Result<bool, HostError> {
-        database_answer((self.table.db_delete)(self.table.context, Text::new(key)))
-    }
-
-    fn db_sadd(&self, key: &str, member: &str) -> Result<bool, HostError> {
-        database_answer((self.table.db_sadd)(
-            self.table.context,
-            Text::new(key),
-            Text::new(member),
-        ))
-    }
-
-    fn db_srem(&self, key: &str, member: &str) -> Result<bool, HostError> {
-        database_answer((self.table.db_srem)(
-            self.table.context,
-            Text::new(key),
-            Text::new(member),
-        ))
-    }
-
-    fn db_smembers(&self, key: &str) -> Result<Vec<String>, HostError> {
-        let mut members = Vec::new();
-        match (self.table.db_smembers)(
-            self.table.context,
-            Text::new(key),
-            TextSink::collecting_in(&mut members),
-        ) {
-            0 => Ok(members),
-            code => Err(about_database(code)),
-        }
     }
 
     fn permission(&self, client_id: ClientId) -> Option<i32> {
