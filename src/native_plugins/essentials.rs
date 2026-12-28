@@ -17,13 +17,14 @@ use jiff::tz::{Offset, TimeZone};
 use shinqlx_plugin_api::{
     ClientId, ClientKind, CommandContext, CommandEvent, CommandOutcome, CommandSpec, ConnectEvent,
     ConnectVerdict, DisconnectEvent, Host, HostError, Lookup, NameSearches, PlayerInfo, Plugin,
-    Target, clean_text, find_connected, permissions, with_known_player,
+    Target, Verdict, VoteCalledEvent, clean_text, find_connected, permissions, with_known_player,
 };
 
 use self::actions::Command;
 use super::answers::answered;
 
 mod actions;
+mod votes;
 
 const DATETIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 const TIME_FORMAT: &str = "%H:%M:%S";
@@ -335,6 +336,7 @@ impl Bookkeeping {
 #[derive(Debug, Default)]
 pub struct Essentials {
     bookkeeping: Arc<Bookkeeping>,
+    votes: Arc<votes::Votes>,
 }
 
 impl Plugin for Essentials {
@@ -377,7 +379,12 @@ impl Plugin for Essentials {
                 Arc::new(current_time),
             ),
         ];
-        for (spec, handler) in commands.into_iter().chain(actions::commands()) {
+        self.votes.init(host);
+        let commands = commands
+            .into_iter()
+            .chain(actions::commands())
+            .chain(votes::commands(&self.votes));
+        for (spec, handler) in commands {
             if let Err(error) = host.register_command(spec, handler) {
                 let _ = host.print(&format!("essentials: {error}\n"));
             }
@@ -409,8 +416,13 @@ impl Plugin for Essentials {
         recent.truncate(RECENT_COMMANDS);
     }
 
+    fn vote_called(&self, host: &dyn Host, event: &VoteCalledEvent<'_>) -> Verdict {
+        self.votes.vote_called(host, event)
+    }
+
     fn frame(&self, host: &dyn Host) {
         self.bookkeeping.searches.frame(host);
+        self.votes.run_timers(host);
     }
 }
 

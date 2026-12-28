@@ -61,16 +61,6 @@ fn create_cvar(py: Python<'_>, name: &str, value: &str) -> PyResult<()> {
 }
 
 /// Creates the cvar with the value and the limits unless it exists already.
-fn create_cvar_limit(
-    py: Python<'_>,
-    name: &str,
-    value: &str,
-    minimum: &str,
-    maximum: &str,
-) -> PyResult<()> {
-    embed::pyshinqlx_set_cvar_limit_once(py, name, value, minimum, maximum, 0).map(|_| ())
-}
-
 fn register_command(
     plugin: &Bound<'_, Plugin>,
     names: &[&str],

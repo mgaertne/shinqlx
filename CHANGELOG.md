@@ -55,7 +55,10 @@ Changes since 0.9.3.
   database under the same keys, and the commands run the same console commands. Bots are no longer written to the
   lists of names and IP addresses, and a number below 64 that `!seen` gets is a client ID, as in the other commands,
   instead of an invalid Steam ID. `!switch` for two players in the same team and a map with a `;` or a `"` in its name
-  are answered in the channel now instead of ending with an error in the log.
+  are answered in the channel now instead of ending with an error in the log. The votes follow: the checks of a
+  called vote (team size, map pool), passing a leading vote after 29 seconds, `!yes`, `!no` and `!mappool`. The cvar
+  `qlx_votepassThreshold` is no longer limited to 0 to 1 by the server but by the plugin. Sounds, `!db`, `!rcon` and
+  the help still run in Python.
 * **Plugins in Rust: `Host::vote` and `Host::force_vote`.** A plugin reads the yes and no votes of the vote that runs
   and lets everybody vote to end it. The interface of the libraries is version 5 now, so libraries that were built for
   version 4 have to be built again (the plugin crate is still unpublished).

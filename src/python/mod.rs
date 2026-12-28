@@ -102,7 +102,7 @@ use events::EventDispatcherManager;
 pub(crate) use events_enum::EventName;
 pub(crate) use flag_enums::{CvarFlags, DamageFlags, VoteFlags};
 pub(crate) use flight::Flight;
-pub(crate) use game::{Game, GameMethods, NonexistentGameError};
+pub(crate) use game::{Game, NonexistentGameError};
 pub(crate) use game_enums::{
     ConnectionState, GameState, MemberName, Priority, Privileges, ReturnCode, RoundState, Team,
     VoteState, Weapon,

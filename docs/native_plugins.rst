@@ -207,9 +207,10 @@ cvar                       default   description
 The map pool is read from the file named in the cvar ``sv_mappoolfile``, looked up below ``baseq3`` in ``fs_homepath``
 and then ``fs_basepath``. Each line has the form ``map|factory``, lines starting with ``#`` are ignored.
 
-Part of the plugin is written in Rust and built into the server: the bookkeeping of the players, the commands
-``!id``, ``!players``, ``!disconnects``, ``!commands``, ``!seen`` and ``!time``, and the commands that act on players
-and on the game (``!kick``, ``!kickban``, ``!slap``, ``!slay``, ``!red``, ``!blue``, ``!spectate``, ``!free``,
+Most of the plugin is written in Rust and built into the server: the bookkeeping of the players, the commands
+``!id``, ``!players``, ``!disconnects``, ``!commands``, ``!seen`` and ``!time``, the votes (the checks of a called vote,
+passing a leading vote after 29 seconds, ``!yes``, ``!no`` and the map pool with ``!mappool``) and the commands that act
+on players and on the game (``!kick``, ``!kickban``, ``!slap``, ``!slay``, ``!red``, ``!blue``, ``!spectate``, ``!free``,
 ``!switch``, ``!mute``, ``!unmute``, ``!addmod``, ``!addadmin``, ``!demote``, ``!random``, ``!lock``, ``!unlock``,
 ``!shuffle``, ``!pause``, ``!unpause``, ``!allready``, ``!abort``, ``!map`` and ``!teamsize``). The entry
 ``essentials`` in the list of the plugins starts it, so unloading ``essentials`` does not stop that part, it runs until
@@ -218,6 +219,10 @@ the IP addresses and the time of the last visit stay in the database of the plug
 Bots are not written to the lists of names and IP addresses. ``!seen`` takes a number below 64 for a client ID, like the
 other commands, and a player who is not on the server by name or Steam ID; the answer for a name that no connected
 player has follows a moment later as a private message.
+
+The cvars ``qlx_votepassThreshold``, ``qlx_teamsizeMinimum`` and ``qlx_teamsizeMaximum`` are read as numbers now and
+the threshold is kept between 0 and 1 by the plugin, where the server limited the cvar before. Sounds, ``!db``, ``!rcon``
+and the help still run in Python.
 
 Compared to the Python plugin, every command that acts on a player also takes names. ``!allready``, ``!abort`` and
 ``!teamsize`` tell that no game is running instead of failing, ``!random`` needs a positive limit and ``!lock`` with an

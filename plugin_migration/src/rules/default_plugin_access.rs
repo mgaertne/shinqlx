@@ -12,7 +12,7 @@ struct NativePlugin {
 const NATIVE_PLUGINS: [NativePlugin; 10] = [
     NativePlugin {
         name: "essentials",
-        members: &["force"],
+        members: &[],
     },
     NativePlugin {
         name: "ban",
@@ -189,7 +189,7 @@ mod tests {
     #[case("minqlx.Plugin.plugins['essentials'].update_player(p)\n", 1)]
     #[case("plugins['ban'].is_banned(p)\n", 0)]
     #[case("self.plugins['silence'].is_silenced(p)\n", 0)]
-    #[case("self.plugins['essentials'].force(1, 2)\n", 0)]
+    #[case("self.plugins['essentials'].force(1, 2)\n", 1)]
     #[case("self.plugins['essentials'].cmd_kick(p, m, c)\n", 0)]
     #[case("self.plugins['balance'].suggested_pair\n", 0)]
     #[case("self.plugins['fun'].play_sound(x)\n", 0)]
