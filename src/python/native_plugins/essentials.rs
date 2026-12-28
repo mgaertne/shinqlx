@@ -11,7 +11,7 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 /// and the bookkeeping of players, IP addresses and votes. It keeps its name and its place in the
 /// list of the plugins, but it has no hooks and no commands in Python.
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
-    rust_entry::rust_plugin_entry(py, &STARTED, || {
+    rust_entry::rust_plugin_entry(py, "essentials", &STARTED, || {
         Arc::new(crate::native_plugins::essentials::Essentials::default())
     })
 }

@@ -573,8 +573,7 @@ mod native_plugin_loading_tests {
     use crate::logging::capture;
     use crate::python::Plugin;
     use crate::python::events::{
-        ConsolePrintDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-        MapDispatcher, UnloadDispatcher,
+        EventDispatcherManager, EventDispatcherManagerMethods, UnloadDispatcher,
     };
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
@@ -602,27 +601,21 @@ mod native_plugin_loading_tests {
             let event_dispatchers =
                 Bound::new(py, EventDispatcherManager::default()).expect("this should not happen");
             event_dispatchers
-                .add_dispatcher(&py.get_type::<MapDispatcher>())
-                .expect("could not add map dispatcher");
-            event_dispatchers
                 .add_dispatcher(&py.get_type::<UnloadDispatcher>())
                 .expect("could not add unload dispatcher");
-            event_dispatchers
-                .add_dispatcher(&py.get_type::<ConsolePrintDispatcher>())
-                .expect("could not add console print dispatcher");
             EVENT_DISPATCHERS.store(Some(event_dispatchers.unbind().into()));
 
             test(py);
         });
     }
 
-    fn loaded_hooks(py: Python<'_>, plugin: &str) -> usize {
+    fn loaded_name(py: Python<'_>, plugin: &str) -> String {
         py.get_type::<Plugin>()
             .getattr(intern!(py, "_loaded_plugins"))
             .and_then(|loaded_plugins| loaded_plugins.get_item(plugin))
-            .and_then(|plugin| plugin.getattr(intern!(py, "hooks")))
-            .and_then(|hooks| hooks.len())
-            .expect("could not get the hooks of the loaded plugin")
+            .and_then(|plugin| plugin.getattr(intern!(py, "name")))
+            .and_then(|name| name.extract())
+            .expect("could not get the name of the loaded plugin")
     }
 
     #[rstest]
@@ -633,7 +626,7 @@ mod native_plugin_loading_tests {
     fn load_plugin_loads_native_plugin(_pyshinqlx_setup: (), #[case] plugin: &str) {
         with_native_workshop_engine(|py| {
             assert!(load_plugin(py, plugin).is_ok());
-            assert_eq!(loaded_hooks(py, "workshop"), 2);
+            assert_eq!(loaded_name(py, "workshop"), "workshop");
         });
     }
 
@@ -677,7 +670,7 @@ mod native_plugin_loading_tests {
             load_plugin(py, "r!workshop").expect("could not load native plugin");
 
             assert!(reload_plugin(py, "workshop").is_ok());
-            assert_eq!(loaded_hooks(py, "workshop"), 2);
+            assert_eq!(loaded_name(py, "workshop"), "workshop");
         });
     }
 
@@ -689,7 +682,7 @@ mod native_plugin_loading_tests {
             load_plugin(py, "r!workshop").expect("could not load native plugin");
 
             assert!(load_plugin(py, "r!workshop").is_ok());
-            assert_eq!(loaded_hooks(py, "workshop"), 2);
+            assert_eq!(loaded_name(py, "workshop"), "workshop");
         });
     }
 
@@ -707,7 +700,7 @@ mod native_plugin_loading_tests {
                     && err.value(py).to_string()
                         == "Plugin 'workshop' is already loaded as a Rust plugin. Unload it first.")
             );
-            assert_eq!(loaded_hooks(py, "workshop"), 2);
+            assert_eq!(loaded_name(py, "workshop"), "workshop");
         });
     }
 
@@ -721,7 +714,7 @@ mod native_plugin_loading_tests {
             load_plugin(py, "r!workshop").expect("could not load native plugin");
 
             assert!(reload_plugin(py, plugin).is_ok());
-            assert_eq!(loaded_hooks(py, "workshop"), 2);
+            assert_eq!(loaded_name(py, "workshop"), "workshop");
         });
     }
 

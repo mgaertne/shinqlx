@@ -10,7 +10,7 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 /// The plugin `log` is the chat log of the server, written in Rust. It keeps its name and its place in
 /// the list of the plugins, but it has no hooks in Python.
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
-    rust_entry::rust_plugin_entry(py, &STARTED, || {
+    rust_entry::rust_plugin_entry(py, "log", &STARTED, || {
         Arc::new(crate::native_plugins::chat_log::ChatLog::default())
     })
 }
