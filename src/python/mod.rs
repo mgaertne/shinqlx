@@ -84,7 +84,7 @@ pub(crate) use commands::{
 pub(crate) use config_string::ConfigString;
 pub(crate) use database::{AbstractDatabase, Redis, player_key};
 use decorators::{delay, later, next_frame, thread};
-use deferred::{defer_delay, defer_next_frame};
+use deferred::defer_next_frame;
 pub(crate) use demos::{
     DemoFinding, DemoPlayer, DemoRequest, DemoResult, DemoScore, DemoStatus, ExportedDemo,
     Recording, pyshinqlx_demo_status, pyshinqlx_export_demo, pyshinqlx_recording,

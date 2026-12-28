@@ -7,7 +7,7 @@ use crate::composition::ClientCommandsReset;
 use crate::domain::client_commands::ClientCall;
 use crate::python::prelude::*;
 use crate::python::pyshinqlx_test_support::{default_test_player, drop_pending_frame_tasks};
-use crate::python::{AbstractChannel, Player, pyshinqlx_test_support};
+use crate::python::{Player, pyshinqlx_test_support};
 use crate::test_prelude::*;
 
 pub(super) const REDIS_5: &CStr = c"VERSION = (5, 0, 0)\n";
@@ -233,14 +233,6 @@ pub(super) fn real_player_with_id<'py>(
         },
     )
     .expect("could not create the player")
-}
-
-/// A channel with the given name.
-pub(super) fn named_channel<'py>(py: Python<'py>, name: &str) -> Bound<'py, AbstractChannel> {
-    py.get_type::<AbstractChannel>()
-        .call1((name,))
-        .and_then(|channel| Ok(channel.cast_into::<AbstractChannel>()?))
-        .expect("could not create the channel")
 }
 
 /// The number of client slots `ServerCommands` accepts commands for.

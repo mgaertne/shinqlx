@@ -63,6 +63,13 @@ Changes since 0.9.3.
   The help names the version of shinqlx but no longer the version of the plugins, which are delivered with it. `!rcon` answers with what the console printed
   for the command, and says nothing for a command that prints nothing; it was an empty message before. `essentials` is
   written in Rust completely now, and only its entry stays in the list of the plugins.
+* **`workshop` is written in Rust.** The plugin that adds the workshop items to the maps and installs and removes items
+  with `!workshop` is built into the server in Rust now, and only its entry stays in the list of the plugins. It
+  does the same as before: the cvars, the answers and the polling of a download (every 3 seconds, 200 times at most)
+  are unchanged, and the answer to `!workshop add` still comes in the channel the command was typed in, however long
+  the download takes; if the channel cannot be kept, it is printed on the console of the server. The entries of
+  `qlx_workshopReferences` that are no item ids are ignored instead of being written to the game as they are, and the
+  game is told about the items only when a reference adds one.
 * **Plugins in Rust: answering later and the workshop items.** A command keeps the channel it was typed in with
   `CommandContext::keep_reply` and a plugin answers in it later with `Host::reply_to`, until it gives the channel up with
   `Host::drop_reply`. `Host::workshop_items` and `Host::set_workshop_items` read and set the workshop items of the
