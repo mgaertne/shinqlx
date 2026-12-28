@@ -207,9 +207,13 @@ cvar                       default   description
 The map pool is read from the file named in the cvar ``sv_mappoolfile``, looked up below ``baseq3`` in ``fs_homepath``
 and then ``fs_basepath``. Each line has the form ``map|factory``, lines starting with ``#`` are ignored.
 
-Part of the plugin is written in Rust and built into the server: the bookkeeping of the players and the commands
-``!id``, ``!players``, ``!disconnects``, ``!commands``, ``!seen`` and ``!time``. The entry ``essentials`` in the list of
-the plugins starts it, so unloading ``essentials`` does not stop that part, it runs until the server stops. The names,
+Part of the plugin is written in Rust and built into the server: the bookkeeping of the players, the commands
+``!id``, ``!players``, ``!disconnects``, ``!commands``, ``!seen`` and ``!time``, and the commands that act on players
+and on the game (``!kick``, ``!kickban``, ``!slap``, ``!slay``, ``!red``, ``!blue``, ``!spectate``, ``!free``,
+``!switch``, ``!mute``, ``!unmute``, ``!addmod``, ``!addadmin``, ``!demote``, ``!random``, ``!lock``, ``!unlock``,
+``!shuffle``, ``!pause``, ``!unpause``, ``!allready``, ``!abort``, ``!map`` and ``!teamsize``). The entry
+``essentials`` in the list of the plugins starts it, so unloading ``essentials`` does not stop that part, it runs until
+the server stops. The commands that act on a player take a client ID or a part of the name of a connected player. The names,
 the IP addresses and the time of the last visit stay in the database of the plugins under the same keys as before.
 Bots are not written to the lists of names and IP addresses. ``!seen`` takes a number below 64 for a client ID, like the
 other commands, and a player who is not on the server by name or Steam ID; the answer for a name that no connected

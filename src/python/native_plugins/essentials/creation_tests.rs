@@ -96,7 +96,7 @@ fn creating_the_plugin_registers_the_hooks_and_the_commands(_pyshinqlx_setup: ()
             .expect("could not get the commands");
 
         assert_eq!(hooks, 1);
-        assert_eq!(commands, 35);
+        assert_eq!(commands, 11);
         assert!(plugin.get().mappool.is_none());
     });
 }
@@ -192,7 +192,7 @@ fn creating_the_plugin_without_any_search_path_starts_without_a_mappool(_pyshinq
                 .getattr(intern!(py, "commands"))
                 .and_then(|commands| commands.len())
                 .expect("could not get the commands");
-            assert_eq!(commands, 35);
+            assert_eq!(commands, 11);
         },
     );
 }

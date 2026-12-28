@@ -266,18 +266,6 @@ impl ServerCommands {
         }
     }
 
-    /// The reasons of the clients that were dropped from the server.
-    pub(super) fn dropped(&self) -> Vec<String> {
-        self.clients
-            .calls()
-            .into_iter()
-            .filter_map(|call| match call {
-                ClientCall::Drop { reason, .. } => Some(reason),
-                _ => None,
-            })
-            .collect()
-    }
-
     /// All server commands the engine was told to send, in order.
     pub(super) fn sent(&self) -> Vec<String> {
         self.clients

@@ -2,7 +2,6 @@ use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, AtomicI64};
 
 use pyo3::intern;
-use rand::RngExt;
 
 use super::{
     create_cvar, create_cvar_limit, cvar_flag, register_client_command, register_command,
@@ -14,18 +13,13 @@ use crate::python::events_enum::EventName;
 use crate::python::handlers::PrintRedirectorMethods;
 use crate::python::plugin::PluginMethods;
 use crate::python::prelude::*;
-use crate::python::{
-    AbstractChannel, Game, GameMethods, Player, PlayerMethods, Plugin, handlers, lock, plugin,
-    unlock,
-};
+use crate::python::{AbstractChannel, Game, Player, Plugin, handlers};
 
-mod lookup;
 mod mappool;
 mod reports;
 mod sounds;
 mod votes;
 
-use self::lookup::{Lookup, ReportTo};
 use self::mappool::Mappool;
 use self::sounds::SOUNDS_FLAG;
 
@@ -76,36 +70,6 @@ fn current_game(py: Python<'_>) -> PyResult<Option<Bound<'_, Game>>> {
         .ok()
         .map(|game| Bound::new(py, game))
         .transpose()
-}
-
-fn game_state(py: Python<'_>) -> PyResult<Option<String>> {
-    current_game(py)?.map(|game| game.get_state()).transpose()
-}
-
-impl Essentials {
-    fn change_lock(
-        player: &Bound<'_, Player>,
-        msg: &[String],
-        change: fn(Option<&str>) -> PyResult<()>,
-    ) -> PyResult<Option<i32>> {
-        let team = match msg.get(1) {
-            None => None,
-            Some(team) => match team
-                .chars()
-                .next()
-                .map(|initial| initial.to_ascii_lowercase())
-            {
-                Some('s') => Some("spectator"),
-                Some('r') => Some("red"),
-                Some('b') => Some("blue"),
-                _ => {
-                    tell(player, "Invalid team.")?;
-                    return target::stop_all();
-                }
-            },
-        };
-        change(team).map(|()| None)
-    }
 }
 
 #[pymethods]
@@ -159,79 +123,6 @@ impl Essentials {
         let result = python::console_command(&msg[1..].join(" "));
         redirector.context_manager_exit(py.None(), py.None(), py.None())?;
         result.map(|()| None)
-    }
-
-    fn cmd_shuffle(
-        slf: &Bound<'_, Self>,
-        _player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        python::shuffle(slf.py()).map(|_| None)
-    }
-
-    fn cmd_pause(
-        slf: &Bound<'_, Self>,
-        _player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        python::pause(slf.py()).map(|_| None)
-    }
-
-    fn cmd_unpause(
-        slf: &Bound<'_, Self>,
-        _player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        python::unpause(slf.py()).map(|_| None)
-    }
-
-    fn cmd_slap(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        let Some(ident) = msg.get(1) else {
-            return target::usage();
-        };
-        let Lookup::Found(target) =
-            lookup::lookup_player(player, channel, ident, "Invalid ID.", ReportTo::Caller)?
-        else {
-            return target::stop_all();
-        };
-
-        let damage = match msg.get(2).map(|damage| damage.parse::<i32>()) {
-            None => 0,
-            Some(Ok(damage)) => damage,
-            Some(Err(_)) => {
-                tell(player, "Invalid damage value.")?;
-                return target::stop_all();
-            }
-        };
-        target.slap(damage)?;
-        target::stop_all()
-    }
-
-    fn cmd_slay(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        let Some(ident) = msg.get(1) else {
-            return target::usage();
-        };
-        let Lookup::Found(target) =
-            lookup::lookup_player(player, channel, ident, "Invalid ID.", ReportTo::Caller)?
-        else {
-            return target::stop_all();
-        };
-
-        target.slay()?;
-        target::stop_all()
     }
 
     fn cmd_enable_sounds(
@@ -298,25 +189,6 @@ impl Essentials {
         sounds::stop_playing(slf, player, Plugin::stop_music)
     }
 
-    fn cmd_kick(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        let reason = msg.get(2..).unwrap_or_default().join(" ");
-        lookup::act_on_player(player, &msg, channel, |target| target.kick(&reason))
-    }
-
-    fn cmd_kickban(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        lookup::act_on_player(player, &msg, channel, |target| target.tempban())
-    }
-
     fn cmd_yes(
         slf: &Bound<'_, Self>,
         _player: &Bound<'_, Player>,
@@ -333,236 +205,6 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         votes::decide(slf.py(), channel, false)
-    }
-
-    fn cmd_random(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        let Some(limit) = msg.get(1) else {
-            return target::usage();
-        };
-        let Ok(limit @ 1..) = limit.parse::<i64>() else {
-            tell(player, "Invalid upper limit. Use a positive integer.")?;
-            return target::stop_all();
-        };
-
-        let number = rand::rng().random_range(1..=limit);
-        target::reply(channel, &format!("^3Random number is: ^5{number}"))
-    }
-
-    fn cmd_switch(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        let [_, first, second, ..] = msg.as_slice() else {
-            return target::usage();
-        };
-        let Lookup::Found(first) = lookup::lookup_player(
-            player,
-            channel,
-            first,
-            "The first ID is invalid.",
-            ReportTo::Channel,
-        )?
-        else {
-            return Ok(None);
-        };
-        let Lookup::Found(second) = lookup::lookup_player(
-            player,
-            channel,
-            second,
-            "The second ID is invalid.",
-            ReportTo::Channel,
-        )?
-        else {
-            return Ok(None);
-        };
-
-        first.switch(&second).map(|()| None)
-    }
-
-    fn cmd_red(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        lookup::act_on_player(player, &msg, channel, |target| target.put("red"))
-    }
-
-    fn cmd_blue(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        lookup::act_on_player(player, &msg, channel, |target| target.put("blue"))
-    }
-
-    fn cmd_spectate(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        lookup::act_on_player(player, &msg, channel, |target| target.put("spectator"))
-    }
-
-    fn cmd_free(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        lookup::act_on_player(player, &msg, channel, |target| target.put("free"))
-    }
-
-    fn cmd_addmod(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        lookup::act_on_player(player, &msg, channel, |target| target.addmod())
-    }
-
-    fn cmd_addadmin(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        lookup::act_on_player(player, &msg, channel, |target| target.addadmin())
-    }
-
-    fn cmd_demote(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        lookup::act_on_player(player, &msg, channel, |target| target.demote())
-    }
-
-    fn cmd_mute(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        let Some(ident) = msg.get(1) else {
-            return target::usage();
-        };
-        match lookup::lookup_player(player, channel, ident, "Invalid ID.", ReportTo::Channel)? {
-            Lookup::Found(target) if target.as_any().eq(player)? => {
-                target::reply(channel, "I refuse.")
-            }
-            Lookup::Found(target) => target.mute().map(|()| None),
-            Lookup::Finished(code) => Ok(code),
-        }
-    }
-
-    fn cmd_unmute(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        lookup::act_on_player(player, &msg, channel, |target| target.unmute())
-    }
-
-    fn cmd_lock(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        Self::change_lock(player, &msg, lock)
-    }
-
-    fn cmd_unlock(
-        _slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        Self::change_lock(player, &msg, unlock)
-    }
-
-    fn cmd_allready(
-        slf: &Bound<'_, Self>,
-        _player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        match game_state(slf.py())?.as_deref() {
-            None => target::reply(channel, "There is no game running."),
-            Some("warmup") => python::allready(slf.py()).map(|_| None),
-            Some(_) => target::reply(
-                channel,
-                "But the game's already in progress, you silly goose!",
-            ),
-        }
-    }
-
-    fn cmd_abort(
-        slf: &Bound<'_, Self>,
-        _player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        match game_state(slf.py())?.as_deref() {
-            None => target::reply(channel, "There is no game running."),
-            Some("warmup") => target::reply(channel, "But the game isn't even on, you doofus!"),
-            Some(_) => python::abort(slf.py()).map(|_| None),
-        }
-    }
-
-    fn cmd_map(
-        slf: &Bound<'_, Self>,
-        _player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        let Some(map_name) = msg.get(1) else {
-            return target::usage();
-        };
-        python::change_map(slf.py(), map_name, msg.get(2).map(String::as_str)).map(|_| None)
-    }
-
-    fn cmd_teamsize(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        let Some(size) = msg.get(1) else {
-            return target::usage();
-        };
-        let Ok(size) = size.parse::<i32>() else {
-            return target::reply(channel, "^7Unintelligible size.");
-        };
-
-        let py = slf.py();
-        let Some(game) = current_game(py)? else {
-            return target::reply(channel, "There is no game running.");
-        };
-        game.set_teamsize(size)?;
-        plugin::chat(
-            py,
-            &format!(
-                "The teamsize has been set to ^6{size}^7 by {}.",
-                player.str()?
-            ),
-            100,
-            " ",
-        )?;
-        target::stop_all()
     }
 
     fn cmd_mappool(
@@ -611,41 +253,12 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
     )?;
 
     for (names, handler, permission, usage) in [
-        (&["shuffle"][..], "cmd_shuffle", 1, ""),
-        (&["pause", "timeout"], "cmd_pause", 1, ""),
-        (&["unpause", "timein"], "cmd_unpause", 1, ""),
-        (&["slap"], "cmd_slap", 2, "<id> [damage]"),
-        (&["slay"], "cmd_slay", 2, "<id>"),
-        (&["sound"], "cmd_sound", 1, "<path>"),
+        (&["sound"][..], "cmd_sound", 1, "<path>"),
         (&["music"], "cmd_music", 1, "<path>"),
         (&["stopsound"], "cmd_stopsound", 1, ""),
         (&["stopmusic"], "cmd_stopmusic", 1, ""),
-        (&["kick"], "cmd_kick", 2, "<id>"),
-        (&["kickban", "tempban"], "cmd_kickban", 2, "<id>"),
         (&["yes"], "cmd_yes", 2, ""),
         (&["no"], "cmd_no", 2, ""),
-        (&["random"], "cmd_random", 1, "<limit>"),
-        (&["switch"], "cmd_switch", 1, "<id> <id>"),
-        (&["red"], "cmd_red", 1, "<id>"),
-        (&["blue"], "cmd_blue", 1, "<id>"),
-        (
-            &["spectate", "spec", "spectator"],
-            "cmd_spectate",
-            1,
-            "<id>",
-        ),
-        (&["free"], "cmd_free", 1, "<id>"),
-        (&["addmod"], "cmd_addmod", 5, "<id>"),
-        (&["addadmin"], "cmd_addadmin", 5, "<id>"),
-        (&["demote"], "cmd_demote", 5, "<id>"),
-        (&["mute"], "cmd_mute", 1, "<id>"),
-        (&["unmute"], "cmd_unmute", 1, "<id>"),
-        (&["lock"], "cmd_lock", 1, "[team]"),
-        (&["unlock"], "cmd_unlock", 1, "[team]"),
-        (&["allready"], "cmd_allready", 2, ""),
-        (&["abort"], "cmd_abort", 2, ""),
-        (&["map", "changemap"], "cmd_map", 2, "<mapname> [factory]"),
-        (&["teamsize", "ts"], "cmd_teamsize", 2, "<size>"),
         (&["db"], "cmd_db", 5, "<key> [value]"),
         (&["help", "about", "version"], "cmd_help", 0, ""),
         (&["rcon"], "cmd_rcon", 5, ""),

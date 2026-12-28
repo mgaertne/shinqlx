@@ -15,13 +15,15 @@ use jiff::Timestamp;
 use jiff::fmt::strtime;
 use jiff::tz::{Offset, TimeZone};
 use shinqlx_plugin_api::{
-    ClientId, ClientKind, CommandContext, CommandEvent, CommandHandler, CommandOutcome,
-    CommandSpec, ConnectEvent, ConnectVerdict, DisconnectEvent, Host, HostError, Lookup,
-    NameSearches, PlayerInfo, Plugin, Target, clean_text, find_connected, permissions,
-    with_known_player,
+    ClientId, ClientKind, CommandContext, CommandEvent, CommandOutcome, CommandSpec, ConnectEvent,
+    ConnectVerdict, DisconnectEvent, Host, HostError, Lookup, NameSearches, PlayerInfo, Plugin,
+    Target, clean_text, find_connected, permissions, with_known_player,
 };
 
+use self::actions::Command;
 use super::answers::answered;
+
+mod actions;
 
 const DATETIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 const TIME_FORMAT: &str = "%H:%M:%S";
@@ -343,7 +345,7 @@ impl Plugin for Essentials {
     fn init(&self, host: &dyn Host) {
         let bookkeeping = || Arc::clone(&self.bookkeeping);
         let (departures, earlier, seen) = (bookkeeping(), bookkeeping(), bookkeeping());
-        let commands: [(CommandSpec, Arc<dyn CommandHandler>); 6] = [
+        let commands: [Command; 6] = [
             (
                 CommandSpec::new(["id"])
                     .with_permission(1)
@@ -375,7 +377,7 @@ impl Plugin for Essentials {
                 Arc::new(current_time),
             ),
         ];
-        for (spec, handler) in commands {
+        for (spec, handler) in commands.into_iter().chain(actions::commands()) {
             if let Err(error) = host.register_command(spec, handler) {
                 let _ = host.print(&format!("essentials: {error}\n"));
             }
@@ -471,23 +473,24 @@ mod essentials_tests {
         let host = server();
         started(&host);
 
-        let mut registered: Vec<(Vec<String>, i32)> = host
+        let registered: Vec<(Vec<String>, i32)> = host
             .registered_commands()
             .iter()
             .map(|spec| (spec.names.clone(), spec.permission))
             .collect();
-        registered.sort();
-        assert_eq!(
-            registered,
-            vec![
-                (vec!["commands".to_owned(), "cmds".to_owned()], 2),
-                (vec!["disconnects".to_owned(), "dcs".to_owned()], 1),
-                (vec!["id".to_owned()], 1),
-                (vec!["players".to_owned()], 1),
-                (vec!["seen".to_owned()], 0),
-                (vec!["time".to_owned()], 0),
-            ]
-        );
+        for expected in [
+            (vec!["commands".to_owned(), "cmds".to_owned()], 2),
+            (vec!["disconnects".to_owned(), "dcs".to_owned()], 1),
+            (vec!["id".to_owned()], 1),
+            (vec!["players".to_owned()], 1),
+            (vec!["seen".to_owned()], 0),
+            (vec!["time".to_owned()], 0),
+        ] {
+            assert!(
+                registered.contains(&expected),
+                "{expected:?} is not registered"
+            );
+        }
     }
 
     #[test]
