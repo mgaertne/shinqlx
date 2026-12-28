@@ -22,6 +22,7 @@ use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec, ReplyId,
 };
 use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
+use crate::demos::{DemoStatus, RecordedDemo, decode_demo, decode_demos, decode_status};
 use crate::events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
     CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
@@ -549,6 +550,39 @@ impl Host for RemoteHost {
         );
         match code {
             0 => Ok(output),
+            _ => Err(HostError::EngineUnavailable),
+        }
+    }
+
+    fn demo_status(&self) -> DemoStatus {
+        let mut text = String::new();
+        (self.table.demo_status)(self.table.context, TextSink::appending_to(&mut text));
+        decode_status(&text).unwrap_or_else(DemoStatus::unavailable)
+    }
+
+    fn recordings(&self) -> Result<Vec<RecordedDemo>, HostError> {
+        let mut text = String::new();
+        match (self.table.recordings)(self.table.context, TextSink::appending_to(&mut text)) {
+            0 => Ok(decode_demos(&text)),
+            _ => Err(HostError::EngineUnavailable),
+        }
+    }
+
+    fn request_demo(
+        &self,
+        requested_by: Option<u64>,
+        reason: &str,
+    ) -> Result<Option<RecordedDemo>, HostError> {
+        let mut text = String::new();
+        let code = (self.table.request_demo)(
+            self.table.context,
+            requested_by.unwrap_or(0),
+            Text::new(reason),
+            TextSink::appending_to(&mut text),
+        );
+        match code {
+            0 => Ok(decode_demo(&text)),
+            NONE => Ok(None),
             _ => Err(HostError::EngineUnavailable),
         }
     }

@@ -40,6 +40,7 @@ extern crate alloc;
 pub mod abi;
 mod command;
 pub mod database;
+mod demos;
 mod events;
 mod host;
 pub mod permissions;
@@ -55,6 +56,7 @@ pub use command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
     Priority, ReplyId,
 };
+pub use demos::{DemoRequest, DemoState, DemoStatus, RecordedDemo};
 pub use events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
     CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,

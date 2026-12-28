@@ -15,6 +15,7 @@ use crate::command::{
     ReplyId,
 };
 use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
+use crate::demos::{DemoStatus, RecordedDemo};
 use crate::host::{Host, HostError};
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
 
@@ -36,6 +37,10 @@ struct State {
     outputs: BTreeMap<String, String>,
     kept_replies: BTreeSet<u64>,
     workshop_items: Vec<u64>,
+    demo_status: Option<DemoStatus>,
+    demos: Vec<RecordedDemo>,
+    demo_requests: Vec<(Option<u64>, String)>,
+    demos_down: bool,
     next_reply: u64,
     later_replies: Vec<(ReplyId, String)>,
     printed: Vec<String>,
@@ -243,6 +248,31 @@ impl MemoryHost {
     pub fn with_workshop_items(self, items: &[u64]) -> Self {
         self.state().workshop_items = items.to_vec();
         self
+    }
+
+    /// Sets the state of the recorder and the recordings the host knows, the oldest first.
+    #[must_use]
+    pub fn with_demos(self, status: DemoStatus, recordings: &[RecordedDemo]) -> Self {
+        {
+            let mut state = self.state();
+            state.demo_status = Some(status);
+            state.demos = recordings.to_vec();
+        }
+        self
+    }
+
+    /// Lets reading the recordings and asking to keep one fail, like a recorder whose files cannot
+    /// be read.
+    #[must_use]
+    pub fn with_demos_down(self) -> Self {
+        self.state().demos_down = true;
+        self
+    }
+
+    /// The requests to keep a recording that the plugins made, with the SteamID and the reason.
+    #[must_use]
+    pub fn demo_requests(&self) -> Vec<(Option<u64>, String)> {
+        self.state().demo_requests.clone()
     }
 
     /// What the plugins said with `reply_to` in a kept channel, in order.
@@ -901,6 +931,39 @@ impl Host for MemoryHost {
     fn execute(&self, command: &str) -> Result<(), HostError> {
         self.state().executed.push(command.to_owned());
         Ok(())
+    }
+
+    fn demo_status(&self) -> DemoStatus {
+        self.state()
+            .demo_status
+            .clone()
+            .unwrap_or_else(DemoStatus::unavailable)
+    }
+
+    fn recordings(&self) -> Result<Vec<RecordedDemo>, HostError> {
+        let state = self.state();
+        if state.demos_down {
+            return Err(HostError::EngineUnavailable);
+        }
+        Ok(state.demos.clone())
+    }
+
+    fn request_demo(
+        &self,
+        requested_by: Option<u64>,
+        reason: &str,
+    ) -> Result<Option<RecordedDemo>, HostError> {
+        let mut state = self.state();
+        if state.demos_down {
+            return Err(HostError::EngineUnavailable);
+        }
+        state.demo_requests.push((requested_by, reason.to_owned()));
+        let kept = state
+            .demo_status
+            .as_ref()
+            .and_then(|status| status.current.clone())
+            .or_else(|| state.demos.last().cloned());
+        Ok(kept)
     }
 
     fn workshop_items(&self) -> Result<Vec<u64>, HostError> {

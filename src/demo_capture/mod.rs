@@ -26,6 +26,11 @@ mod lifecycle;
 mod live;
 #[cfg_attr(
     test,
+    allow(dead_code, reason = "only the running game process asks the catalog")
+)]
+mod recorder;
+#[cfg_attr(
+    test,
     allow(dead_code, reason = "only the writer thread of a recording reviews it")
 )]
 mod review;
@@ -41,6 +46,7 @@ pub(crate) use live::{
 };
 #[cfg(test)]
 pub(crate) use recorded_commands::server_command;
+pub(crate) use recorder::CatalogRecorder;
 
 /// Stands in for the recorder, so that tests see which commands the hooks hand to it.
 #[cfg(test)]

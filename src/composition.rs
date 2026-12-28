@@ -18,6 +18,7 @@ use crate::domain::console::Console;
 use crate::domain::console_capture::ConsoleCapture;
 use crate::domain::cvar::CvarStore;
 use crate::domain::database::Database;
+use crate::domain::demo_recorder::DemoRecorder;
 use crate::domain::derived_events::GameState;
 use crate::domain::entities::Entities;
 use crate::domain::entity_control::EntityControl;
@@ -459,6 +460,29 @@ pub(crate) fn replace_workshop_mounts(
     mounts: impl WorkshopMounts + 'static,
 ) -> Reset<dyn WorkshopMounts> {
     WORKSHOP_MOUNTS.replace(Arc::new(mounts))
+}
+
+static DEMO_RECORDER: LazyLock<Port<dyn DemoRecorder>> = LazyLock::new(|| {
+    #[cfg(feature = "demo-recording")]
+    let recorder: Arc<dyn DemoRecorder> = Arc::new(crate::demo_capture::CatalogRecorder);
+    #[cfg(not(feature = "demo-recording"))]
+    let recorder: Arc<dyn DemoRecorder> =
+        Arc::new(crate::domain::demo_recorder::UnavailableRecorder);
+    Port::new(recorder)
+});
+
+/// The recorder of the matches; the catalog of the server unless a test replaced it, and one that
+/// records nothing in a build without the feature `demo-recording`.
+pub(crate) fn demo_recorder() -> Arc<dyn DemoRecorder> {
+    DEMO_RECORDER.get()
+}
+
+/// Puts `recorder` in place of the recorder of the matches until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_demo_recorder(
+    recorder: impl DemoRecorder + 'static,
+) -> Reset<dyn DemoRecorder> {
+    DEMO_RECORDER.replace(Arc::new(recorder))
 }
 
 static CLIENT_COMMANDS: LazyLock<Port<dyn ClientCommands>> =

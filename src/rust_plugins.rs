@@ -25,6 +25,7 @@ use crate::domain::commands::{
     CommandSpec,
 };
 use crate::domain::database::{DatabaseError, KeyKind};
+use crate::domain::demo_recorder::{RecorderState, RecordingSummary};
 use crate::domain::event_hub::SubscriptionId;
 use crate::domain::game_events::{
     ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult,
@@ -131,6 +132,21 @@ fn start_plugin(plugin: Arc<dyn api::Plugin>) -> Option<SubscriptionId> {
         Priority::Normal,
         Arc::new(subscriber),
     ))
+}
+
+fn recorded_demo(recording: RecordingSummary) -> api::RecordedDemo {
+    recording.requests.into_iter().fold(
+        api::RecordedDemo::new(recording.name, recording.size)
+            .with_match_played(recording.match_played)
+            .with_players(recording.players),
+        |demo, request| {
+            demo.with_request(if request.automatic {
+                api::DemoRequest::automatic(request.reason)
+            } else {
+                api::DemoRequest::manual(request.reason)
+            })
+        },
+    )
 }
 
 fn unavailable(_error: EngineUnavailable) -> api::HostError {
@@ -734,6 +750,38 @@ impl api::Host for PluginHost {
 
     fn execute(&self, command: &str) -> Result<(), api::HostError> {
         composition::console().execute(command).map_err(unavailable)
+    }
+
+    fn demo_status(&self) -> api::DemoStatus {
+        let status = composition::demo_recorder().status();
+        api::DemoStatus::new(
+            match status.state {
+                RecorderState::Unavailable => api::DemoState::Unavailable,
+                RecorderState::Disabled => api::DemoState::Disabled,
+                RecorderState::Waiting => api::DemoState::Waiting,
+                RecorderState::Recording => api::DemoState::Recording,
+                RecorderState::DiskFull => api::DemoState::DiskFull,
+            },
+            status.current.map(recorded_demo),
+        )
+    }
+
+    fn recordings(&self) -> Result<Vec<api::RecordedDemo>, api::HostError> {
+        let recordings = composition::demo_recorder()
+            .recordings()
+            .map_err(|_| api::HostError::EngineUnavailable)?;
+        Ok(recordings.into_iter().map(recorded_demo).collect())
+    }
+
+    fn request_demo(
+        &self,
+        requested_by: Option<u64>,
+        reason: &str,
+    ) -> Result<Option<api::RecordedDemo>, api::HostError> {
+        composition::demo_recorder()
+            .request(requested_by, reason)
+            .map(|recording| recording.map(recorded_demo))
+            .map_err(|_| api::HostError::EngineUnavailable)
     }
 
     fn workshop_items(&self) -> Result<Vec<u64>, api::HostError> {
@@ -1542,6 +1590,10 @@ mod rust_plugins_tests {
     use crate::domain::cvar::memory::MemoryCvars;
     use crate::domain::database::Database;
     use crate::domain::database::memory::MemoryDatabase;
+    use crate::domain::demo_recorder::memory::MemoryDemoRecorder;
+    use crate::domain::demo_recorder::{
+        RecorderState, RecordingSummary, RequestSummary, UnavailableRecorder,
+    };
     use crate::domain::game_events::{ChatScope, GameEvents, Team};
     use crate::domain::game_info::{GameInfo, GameState, RoundState};
     use crate::domain::kept_replies::LaterReply;
@@ -1966,6 +2018,64 @@ mod rust_plugins_tests {
         assert_eq!(
             PluginHost.cvar("sv_hostname"),
             Ok(Some("crimson".to_owned()))
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_reads_the_recorder_of_the_matches_and_asks_to_keep_a_recording() {
+        let recording = |name: &str| RecordingSummary {
+            name: name.to_owned(),
+            size: 2048,
+            match_played: true,
+            players: 6,
+            requests: vec![RequestSummary {
+                reason: "afk".to_owned(),
+                automatic: true,
+            }],
+        };
+        let recorder = MemoryDemoRecorder::new(
+            RecorderState::Recording,
+            &[recording("old"), recording("new")],
+        )
+        .running(1);
+        let _recorder = composition::replace_demo_recorder(recorder.clone());
+
+        let status = PluginHost.demo_status();
+        assert_eq!(status.state, api::DemoState::Recording);
+        let current = status.current.expect("a running recording");
+        assert_eq!(current.name, "new");
+        assert_eq!(current.players, 6);
+        assert_eq!(current.requests, [api::DemoRequest::automatic("afk")]);
+        assert_eq!(
+            PluginHost
+                .recordings()
+                .map(|demos| demos.into_iter().map(|demo| demo.name).collect::<Vec<_>>()),
+            Ok(vec!["old".to_owned(), "new".to_owned()])
+        );
+        let kept = PluginHost.request_demo(Some(7), "nice").expect("kept");
+        assert_eq!(kept.map(|kept| kept.name), Some("new".to_owned()));
+        assert_eq!(recorder.requests(), [(Some(7), "nice".to_owned())]);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_sees_no_recorder_on_a_server_that_cannot_record_and_an_error_when_it_breaks() {
+        let _recorder = composition::replace_demo_recorder(UnavailableRecorder);
+        assert_eq!(PluginHost.demo_status(), api::DemoStatus::unavailable());
+        assert_eq!(PluginHost.recordings(), Ok(Vec::new()));
+        assert_eq!(PluginHost.request_demo(None, ""), Ok(None));
+
+        let _broken = composition::replace_demo_recorder(
+            MemoryDemoRecorder::new(RecorderState::Waiting, &[]).broken(),
+        );
+        assert_eq!(
+            PluginHost.recordings(),
+            Err(api::HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            PluginHost.request_demo(None, ""),
+            Err(api::HostError::EngineUnavailable)
         );
     }
 

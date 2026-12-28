@@ -20,6 +20,7 @@ use super::{
     team_code,
 };
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
+use crate::demos::{encode_demo, encode_demos, encode_status};
 use crate::events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
     CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
@@ -56,6 +57,9 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         set_cvar,
         execute,
         execute_with_output,
+        demo_status,
+        recordings,
+        request_demo,
         print,
         broadcast,
         say,
@@ -677,6 +681,46 @@ extern "C" fn execute_with_output(context: *const c_void, command: Text, out: Te
                 out.push(&output);
                 0
             }
+            Err(_) => UNAVAILABLE,
+        }
+    })
+}
+
+extern "C" fn demo_status(context: *const c_void, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        out.push(&encode_status(&slot.host.demo_status()));
+        0
+    })
+}
+
+extern "C" fn recordings(context: *const c_void, out: TextSink) -> i32 {
+    guarded(context, |slot| match slot.host.recordings() {
+        Ok(demos) => {
+            out.push(&encode_demos(&demos));
+            0
+        }
+        Err(_) => UNAVAILABLE,
+    })
+}
+
+extern "C" fn request_demo(
+    context: *const c_void,
+    requested_by: u64,
+    reason: Text,
+    out: TextSink,
+) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the reason is valid for this call.
+        let reason = unsafe { reason.as_str() };
+        match slot
+            .host
+            .request_demo((requested_by != 0).then_some(requested_by), reason)
+        {
+            Ok(Some(demo)) => {
+                out.push(&encode_demo(&demo));
+                0
+            }
+            Ok(None) => NONE,
             Err(_) => UNAVAILABLE,
         }
     })
@@ -1785,6 +1829,7 @@ mod bridge_tests {
         ReplyId,
     };
     use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
+    use crate::demos::{DemoRequest, DemoState, DemoStatus, RecordedDemo};
     use crate::host::{Host, HostError};
     use crate::plugin::{
         ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
@@ -3029,6 +3074,44 @@ mod bridge_tests {
         let remote = RemoteHost::new(host_table(host, log));
 
         assert_eq!(remote.game(), Some(game));
+    }
+
+    #[test]
+    fn the_recorder_of_the_matches_crosses_the_table() {
+        let current = RecordedDemo::new("20260101_100000_aerowalk", 2_097_152)
+            .with_match_played(true)
+            .with_players(6)
+            .with_request(DemoRequest::automatic("afk"));
+        let older = RecordedDemo::new("20251231_220000_hellsgate", 1024);
+        let host = Arc::new(MemoryHost::default().with_demos(
+            DemoStatus::new(DemoState::Recording, Some(current.clone())),
+            &[older.clone(), current.clone()],
+        ));
+        let remote = RemoteHost::new(host_table(host.clone(), log));
+
+        assert_eq!(
+            remote.demo_status(),
+            DemoStatus::new(DemoState::Recording, Some(current.clone()))
+        );
+        assert_eq!(remote.recordings(), Ok(vec![older, current.clone()]));
+        assert_eq!(
+            remote.request_demo(Some(42), "nice"),
+            Ok(Some(current.clone()))
+        );
+        assert_eq!(remote.request_demo(None, ""), Ok(Some(current)));
+        assert_eq!(
+            host.demo_requests(),
+            [(Some(42), "nice".to_owned()), (None, String::new())]
+        );
+    }
+
+    #[test]
+    fn a_host_without_a_recorder_has_nothing_to_keep_across_the_table() {
+        let remote = RemoteHost::new(host_table(Arc::new(MemoryHost::default()), log));
+
+        assert_eq!(remote.demo_status(), DemoStatus::unavailable());
+        assert_eq!(remote.recordings(), Ok(Vec::new()));
+        assert_eq!(remote.request_demo(Some(1), "x"), Ok(None));
     }
 
     #[test]

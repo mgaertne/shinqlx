@@ -452,6 +452,13 @@ pub struct HostTable {
     pub execute: extern "C" fn(*const c_void, Text) -> i32,
     /// Runs a command in the console of the server and gives what the console printed meanwhile.
     pub execute_with_output: extern "C" fn(*const c_void, Text, TextSink) -> i32,
+    /// Gives the status of the recorder of the matches as text.
+    pub demo_status: extern "C" fn(*const c_void, TextSink) -> i32,
+    /// Gives the recordings as text, a line for each, the oldest first.
+    pub recordings: extern "C" fn(*const c_void, TextSink) -> i32,
+    /// Asks to keep a recording and gives it as text: `0` if there is one, [`NONE`] if there is no
+    /// recording to keep. The first argument is the SteamID of the requester, `0` for none.
+    pub request_demo: extern "C" fn(*const c_void, u64, Text, TextSink) -> i32,
     /// Prints a text on the console of the server.
     pub print: extern "C" fn(*const c_void, Text) -> i32,
     /// Sends a server command to every client.

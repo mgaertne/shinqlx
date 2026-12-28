@@ -330,6 +330,9 @@ The host
 Every event and every command gets a ``Host`` that reads and acts on the server:
 
 * ``cvar``, ``set_cvar``
+* ``demo_status``, ``recordings`` and ``request_demo``, the recorder of the matches: what it is doing and the running
+  recording, all recordings with their requests, and a request to keep the running recording (or the last one). A
+  server built without the Cargo feature ``demo-recording`` answers that it cannot record, with no recordings.
 * ``workshop_items`` and ``set_workshop_items``, the workshop items that the running game tells its players to have, as
   the ids of the items.
 * ``execute`` (a console command), ``execute_with_output`` (the same, and it gives back what the console printed

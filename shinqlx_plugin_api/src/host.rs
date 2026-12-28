@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec, ReplyId};
 use crate::database::Database;
+use crate::demos::{DemoStatus, RecordedDemo};
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
 
 /// Why the server could not do what a plugin asked for.
@@ -71,6 +72,34 @@ pub trait Host: Database + Send + Sync {
     /// [`HostError::EngineUnavailable`] if the engine is not there.
     fn execute_with_output(&self, _command: &str) -> Result<String, HostError> {
         Err(HostError::EngineUnavailable)
+    }
+
+    /// What the recorder of the matches is doing, `Unavailable` for a host that cannot record.
+    fn demo_status(&self) -> DemoStatus {
+        DemoStatus::unavailable()
+    }
+
+    /// All recordings, the oldest first, the running one included.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the recordings cannot be read.
+    fn recordings(&self) -> Result<Vec<RecordedDemo>, HostError> {
+        Ok(Vec::new())
+    }
+
+    /// Asks to keep the running recording, or the last one if none runs. `None` if there is no
+    /// recording to keep.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the request cannot be written.
+    fn request_demo(
+        &self,
+        _requested_by: Option<u64>,
+        _reason: &str,
+    ) -> Result<Option<RecordedDemo>, HostError> {
+        Ok(None)
     }
 
     /// Prints the text on the console of the server.

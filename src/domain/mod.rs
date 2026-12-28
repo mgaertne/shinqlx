@@ -18,6 +18,7 @@ pub(crate) mod console;
 pub(crate) mod console_capture;
 pub(crate) mod cvar;
 pub(crate) mod database;
+pub(crate) mod demo_recorder;
 pub(crate) mod derived_events;
 pub(crate) mod entities;
 pub(crate) mod entity_control;
