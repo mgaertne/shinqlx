@@ -13,7 +13,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
 };
-use crate::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
+use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
 use crate::host::{Host, HostError};
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
 
@@ -405,6 +405,23 @@ impl Keyspace for MemoryHost {
         let list = state.lists.remove(key).is_some();
         let sorted = state.sorted.remove(key).is_some();
         Ok(text || set || hash || list || sorted)
+    }
+
+    fn key_type(&self, key: &str) -> Result<KeyType, HostError> {
+        let state = self.database()?;
+        Ok(if state.texts.contains_key(key) {
+            KeyType::Text
+        } else if state.sets.contains_key(key) {
+            KeyType::Set
+        } else if state.hashes.contains_key(key) {
+            KeyType::Hash
+        } else if state.lists.contains_key(key) {
+            KeyType::List
+        } else if state.sorted.contains_key(key) {
+            KeyType::SortedSet
+        } else {
+            KeyType::Missing
+        })
     }
 
     fn keys(&self, pattern: &str) -> Result<Vec<String>, HostError> {

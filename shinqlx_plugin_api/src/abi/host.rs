@@ -76,6 +76,7 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         db_srem,
         db_smembers,
         db_keys,
+        db_type,
         db_hget,
         db_hset,
         db_hdel,
@@ -216,6 +217,19 @@ extern "C" fn db_keys(context: *const c_void, pattern: Text, out: TextSink) -> i
         match slot.host.keys(unsafe { pattern.as_str() }) {
             Ok(keys) => {
                 keys.iter().for_each(|key| out.push(key));
+                0
+            }
+            Err(error) => about_database(error),
+        }
+    })
+}
+
+extern "C" fn db_type(context: *const c_void, key: Text, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the key is valid for this call.
+        match slot.host.key_type(unsafe { key.as_str() }) {
+            Ok(kind) => {
+                out.push(kind.name());
                 0
             }
             Err(error) => about_database(error),
@@ -1690,7 +1704,7 @@ mod bridge_tests {
     use crate::command::{
         Channel, CommandContext, CommandError, CommandId, CommandOutcome, CommandSpec, Priority,
     };
-    use crate::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
+    use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
     use crate::host::{Host, HostError};
     use crate::plugin::{
         ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
@@ -2184,6 +2198,10 @@ mod bridge_tests {
     struct Down;
 
     impl Keyspace for Down {
+        fn key_type(&self, _key: &str) -> Result<KeyType, HostError> {
+            Err(HostError::Database)
+        }
+
         fn exists(&self, _key: &str) -> Result<bool, HostError> {
             Err(HostError::Database)
         }
@@ -2891,6 +2909,37 @@ mod bridge_tests {
         let remote = RemoteHost::new(host_table(host, log));
 
         assert_eq!(remote.game(), Some(game));
+    }
+
+    #[test]
+    fn the_type_of_a_key_crosses_the_table() {
+        let host = Arc::new(
+            MemoryHost::default()
+                .with_text("text", "a")
+                .with_member("set", "a")
+                .with_field("hash", "a", "b")
+                .with_item("list", "a")
+                .with_scored("sorted", "a", 1.0),
+        );
+        let remote = RemoteHost::new(host_table(host, log));
+
+        for (key, kind) in [
+            ("text", KeyType::Text),
+            ("set", KeyType::Set),
+            ("hash", KeyType::Hash),
+            ("list", KeyType::List),
+            ("sorted", KeyType::SortedSet),
+            ("none", KeyType::Missing),
+        ] {
+            assert_eq!(remote.key_type(key), Ok(kind), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_database_that_is_down_does_not_tell_the_type_across_the_table() {
+        let remote = RemoteHost::new(host_table(Arc::new(Down), log));
+
+        assert_eq!(remote.key_type("key"), Err(HostError::Database));
     }
 
     #[test]

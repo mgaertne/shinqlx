@@ -21,7 +21,7 @@ use super::{
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec,
 };
-use crate::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
+use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
 use crate::events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
     CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
@@ -107,6 +107,18 @@ impl Keyspace for RemoteHost {
             TextSink::collecting_in(&mut keys),
         ) {
             0 => Ok(keys),
+            code => Err(about_database(code)),
+        }
+    }
+
+    fn key_type(&self, key: &str) -> Result<KeyType, HostError> {
+        let mut name = String::new();
+        match (self.table.db_type)(
+            self.table.context,
+            Text::new(key),
+            TextSink::appending_to(&mut name),
+        ) {
+            0 => Ok(KeyType::from_name(&name)),
             code => Err(about_database(code)),
         }
     }

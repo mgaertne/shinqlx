@@ -19,7 +19,7 @@ use redis::{
 
 use crate::composition;
 use crate::domain::cvar::CvarStore;
-use crate::domain::database::{Database, DatabaseError};
+use crate::domain::database::{Database, DatabaseError, KeyKind};
 
 const TIMEOUT: Duration = Duration::from_secs(1);
 const DEFAULT_PORT: &str = "6379";
@@ -220,6 +220,13 @@ impl Database for RedisDatabase {
 
     fn hash_increment(&self, key: &str, field: &str, delta: i64) -> Result<i64, DatabaseError> {
         self.run(|connection| connection.hincr(key, field, delta))
+    }
+
+    fn key_kind(&self, key: &str) -> Result<KeyKind, DatabaseError> {
+        self.run(|connection| {
+            let name: String = redis::cmd("TYPE").arg(key).query(connection)?;
+            Ok(KeyKind::from_name(&name))
+        })
     }
 
     fn keys(&self, pattern: &str) -> Result<Vec<String>, DatabaseError> {

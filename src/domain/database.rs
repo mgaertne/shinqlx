@@ -10,6 +10,33 @@ pub(crate) enum DatabaseError {
     Failed,
 }
 
+/// The type of the value at a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyKind {
+    Missing,
+    Text,
+    List,
+    Set,
+    SortedSet,
+    Hash,
+    Other,
+}
+
+impl KeyKind {
+    /// The kind for the name that Redis gives the type of a key.
+    pub(crate) fn from_name(name: &str) -> Self {
+        match name {
+            "none" => Self::Missing,
+            "string" => Self::Text,
+            "list" => Self::List,
+            "set" => Self::Set,
+            "zset" => Self::SortedSet,
+            "hash" => Self::Hash,
+            _ => Self::Other,
+        }
+    }
+}
+
 /// The values of the database that the plugins in Rust read and write: texts and sets of texts.
 ///
 /// The keys are the ones the Python plugins use, so both sides see the same data.
@@ -54,6 +81,9 @@ pub(crate) trait Database: Send + Sync {
 
     /// The keys that match the glob pattern, in no particular order.
     fn keys(&self, pattern: &str) -> Result<Vec<String>, DatabaseError>;
+
+    /// The type of the value at the key.
+    fn key_kind(&self, key: &str) -> Result<KeyKind, DatabaseError>;
 
     /// The text of the field in the hash at the key, `None` if there is none.
     fn hash_get(&self, key: &str, field: &str) -> Result<Option<String>, DatabaseError>;
@@ -152,7 +182,7 @@ pub(crate) mod memory {
 
     use parking_lot::Mutex;
 
-    use super::{Database, DatabaseError};
+    use super::{Database, DatabaseError, KeyKind};
 
     #[derive(Debug, Default)]
     struct State {
@@ -345,6 +375,23 @@ pub(crate) mod memory {
             let number = current.checked_add(delta).ok_or(DatabaseError::Failed)?;
             fields.insert(field.to_owned(), number.to_string());
             Ok(number)
+        }
+
+        fn key_kind(&self, key: &str) -> Result<KeyKind, DatabaseError> {
+            let state = self.up()?;
+            Ok(if state.texts.contains_key(key) {
+                KeyKind::Text
+            } else if state.sets.contains_key(key) {
+                KeyKind::Set
+            } else if state.hashes.contains_key(key) {
+                KeyKind::Hash
+            } else if state.lists.contains_key(key) {
+                KeyKind::List
+            } else if state.sorted.contains_key(key) {
+                KeyKind::SortedSet
+            } else {
+                KeyKind::Missing
+            })
         }
 
         fn keys(&self, pattern: &str) -> Result<Vec<String>, DatabaseError> {

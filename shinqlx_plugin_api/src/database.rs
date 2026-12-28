@@ -11,6 +11,56 @@
 
 use crate::HostError;
 
+/// The type of the value at a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum KeyType {
+    /// There is no such key.
+    Missing,
+    /// A text.
+    Text,
+    /// A list.
+    List,
+    /// A set.
+    Set,
+    /// A sorted set.
+    SortedSet,
+    /// A hash.
+    Hash,
+    /// A type that plugins do not use.
+    Other,
+}
+
+impl KeyType {
+    /// The type for the name that Redis gives it: `none`, `string`, `list`, `set`, `zset` or `hash`.
+    #[must_use]
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "none" => Self::Missing,
+            "string" => Self::Text,
+            "list" => Self::List,
+            "set" => Self::Set,
+            "zset" => Self::SortedSet,
+            "hash" => Self::Hash,
+            _ => Self::Other,
+        }
+    }
+
+    /// The name that Redis gives the type.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Missing => "none",
+            Self::Text => "string",
+            Self::List => "list",
+            Self::Set => "set",
+            Self::SortedSet => "zset",
+            Self::Hash => "hash",
+            Self::Other => "other",
+        }
+    }
+}
+
 /// What a database can do with a key, whatever the type of the value is.
 pub trait Keyspace {
     /// Whether the key exists, with a value of any type.
@@ -40,6 +90,15 @@ pub trait Keyspace {
     ///
     /// As [`exists`](Keyspace::exists).
     fn keys(&self, _pattern: &str) -> Result<Vec<String>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// The type of the value at the key, [`KeyType::Missing`] if there is none.
+    ///
+    /// # Errors
+    ///
+    /// As [`exists`](Keyspace::exists).
+    fn key_type(&self, _key: &str) -> Result<KeyType, HostError> {
         Err(HostError::EngineUnavailable)
     }
 }
@@ -369,9 +428,30 @@ impl<T: Keyspace + Strings + Sets + Hashes + Lists + SortedSets + ?Sized> Databa
 #[cfg(test)]
 mod database_tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
-    use super::{Database, Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
+    use super::{Database, Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
     use crate::HostError;
+
+    #[rstest]
+    #[case("none", KeyType::Missing)]
+    #[case("string", KeyType::Text)]
+    #[case("list", KeyType::List)]
+    #[case("set", KeyType::Set)]
+    #[case("zset", KeyType::SortedSet)]
+    #[case("hash", KeyType::Hash)]
+    #[case("stream", KeyType::Other)]
+    fn a_type_is_found_by_the_name_of_redis(#[case] name: &str, #[case] expected: KeyType) {
+        assert_eq!(KeyType::from_name(name), expected);
+        if expected != KeyType::Other {
+            assert_eq!(expected.name(), name);
+        }
+    }
+
+    #[test]
+    fn a_database_that_does_nothing_does_not_know_the_type() {
+        assert_eq!(Nothing.key_type("key"), Err(HostError::EngineUnavailable));
+    }
 
     struct Nothing;
 

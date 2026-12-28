@@ -494,6 +494,9 @@ pub struct HostTable {
     /// Reads the keys of the database that match a glob pattern, one text each, into the sink: `0` or
     /// [`DATABASE`].
     pub db_keys: extern "C" fn(*const c_void, Text, TextSink) -> i32,
+    /// Reads the type of the value at a key as the name Redis gives it (`none`, `string`, `list`,
+    /// `set`, `zset`, `hash`): `0` and the name in the sink.
+    pub db_type: extern "C" fn(*const c_void, Text, TextSink) -> i32,
     /// Reads the text of a field of a hash of the database into the sink: `0`, or [`NONE`] if there
     /// is none and [`DATABASE`] if the database does not answer.
     pub db_hget: extern "C" fn(*const c_void, Text, Text, TextSink) -> i32,

@@ -15,7 +15,7 @@ use std::sync::Once;
 use log::{error, info};
 use parking_lot::Mutex;
 use shinqlx_plugin_api as api;
-use shinqlx_plugin_api::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
+use shinqlx_plugin_api::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
 
 use crate::composition;
 #[cfg(feature = "demo-recording")]
@@ -24,7 +24,7 @@ use crate::domain::commands::{
     ChannelKind, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
     CommandSpec,
 };
-use crate::domain::database::DatabaseError;
+use crate::domain::database::{DatabaseError, KeyKind};
 use crate::domain::event_hub::SubscriptionId;
 use crate::domain::game_events::{
     ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult,
@@ -487,6 +487,21 @@ impl Keyspace for PluginHost {
     fn keys(&self, pattern: &str) -> Result<Vec<String>, api::HostError> {
         composition::database()
             .keys(pattern)
+            .map_err(database_failed)
+    }
+
+    fn key_type(&self, key: &str) -> Result<KeyType, api::HostError> {
+        composition::database()
+            .key_kind(key)
+            .map(|kind| match kind {
+                KeyKind::Missing => KeyType::Missing,
+                KeyKind::Text => KeyType::Text,
+                KeyKind::List => KeyType::List,
+                KeyKind::Set => KeyType::Set,
+                KeyKind::SortedSet => KeyType::SortedSet,
+                KeyKind::Hash => KeyType::Hash,
+                KeyKind::Other => KeyType::Other,
+            })
             .map_err(database_failed)
     }
 }
@@ -1462,7 +1477,9 @@ mod rust_plugins_tests {
     use serial_test::serial;
     use shinqlx_plugin_api as api;
     use shinqlx_plugin_api::Host;
-    use shinqlx_plugin_api::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
+    use shinqlx_plugin_api::database::{
+        Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings,
+    };
 
     use super::{
         HANDLERS, PluginHost, PluginSubscriber, Queue, api_cause, api_channel,
@@ -2283,6 +2300,29 @@ mod rust_plugins_tests {
         assert_eq!(PluginHost.del("minqlx:motd:home"), Ok(false));
 
         assert_eq!(database.get("minqlx:motd:away"), Ok(Some("bye".to_owned())));
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_sees_the_type_of_the_value_at_a_key() {
+        let database = MemoryDatabase::default()
+            .with_text("text", "a")
+            .with_member("set", "a")
+            .with_field("hash", "a", "b")
+            .with_item("list", "a")
+            .with_scored("sorted", "a", 1.0);
+        let _database = composition::replace_database(database);
+
+        for (key, kind) in [
+            ("text", KeyType::Text),
+            ("set", KeyType::Set),
+            ("hash", KeyType::Hash),
+            ("list", KeyType::List),
+            ("sorted", KeyType::SortedSet),
+            ("none", KeyType::Missing),
+        ] {
+            assert_eq!(PluginHost.key_type(key), Ok(kind), "{key}");
+        }
     }
 
     #[test]
