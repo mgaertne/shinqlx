@@ -43,6 +43,7 @@ pub mod database;
 mod demos;
 mod events;
 mod host;
+mod maps;
 pub mod permissions;
 mod plugin;
 mod targets;
@@ -66,6 +67,7 @@ pub use events::{
     VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 pub use host::{Host, HostError};
+pub use maps::MapEntry;
 pub use plugin::{
     ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
     DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,

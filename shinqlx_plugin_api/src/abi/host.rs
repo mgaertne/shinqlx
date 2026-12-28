@@ -30,6 +30,7 @@ use crate::events::{
     VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 use crate::host::{Host, HostError};
+use crate::maps::{encode_maps, encode_names};
 use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
@@ -59,6 +60,8 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         execute_with_output,
         demo_status,
         recordings,
+        votable_maps,
+        factory_ids,
         request_demo,
         print,
         broadcast,
@@ -700,6 +703,20 @@ extern "C" fn recordings(context: *const c_void, out: TextSink) -> i32 {
             0
         }
         Err(_) => UNAVAILABLE,
+    })
+}
+
+extern "C" fn votable_maps(context: *const c_void, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        out.push(&encode_maps(&slot.host.votable_maps()));
+        0
+    })
+}
+
+extern "C" fn factory_ids(context: *const c_void, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        out.push(&encode_names(&slot.host.factory_ids()));
+        0
     })
 }
 
@@ -3103,6 +3120,27 @@ mod bridge_tests {
             host.demo_requests(),
             [(Some(42), "nice".to_owned()), (None, String::new())]
         );
+    }
+
+    #[test]
+    fn the_maps_of_the_server_cross_the_table() {
+        let maps = vec![
+            crate::MapEntry::new("campgrounds", "The Camping Grounds"),
+            crate::MapEntry::new("duel", "Duel").with_arena_name("Duel North"),
+        ];
+        let host = Arc::new(MemoryHost::default().with_maps(&maps, &["ca", "duel"]));
+        let remote = RemoteHost::new(host_table(host, log));
+
+        assert_eq!(remote.votable_maps(), maps);
+        assert_eq!(remote.factory_ids(), ["ca", "duel"]);
+    }
+
+    #[test]
+    fn a_host_without_maps_has_none_across_the_table() {
+        let remote = RemoteHost::new(host_table(Arc::new(MemoryHost::default()), log));
+
+        assert_eq!(remote.votable_maps(), Vec::new());
+        assert_eq!(remote.factory_ids(), Vec::<String>::new());
     }
 
     #[test]

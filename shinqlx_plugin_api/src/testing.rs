@@ -17,6 +17,7 @@ use crate::command::{
 use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
 use crate::demos::{DemoStatus, RecordedDemo};
 use crate::host::{Host, HostError};
+use crate::maps::MapEntry;
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
 
 struct Registered {
@@ -41,6 +42,8 @@ struct State {
     demos: Vec<RecordedDemo>,
     demo_requests: Vec<(Option<u64>, String)>,
     demos_down: bool,
+    maps: Vec<MapEntry>,
+    factories: Vec<String>,
     next_reply: u64,
     later_replies: Vec<(ReplyId, String)>,
     printed: Vec<String>,
@@ -257,6 +260,17 @@ impl MemoryHost {
             let mut state = self.state();
             state.demo_status = Some(status);
             state.demos = recordings.to_vec();
+        }
+        self
+    }
+
+    /// Sets the maps a vote can name and the ids of the factories the host knows.
+    #[must_use]
+    pub fn with_maps(self, maps: &[MapEntry], factories: &[&str]) -> Self {
+        {
+            let mut state = self.state();
+            state.maps = maps.to_vec();
+            state.factories = factories.iter().map(|id| (*id).to_owned()).collect();
         }
         self
     }
@@ -938,6 +952,14 @@ impl Host for MemoryHost {
             .demo_status
             .clone()
             .unwrap_or_else(DemoStatus::unavailable)
+    }
+
+    fn votable_maps(&self) -> Vec<MapEntry> {
+        self.state().maps.clone()
+    }
+
+    fn factory_ids(&self) -> Vec<String> {
+        self.state().factories.clone()
     }
 
     fn recordings(&self) -> Result<Vec<RecordedDemo>, HostError> {

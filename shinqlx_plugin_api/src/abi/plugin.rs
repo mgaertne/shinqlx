@@ -32,6 +32,7 @@ use crate::events::{
     VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 use crate::host::{Host, HostError};
+use crate::maps::{MapEntry, decode_maps, decode_names};
 use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
@@ -566,6 +567,18 @@ impl Host for RemoteHost {
             0 => Ok(decode_demos(&text)),
             _ => Err(HostError::EngineUnavailable),
         }
+    }
+
+    fn votable_maps(&self) -> Vec<MapEntry> {
+        let mut text = String::new();
+        (self.table.votable_maps)(self.table.context, TextSink::appending_to(&mut text));
+        decode_maps(&text)
+    }
+
+    fn factory_ids(&self) -> Vec<String> {
+        let mut text = String::new();
+        (self.table.factory_ids)(self.table.context, TextSink::appending_to(&mut text));
+        decode_names(&text)
     }
 
     fn request_demo(

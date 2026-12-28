@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec, ReplyId};
 use crate::database::Database;
 use crate::demos::{DemoStatus, RecordedDemo};
+use crate::maps::MapEntry;
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
 
 /// Why the server could not do what a plugin asked for.
@@ -100,6 +101,17 @@ pub trait Host: Database + Send + Sync {
         _reason: &str,
     ) -> Result<Option<RecordedDemo>, HostError> {
         Ok(None)
+    }
+
+    /// The maps a vote can name: the installed ones and those of workshop items that are not
+    /// mounted yet, sorted by the lowercase name. Empty while the server has not scanned its maps.
+    fn votable_maps(&self) -> Vec<MapEntry> {
+        Vec::new()
+    }
+
+    /// The ids of the factories of the server, for example `ca`.
+    fn factory_ids(&self) -> Vec<String> {
+        Vec::new()
     }
 
     /// Prints the text on the console of the server.

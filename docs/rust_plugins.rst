@@ -330,6 +330,9 @@ The host
 Every event and every command gets a ``Host`` that reads and acts on the server:
 
 * ``cvar``, ``set_cvar``
+* ``votable_maps`` and ``factory_ids``, the maps a vote can name (installed ones and those of workshop items that are not
+  mounted yet, with the long names of the map and of its arenas) and the ids of the factories; both are empty while the
+  server has not scanned its maps.
 * ``demo_status``, ``recordings`` and ``request_demo``, the recorder of the matches: what it is doing and the running
   recording, all recordings with their requests, and a request to keep the running recording (or the last one). A
   server built without the Cargo feature ``demo-recording`` answers that it cannot record, with no recordings.

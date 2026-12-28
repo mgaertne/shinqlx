@@ -40,6 +40,8 @@ use crate::domain::priority::Priority;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 use crate::domain::{EngineUnavailable, messages, votes};
 use crate::engine::types::CS_STEAM_WORKSHOP_IDS;
+use crate::maps::model::MapInfo;
+use crate::maps::store;
 
 mod library;
 
@@ -132,6 +134,16 @@ fn start_plugin(plugin: Arc<dyn api::Plugin>) -> Option<SubscriptionId> {
         Priority::Normal,
         Arc::new(subscriber),
     ))
+}
+
+fn map_entry(map: &MapInfo) -> api::MapEntry {
+    map.arenas
+        .iter()
+        .filter_map(|arena| arena.longname.as_deref())
+        .fold(
+            api::MapEntry::new(map.name.as_str(), map.longname.as_str()),
+            api::MapEntry::with_arena_name,
+        )
 }
 
 fn recorded_demo(recording: RecordingSummary) -> api::RecordedDemo {
@@ -750,6 +762,22 @@ impl api::Host for PluginHost {
 
     fn execute(&self, command: &str) -> Result<(), api::HostError> {
         composition::console().execute(command).map_err(unavailable)
+    }
+
+    fn votable_maps(&self) -> Vec<api::MapEntry> {
+        store::current().map_or_else(Vec::new, |snapshot| {
+            snapshot.catalog_maps().values().map(map_entry).collect()
+        })
+    }
+
+    fn factory_ids(&self) -> Vec<String> {
+        store::current().map_or_else(Vec::new, |snapshot| {
+            snapshot
+                .factories
+                .iter()
+                .map(|info| info.factory.id.clone())
+                .collect()
+        })
     }
 
     fn demo_status(&self) -> api::DemoStatus {
@@ -2019,6 +2047,60 @@ mod rust_plugins_tests {
             PluginHost.cvar("sv_hostname"),
             Ok(Some("crimson".to_owned()))
         );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_reads_the_maps_a_vote_can_name_and_the_factories() {
+        use crate::maps::factory::Factory;
+        use crate::maps::model::{FactoryInfo, MapInfo, WorldSpawn};
+        use crate::maps::scan::Snapshot;
+        use crate::maps::store;
+
+        let map = |name: &str, message: &str| {
+            let worldspawn = WorldSpawn {
+                message: Some(message.to_owned()),
+                ..WorldSpawn::default()
+            };
+            MapInfo::assemble(name, Some(worldspawn), Vec::new(), Vec::new())
+        };
+        let mut snapshot = Snapshot::default();
+        for info in [
+            map("campgrounds", "The Camping Grounds"),
+            map("aerowalk", "Aerowalk"),
+        ] {
+            snapshot.maps.insert(info.key(), info);
+        }
+        let cold = map("coldmap", "Cold Storage");
+        snapshot.catalog.insert(cold.key(), cold);
+        snapshot.factories = vec![FactoryInfo {
+            factory: Factory {
+                id: "ca".to_owned(),
+                title: None,
+                author: None,
+                description: None,
+                basegt: None,
+                cvars: Default::default(),
+            },
+            source: None,
+        }];
+        store::publish(snapshot);
+
+        let maps = PluginHost.votable_maps();
+        let factories = PluginHost.factory_ids();
+        store::publish(Snapshot::default());
+        let _ = store::take_publication();
+
+        assert_eq!(
+            maps,
+            [
+                api::MapEntry::new("aerowalk", "Aerowalk"),
+                api::MapEntry::new("campgrounds", "The Camping Grounds"),
+                api::MapEntry::new("coldmap", "Cold Storage"),
+            ]
+        );
+        assert_eq!(factories, ["ca"]);
+        assert_eq!(PluginHost.votable_maps(), Vec::new());
     }
 
     #[test]
