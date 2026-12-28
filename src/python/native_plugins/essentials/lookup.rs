@@ -1,4 +1,4 @@
-use super::super::target::{Resolution, Target};
+use super::super::target::Resolution;
 use super::super::{target, tell};
 use crate::python::prelude::*;
 use crate::python::{AbstractChannel, Player};
@@ -25,9 +25,9 @@ pub(super) fn lookup_player<'py>(
     report_to: ReportTo,
 ) -> PyResult<Lookup<'py>> {
     match target::resolve_text(caller.py(), caller, text)? {
-        Resolution::Target(Target::Player(_, player)) => Ok(Lookup::Found(player)),
+        Resolution::Player(player) => Ok(Lookup::Found(player)),
         Resolution::Reported => target::stop_all().map(Lookup::Finished),
-        Resolution::Target(_) | Resolution::UnknownClientId => match report_to {
+        Resolution::UnknownClientId => match report_to {
             ReportTo::Caller => {
                 tell(caller, invalid)?;
                 target::stop_all().map(Lookup::Finished)

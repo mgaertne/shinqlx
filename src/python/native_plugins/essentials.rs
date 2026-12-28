@@ -1,14 +1,12 @@
-use alloc::collections::VecDeque;
-use core::sync::atomic::AtomicI64;
+use alloc::sync::Arc;
+use core::sync::atomic::{AtomicBool, AtomicI64};
 
-use parking_lot::Mutex;
-use pyo3::gc::PyVisit;
-use pyo3::{PyTraverseError, intern};
+use pyo3::intern;
 use rand::RngExt;
 
 use super::{
     create_cvar, create_cvar_limit, cvar_flag, register_client_command, register_command,
-    register_hook, target, tell, timed_entries,
+    register_hook, rust_entry, target, tell,
 };
 use crate::python;
 use crate::python::commands::CommandPriorities;
@@ -21,7 +19,6 @@ use crate::python::{
     unlock,
 };
 
-mod bookkeeping;
 mod lookup;
 mod mappool;
 mod reports;
@@ -36,10 +33,8 @@ type PlaySound =
     fn(&Bound<'_, pyo3::types::PyType>, &str, Option<Bound<'_, Player>>) -> PyResult<bool>;
 type StopSound = fn(&Bound<'_, pyo3::types::PyType>, Option<Bound<'_, Player>>) -> PyResult<()>;
 
-const DATETIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
-const TIME_FORMAT: &str = "%H:%M:%S";
-const RECENT_COMMANDS: usize = 11;
-const RECENT_DISCONNECTS: usize = 10;
+static STARTED: AtomicBool = AtomicBool::new(false);
+
 const VOTE_RESOLUTION_DELAY: f64 = 29.0;
 
 /// Everyday commands for the admins of a server, and the bookkeeping of players, ips and votes.
@@ -47,8 +42,6 @@ const VOTE_RESOLUTION_DELAY: f64 = 29.0;
 pub(super) struct Essentials {
     vote_count: AtomicI64,
     last_vote: AtomicI64,
-    recent_commands: Mutex<VecDeque<(Py<Player>, String)>>,
-    recent_disconnects: Mutex<VecDeque<(Py<Player>, f64)>>,
     mappool: Option<Mappool>,
 }
 
@@ -117,42 +110,6 @@ impl Essentials {
 
 #[pymethods]
 impl Essentials {
-    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        // The collector runs inside allocations, also while these locks are held, so it must not wait for them.
-        if let Some(recent) = self.recent_commands.try_lock() {
-            recent
-                .iter()
-                .try_for_each(|(player, _)| visit.call(player))?;
-        }
-        if let Some(recent) = self.recent_disconnects.try_lock() {
-            recent
-                .iter()
-                .try_for_each(|(player, _)| visit.call(player))?;
-        }
-        Ok(())
-    }
-
-    fn handle_player_connect(slf: &Bound<'_, Self>, player: &Bound<'_, Player>) -> PyResult<()> {
-        bookkeeping::update_player(&slf.as_super().get_db()?, player)
-    }
-
-    fn handle_player_disconnect(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        _reason: &Bound<'_, PyAny>,
-    ) -> PyResult<()> {
-        {
-            let mut recent = slf.get().recent_disconnects.lock();
-            recent.push_front((player.clone().unbind(), timed_entries::now()));
-            recent.truncate(RECENT_DISCONNECTS);
-        }
-
-        let key = format!("{}:last_seen", python::player_key(player.get_steam_id()));
-        slf.as_super()
-            .get_db()?
-            .set_item(key, timed_entries::local_time(timed_entries::now())?)
-    }
-
     fn handle_vote_called(
         slf: &Bound<'_, Self>,
         caller: &Bound<'_, Player>,
@@ -166,54 +123,6 @@ impl Essentials {
         votes::force(slf, require, vote_id)
     }
 
-    fn handle_command(
-        slf: &Bound<'_, Self>,
-        caller: &Bound<'_, Player>,
-        _command: &Bound<'_, PyAny>,
-        args: &str,
-    ) -> PyResult<()> {
-        let mut recent = slf.get().recent_commands.lock();
-        recent.push_front((caller.clone().unbind(), args.to_owned()));
-        recent.truncate(RECENT_COMMANDS);
-        Ok(())
-    }
-
-    fn cmd_id(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        reports::player_ids(slf.py(), player, &msg)
-    }
-
-    fn cmd_players(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        reports::player_table(slf.py(), player)
-    }
-
-    fn cmd_disconnects(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        reports::recent_disconnects(slf, player)
-    }
-
-    fn cmd_commands(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        reports::recent_commands(slf, player)
-    }
-
     fn cmd_db(
         slf: &Bound<'_, Self>,
         _player: &Bound<'_, Player>,
@@ -221,24 +130,6 @@ impl Essentials {
         channel: &Bound<'_, AbstractChannel>,
     ) -> PyResult<Option<i32>> {
         reports::database_value(slf, &msg, channel)
-    }
-
-    fn cmd_seen(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        reports::last_seen(slf, player, &msg, channel)
-    }
-
-    fn cmd_time(
-        _slf: &Bound<'_, Self>,
-        _player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        reports::current_time(&msg, channel)
     }
 
     fn cmd_help(
@@ -694,6 +585,9 @@ impl Essentials {
 }
 
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
+    rust_entry::start_plugin(&STARTED, || {
+        Arc::new(crate::native_plugins::essentials::Essentials::default())
+    });
     create_cvar(py, "qlx_votepass", "1")?;
     create_cvar_limit(py, "qlx_votepassThreshold", "0.33", "0", "1")?;
     create_cvar(py, "qlx_teamsizeMinimum", "1")?;
@@ -705,43 +599,19 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
         PyClassInitializer::from(Plugin::py_new(py)).add_subclass(Essentials {
             vote_count: AtomicI64::new(0),
             last_vote: AtomicI64::new(0),
-            recent_commands: Mutex::new(VecDeque::new()),
-            recent_disconnects: Mutex::new(VecDeque::new()),
             mappool: mappool::load_mappool()?,
         }),
     )?;
 
-    for (event, handler, priority) in [
-        (
-            EventName::PlayerConnect,
-            "handle_player_connect",
-            CommandPriorities::PRI_NORMAL,
-        ),
-        (
-            EventName::PlayerDisconnect,
-            "handle_player_disconnect",
-            CommandPriorities::PRI_NORMAL,
-        ),
-        (
-            EventName::VoteCalled,
-            "handle_vote_called",
-            CommandPriorities::PRI_NORMAL,
-        ),
-        (
-            EventName::Command,
-            "handle_command",
-            CommandPriorities::PRI_LOW,
-        ),
-    ] {
-        register_hook(plugin.as_super(), event, handler, priority)?;
-    }
+    register_hook(
+        plugin.as_super(),
+        EventName::VoteCalled,
+        "handle_vote_called",
+        CommandPriorities::PRI_NORMAL,
+    )?;
 
     for (names, handler, permission, usage) in [
-        (&["id"][..], "cmd_id", 1, "[part_of_name] ..."),
-        (&["players"], "cmd_players", 1, ""),
-        (&["disconnects", "dcs"], "cmd_disconnects", 1, ""),
-        (&["commands", "cmds"], "cmd_commands", 2, ""),
-        (&["shuffle"], "cmd_shuffle", 1, ""),
+        (&["shuffle"][..], "cmd_shuffle", 1, ""),
         (&["pause", "timeout"], "cmd_pause", 1, ""),
         (&["unpause", "timein"], "cmd_unpause", 1, ""),
         (&["slap"], "cmd_slap", 2, "<id> [damage]"),
@@ -777,8 +647,6 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
         (&["map", "changemap"], "cmd_map", 2, "<mapname> [factory]"),
         (&["teamsize", "ts"], "cmd_teamsize", 2, "<size>"),
         (&["db"], "cmd_db", 5, "<key> [value]"),
-        (&["seen"], "cmd_seen", 0, "<steam_id>|<name>"),
-        (&["time"], "cmd_time", 0, "[timezone_offset]"),
         (&["help", "about", "version"], "cmd_help", 0, ""),
         (&["rcon"], "cmd_rcon", 5, ""),
     ] {

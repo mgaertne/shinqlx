@@ -8,6 +8,7 @@ pub(crate) mod ban;
 pub(crate) mod chat_log;
 pub(crate) mod clan;
 mod cvars;
+pub(crate) mod essentials;
 pub(crate) mod motd;
 pub(crate) mod names;
 pub(crate) mod permission;

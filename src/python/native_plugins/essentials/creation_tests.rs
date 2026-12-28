@@ -7,8 +7,7 @@ use rstest::rstest;
 use super::{Essentials, create};
 use crate::python::commands::CommandInvoker;
 use crate::python::events::{
-    CommandDispatcher, EventDispatcherManager, EventDispatcherManagerMethods,
-    PlayerConnectDispatcher, PlayerDisconnectDispatcher, VoteCalledDispatcher,
+    EventDispatcherManager, EventDispatcherManagerMethods, VoteCalledDispatcher,
 };
 use crate::python::prelude::*;
 use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
@@ -63,16 +62,9 @@ where
         Python::attach(|py| {
             let dispatchers = Bound::new(py, EventDispatcherManager::default())
                 .expect("could not create the dispatcher manager");
-            for dispatcher in [
-                py.get_type::<PlayerConnectDispatcher>(),
-                py.get_type::<PlayerDisconnectDispatcher>(),
-                py.get_type::<VoteCalledDispatcher>(),
-                py.get_type::<CommandDispatcher>(),
-            ] {
-                dispatchers
-                    .add_dispatcher(&dispatcher)
-                    .expect("could not add the dispatcher");
-            }
+            dispatchers
+                .add_dispatcher(&py.get_type::<VoteCalledDispatcher>())
+                .expect("could not add the dispatcher");
             EVENT_DISPATCHERS.store(Some(dispatchers.unbind().into()));
             COMMANDS.store(Some(
                 Py::new(py, CommandInvoker::py_new())
@@ -103,8 +95,8 @@ fn creating_the_plugin_registers_the_hooks_and_the_commands(_pyshinqlx_setup: ()
             .and_then(|commands| commands.len())
             .expect("could not get the commands");
 
-        assert_eq!(hooks, 4);
-        assert_eq!(commands, 41);
+        assert_eq!(hooks, 1);
+        assert_eq!(commands, 35);
         assert!(plugin.get().mappool.is_none());
     });
 }
@@ -200,7 +192,7 @@ fn creating_the_plugin_without_any_search_path_starts_without_a_mappool(_pyshinq
                 .getattr(intern!(py, "commands"))
                 .and_then(|commands| commands.len())
                 .expect("could not get the commands");
-            assert_eq!(commands, 41);
+            assert_eq!(commands, 35);
         },
     );
 }

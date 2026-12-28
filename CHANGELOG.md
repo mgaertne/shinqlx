@@ -46,6 +46,12 @@ Changes since 0.9.3.
   event `userinfo` of the Rust plugins can rewrite the change now: `Plugin::userinfo` returns a `TextVerdict` instead of a
   `Verdict` (breaking for the plugin crate, which is still unpublished). See the page "Plugins in Rust" of the
   documentation.
+* **`essentials` is moving to Rust, step by step.** The bookkeeping of the players (IP addresses, names and the time
+  of the last visit in the database) and the commands `!id`, `!players`, `!disconnects`, `!commands`, `!seen` and
+  `!time` are written in Rust and built into the server; the other commands of `essentials` still run in Python for
+  now. The data stays in the database under the same keys. Bots are no longer written to the lists of names and IP
+  addresses, and a number below 64 that `!seen` gets is a client ID, as in the other commands, instead of an invalid
+  Steam ID.
 * **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
   distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
   found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,

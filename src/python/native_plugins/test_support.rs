@@ -1,7 +1,7 @@
 use alloc::ffi::CString;
 use core::ffi::CStr;
 
-use pyo3::types::{PyDict, PySet};
+use pyo3::types::PyDict;
 
 use crate::composition::ClientCommandsReset;
 use crate::domain::client_commands::ClientCall;
@@ -184,19 +184,6 @@ pub(super) fn fixture_module<'py>(py: Python<'py>, fixtures: &CStr) -> Bound<'py
 /// Builds a module with the fake `Database` and `Pipeline` only.
 pub(super) fn database_module(py: Python<'_>) -> Bound<'_, PyModule> {
     fixture_module(py, c"")
-}
-
-/// Lets the fake database know the player by the names, the latest first.
-pub(super) fn know_player(database: &Bound<'_, PyAny>, steam_id: i64, names: &[&str]) {
-    database
-        .getattr("sets")
-        .and_then(|sets| {
-            sets.call_method1("setdefault", ("minqlx:players", PySet::empty(sets.py())?))?
-                .call_method1("add", (steam_id.to_string(),))
-        })
-        .and_then(|_| database.getattr("lists"))
-        .and_then(|lists| lists.set_item(format!("minqlx:players:{steam_id}"), names))
-        .expect("could not store the names");
 }
 
 /// A real player with the steam id, name and ip. An empty ip leaves the user info empty.
