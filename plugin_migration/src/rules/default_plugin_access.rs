@@ -36,11 +36,7 @@ const NATIVE_PLUGINS: [NativePlugin; 10] = [
     },
     NativePlugin {
         name: "plugin_manager",
-        members: &[
-            "reload_in_next_frame",
-            "load_all_in_next_frame",
-            "reload_all_in_next_frame",
-        ],
+        members: &[],
     },
     NativePlugin {
         name: "workshop",

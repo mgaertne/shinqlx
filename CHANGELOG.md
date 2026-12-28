@@ -63,6 +63,12 @@ Changes since 0.9.3.
   The help names the version of shinqlx but no longer the version of the plugins, which are delivered with it. `!rcon` answers with what the console printed
   for the command, and says nothing for a command that prints nothing; it was an empty message before. `essentials` is
   written in Rust completely now, and only its entry stays in the list of the plugins.
+* **`plugin_manager` is written in Rust.** The commands `!load`, `!unload`, `!reload`, `!loadall`, `!unloadall` and
+  `!reloadall` are built into the server in Rust now, and only the entry stays in the list of the plugins. The commands,
+  the permission and the answers are unchanged; `!reload`, `!loadall` and `!reloadall` still work in the next frame.
+  Unloading the entry no longer removes the commands, as with the other plugins written in Rust. The Rust plugins get
+  the plugins through `Host::load_plugin`, `Host::unload_plugin`, `Host::reload_plugin`, `Host::load_preset_plugins`
+  and `Host::loaded_plugins`. The interface of the libraries stays at version 5, which no release has used yet.
 * **`mapnames` is written in Rust.** The plugin that resolves the long name of a map in `callvote map` and shows the long
   names in the votes is built into the server in Rust now, and only its entry stays in the list of the plugins. What it
   does is unchanged; an ambiguous long name is still answered with the list of the candidates. The Rust plugins get the

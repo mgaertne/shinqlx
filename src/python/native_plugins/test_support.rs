@@ -186,30 +186,6 @@ pub(super) fn database_module(py: Python<'_>) -> Bound<'_, PyModule> {
     fixture_module(py, c"")
 }
 
-/// A real player with the steam id, name and ip. An empty ip leaves the user info empty.
-pub(super) fn real_player<'py>(
-    py: Python<'py>,
-    steam_id: i64,
-    name: &str,
-    ip: &str,
-) -> Bound<'py, Player> {
-    let user_info = if ip.is_empty() {
-        String::new()
-    } else {
-        format!(r"\ip\{ip}")
-    };
-    Bound::new(
-        py,
-        Player {
-            steam_id,
-            name: name.to_owned().into(),
-            user_info,
-            ..default_test_player()
-        },
-    )
-    .expect("could not create the player")
-}
-
 /// A real player in the given client slot, without user info.
 pub(super) fn real_player_with_id<'py>(
     py: Python<'py>,

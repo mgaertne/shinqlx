@@ -50,7 +50,9 @@ commands also know players who are not connected:
 plugin_manager
 ==============
 
-Loads and unloads plugins while the server is running. All commands need permission level 5.
+Loads and unloads plugins while the server is running. All commands need permission level 5. The plugin is written in
+Rust and built into the server; the entry ``plugin_manager`` in the list of the plugins only starts it, and unloading
+the entry does not remove the commands.
 
 ========================= ==================================================================
 command                   description

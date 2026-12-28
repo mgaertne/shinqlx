@@ -18,10 +18,11 @@ use std::{fs, io};
 use log::{error, warn};
 use shinqlx_plugin_api::{
     CommandContext, CommandOutcome, CommandSpec, ConsolePrintEvent, Host, MapEvent, Plugin,
-    ReplyId, TextVerdict, Timers,
+    TextVerdict, Timers,
 };
 
 use super::cvars;
+use super::later::Later;
 use crate::composition;
 use crate::maps::loader;
 use crate::workshop::item::{self, ListFiles, Pk3Maps};
@@ -37,30 +38,6 @@ const DEFAULT_PERMISSION: i32 = 5;
 const NO_DIRECTORY: &str = "The workshop directory was not found.";
 
 type Say<'a> = &'a dyn Fn(&str);
-
-/// Where the answer of a download goes when it is done: the channel the command was typed in, or
-/// the console of the server if that channel could not be kept.
-#[derive(Debug, Clone, Copy)]
-struct Later(Option<ReplyId>);
-
-impl Later {
-    fn say(self, host: &dyn Host, text: &str) {
-        match self.0 {
-            Some(id) => {
-                let _ = host.reply_to(id, text);
-            }
-            None => {
-                let _ = host.print(&format!("workshop: {text}\n"));
-            }
-        }
-    }
-
-    fn close(self, host: &dyn Host) {
-        if let Some(id) = self.0 {
-            host.drop_reply(id);
-        }
-    }
-}
 
 enum Progress {
     Waiting,
@@ -374,7 +351,7 @@ fn add_item(shared: &Arc<Shared>, context: &CommandContext<'_>) -> io::Result<Co
     } else {
         format!("Downloading item {id}...")
     });
-    wait_for_download(shared, Later(context.keep_reply()), id, POLL_ATTEMPTS);
+    wait_for_download(shared, Later::keep(context, "workshop"), id, POLL_ATTEMPTS);
     Ok(CommandOutcome::Done)
 }
 
@@ -1411,16 +1388,5 @@ mod workshop_tests {
                 "{message}"
             );
         }
-    }
-
-    #[test]
-    fn an_answer_without_a_kept_channel_goes_to_the_console() {
-        let host = MemoryHost::default();
-
-        super::Later(None).say(&host, "Item 99 is installed");
-        super::Later(None).close(&host);
-
-        assert_eq!(host.printed(), ["workshop: Item 99 is installed\n"]);
-        assert_eq!(host.later_replies(), Vec::new());
     }
 }

@@ -10,7 +10,6 @@ mod permission;
 mod plugin_manager;
 mod rust_entry;
 mod silence;
-mod target;
 #[cfg(test)]
 mod test_support;
 mod timed_entries;
@@ -18,8 +17,7 @@ mod workshop;
 
 use pyo3::intern;
 
-use super::commands::{CommandNames, CommandPriorities};
-use super::plugin::{Plugin, PluginMethods, cvar_flag, cvar_float, cvar_int};
+use super::plugin::{Plugin, cvar_flag, cvar_float, cvar_int};
 use crate::python::prelude::*;
 
 type Constructor = for<'py> fn(Python<'py>) -> PyResult<Bound<'py, Plugin>>;
@@ -38,40 +36,6 @@ static NATIVE_PLUGINS: [(&str, Constructor); 12] = [
     ("silence", silence::create),
     ("workshop", workshop::create),
 ];
-
-fn register_command(
-    plugin: &Bound<'_, Plugin>,
-    names: &[&str],
-    handler: &str,
-    permission: i32,
-    usage: &str,
-    channels: Option<Bound<'_, PyAny>>,
-) -> PyResult<()> {
-    add_command(plugin, names, handler, permission, 5, usage, channels)
-}
-
-fn add_command(
-    plugin: &Bound<'_, Plugin>,
-    names: &[&str],
-    handler: &str,
-    permission: i32,
-    client_cmd_perm: i32,
-    usage: &str,
-    channels: Option<Bound<'_, PyAny>>,
-) -> PyResult<()> {
-    plugin.add_command(
-        CommandNames::from(names),
-        &plugin.getattr(handler)?,
-        permission,
-        channels,
-        None,
-        CommandPriorities::PRI_NORMAL as u32,
-        false,
-        client_cmd_perm,
-        true,
-        usage,
-    )
-}
 
 pub(super) fn has_native_plugin(name: &str) -> bool {
     NATIVE_PLUGINS.iter().any(|(plugin, _)| *plugin == name)
