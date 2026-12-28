@@ -9,6 +9,7 @@ use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec, Reply
 use crate::database::Database;
 use crate::demos::{DemoStatus, RecordedDemo};
 use crate::maps::MapEntry;
+use crate::plugins::PluginError;
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
 
 /// Why the server could not do what a plugin asked for.
@@ -111,6 +112,49 @@ pub trait Host: Database + Send + Sync {
 
     /// The ids of the factories of the server, for example `ca`.
     fn factory_ids(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Loads the plugin. The name may carry the source: `p!name` for a Python plugin and `r!name`
+    /// for a Rust plugin.
+    ///
+    /// # Errors
+    ///
+    /// [`PluginError`] with what the plugin loader said if the plugin cannot be loaded.
+    fn load_plugin(&self, _plugin: &str) -> Result<(), PluginError> {
+        Err(PluginError::unavailable())
+    }
+
+    /// Unloads the plugin.
+    ///
+    /// # Errors
+    ///
+    /// [`PluginError`] with what the plugin loader said if the plugin is not loaded or cannot be
+    /// unloaded.
+    fn unload_plugin(&self, _plugin: &str) -> Result<(), PluginError> {
+        Err(PluginError::unavailable())
+    }
+
+    /// Unloads the plugin and loads it again.
+    ///
+    /// # Errors
+    ///
+    /// [`PluginError`] with what the plugin loader said if the plugin cannot be reloaded.
+    fn reload_plugin(&self, _plugin: &str) -> Result<(), PluginError> {
+        Err(PluginError::unavailable())
+    }
+
+    /// Loads the plugins that the cvar `qlx_plugins` names.
+    ///
+    /// # Errors
+    ///
+    /// [`PluginError`] with what the plugin loader said if a plugin cannot be loaded.
+    fn load_preset_plugins(&self) -> Result<(), PluginError> {
+        Err(PluginError::unavailable())
+    }
+
+    /// The names of the plugins that are loaded.
+    fn loaded_plugins(&self) -> Vec<String> {
         Vec::new()
     }
 
@@ -376,6 +420,7 @@ mod host_tests {
     use super::{Host, HostError};
     use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
     use crate::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
+    use crate::plugins::PluginError;
     use crate::types::{ClientId, PlayerChange, PlayerInfo};
 
     struct Blind;
@@ -436,6 +481,15 @@ mod host_tests {
     )]
     fn a_host_that_does_not_tell_the_time_reads_the_clock_of_the_system() {
         assert!(Blind.unix_time() > 1_700_000_000.0);
+    }
+
+    #[test]
+    fn a_host_that_does_not_load_plugins_has_none_and_cannot_change_them() {
+        assert_eq!(Blind.loaded_plugins(), Vec::<String>::new());
+        assert_eq!(Blind.load_plugin("ban"), Err(PluginError::unavailable()));
+        assert_eq!(Blind.unload_plugin("ban"), Err(PluginError::unavailable()));
+        assert_eq!(Blind.reload_plugin("ban"), Err(PluginError::unavailable()));
+        assert_eq!(Blind.load_preset_plugins(), Err(PluginError::unavailable()));
     }
 
     #[test]

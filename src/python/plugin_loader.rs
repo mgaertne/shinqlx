@@ -9,9 +9,11 @@ use tap::TapFallible;
 
 use super::{
     COMMANDS, EVENT_DISPATCHERS, MODULES, PluginLoadError, PluginUnloadError, decorators,
-    event_dispatcher, log_exception, native_plugins, try_get_plugins_path,
+    event_dispatcher, log_exception, native_plugins, pyshinqlx_is_initialized,
+    try_get_plugins_path,
 };
 use crate::composition;
+use crate::domain::plugin_control::{PluginControl, PluginFailure};
 use crate::python::Plugin;
 use crate::python::commands::CommandInvokerMethods;
 use crate::python::events::UnloadDispatcherMethods;
@@ -481,6 +483,96 @@ fn reload_plugin_unlogged(py: Python<'_>, plugin: &str) -> PyResult<()> {
     let _ = unload_plugin(py, plugin);
 
     try_reload_plugin(py, plugin, &reload_target)
+}
+
+/// The message of a failed plugin action as the plugin manager shows it: the type of the exception and
+/// its text.
+fn failure_of(py: Python<'_>, error: &PyErr) -> PluginFailure {
+    let name = error
+        .get_type(py)
+        .name()
+        .map_or_else(|_| "Exception".to_owned(), |name| name.to_string());
+    PluginFailure::new(format!("{name} - {}", error.value(py)))
+}
+
+fn with_python<T>(action: impl FnOnce(Python<'_>) -> PyResult<T>) -> Result<T, PluginFailure> {
+    if !pyshinqlx_is_initialized() {
+        return Err(PluginFailure::new("Python is not initialized"));
+    }
+    Python::attach(|py| action(py).map_err(|error| failure_of(py, &error)))
+}
+
+/// Adapter of the plugin control port: the plugin loader of the Python interpreter of this process.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct PythonPluginControl;
+
+impl PluginControl for PythonPluginControl {
+    fn load(&self, plugin: &str) -> Result<(), PluginFailure> {
+        with_python(|py| load_plugin(py, plugin))
+    }
+
+    fn unload(&self, plugin: &str) -> Result<(), PluginFailure> {
+        with_python(|py| unload_plugin(py, plugin))
+    }
+
+    fn reload(&self, plugin: &str) -> Result<(), PluginFailure> {
+        with_python(|py| reload_plugin(py, plugin))
+    }
+
+    fn load_preset(&self) -> Result<(), PluginFailure> {
+        with_python(load_preset_plugins)
+    }
+
+    fn loaded(&self) -> Vec<String> {
+        with_python(|py| {
+            py.get_type::<Plugin>()
+                .getattr(intern!(py, "_loaded_plugins"))?
+                .cast::<PyDict>()?
+                .keys()
+                .extract()
+        })
+        .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod plugin_control_adapter_tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::{PluginControl, PythonPluginControl, failure_of};
+    use crate::python::PluginLoadError;
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    fn a_failure_names_the_exception_and_its_text(_pyshinqlx_setup: ()) {
+        Python::attach(|py| {
+            let error = PluginLoadError::new_err("No plugin named \"nowhere\".");
+
+            assert_eq!(
+                failure_of(py, &error).message,
+                "PluginLoadError - No plugin named \"nowhere\"."
+            );
+        });
+    }
+
+    #[test]
+    fn without_an_interpreter_nothing_is_loaded_and_the_actions_fail() {
+        if pyshinqlx_is_initialized() {
+            return;
+        }
+        let control = PythonPluginControl;
+
+        assert_eq!(control.loaded(), Vec::<String>::new());
+        assert_eq!(
+            control
+                .load("essentials")
+                .map_err(|failure| failure.message),
+            Err("Python is not initialized".to_owned())
+        );
+    }
 }
 
 #[cfg(test)]

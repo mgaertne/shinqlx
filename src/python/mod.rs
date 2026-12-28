@@ -139,7 +139,9 @@ pub(crate) use player_state::PlayerState;
 pub(crate) use player_stats::PlayerStats;
 pub(crate) use plugin::Plugin;
 use plugin_loader::load_preset_plugins;
-pub(crate) use plugin_loader::{DEFAULT_PLUGINS, load_plugin, reload_plugin, unload_plugin};
+pub(crate) use plugin_loader::{
+    DEFAULT_PLUGINS, PythonPluginControl, load_plugin, reload_plugin, unload_plugin,
+};
 pub(crate) use powerups::Powerups;
 use prelude::*;
 use pyo3::exceptions::{PyEnvironmentError, PyException, PyValueError};

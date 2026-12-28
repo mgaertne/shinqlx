@@ -18,6 +18,7 @@ use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, String
 use crate::demos::{DemoStatus, RecordedDemo};
 use crate::host::{Host, HostError};
 use crate::maps::MapEntry;
+use crate::plugins::PluginError;
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
 
 struct Registered {
@@ -43,6 +44,9 @@ struct State {
     demo_requests: Vec<(Option<u64>, String)>,
     demos_down: bool,
     maps: Vec<MapEntry>,
+    plugins: Vec<String>,
+    plugin_failures: Vec<(String, String)>,
+    plugin_actions: Vec<String>,
     factories: Vec<String>,
     next_reply: u64,
     later_replies: Vec<(ReplyId, String)>,
@@ -93,6 +97,19 @@ impl core::fmt::Debug for MemoryHost {
 }
 
 impl MemoryHost {
+    fn change_plugin(&self, action: &str, plugin: &str) -> Result<(), PluginError> {
+        let mut state = self.state();
+        state.plugin_actions.push(format!("{action} {plugin}"));
+        match state
+            .plugin_failures
+            .iter()
+            .find(|(name, _)| name == plugin)
+        {
+            Some((_, message)) => Err(PluginError::new(message.clone())),
+            None => Ok(()),
+        }
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -273,6 +290,28 @@ impl MemoryHost {
             state.factories = factories.iter().map(|id| (*id).to_owned()).collect();
         }
         self
+    }
+
+    /// Sets the plugins that are loaded.
+    #[must_use]
+    pub fn with_plugins(self, plugins: &[&str]) -> Self {
+        self.state().plugins = plugins.iter().map(|plugin| (*plugin).to_owned()).collect();
+        self
+    }
+
+    /// Lets every action on the plugin fail with the message.
+    #[must_use]
+    pub fn with_plugin_failure(self, plugin: &str, message: &str) -> Self {
+        self.state()
+            .plugin_failures
+            .push((plugin.to_owned(), message.to_owned()));
+        self
+    }
+
+    /// What the plugins did to the plugins, in order, for example `load ban` or `load_preset`.
+    #[must_use]
+    pub fn plugin_actions(&self) -> Vec<String> {
+        self.state().plugin_actions.clone()
     }
 
     /// Lets reading the recordings and asking to keep one fail, like a recorder whose files cannot
@@ -952,6 +991,30 @@ impl Host for MemoryHost {
             .demo_status
             .clone()
             .unwrap_or_else(DemoStatus::unavailable)
+    }
+
+    fn load_plugin(&self, plugin: &str) -> Result<(), PluginError> {
+        self.change_plugin("load", plugin)?;
+        self.state().plugins.push(plugin.to_owned());
+        Ok(())
+    }
+
+    fn unload_plugin(&self, plugin: &str) -> Result<(), PluginError> {
+        self.change_plugin("unload", plugin)?;
+        self.state().plugins.retain(|loaded| loaded != plugin);
+        Ok(())
+    }
+
+    fn reload_plugin(&self, plugin: &str) -> Result<(), PluginError> {
+        self.change_plugin("reload", plugin)
+    }
+
+    fn load_preset_plugins(&self) -> Result<(), PluginError> {
+        self.change_plugin("load_preset", "")
+    }
+
+    fn loaded_plugins(&self) -> Vec<String> {
+        self.state().plugins.clone()
     }
 
     fn votable_maps(&self) -> Vec<MapEntry> {

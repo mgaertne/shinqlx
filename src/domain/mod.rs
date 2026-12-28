@@ -36,6 +36,7 @@ pub(crate) mod permission_levels;
 pub(crate) mod player_control;
 pub(crate) mod player_death;
 pub(crate) mod players;
+pub(crate) mod plugin_control;
 pub(crate) mod priority;
 pub(crate) mod scripting;
 pub(crate) mod stats_events;

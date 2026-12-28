@@ -35,6 +35,7 @@ use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
 };
+use crate::plugins::{self, PluginError};
 use crate::types::{ClientId, PlayerInfo, PlayerState, TeamChoice, Weapon};
 
 /// Where the log lines of a library go: the level as [`level`] numbers it, and the line.
@@ -62,6 +63,8 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         recordings,
         votable_maps,
         factory_ids,
+        change_plugin,
+        loaded_plugins,
         request_demo,
         print,
         broadcast,
@@ -716,6 +719,39 @@ extern "C" fn votable_maps(context: *const c_void, out: TextSink) -> i32 {
 extern "C" fn factory_ids(context: *const c_void, out: TextSink) -> i32 {
     guarded(context, |slot| {
         out.push(&encode_names(&slot.host.factory_ids()));
+        0
+    })
+}
+
+extern "C" fn change_plugin(
+    context: *const c_void,
+    action: u32,
+    plugin: Text,
+    out: TextSink,
+) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the name is valid for this call.
+        let plugin = unsafe { plugin.as_str() };
+        let result = match action {
+            plugins::LOAD => slot.host.load_plugin(plugin),
+            plugins::UNLOAD => slot.host.unload_plugin(plugin),
+            plugins::RELOAD => slot.host.reload_plugin(plugin),
+            plugins::LOAD_PRESET => slot.host.load_preset_plugins(),
+            _ => Err(PluginError::new("unknown action on the plugins")),
+        };
+        match result {
+            Ok(()) => 0,
+            Err(error) => {
+                out.push(&error.message);
+                UNAVAILABLE
+            }
+        }
+    })
+}
+
+extern "C" fn loaded_plugins(context: *const c_void, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        out.push(&plugins::encode_names(&slot.host.loaded_plugins()));
         0
     })
 }
@@ -3133,6 +3169,37 @@ mod bridge_tests {
 
         assert_eq!(remote.votable_maps(), maps);
         assert_eq!(remote.factory_ids(), ["ca", "duel"]);
+    }
+
+    #[test]
+    fn the_plugins_of_the_server_cross_the_table() {
+        let host = Arc::new(
+            MemoryHost::default()
+                .with_plugins(&["essentials", "ban"])
+                .with_plugin_failure("broken", "PluginLoadError - it is broken"),
+        );
+        let remote = RemoteHost::new(host_table(host.clone(), log));
+
+        assert_eq!(remote.loaded_plugins(), ["essentials", "ban"]);
+        assert_eq!(remote.load_plugin("workshop"), Ok(()));
+        assert_eq!(remote.unload_plugin("ban"), Ok(()));
+        assert_eq!(remote.reload_plugin("essentials"), Ok(()));
+        assert_eq!(remote.load_preset_plugins(), Ok(()));
+        assert_eq!(
+            remote.load_plugin("broken"),
+            Err(crate::PluginError::new("PluginLoadError - it is broken"))
+        );
+        assert_eq!(remote.loaded_plugins(), ["essentials", "workshop"]);
+        assert_eq!(
+            host.plugin_actions(),
+            [
+                "load workshop",
+                "unload ban",
+                "reload essentials",
+                "load_preset ",
+                "load broken"
+            ]
+        );
     }
 
     #[test]

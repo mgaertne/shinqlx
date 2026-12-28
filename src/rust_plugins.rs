@@ -36,6 +36,7 @@ use crate::domain::player_death::{DeathKind, PlayerDeath, StatsPlayer};
 use crate::domain::players::{
     ConnectionState, PlayerCondition, PlayerStateView, PlayerStatsView, PrivilegeLevel, Weapon,
 };
+use crate::domain::plugin_control::PluginFailure;
 use crate::domain::priority::Priority;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 use crate::domain::{EngineUnavailable, messages, votes};
@@ -134,6 +135,10 @@ fn start_plugin(plugin: Arc<dyn api::Plugin>) -> Option<SubscriptionId> {
         Priority::Normal,
         Arc::new(subscriber),
     ))
+}
+
+fn plugin_error(failure: PluginFailure) -> api::PluginError {
+    api::PluginError::new(failure.message)
 }
 
 fn map_entry(map: &MapInfo) -> api::MapEntry {
@@ -762,6 +767,34 @@ impl api::Host for PluginHost {
 
     fn execute(&self, command: &str) -> Result<(), api::HostError> {
         composition::console().execute(command).map_err(unavailable)
+    }
+
+    fn load_plugin(&self, plugin: &str) -> Result<(), api::PluginError> {
+        composition::plugin_control()
+            .load(plugin)
+            .map_err(plugin_error)
+    }
+
+    fn unload_plugin(&self, plugin: &str) -> Result<(), api::PluginError> {
+        composition::plugin_control()
+            .unload(plugin)
+            .map_err(plugin_error)
+    }
+
+    fn reload_plugin(&self, plugin: &str) -> Result<(), api::PluginError> {
+        composition::plugin_control()
+            .reload(plugin)
+            .map_err(plugin_error)
+    }
+
+    fn load_preset_plugins(&self) -> Result<(), api::PluginError> {
+        composition::plugin_control()
+            .load_preset()
+            .map_err(plugin_error)
+    }
+
+    fn loaded_plugins(&self) -> Vec<String> {
+        composition::plugin_control().loaded()
     }
 
     fn votable_maps(&self) -> Vec<api::MapEntry> {
@@ -2047,6 +2080,38 @@ mod rust_plugins_tests {
             PluginHost.cvar("sv_hostname"),
             Ok(Some("crimson".to_owned()))
         );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_changes_the_plugins_of_the_server_and_reads_which_are_loaded() {
+        use crate::domain::plugin_control::memory::MemoryPluginControl;
+
+        let control = MemoryPluginControl::default()
+            .with_loaded(&["essentials", "ban"])
+            .failing("broken", "PluginLoadError - it is broken");
+        let _control = composition::replace_plugin_control(control.clone());
+
+        assert_eq!(PluginHost.loaded_plugins(), ["essentials", "ban"]);
+        assert_eq!(PluginHost.load_plugin("workshop"), Ok(()));
+        assert_eq!(PluginHost.unload_plugin("ban"), Ok(()));
+        assert_eq!(PluginHost.reload_plugin("essentials"), Ok(()));
+        assert_eq!(PluginHost.load_preset_plugins(), Ok(()));
+        assert_eq!(
+            PluginHost.load_plugin("broken"),
+            Err(api::PluginError::new("PluginLoadError - it is broken"))
+        );
+        assert_eq!(
+            control.actions(),
+            [
+                "load workshop",
+                "unload ban",
+                "reload essentials",
+                "load_preset ",
+                "load broken"
+            ]
+        );
+        assert_eq!(PluginHost.loaded_plugins(), ["essentials", "workshop"]);
     }
 
     #[test]

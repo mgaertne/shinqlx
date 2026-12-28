@@ -330,6 +330,9 @@ The host
 Every event and every command gets a ``Host`` that reads and acts on the server:
 
 * ``cvar``, ``set_cvar``
+* ``load_plugin``, ``unload_plugin``, ``reload_plugin``, ``load_preset_plugins`` and ``loaded_plugins``: the plugins of
+  the server. A plugin that is reloaded runs Python code, so do it in the next frame, for example with ``Timers``. A
+  failed change answers with the message of the plugin loader.
 * ``votable_maps`` and ``factory_ids``, the maps a vote can name (installed ones and those of workshop items that are not
   mounted yet, with the long names of the map and of its arenas) and the ids of the factories; both are empty while the
   server has not scanned its maps.

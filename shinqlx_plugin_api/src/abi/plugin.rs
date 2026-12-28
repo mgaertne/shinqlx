@@ -37,6 +37,7 @@ use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
 };
+use crate::plugins::{self, PluginError};
 use crate::types::{
     ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, TeamChoice, VoteCount,
 };
@@ -56,6 +57,19 @@ impl RemoteHost {
 
     fn log(self, level: i32, text: &str) {
         (self.table.log)(self.table.context, level, Text::new(text));
+    }
+
+    fn change_plugin(&self, action: u32, plugin: &str) -> Result<(), PluginError> {
+        let mut message = String::new();
+        match (self.table.change_plugin)(
+            self.table.context,
+            action,
+            Text::new(plugin),
+            TextSink::appending_to(&mut message),
+        ) {
+            0 => Ok(()),
+            _ => Err(PluginError::new(message)),
+        }
     }
 }
 
@@ -567,6 +581,28 @@ impl Host for RemoteHost {
             0 => Ok(decode_demos(&text)),
             _ => Err(HostError::EngineUnavailable),
         }
+    }
+
+    fn load_plugin(&self, plugin: &str) -> Result<(), PluginError> {
+        self.change_plugin(plugins::LOAD, plugin)
+    }
+
+    fn unload_plugin(&self, plugin: &str) -> Result<(), PluginError> {
+        self.change_plugin(plugins::UNLOAD, plugin)
+    }
+
+    fn reload_plugin(&self, plugin: &str) -> Result<(), PluginError> {
+        self.change_plugin(plugins::RELOAD, plugin)
+    }
+
+    fn load_preset_plugins(&self) -> Result<(), PluginError> {
+        self.change_plugin(plugins::LOAD_PRESET, "")
+    }
+
+    fn loaded_plugins(&self) -> Vec<String> {
+        let mut text = String::new();
+        (self.table.loaded_plugins)(self.table.context, TextSink::appending_to(&mut text));
+        plugins::decode_names(&text)
     }
 
     fn votable_maps(&self) -> Vec<MapEntry> {

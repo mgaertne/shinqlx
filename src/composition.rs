@@ -29,6 +29,7 @@ use crate::domain::level::Level;
 use crate::domain::permission_levels::PermissionLevels;
 use crate::domain::player_control::PlayerControl;
 use crate::domain::players::Players;
+use crate::domain::plugin_control::PluginControl;
 use crate::domain::priority::Priority;
 use crate::domain::scripting::{PythonInitializationError, Scripting};
 use crate::domain::workshop_mounts::WorkshopMounts;
@@ -70,7 +71,9 @@ use crate::hooks::{
     shinqlx_sv_map_f, shinqlx_sv_setconfigstring, shinqlx_sv_spawnserver,
     shinqlx_sys_setmoduleoffset, shinqlx_touch_item,
 };
-use crate::python::{PythonGameEvents, PythonPermissionLevels, PythonScripting};
+use crate::python::{
+    PythonGameEvents, PythonPermissionLevels, PythonPluginControl, PythonScripting,
+};
 use crate::redis_database::RedisDatabase;
 use crate::rust_plugins;
 
@@ -460,6 +463,22 @@ pub(crate) fn replace_workshop_mounts(
     mounts: impl WorkshopMounts + 'static,
 ) -> Reset<dyn WorkshopMounts> {
     WORKSHOP_MOUNTS.replace(Arc::new(mounts))
+}
+
+static PLUGIN_CONTROL: LazyLock<Port<dyn PluginControl>> =
+    LazyLock::new(|| Port::new(Arc::new(PythonPluginControl)));
+
+/// The plugin loader of the server.
+pub(crate) fn plugin_control() -> Arc<dyn PluginControl> {
+    PLUGIN_CONTROL.get()
+}
+
+/// Puts `control` in place of the plugin loader until the returned guard is dropped.
+#[cfg(test)]
+pub(crate) fn replace_plugin_control(
+    control: impl PluginControl + 'static,
+) -> Reset<dyn PluginControl> {
+    PLUGIN_CONTROL.replace(Arc::new(control))
 }
 
 static DEMO_RECORDER: LazyLock<Port<dyn DemoRecorder>> = LazyLock::new(|| {

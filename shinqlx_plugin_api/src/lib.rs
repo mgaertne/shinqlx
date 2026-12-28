@@ -46,6 +46,7 @@ mod host;
 mod maps;
 pub mod permissions;
 mod plugin;
+mod plugins;
 mod targets;
 pub mod testing;
 mod text;
@@ -72,6 +73,7 @@ pub use plugin::{
     ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
     DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,
 };
+pub use plugins::PluginError;
 pub use targets::{
     Candidate, INVALID_CLIENT_ID, Lookup, NameSearches, RecentDepartures, Resolution,
     SearchRunning, Target, find_connected, matches_no_connected_player, resolve,

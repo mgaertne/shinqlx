@@ -464,6 +464,12 @@ pub struct HostTable {
     pub votable_maps: extern "C" fn(*const c_void, TextSink) -> i32,
     /// Gives the ids of the factories as text, a line for each.
     pub factory_ids: extern "C" fn(*const c_void, TextSink) -> i32,
+    /// Changes the plugins: the second argument is `0` to load, `1` to unload and `2` to reload the
+    /// plugin of the third argument, and `3` to load the plugins of `qlx_plugins`. Gives `0` on
+    /// success, and [`UNAVAILABLE`] with the message of the plugin loader in the sink if it failed.
+    pub change_plugin: extern "C" fn(*const c_void, u32, Text, TextSink) -> i32,
+    /// Gives the names of the loaded plugins as text, a line for each.
+    pub loaded_plugins: extern "C" fn(*const c_void, TextSink) -> i32,
     /// Prints a text on the console of the server.
     pub print: extern "C" fn(*const c_void, Text) -> i32,
     /// Sends a server command to every client.
