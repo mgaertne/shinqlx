@@ -60,8 +60,12 @@ Changes since 0.9.3.
   `qlx_votepassThreshold` is no longer limited to 0 to 1 by the server but by the plugin. The sounds (`!sound`,
   `!music`, `!stopsound`, `!stopmusic`, `!sounds`) and `!db` are written in Rust now, too; `!db` shows the value as
   Python writes it, whatever its type is. The flag with which a player switches sounds off is shared with the MOTD.
-  The help names the version of shinqlx but no longer the version of the plugins, which are delivered with it. Only `!rcon`
-  still runs in Python.
+  The help names the version of shinqlx but no longer the version of the plugins, which are delivered with it. `!rcon` answers with what the console printed
+  for the command, and says nothing for a command that prints nothing; it was an empty message before. `essentials` is
+  written in Rust completely now, and only its entry stays in the list of the plugins.
+* **Plugins in Rust: `Host::execute_with_output`.** A plugin runs a console command and reads what the console printed
+  meanwhile, without what a plugin swallowed. The interface of the libraries stays at version 5, which no release has
+  used yet.
 * **Plugins in Rust: `Keyspace::key_type`.** A plugin asks the database of what type the value at a key is (`KeyType`:
   missing, text, list, set, sorted set, hash or other). The interface of the libraries stays at version 5, which no
   release has used yet.

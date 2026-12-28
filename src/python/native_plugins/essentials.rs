@@ -1,55 +1,53 @@
 use alloc::sync::Arc;
 use core::sync::atomic::AtomicBool;
 
-use super::{register_command, rust_entry, target};
-use crate::python;
-use crate::python::handlers::PrintRedirectorMethods;
+use super::rust_entry;
+use crate::python::Plugin;
 use crate::python::prelude::*;
-use crate::python::{AbstractChannel, Player, Plugin, handlers};
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-/// Everyday commands for the admins of a server, and the bookkeeping of players, ips and votes.
-#[pyclass(name = "essentials", module = "shinqlx", extends = Plugin, frozen)]
-pub(super) struct Essentials;
+/// The plugin `essentials` is written in Rust: the everyday commands for the admins of a server,
+/// and the bookkeeping of players, IP addresses and votes. It keeps its name and its place in the
+/// list of the plugins, but it has no hooks and no commands in Python.
+pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
+    rust_entry::rust_plugin_entry(py, &STARTED, || {
+        Arc::new(crate::native_plugins::essentials::Essentials::default())
+    })
+}
 
-#[pymethods]
-impl Essentials {
-    fn cmd_rcon(
-        slf: &Bound<'_, Self>,
-        _player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        if msg.len() < 2 {
-            return target::usage();
-        }
-        let py = slf.py();
-        let redirector = Bound::new(
-            py,
-            handlers::redirect_print(py, channel.clone().into_any())?,
-        )?;
-        let redirector = redirector.context_manager_enter();
-        let result = python::console_command(&msg[1..].join(" "));
-        redirector.context_manager_exit(py.None(), py.None(), py.None())?;
-        result.map(|()| None)
+#[cfg(test)]
+mod essentials_tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use crate::python::native_plugins::{create_native_plugin, has_native_plugin};
+    use crate::python::prelude::*;
+    use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
+
+    #[test]
+    fn the_plugin_essentials_is_still_a_native_plugin() {
+        assert!(has_native_plugin("essentials"));
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    fn the_entry_of_the_plugin_has_no_hooks_and_no_commands(_pyshinqlx_setup: ()) {
+        Python::attach(|py| {
+            let plugin = create_native_plugin(py, "essentials")
+                .expect("essentials should be a native plugin")
+                .expect("the entry should be made");
+
+            for attribute in ["hooks", "commands"] {
+                assert_eq!(
+                    plugin
+                        .getattr(attribute)
+                        .and_then(|entries| entries.len())
+                        .expect("could not read the entries"),
+                    0,
+                    "{attribute}"
+                );
+            }
+        });
     }
 }
-
-pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
-    rust_entry::start_plugin(&STARTED, || {
-        Arc::new(crate::native_plugins::essentials::Essentials::default())
-    });
-    let plugin = Bound::new(
-        py,
-        PyClassInitializer::from(Plugin::py_new(py)).add_subclass(Essentials),
-    )?;
-
-    register_command(plugin.as_super(), &["rcon"], "cmd_rcon", 5, "", None)?;
-    Ok(plugin.into_super())
-}
-
-#[cfg(test)]
-mod creation_tests;
-#[cfg(test)]
-mod tests;

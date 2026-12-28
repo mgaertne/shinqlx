@@ -223,7 +223,8 @@ player has follows a moment later as a private message.
 The cvars ``qlx_votepassThreshold``, ``qlx_teamsizeMinimum`` and ``qlx_teamsizeMaximum`` are read as numbers now and
 the threshold is kept between 0 and 1 by the plugin, where the server limited the cvar before. The sounds and ``!db``
 are written in Rust as well; ``!db`` writes the value the way Python does, whatever type it has, and the help names the version of shinqlx but no longer the version of the plugins, which
-are delivered with it. Only ``!rcon`` still runs in Python.
+are delivered with it. ``!rcon`` answers with what the console printed for the command and says nothing for a command
+that prints nothing. ``essentials`` is written in Rust completely now.
 
 Compared to the Python plugin, every command that acts on a player also takes names. ``!allready``, ``!abort`` and
 ``!teamsize`` tell that no game is running instead of failing, ``!random`` needs a positive limit and ``!lock`` with an
