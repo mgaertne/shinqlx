@@ -47,13 +47,6 @@ pub(crate) struct DemoRequest {
     pub(super) source: &'static str,
 }
 
-impl DemoRequest {
-    /// Whether the review of the server asked, not a player or plugin.
-    pub(super) fn is_auto(&self) -> bool {
-        self.source == "auto"
-    }
-}
-
 #[pymethods]
 impl DemoRequest {
     fn __repr__(&self) -> String {

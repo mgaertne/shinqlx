@@ -331,6 +331,9 @@ demos
 
 .. cargo-feature:: demo-recording
 
+The plugin is written in Rust and built into the server; the entry ``demos`` in the list of the plugins only starts
+it.
+
 Lets players ask to keep the recording of a match, and admins see what is recorded. The recording itself is part of the
 server, see :ref:`Recording matches <demos>`; in a build without the Cargo feature ``demo-recording`` the commands only
 say that the server cannot record demos. The plugin is not among the default plugins of ``qlx_plugins``, load it with

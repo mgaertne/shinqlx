@@ -22,7 +22,6 @@ use pyo3::intern;
 use super::commands::{CommandNames, CommandPriorities};
 use super::plugin::{Plugin, PluginMethods, cvar_flag, cvar_float, cvar_int};
 use super::{Player, PlayerMethods};
-use crate::python::embed;
 use crate::python::prelude::*;
 
 type Constructor = for<'py> fn(Python<'py>) -> PyResult<Bound<'py, Plugin>>;
@@ -55,12 +54,6 @@ fn tell(player: &Bound<'_, Player>, message: &str) -> PyResult<()> {
     player.tell(message, None)
 }
 
-/// Creates the cvar with the value unless it exists already.
-fn create_cvar(py: Python<'_>, name: &str, value: &str) -> PyResult<()> {
-    embed::set_cvar_once(py, name, value, 0).map(|_| ())
-}
-
-/// Creates the cvar with the value and the limits unless it exists already.
 fn register_command(
     plugin: &Bound<'_, Plugin>,
     names: &[&str],

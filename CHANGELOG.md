@@ -63,6 +63,11 @@ Changes since 0.9.3.
   The help names the version of shinqlx but no longer the version of the plugins, which are delivered with it. `!rcon` answers with what the console printed
   for the command, and says nothing for a command that prints nothing; it was an empty message before. `essentials` is
   written in Rust completely now, and only its entry stays in the list of the plugins.
+* **`demos` is written in Rust.** The plugin with `!request demo`, `!demos` and `!demostatus` is built into the server
+  in Rust now, and only its entry stays in the list of the plugins. The commands, the permissions and the answers are
+  unchanged; a failing recorder is answered with "The recordings could not be read." instead of an error in the log. The
+  Rust plugins get the recorder of the matches through `Host::demo_status`, `Host::recordings` and `Host::request_demo`.
+  The interface of the libraries stays at version 5, which no release has used yet.
 * **`workshop` is written in Rust.** The plugin that adds the workshop items to the maps and installs and removes items
   with `!workshop` is built into the server in Rust now, and only its entry stays in the list of the plugins. It
   does the same as before: the cvars, the answers and the polling of a download (every 3 seconds, 200 times at most)
