@@ -17,7 +17,7 @@ use shinqlx_plugin_api::{
     with_known_player,
 };
 
-const DATABASE_DID_NOT_ANSWER: &str = "The database did not answer.";
+use super::answers::answered;
 
 fn describe(host: &dyn Host, target: &Target) -> Result<String, HostError> {
     if owner(host) == Some(target.steam_id()) {
@@ -83,16 +83,6 @@ fn get_permission(
 ) -> Result<CommandOutcome, HostError> {
     with_known_player("permission", searches, context, |host, target| {
         describe(host, target)
-    })
-}
-
-fn answered(
-    context: &CommandContext<'_>,
-    command: impl FnOnce(&CommandContext<'_>) -> Result<CommandOutcome, HostError>,
-) -> CommandOutcome {
-    command(context).unwrap_or_else(|_| {
-        context.reply(DATABASE_DID_NOT_ANSWER);
-        CommandOutcome::StopAll
     })
 }
 

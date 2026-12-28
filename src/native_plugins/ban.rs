@@ -28,6 +28,7 @@ use shinqlx_plugin_api::{
     with_known_player,
 };
 
+use super::answers::answered;
 use super::cvars;
 
 const LEAVER_BAN_CVAR: &str = "qlx_leaverBan";
@@ -40,7 +41,6 @@ const DEFAULT_MINIMUM_GAMES: i64 = 15;
 const MINIMUM_PERMISSION_TO_BE_PROTECTED: i32 = 5;
 const WARNING_DELAY: Duration = Duration::from_secs(4);
 const REMEMBER_DELAY: Duration = Duration::from_secs(1);
-const DATABASE_DID_NOT_ANSWER: &str = "The database did not answer.";
 
 /// What a player who left games gets for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -474,16 +474,6 @@ impl Bans {
         ));
         Ok(CommandOutcome::Done)
     }
-}
-
-fn answered(
-    context: &CommandContext<'_>,
-    command: impl FnOnce(&CommandContext<'_>) -> Result<CommandOutcome, HostError>,
-) -> CommandOutcome {
-    command(context).unwrap_or_else(|_| {
-        context.reply(DATABASE_DID_NOT_ANSWER);
-        CommandOutcome::StopAll
-    })
 }
 
 /// Bans players for a while, also across restarts of the server, and optionally for leaving too

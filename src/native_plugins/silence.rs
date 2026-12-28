@@ -20,8 +20,9 @@ use shinqlx_plugin_api::{
     Resolution, Target, TextVerdict, Timers, UserinfoEvent, permissions, resolve_with_departures,
 };
 
+use super::answers::answered;
+
 const MINIMUM_PERMISSION_TO_BE_PROTECTED: i32 = 2;
-const DATABASE_DID_NOT_ANSWER: &str = "The database did not answer.";
 
 fn silences_key(steam_id: u64) -> String {
     format!("minqlx:players:{steam_id}:silences")
@@ -244,16 +245,6 @@ impl Silences {
         context.reply(&message);
         Ok(CommandOutcome::Done)
     }
-}
-
-fn answered(
-    context: &CommandContext<'_>,
-    command: impl FnOnce(&CommandContext<'_>) -> Result<CommandOutcome, HostError>,
-) -> CommandOutcome {
-    command(context).unwrap_or_else(|_| {
-        context.reply(DATABASE_DID_NOT_ANSWER);
-        CommandOutcome::StopAll
-    })
 }
 
 /// Mutes players for a while, also across restarts of the server.
