@@ -204,15 +204,14 @@ mod tests {
 
     #[test]
     fn every_listed_member_exists_in_the_rust_plugin() {
-        for plugin in &NATIVE_PLUGINS {
-            let file = if plugin.name == "log" {
-                "chat_log"
-            } else {
-                plugin.name
-            };
+        for plugin in NATIVE_PLUGINS
+            .iter()
+            .filter(|plugin| !plugin.members.is_empty())
+        {
             let path = format!(
-                "{}/../src/python/native_plugins/{file}.rs",
+                "{}/../src/python/native_plugins/{}.rs",
                 env!("CARGO_MANIFEST_DIR"),
+                plugin.name,
             );
             let rust_source = fs::read_to_string(&path).expect("could not read the rust plugin");
             for member in plugin.members {

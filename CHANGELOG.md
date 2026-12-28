@@ -113,6 +113,11 @@ Changes since 0.9.3.
 
 ### Internal
 
+* **One table instead of ten Python entries.** The built-in plugins that are written in Rust and that no Python plugin
+  calls into (`clan`, `demos`, `essentials`, `log`, `mapnames`, `motd`, `names`, `permission`, `plugin_manager` and
+  `workshop`) no longer have a Python file each. A table names them and starts them the first time their entry is
+  loaded; the entries, `load_plugin("r!name")` and `"name" in self.plugins` work as before. Only `ban` and `silence`
+  keep their Python side, because other plugins call `is_banned`, `leave_status` and `is_silenced` on them.
 * **Commands and events no longer belong to Python alone.** The commands that are registered without Python live in a
   registry of their own, and the command invoker of Python runs them next to its own, with the same rules for the name,
   the channel and the permission. An event hub hands the events of the game to its subscribers by priority, the Python
