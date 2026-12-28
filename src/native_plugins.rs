@@ -10,6 +10,7 @@ pub(crate) mod clan;
 mod cvars;
 pub(crate) mod demos;
 pub(crate) mod essentials;
+pub(crate) mod mapnames;
 pub(crate) mod motd;
 pub(crate) mod names;
 pub(crate) mod permission;

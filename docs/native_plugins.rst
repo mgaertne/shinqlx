@@ -361,7 +361,8 @@ cvar                          default   description
 mapnames
 ========
 
-Lets players call map votes with the long name of a map and shows the long names in the votes. The plugin is new in
+Lets players call map votes with the long name of a map and shows the long names in the votes. The plugin is written in
+Rust and built into the server; the entry ``mapnames`` in the list of the plugins only starts it. It is new in
 shinqlx, has no commands and no cvars and is not among the default plugins of ``qlx_plugins``, load it with
 ``r!mapnames``.
 

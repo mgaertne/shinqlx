@@ -1,4 +1,3 @@
-use crate::python::events_enum::EventName;
 mod ban;
 mod chat_log;
 mod clan;
@@ -21,7 +20,6 @@ use pyo3::intern;
 
 use super::commands::{CommandNames, CommandPriorities};
 use super::plugin::{Plugin, PluginMethods, cvar_flag, cvar_float, cvar_int};
-use super::{Player, PlayerMethods};
 use crate::python::prelude::*;
 
 type Constructor = for<'py> fn(Python<'py>) -> PyResult<Bound<'py, Plugin>>;
@@ -40,19 +38,6 @@ static NATIVE_PLUGINS: [(&str, Constructor); 12] = [
     ("silence", silence::create),
     ("workshop", workshop::create),
 ];
-
-fn register_hook(
-    plugin: &Bound<'_, Plugin>,
-    event: EventName,
-    handler: &str,
-    priority: CommandPriorities,
-) -> PyResult<()> {
-    plugin.add_hook(event.as_str(), &plugin.getattr(handler)?, priority as i32)
-}
-
-fn tell(player: &Bound<'_, Player>, message: &str) -> PyResult<()> {
-    player.tell(message, None)
-}
 
 fn register_command(
     plugin: &Bound<'_, Plugin>,

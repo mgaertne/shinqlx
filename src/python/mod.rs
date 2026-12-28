@@ -2099,15 +2099,6 @@ pub(crate) mod pyshinqlx_test_support {
             })
     }
 
-    /// Runs the test with the given cvars in place of the engine's.
-    pub(crate) fn with_cvars<F>(cvars: MemoryCvars, test: F)
-    where
-        F: FnOnce(),
-    {
-        let _cvars = replace_cvars(cvars);
-        test();
-    }
-
     /// Runs the test with the given `(client id, name)` players connected.
     /// All other client slots up to the highest id are free.
     pub(crate) fn with_connected_players<F>(
