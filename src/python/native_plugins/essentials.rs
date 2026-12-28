@@ -7,8 +7,6 @@ use crate::python::handlers::PrintRedirectorMethods;
 use crate::python::prelude::*;
 use crate::python::{AbstractChannel, Player, Plugin, handlers};
 
-mod reports;
-
 static STARTED: AtomicBool = AtomicBool::new(false);
 
 /// Everyday commands for the admins of a server, and the bookkeeping of players, ips and votes.
@@ -17,15 +15,6 @@ pub(super) struct Essentials;
 
 #[pymethods]
 impl Essentials {
-    fn cmd_help(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        reports::about(slf.py(), player)
-    }
-
     fn cmd_rcon(
         slf: &Bound<'_, Self>,
         _player: &Bound<'_, Player>,
@@ -56,12 +45,7 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
         PyClassInitializer::from(Plugin::py_new(py)).add_subclass(Essentials),
     )?;
 
-    for (names, handler, permission, usage) in [
-        (&["help", "about", "version"][..], "cmd_help", 0, ""),
-        (&["rcon"], "cmd_rcon", 5, ""),
-    ] {
-        register_command(plugin.as_super(), names, handler, permission, usage, None)?;
-    }
+    register_command(plugin.as_super(), &["rcon"], "cmd_rcon", 5, "", None)?;
     Ok(plugin.into_super())
 }
 

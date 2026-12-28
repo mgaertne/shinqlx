@@ -25,6 +25,7 @@ use super::answers::answered;
 
 mod actions;
 mod database;
+mod help;
 mod sounds;
 mod votes;
 
@@ -394,7 +395,8 @@ impl Plugin for Essentials {
             .chain(actions::commands())
             .chain(votes::commands(&self.votes))
             .chain(sounds::commands())
-            .chain(database::commands());
+            .chain(database::commands())
+            .chain(help::commands());
         for (spec, handler) in commands {
             if let Err(error) = host.register_command(spec, handler) {
                 let _ = host.print(&format!("essentials: {error}\n"));

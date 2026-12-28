@@ -5,7 +5,7 @@ use rstest::rstest;
 use super::Essentials;
 use crate::engine::types::team_t;
 use crate::python::native_plugins::test_support;
-use crate::python::native_plugins::test_support::{FakeRedis, REDIS_5, ServerCommands};
+use crate::python::native_plugins::test_support::{FakeRedis, REDIS_5};
 use crate::python::prelude::*;
 use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
 use crate::python::pyshinqlx_test_support::{RestoredAttribute, default_test_player_info};
@@ -14,7 +14,6 @@ use crate::python::{
 };
 use crate::test_prelude::*;
 
-const STOP_ALL: i32 = PythonReturnCodes::RET_STOP_ALL as i32;
 const USAGE: i32 = PythonReturnCodes::RET_USAGE as i32;
 const CALLER_ID: i64 = 1001;
 
@@ -22,16 +21,11 @@ struct Fixtures<'py> {
     plugin: Bound<'py, Essentials>,
     channel: Bound<'py, AbstractChannel>,
     caller: Bound<'py, Player>,
-    commands: ServerCommands,
 }
 
 impl Fixtures<'_> {
     fn replies(&self) -> Vec<String> {
         pyshinqlx_test_support::recorded_replies(&self.channel)
-    }
-
-    fn told(&self, _player: &Bound<'_, Player>) -> Vec<String> {
-        self.commands.printed(self.plugin.py())
     }
 }
 
@@ -59,7 +53,6 @@ where
     F: FnOnce(Fixtures<'_>),
 {
     pyshinqlx_test_support::with_connected_teamed_players(cvars, players, || {
-        let commands = ServerCommands::capture();
         Python::attach(|py| {
             let _fake_redis = FakeRedis::install(py, REDIS_5);
             let module = test_support::database_module(py);
@@ -83,7 +76,6 @@ where
                 plugin,
                 channel: pyshinqlx_test_support::recording_channel(py),
                 caller,
-                commands,
             });
             pyshinqlx_test_support::drop_pending_frame_tasks(py);
         });
@@ -103,26 +95,6 @@ const NO_VOTEPASS: [(&str, &CStr); 7] = [
     ("qlx_enforceMappool", c"1"),
     ("qlx_commandPrefix", c"!"),
 ];
-
-#[rstest]
-#[cfg_attr(miri, ignore)]
-#[serial]
-fn help_tells_about_the_version(_pyshinqlx_setup: ()) {
-    with_essentials(&NO_VOTEPASS, |fixtures| {
-        let result = Essentials::cmd_help(
-            &fixtures.plugin,
-            &fixtures.caller,
-            msg(&["help"]),
-            &fixtures.channel,
-        );
-
-        assert_eq!(result.ok(), Some(Some(STOP_ALL)));
-        let told = fixtures.told(&fixtures.caller);
-        assert_eq!(told.len(), 2);
-        assert!(told[0].starts_with("shinqlx: ^6"));
-        assert!(told[1].contains("github.com/mgaertne/shinqlx"));
-    });
-}
 
 #[rstest]
 #[cfg_attr(miri, ignore)]
