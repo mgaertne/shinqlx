@@ -170,6 +170,7 @@ pub struct CommandContext<'a> {
     words: Vec<&'a str>,
     host: &'a dyn Host,
     reply: &'a dyn Fn(&str),
+    keep: Option<&'a dyn Fn() -> Option<ReplyId>>,
 }
 
 impl<'a> CommandContext<'a> {
@@ -188,7 +189,23 @@ impl<'a> CommandContext<'a> {
             words,
             host,
             reply,
+            keep: None,
         }
+    }
+
+    /// Lets the command keep the channel with `keep`, which the server provides.
+    #[must_use]
+    pub fn with_keeper(mut self, keep: &'a dyn Fn() -> Option<ReplyId>) -> Self {
+        self.keep = Some(keep);
+        self
+    }
+
+    /// Keeps the channel the command was typed in, so that the plugin can answer in it later with
+    /// [`Host::reply_to`]. The host keeps it until the plugin gives it up with
+    /// [`Host::drop_reply`]; `None` if the host cannot keep channels.
+    #[must_use]
+    pub fn keep_reply(&self) -> Option<ReplyId> {
+        self.keep.and_then(|keep| keep())
     }
 
     /// The client that ran the command.
@@ -251,6 +268,24 @@ where
 pub struct CommandId(u64);
 
 impl CommandId {
+    /// The id with this number.
+    #[must_use]
+    pub const fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    /// The number of the id.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+/// Names the channel of a command that the host keeps, so that a plugin can answer later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ReplyId(u64);
+
+impl ReplyId {
     /// The id with this number.
     #[must_use]
     pub const fn new(id: u64) -> Self {

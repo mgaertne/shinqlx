@@ -15,8 +15,9 @@ use super::{
     GameSink, HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PlayerRecord,
     PlayerSink, PlayerStateRecord, PlayerStateSink, PluginTable, REPLACE, SpecRecord, Text,
     TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_code, change_from_code, channel_code,
-    channel_from_code, death_kind_code, event, game_state_code, kind_code, level,
-    outcome_from_code, priority_from_code, round_state_code, scope_code, start_code, team_code,
+    channel_from_code, death_kind_code, event, game_state_code, join_ids, kind_code, level,
+    outcome_from_code, priority_from_code, round_state_code, scope_code, split_ids, start_code,
+    team_code,
 };
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
 use crate::events::{
@@ -111,6 +112,10 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         force_vote,
         register_command,
         unregister_command,
+        workshop_items,
+        set_workshop_items,
+        reply_to,
+        drop_reply,
     }))
 }
 
@@ -1038,6 +1043,52 @@ extern "C" fn unregister_command(context: *const c_void, id: u64) -> i32 {
     })
 }
 
+extern "C" fn workshop_items(context: *const c_void, out: TextSink) -> i32 {
+    guarded(context, |slot| match slot.host.workshop_items() {
+        Ok(items) => {
+            out.push(&join_ids(&items));
+            0
+        }
+        Err(_) => UNAVAILABLE,
+    })
+}
+
+extern "C" fn set_workshop_items(context: *const c_void, items: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        let items = unsafe { items.as_str() };
+        status(slot.host.set_workshop_items(&split_ids(items)))
+    })
+}
+
+extern "C" fn reply_to(context: *const c_void, id: u64, text: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        let text = unsafe { text.as_str() };
+        match slot.host.reply_to(crate::command::ReplyId::new(id), text) {
+            Ok(()) => 0,
+            Err(HostError::NoSuchReply) => NONE,
+            Err(_) => UNAVAILABLE,
+        }
+    })
+}
+
+extern "C" fn drop_reply(context: *const c_void, id: u64) -> i32 {
+    guarded(context, |slot| {
+        if slot.host.drop_reply(crate::command::ReplyId::new(id)) {
+            0
+        } else {
+            NONE
+        }
+    })
+}
+
+/// What a library reaches during a call: the reply of the call and the keeping of its channel.
+struct CallEnvironment<'a> {
+    reply: &'a dyn Fn(&str),
+    keep: &'a dyn Fn() -> u64,
+}
+
 /// A command of a library, as the host runs it.
 struct RemoteHandler {
     record: HandlerRecord,
@@ -1066,10 +1117,19 @@ impl RemoteHandler {
 }
 
 extern "C" fn reply(context: *const c_void, text: Text) {
-    // SAFETY: `context` points to the reply that `RemoteHandler::run` keeps alive during the call.
-    let reply = unsafe { &*context.cast::<&dyn Fn(&str)>() };
+    // SAFETY: `context` points to the environment that `RemoteHandler::run` keeps alive during the
+    // call.
+    let environment = unsafe { &*context.cast::<CallEnvironment<'_>>() };
     // SAFETY: the text is valid for this call.
-    let _ = panic::catch_unwind(AssertUnwindSafe(|| reply(unsafe { text.as_str() })));
+    let text = unsafe { text.as_str() };
+    let _ = panic::catch_unwind(AssertUnwindSafe(|| (environment.reply)(text)));
+}
+
+extern "C" fn keep_reply(context: *const c_void) -> u64 {
+    // SAFETY: `context` points to the environment that `RemoteHandler::run` keeps alive during the
+    // call.
+    let environment = unsafe { &*context.cast::<CallEnvironment<'_>>() };
+    panic::catch_unwind(AssertUnwindSafe(|| (environment.keep)())).unwrap_or(0)
 }
 
 impl CommandHandler for RemoteHandler {
@@ -1083,14 +1143,19 @@ impl CommandHandler for RemoteHandler {
             .map(|word| Text::new(word))
             .collect::<Vec<_>>();
         let answer = |message: &str| context.reply(message);
-        let answer: &dyn Fn(&str) = &answer;
+        let keep = || context.keep_reply().map_or(0, crate::command::ReplyId::get);
+        let environment = CallEnvironment {
+            reply: &answer,
+            keep: &keep,
+        };
         let call = CallRecord {
             caller: context.caller().get(),
             channel: channel_code(context.channel()),
             words: words.as_ptr(),
             word_count: words.len(),
-            reply_context: (&raw const answer).cast(),
+            reply_context: (&raw const environment).cast(),
             reply,
+            keep_reply,
         };
 
         let code = (self.record.run)(self.record.data, &raw const call);
@@ -1717,6 +1782,7 @@ mod bridge_tests {
     };
     use crate::command::{
         Channel, CommandContext, CommandError, CommandId, CommandOutcome, CommandSpec, Priority,
+        ReplyId,
     };
     use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
     use crate::host::{Host, HostError};
@@ -1806,6 +1872,21 @@ mod bridge_tests {
                 "register {:?}",
                 host.register_command(spec, Arc::new(echo))
             ));
+            let keepit = |context: &CommandContext<'_>| {
+                let kept = context.keep_reply();
+                if let Some(id) = kept {
+                    let host = context.host();
+                    let _ = host.print(&format!("late {:?}", host.reply_to(id, "later")));
+                    let _ = host.print(&format!("dropped {}", host.drop_reply(id)));
+                    let _ = host.print(&format!("dropped again {}", host.drop_reply(id)));
+                    let _ = host.print(&format!("gone {:?}", host.reply_to(id, "too late")));
+                }
+                CommandOutcome::Done
+            };
+            let _ = host.register_command(
+                CommandSpec::new(["keepit"]).with_prefix(false),
+                Arc::new(keepit),
+            );
             let _ = host.print(&format!(
                 "nameless {:?}",
                 host.register_command(
@@ -1991,7 +2072,7 @@ mod bridge_tests {
         plugin.init(host.as_ref());
 
         let specs = host.registered_commands();
-        assert_eq!(specs.len(), 1);
+        assert_eq!(specs.len(), 2);
         let spec = &specs[0];
         assert_eq!(spec.names, ["echo", "say"]);
         assert_eq!(spec.permission, 3);
@@ -2035,6 +2116,31 @@ mod bridge_tests {
             Some(CommandOutcome::StopEvent)
         );
         assert_eq!(done.map(|run| run.outcome), Some(CommandOutcome::Done));
+    }
+
+    #[test]
+    fn a_command_keeps_its_channel_and_the_library_answers_in_it_later() {
+        let host = server();
+        let plugin = plugin_on(&host);
+        plugin.init(host.as_ref());
+
+        let run = host.run_command(ClientId::new(4), Channel::Chat, "keepit");
+
+        assert_eq!(run.map(|run| run.outcome), Some(CommandOutcome::Done));
+        assert_eq!(
+            host.later_replies(),
+            vec![(ReplyId::new(1), "later".to_owned())]
+        );
+        assert_eq!(host.kept_replies(), Vec::<ReplyId>::new());
+        let printed = host.printed();
+        for line in [
+            "late Ok(())",
+            "dropped true",
+            "dropped again false",
+            "gone Err(NoSuchReply)",
+        ] {
+            assert!(printed.contains(&line.to_owned()), "{line}");
+        }
     }
 
     #[test]
@@ -2923,6 +3029,29 @@ mod bridge_tests {
         let remote = RemoteHost::new(host_table(host, log));
 
         assert_eq!(remote.game(), Some(game));
+    }
+
+    #[test]
+    fn the_workshop_items_cross_the_table() {
+        let host = Arc::new(MemoryHost::default().with_workshop_items(&[7, 1_234_567_890_123]));
+        let remote = RemoteHost::new(host_table(host.clone(), log));
+
+        assert_eq!(remote.workshop_items(), Ok(vec![7, 1_234_567_890_123]));
+        assert_eq!(remote.set_workshop_items(&[3, 4]), Ok(()));
+        assert_eq!(host.workshop_items(), Ok(vec![3, 4]));
+        assert_eq!(remote.set_workshop_items(&[]), Ok(()));
+        assert_eq!(remote.workshop_items(), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_host_without_a_game_engine_has_no_workshop_items_across_the_table() {
+        let remote = RemoteHost::new(host_table(Arc::new(Down), log));
+
+        assert_eq!(remote.workshop_items(), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            remote.set_workshop_items(&[1]),
+            Err(HostError::EngineUnavailable)
+        );
     }
 
     #[test]

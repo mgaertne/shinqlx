@@ -28,6 +28,7 @@ pub(crate) mod entity_control;
 pub(crate) mod event_hub;
 pub(crate) mod game_events;
 pub(crate) mod game_info;
+pub(crate) mod kept_replies;
 pub(crate) mod level;
 pub(crate) mod messages;
 pub(crate) mod permission_levels;

@@ -12,6 +12,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use parking_lot::RwLock;
 
 use super::cvar::CvarStore;
+use super::kept_replies::LaterReply;
 use super::permission_levels::PermissionLevels;
 use super::priority::Priority;
 
@@ -162,6 +163,7 @@ pub(crate) struct CommandContext<'a> {
     /// The words that were typed, the name of the command first.
     pub(crate) words: Vec<&'a str>,
     reply: &'a dyn Fn(&str),
+    keep: Option<&'a dyn Fn() -> LaterReply>,
 }
 
 impl<'a> CommandContext<'a> {
@@ -177,7 +179,19 @@ impl<'a> CommandContext<'a> {
             channel,
             words,
             reply,
+            keep: None,
         }
+    }
+
+    /// Lets the command keep the channel with `keep`, if the caller of the command can.
+    pub(crate) fn with_keeper(mut self, keep: Option<&'a dyn Fn() -> LaterReply>) -> Self {
+        self.keep = keep;
+        self
+    }
+
+    /// Keeps the channel to answer in it after the command is done.
+    pub(crate) fn keep_reply(&self) -> Option<LaterReply> {
+        self.keep.map(|keep| keep())
     }
 
     /// Answers in the channel in which the command was typed.
@@ -369,6 +383,8 @@ pub(crate) struct CommandCall<'a> {
     pub(crate) message: &'a str,
     /// Sends an answer to the channel.
     pub(crate) reply: &'a dyn Fn(&str),
+    /// Keeps the channel, if the caller of the commands can.
+    pub(crate) keep: Option<&'a dyn Fn() -> LaterReply>,
 }
 
 impl CommandEnvironment<'_> {
@@ -434,7 +450,8 @@ impl CommandEnvironment<'_> {
                 call.channel,
                 call.message.split_whitespace().collect(),
                 call.reply,
-            );
+            )
+            .with_keeper(call.keep);
             match entry.handler.run(&context) {
                 CommandOutcome::Done => (),
                 CommandOutcome::Stop => return Some(*pass_through),
@@ -800,6 +817,7 @@ mod command_run_tests {
             channel,
             message,
             reply: &reply,
+            keep: None,
         };
         let mut pass_through = true;
 

@@ -401,6 +401,18 @@ pub struct HandlerRecord {
     pub release: extern "C" fn(*mut c_void),
 }
 
+/// The ids as the text that crosses the table: the numbers separated by blanks.
+pub(crate) fn join_ids(ids: &[u64]) -> String {
+    ids.iter().map(u64::to_string).collect::<Vec<_>>().join(" ")
+}
+
+/// The ids in a text that [`join_ids`] made; what is no number is left out.
+pub(crate) fn split_ids(text: &str) -> Vec<u64> {
+    text.split_whitespace()
+        .filter_map(|id| id.parse().ok())
+        .collect()
+}
+
 /// What a command handler gets to know about a call.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -417,6 +429,9 @@ pub struct CallRecord {
     pub reply_context: *const c_void,
     /// Answers in the channel the command was typed in.
     pub reply: extern "C" fn(*const c_void, Text),
+    /// Keeps the channel the command was typed in and gives its id, which `reply_to` and
+    /// `drop_reply` of the host table take; it gets `reply_context`.
+    pub keep_reply: extern "C" fn(*const c_void) -> u64,
 }
 
 /// The server as the library sees it: function pointers that all get `context` first.
@@ -592,6 +607,14 @@ pub struct HostTable {
         extern "C" fn(*const c_void, *const SpecRecord, HandlerRecord, *mut u64, TextSink) -> i32,
     /// Removes a command: `0` if it was removed, [`NONE`] if there is none with that id.
     pub unregister_command: extern "C" fn(*const c_void, u64) -> i32,
+    /// Reads the workshop items of the game as their ids separated by blanks.
+    pub workshop_items: extern "C" fn(*const c_void, TextSink) -> i32,
+    /// Sets the workshop items of the game from their ids separated by blanks.
+    pub set_workshop_items: extern "C" fn(*const c_void, Text) -> i32,
+    /// Answers in a kept channel: `0` if it was sent, [`NONE`] if there is no such channel.
+    pub reply_to: extern "C" fn(*const c_void, u64, Text) -> i32,
+    /// Gives up a kept channel: `0` if it was given up, [`NONE`] if there is no such channel.
+    pub drop_reply: extern "C" fn(*const c_void, u64) -> i32,
 }
 
 // SAFETY: the table holds a context that the server made for use from any thread, and plain

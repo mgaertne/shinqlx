@@ -12,6 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
+    ReplyId,
 };
 use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
 use crate::host::{Host, HostError};
@@ -33,6 +34,10 @@ struct State {
     forced_votes: Vec<bool>,
     executed: Vec<String>,
     outputs: BTreeMap<String, String>,
+    kept_replies: BTreeSet<u64>,
+    workshop_items: Vec<u64>,
+    next_reply: u64,
+    later_replies: Vec<(ReplyId, String)>,
     printed: Vec<String>,
     broadcasts: Vec<String>,
     said: Vec<String>,
@@ -233,6 +238,30 @@ impl MemoryHost {
         self
     }
 
+    /// Sets the workshop items of the game.
+    #[must_use]
+    pub fn with_workshop_items(self, items: &[u64]) -> Self {
+        self.state().workshop_items = items.to_vec();
+        self
+    }
+
+    /// What the plugins said with `reply_to` in a kept channel, in order.
+    #[must_use]
+    pub fn later_replies(&self) -> Vec<(ReplyId, String)> {
+        self.state().later_replies.clone()
+    }
+
+    /// The channels that commands kept and the plugins have not given up.
+    #[must_use]
+    pub fn kept_replies(&self) -> Vec<ReplyId> {
+        self.state()
+            .kept_replies
+            .iter()
+            .copied()
+            .map(ReplyId::new)
+            .collect()
+    }
+
     /// Lets the console print `output` when the command runs, for `execute_with_output`.
     #[must_use]
     pub fn with_output(self, command: &str, output: &str) -> Self {
@@ -367,6 +396,13 @@ impl MemoryHost {
 
         let replies = RefCell::new(Vec::new());
         let reply = |text: &str| replies.borrow_mut().push(text.to_owned());
+        let keep = || {
+            let mut state = self.state();
+            state.next_reply += 1;
+            let id = state.next_reply;
+            state.kept_replies.insert(id);
+            Some(ReplyId::new(id))
+        };
         let mut outcome = None;
         for (_, usage, handler) in matching {
             let context = CommandContext::new(
@@ -375,7 +411,8 @@ impl MemoryHost {
                 message.split_whitespace().collect(),
                 self,
                 &reply,
-            );
+            )
+            .with_keeper(&keep);
             let answer = handler.run(&context);
             outcome = Some(answer);
             match answer {
@@ -864,6 +901,28 @@ impl Host for MemoryHost {
     fn execute(&self, command: &str) -> Result<(), HostError> {
         self.state().executed.push(command.to_owned());
         Ok(())
+    }
+
+    fn workshop_items(&self) -> Result<Vec<u64>, HostError> {
+        Ok(self.state().workshop_items.clone())
+    }
+
+    fn set_workshop_items(&self, items: &[u64]) -> Result<(), HostError> {
+        self.state().workshop_items = items.to_vec();
+        Ok(())
+    }
+
+    fn reply_to(&self, id: ReplyId, message: &str) -> Result<(), HostError> {
+        let mut state = self.state();
+        if !state.kept_replies.contains(&id.get()) {
+            return Err(HostError::NoSuchReply);
+        }
+        state.later_replies.push((id, message.to_owned()));
+        Ok(())
+    }
+
+    fn drop_reply(&self, id: ReplyId) -> bool {
+        self.state().kept_replies.remove(&id.get())
     }
 
     fn execute_with_output(&self, command: &str) -> Result<String, HostError> {

@@ -2165,8 +2165,8 @@ import shinqlx
 
 
 class RecordingChannel(shinqlx.AbstractChannel):
-    def __init__(self):
-        super().__init__('recording')
+    def __init__(self, name='recording'):
+        super().__init__(name)
         self.replies = []
 
     def reply(self, msg, limit=100, delimiter=' '):
@@ -2175,6 +2175,14 @@ class RecordingChannel(shinqlx.AbstractChannel):
 
     /// A channel that records what is replied to it, see [`recorded_replies`].
     pub(crate) fn recording_channel(py: Python<'_>) -> Bound<'_, AbstractChannel> {
+        recording_channel_named(py, "recording")
+    }
+
+    /// A channel that records what is replied to it and has the name.
+    pub(crate) fn recording_channel_named<'py>(
+        py: Python<'py>,
+        name: &str,
+    ) -> Bound<'py, AbstractChannel> {
         PyModule::from_code(
             py,
             RECORDING_CHANNEL,
@@ -2182,7 +2190,7 @@ class RecordingChannel(shinqlx.AbstractChannel):
             c"recording_channel",
         )
         .and_then(|module| module.getattr("RecordingChannel"))
-        .and_then(|class| class.call0())
+        .and_then(|class| class.call1((name,)))
         .and_then(|channel| Ok(channel.cast_into::<AbstractChannel>()?))
         .expect("could not create the recording channel")
     }

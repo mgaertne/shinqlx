@@ -330,6 +330,8 @@ The host
 Every event and every command gets a ``Host`` that reads and acts on the server:
 
 * ``cvar``, ``set_cvar``
+* ``workshop_items`` and ``set_workshop_items``, the workshop items that the running game tells its players to have, as
+  the ids of the items.
 * ``execute`` (a console command), ``execute_with_output`` (the same, and it gives back what the console printed
   meanwhile, without what a plugin swallowed), ``print`` (text on the console), ``broadcast`` (a server command to every client)
 * ``tell(client_id, message)`` and ``center_print(client_id, message)``, a message in the console and the chat of one
@@ -415,7 +417,9 @@ channels, the permission, the usage and the priority, with the same meaning as f
 * The permission level that a player needs can be set by the server with the cvar ``qlx_perm_<name>`` (and
   ``qlx_ccmd_perm_<name>`` for a client command), like for the commands of Python plugins.
 * ``CommandContext`` gives the caller, the channel, the words (the name first), the host and ``reply``, which answers in
-  the channel where the command was typed.
+  the channel where the command was typed. A command that answers later, for example when a download is done, keeps the
+  channel with ``keep_reply``, which gives a ``ReplyId``; the plugin answers in it with ``Host::reply_to`` and gives it up
+  with ``Host::drop_reply``. A plugin that never gives it up leaves the channel in the memory of the server.
 * In the console channel the caller is no client: its id is not the slot of a player, so ``Host::player`` finds nothing.
 * The outcome ``Stop`` ends the commands: no other command runs, but the event goes on, so the plugins hear the message
   and the game gets it. ``StopAll`` ends the commands and the event too, so neither the plugins nor the game get the

@@ -53,7 +53,7 @@ mod types;
 
 pub use command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
-    Priority,
+    Priority, ReplyId,
 };
 pub use events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,

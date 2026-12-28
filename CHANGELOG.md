@@ -63,6 +63,10 @@ Changes since 0.9.3.
   The help names the version of shinqlx but no longer the version of the plugins, which are delivered with it. `!rcon` answers with what the console printed
   for the command, and says nothing for a command that prints nothing; it was an empty message before. `essentials` is
   written in Rust completely now, and only its entry stays in the list of the plugins.
+* **Plugins in Rust: answering later and the workshop items.** A command keeps the channel it was typed in with
+  `CommandContext::keep_reply` and a plugin answers in it later with `Host::reply_to`, until it gives the channel up with
+  `Host::drop_reply`. `Host::workshop_items` and `Host::set_workshop_items` read and set the workshop items of the
+  running game. The interface of the libraries stays at version 5, which no release has used yet.
 * **Plugins in Rust: `Host::execute_with_output`.** A plugin runs a console command and reads what the console printed
   meanwhile, without what a plugin swallowed. The interface of the libraries stays at version 5, which no release has
   used yet.

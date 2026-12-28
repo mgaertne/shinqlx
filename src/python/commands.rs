@@ -1,3 +1,4 @@
+use alloc::sync::Arc;
 use core::cell::RefCell;
 use core::hint::cold_path;
 
@@ -8,6 +9,7 @@ use pyo3::{PyTraverseError, PyVisit, intern};
 
 use super::{COMMANDS, EVENT_DISPATCHERS, PythonReturnCodes, is_false, log_exception, owner};
 use crate::domain::commands::{Caller, ChannelKind, CommandCall, CommandEntry, CommandEnvironment};
+use crate::domain::kept_replies::LaterReply;
 use crate::domain::priority::Priority;
 use crate::python::Plugin;
 use crate::python::events::CommandDispatcherMethods;
@@ -2043,6 +2045,20 @@ fn run_native_commands(
         }
     };
 
+    let keep = || -> LaterReply {
+        let channel = call.channel.clone().unbind();
+        Arc::new(move |message: &str| {
+            Python::attach(|py| {
+                if let Err(err) = channel
+                    .bind(py)
+                    .call_method1(intern!(py, "reply"), (message,))
+                {
+                    log_exception(py, &err);
+                }
+            });
+        })
+    };
+
     let commands = composition::commands();
     let cvars = composition::cvars();
     let levels = composition::permission_levels();
@@ -2061,6 +2077,7 @@ fn run_native_commands(
             channel: channel_kind,
             message: call.msg,
             reply: &reply,
+            keep: Some(&keep),
         },
         pass_through,
         &announce,
@@ -3078,7 +3095,6 @@ mod native_command_tests {
         python_command: Option<PythonReturnCodes>,
         event_hook: Option<PythonReturnCodes>,
     ) -> PyResult<bool> {
-        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())?;
         let chat_channel = Bound::new(
             py,
             TeamChatChannel::py_new(
@@ -3090,6 +3106,16 @@ mod native_command_tests {
                 None,
             ),
         )?;
+        invoke_in(py, python_command, event_hook, chat_channel.as_any())
+    }
+
+    fn invoke_in(
+        py: Python<'_>,
+        python_command: Option<PythonReturnCodes>,
+        event_hook: Option<PythonReturnCodes>,
+        channel: &Bound<'_, PyAny>,
+    ) -> PyResult<bool> {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())?;
 
         let event_dispatcher = Bound::new(py, EventDispatcherManager::default())?;
         event_dispatcher.add_dispatcher(&py.get_type::<CommandDispatcher>())?;
@@ -3121,7 +3147,7 @@ mod native_command_tests {
             )?;
         }
 
-        command_invoker.handle_input(&player, "cmd_name", chat_channel.as_any())
+        command_invoker.handle_input(&player, "cmd_name", channel)
     }
 
     #[rstest]
@@ -3138,6 +3164,48 @@ mod native_command_tests {
         });
 
         assert_eq!(*ran.lock(), 1);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_native_command_can_answer_in_its_channel_after_it_is_done(_pyshinqlx_setup: ()) {
+        let _cvars = replace_cvars(MemoryCvars::default().with("qlx_owner", "9876543210"));
+        let _commands = composition::replace_commands(CommandRegistry::default());
+        let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+        let kept = Arc::new(Mutex::new(None));
+        let keeping = Arc::clone(&kept);
+        let mut spec = CommandSpec::new(["cmd_name"]);
+        spec.prefix = false;
+        composition::commands()
+            .register(
+                spec,
+                Arc::new(move |context: &CommandContext<'_>| {
+                    *keeping.lock() = context.keep_reply();
+                    CommandOutcome::Done
+                }),
+            )
+            .expect("this should not happen");
+
+        Python::attach(|py| {
+            let channel = pyshinqlx_test_support::recording_channel_named(py, "chat");
+
+            assert!(invoke_in(py, None, None, channel.as_any()).is_ok());
+            assert_eq!(
+                pyshinqlx_test_support::recorded_replies(&channel),
+                Vec::<String>::new()
+            );
+
+            let later = kept
+                .lock()
+                .take()
+                .expect("the command should have kept the channel");
+            later("one minute later");
+            assert_eq!(
+                pyshinqlx_test_support::recorded_replies(&channel),
+                ["one minute later"]
+            );
+        });
     }
 
     #[rstest]

@@ -38,6 +38,7 @@ use crate::domain::players::{
 use crate::domain::priority::Priority;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 use crate::domain::{EngineUnavailable, messages, votes};
+use crate::engine::types::CS_STEAM_WORKSHOP_IDS;
 
 mod library;
 
@@ -444,13 +445,19 @@ impl CommandHandler for NativeHandler {
         }
 
         let reply = |message: &str| context.reply(message);
+        let keep = || {
+            context
+                .keep_reply()
+                .map(|later| api::ReplyId::new(composition::kept_replies().keep(later)))
+        };
         let call = api::CommandContext::new(
             api::ClientId::new(context.caller.client_id),
             api_channel(context.channel),
             context.words.clone(),
             &PluginHost,
             &reply,
-        );
+        )
+        .with_keeper(&keep);
         catch(|| self.handler.run(&call)).map_or_else(
             |message| {
                 self.stopped.store(true, Ordering::Relaxed);
@@ -727,6 +734,36 @@ impl api::Host for PluginHost {
 
     fn execute(&self, command: &str) -> Result<(), api::HostError> {
         composition::console().execute(command).map_err(unavailable)
+    }
+
+    fn workshop_items(&self) -> Result<Vec<u64>, api::HostError> {
+        let items = composition::configstrings()
+            .get(CS_STEAM_WORKSHOP_IDS as u16)
+            .map_err(unavailable)?;
+        Ok(items.split(' ').filter_map(|id| id.parse().ok()).collect())
+    }
+
+    fn set_workshop_items(&self, items: &[u64]) -> Result<(), api::HostError> {
+        let text = items
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(" ");
+        composition::configstrings()
+            .set(CS_STEAM_WORKSHOP_IDS as u16, &text)
+            .map_err(unavailable)
+    }
+
+    fn reply_to(&self, id: api::ReplyId, message: &str) -> Result<(), api::HostError> {
+        if composition::kept_replies().send(id.get(), message) {
+            Ok(())
+        } else {
+            Err(api::HostError::NoSuchReply)
+        }
+    }
+
+    fn drop_reply(&self, id: api::ReplyId) -> bool {
+        composition::kept_replies().release(id.get())
     }
 
     fn execute_with_output(&self, command: &str) -> Result<String, api::HostError> {
@@ -1507,6 +1544,7 @@ mod rust_plugins_tests {
     use crate::domain::database::memory::MemoryDatabase;
     use crate::domain::game_events::{ChatScope, GameEvents, Team};
     use crate::domain::game_info::{GameInfo, GameState, RoundState};
+    use crate::domain::kept_replies::LaterReply;
     use crate::domain::level::memory::MemoryLevel;
     use crate::domain::permission_levels::memory::MemoryPermissionLevels;
     use crate::domain::player_control::memory::MemoryPlayerControl;
@@ -1518,7 +1556,7 @@ mod rust_plugins_tests {
         PlayerStateView, PlayerStatsView, PrivilegeLevel, Weapon,
     };
     use crate::domain::priority::Priority;
-    use crate::engine::types::meansOfDeath_t;
+    use crate::engine::types::{CS_STEAM_WORKSHOP_IDS, meansOfDeath_t};
 
     #[derive(Default)]
     struct Recorder {
@@ -1929,6 +1967,24 @@ mod rust_plugins_tests {
             PluginHost.cvar("sv_hostname"),
             Ok(Some("crimson".to_owned()))
         );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_reads_and_sets_the_workshop_items_of_the_game() {
+        let _configstrings = composition::replace_configstrings(
+            MemoryConfigstrings::default().with(CS_STEAM_WORKSHOP_IDS as u16, "1234 5678 x 9101"),
+        );
+
+        assert_eq!(PluginHost.workshop_items(), Ok(vec![1234, 5678, 9101]));
+        assert_eq!(PluginHost.set_workshop_items(&[7, 8]), Ok(()));
+        assert_eq!(
+            composition::configstrings().get(CS_STEAM_WORKSHOP_IDS as u16),
+            Ok("7 8".to_owned())
+        );
+        assert_eq!(PluginHost.workshop_items(), Ok(vec![7, 8]));
+        assert_eq!(PluginHost.set_workshop_items(&[]), Ok(()));
+        assert_eq!(PluginHost.workshop_items(), Ok(Vec::new()));
     }
 
     #[test]
@@ -2794,6 +2850,89 @@ mod rust_plugins_tests {
         assert!(PluginHost.unregister_command(id));
         assert!(!PluginHost.unregister_command(id));
         assert!(composition::commands().all().is_empty());
+    }
+
+    #[test]
+    #[serial]
+    fn a_command_keeps_its_channel_and_the_plugin_answers_in_it_later() {
+        let _reset = composition::replace_commands(CommandRegistry::default());
+        let kept = Arc::new(parking_lot::Mutex::new(None));
+        let handler: Arc<dyn api::CommandHandler> = {
+            let kept = Arc::clone(&kept);
+            Arc::new(move |context: &api::CommandContext<'_>| {
+                *kept.lock() = context.keep_reply();
+                api::CommandOutcome::Done
+            })
+        };
+        PluginHost
+            .register_command(api::CommandSpec::new(["later"]), handler)
+            .expect("the command should be registered");
+        let entries = composition::commands().all();
+        let replies = RefCell::new(Vec::new());
+        let reply = |message: &str| replies.borrow_mut().push(message.to_owned());
+        let sent = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let keep = || -> LaterReply {
+            let sent = Arc::clone(&sent);
+            Arc::new(move |message: &str| sent.lock().push(message.to_owned()))
+        };
+        let context = CommandContext::new(
+            Caller {
+                client_id: 3,
+                steam_id: 7,
+            },
+            ChannelKind::Chat,
+            vec!["!later"],
+            &reply,
+        )
+        .with_keeper(Some(&keep));
+
+        assert_eq!(entries[0].handler.run(&context), CommandOutcome::Done);
+
+        let id = kept
+            .lock()
+            .expect("the command should have kept the channel");
+        assert_eq!(PluginHost.reply_to(id, "one"), Ok(()));
+        assert_eq!(PluginHost.reply_to(id, "two"), Ok(()));
+        assert!(PluginHost.drop_reply(id));
+        assert!(!PluginHost.drop_reply(id));
+        assert_eq!(
+            PluginHost.reply_to(id, "three"),
+            Err(api::HostError::NoSuchReply)
+        );
+        assert_eq!(*sent.lock(), ["one", "two"]);
+        assert_eq!(*replies.borrow(), Vec::<String>::new());
+    }
+
+    #[test]
+    #[serial]
+    fn a_command_without_a_keeper_cannot_keep_its_channel() {
+        let _reset = composition::replace_commands(CommandRegistry::default());
+        let kept = Arc::new(parking_lot::Mutex::new(Some(api::ReplyId::new(99))));
+        let handler: Arc<dyn api::CommandHandler> = {
+            let kept = Arc::clone(&kept);
+            Arc::new(move |context: &api::CommandContext<'_>| {
+                *kept.lock() = context.keep_reply();
+                api::CommandOutcome::Done
+            })
+        };
+        PluginHost
+            .register_command(api::CommandSpec::new(["later"]), handler)
+            .expect("the command should be registered");
+        let entries = composition::commands().all();
+        let reply = |_: &str| ();
+        let context = CommandContext::new(
+            Caller {
+                client_id: 3,
+                steam_id: 7,
+            },
+            ChannelKind::Chat,
+            vec!["!later"],
+            &reply,
+        );
+
+        assert_eq!(entries[0].handler.run(&context), CommandOutcome::Done);
+
+        assert_eq!(*kept.lock(), None);
     }
 
     #[test]

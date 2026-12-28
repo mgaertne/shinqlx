@@ -23,6 +23,7 @@ use crate::domain::entities::Entities;
 use crate::domain::entity_control::EntityControl;
 use crate::domain::event_hub::{EventHub, SubscriptionId};
 use crate::domain::game_events::{GameEvents, Team};
+use crate::domain::kept_replies::KeptReplies;
 use crate::domain::level::Level;
 use crate::domain::permission_levels::PermissionLevels;
 use crate::domain::player_control::PlayerControl;
@@ -281,6 +282,13 @@ impl GameState for RunningGame {
     fn cvar(&self, name: &str) -> Option<String> {
         cvars().get(name).ok().flatten()
     }
+}
+
+static KEPT_REPLIES: LazyLock<Arc<KeptReplies>> = LazyLock::new(Arc::default);
+
+/// The channels that commands of the plugins in Rust keep to answer in them later.
+pub(crate) fn kept_replies() -> Arc<KeptReplies> {
+    Arc::clone(&KEPT_REPLIES)
 }
 
 static CONSOLE_CAPTURE: LazyLock<Arc<ConsoleCapture>> = LazyLock::new(Arc::default);

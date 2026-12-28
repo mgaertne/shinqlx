@@ -15,11 +15,11 @@ use super::{
     HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PASS, PlayerSink, PlayerStateSink,
     PluginTable, REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE, VERSION_MISMATCH,
     cause_from_code, change_code, channel_code, channel_from_code, death_kind_from_code, event,
-    kind_from_code, level, outcome_code, priority_code, scope_from_code, start_from_code,
-    team_from_code,
+    join_ids, kind_from_code, level, outcome_code, priority_code, scope_from_code, split_ids,
+    start_from_code, team_from_code,
 };
 use crate::command::{
-    Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec,
+    Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec, ReplyId,
 };
 use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
 use crate::events::{
@@ -800,6 +800,33 @@ impl Host for RemoteHost {
     fn unregister_command(&self, id: CommandId) -> bool {
         (self.table.unregister_command)(self.table.context, id.get()) == 0
     }
+
+    fn workshop_items(&self) -> Result<Vec<u64>, HostError> {
+        let mut items = String::new();
+        match (self.table.workshop_items)(self.table.context, TextSink::appending_to(&mut items)) {
+            0 => Ok(split_ids(&items)),
+            _ => Err(HostError::EngineUnavailable),
+        }
+    }
+
+    fn set_workshop_items(&self, items: &[u64]) -> Result<(), HostError> {
+        done((self.table.set_workshop_items)(
+            self.table.context,
+            Text::new(&join_ids(items)),
+        ))
+    }
+
+    fn reply_to(&self, id: ReplyId, message: &str) -> Result<(), HostError> {
+        match (self.table.reply_to)(self.table.context, id.get(), Text::new(message)) {
+            0 => Ok(()),
+            NONE => Err(HostError::NoSuchReply),
+            _ => Err(HostError::EngineUnavailable),
+        }
+    }
+
+    fn drop_reply(&self, id: ReplyId) -> bool {
+        (self.table.drop_reply)(self.table.context, id.get()) == 0
+    }
 }
 
 struct HandlerSlot {
@@ -828,13 +855,18 @@ extern "C" fn run_handler(data: *mut c_void, call: *const CallRecord) -> i32 {
                 .collect()
         };
         let reply = |message: &str| (call.reply)(call.reply_context, Text::new(message));
+        let keep = || match (call.keep_reply)(call.reply_context) {
+            0 => None,
+            id => Some(ReplyId::new(id)),
+        };
         let context = CommandContext::new(
             ClientId::new(call.caller),
             channel_from_code(call.channel).unwrap_or(Channel::Chat),
             words,
             &slot.host,
             &reply,
-        );
+        )
+        .with_keeper(&keep);
         outcome_code(slot.handler.run(&context))
     };
     panic::catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|payload| {

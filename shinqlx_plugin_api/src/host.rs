@@ -5,7 +5,7 @@ use core::error::Error;
 use core::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
+use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec, ReplyId};
 use crate::database::Database;
 use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
 
@@ -22,6 +22,8 @@ pub enum HostError {
     NothingToChange,
     /// The database could not be reached or refused the command.
     Database,
+    /// There is no kept channel with that id, because the plugin gave it up or it never existed.
+    NoSuchReply,
 }
 
 impl fmt::Display for HostError {
@@ -31,6 +33,7 @@ impl fmt::Display for HostError {
             Self::NoSuchPlayer => f.write_str("there is no player in that slot"),
             Self::NothingToChange => f.write_str("there is nothing to change"),
             Self::Database => f.write_str("the database did not answer"),
+            Self::NoSuchReply => f.write_str("there is no kept channel with that id"),
         }
     }
 }
@@ -286,6 +289,41 @@ pub trait Host: Database + Send + Sync {
 
     /// Removes a command, `false` if there is none with that id.
     fn unregister_command(&self, id: CommandId) -> bool;
+
+    /// The ids of the workshop items that the running game tells its players to have, none if there
+    /// is no game.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn workshop_items(&self) -> Result<Vec<u64>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Sets the workshop items that the running game tells its players to have; the players load
+    /// them when they connect.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn set_workshop_items(&self, _items: &[u64]) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Answers in a channel that a command kept with [`CommandContext::keep_reply`](crate::CommandContext::keep_reply).
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::NoSuchReply`] if the plugin gave the channel up, and
+    /// [`HostError::EngineUnavailable`] if the host cannot keep channels.
+    fn reply_to(&self, _id: ReplyId, _message: &str) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Gives up a kept channel, `false` if there was none with that id.
+    fn drop_reply(&self, _id: ReplyId) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]
