@@ -60,6 +60,16 @@ pub trait Host: Database + Send + Sync {
     /// [`HostError::EngineUnavailable`] if the engine is not there.
     fn execute(&self, command: &str) -> Result<(), HostError>;
 
+    /// Runs a command in the console of the server and gives what the console printed meanwhile,
+    /// without what a plugin swallowed.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn execute_with_output(&self, _command: &str) -> Result<String, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
     /// Prints the text on the console of the server.
     ///
     /// # Errors

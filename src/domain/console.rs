@@ -29,11 +29,15 @@ pub(crate) mod memory {
     use pretty_assertions::assert_eq;
 
     use super::{Console, EngineUnavailable};
+    use crate::domain::console_capture::ConsoleCapture;
 
     /// A console that only remembers the commands, so tests need no engine.
     ///
     /// Clones share their state: keep one clone for the assertions and hand the other to
     /// `replace_console`.
+    /// The capture that a command prints into, and the text it prints.
+    type Printed = (Arc<ConsoleCapture>, String);
+
     #[derive(Debug, Default, Clone)]
     pub(crate) struct MemoryConsole {
         executed: Arc<Mutex<Vec<String>>>,
@@ -41,9 +45,16 @@ pub(crate) mod memory {
         python_commands: Arc<Mutex<Vec<String>>>,
         broadcasts: Arc<Mutex<Vec<String>>>,
         printed: Arc<Mutex<Vec<String>>>,
+        output: Arc<Mutex<Option<Printed>>>,
     }
 
     impl MemoryConsole {
+        /// Lets every command print `text` into the capture, as the hub does for the console.
+        pub(crate) fn printing_into(self, capture: Arc<ConsoleCapture>, text: &str) -> Self {
+            *self.output.lock() = Some((capture, text.to_owned()));
+            self
+        }
+
         /// Expects the command `times` more times; the guard of `replace_console` checks it on drop.
         pub(crate) fn expecting(self, command: impl Into<String>, times: usize) -> Self {
             let command = command.into();
@@ -86,6 +97,9 @@ pub(crate) mod memory {
     impl Console for MemoryConsole {
         fn execute(&self, command: &str) -> Result<(), EngineUnavailable> {
             self.executed.lock().push(command.to_owned());
+            if let Some((capture, text)) = self.output.lock().as_ref() {
+                capture.record(text);
+            }
             Ok(())
         }
 

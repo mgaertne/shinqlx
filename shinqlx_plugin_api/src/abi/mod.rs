@@ -435,6 +435,8 @@ pub struct HostTable {
     pub set_cvar: extern "C" fn(*const c_void, Text, Text) -> i32,
     /// Runs a command in the console of the server.
     pub execute: extern "C" fn(*const c_void, Text) -> i32,
+    /// Runs a command in the console of the server and gives what the console printed meanwhile.
+    pub execute_with_output: extern "C" fn(*const c_void, Text, TextSink) -> i32,
     /// Prints a text on the console of the server.
     pub print: extern "C" fn(*const c_void, Text) -> i32,
     /// Sends a server command to every client.

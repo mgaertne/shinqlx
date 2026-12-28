@@ -330,7 +330,8 @@ The host
 Every event and every command gets a ``Host`` that reads and acts on the server:
 
 * ``cvar``, ``set_cvar``
-* ``execute`` (a console command), ``print`` (text on the console), ``broadcast`` (a server command to every client)
+* ``execute`` (a console command), ``execute_with_output`` (the same, and it gives back what the console printed
+  meanwhile, without what a plugin swallowed), ``print`` (text on the console), ``broadcast`` (a server command to every client)
 * ``tell(client_id, message)`` and ``center_print(client_id, message)``, a message in the console and the chat of one
   player, or in the middle of the screen. ``tell`` splits long lines and goes on with the color that the line before
   ended with, as ``Player.tell`` does. Both answer ``HostError::NoSuchPlayer`` if there is no client in the game in the

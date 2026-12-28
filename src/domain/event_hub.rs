@@ -13,6 +13,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 use arc_swap::ArcSwap;
 
+use super::console_capture::ConsoleCapture;
 use super::derived_events::{Derived, Deriver, GameState};
 use super::game_events::{ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult};
 use super::player_death::PlayerDeath;
@@ -39,6 +40,7 @@ pub(crate) struct EventHub {
     next_id: AtomicU64,
     deriver: Deriver,
     matches: MatchReader,
+    console_capture: Arc<ConsoleCapture>,
 }
 
 impl fmt::Debug for EventHub {
@@ -57,6 +59,12 @@ impl EventHub {
             deriver: Deriver::new(state),
             ..Self::default()
         }
+    }
+
+    /// Records what the console prints in the capture, as long as it catches a command.
+    pub(crate) fn with_console_capture(mut self, capture: Arc<ConsoleCapture>) -> Self {
+        self.console_capture = capture;
+        self
     }
 
     /// Lets the subscriber see the events after those with a higher priority and after the
@@ -352,11 +360,13 @@ impl GameEvents for EventHub {
     }
 
     fn console_print<'a>(&self, text: &'a str) -> Option<Cow<'a, str>> {
-        self.chain(text, |subscriber, current| {
+        let printed = self.chain(text, |subscriber, current| {
             subscriber
                 .console_print(current)
                 .map(|answer| changed_text(answer, current))
-        })
+        })?;
+        self.console_capture.record(&printed);
+        Some(printed)
     }
 
     fn new_game(&self, restart: bool) {
@@ -554,6 +564,7 @@ mod event_hub_tests {
     use rstest::rstest;
 
     use super::{EventHub, chat_of};
+    use crate::domain::console_capture::ConsoleCapture;
     use crate::domain::game_events::memory::{GameEvent, MemoryGameEvents};
     use crate::domain::game_events::{
         ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult,
@@ -1126,6 +1137,46 @@ mod event_hub_tests {
         assert_eq!(hub.set_configstring(1, "value"), None);
         assert_eq!(hub.console_print("text"), None);
         assert!(seen(&log).is_empty());
+    }
+
+    #[test]
+    fn the_console_text_of_a_caught_command_is_recorded_after_the_subscribers_changed_it() {
+        let capture = Arc::new(ConsoleCapture::default());
+        let hub = EventHub::default().with_console_capture(Arc::clone(&capture));
+        hub.subscribe(
+            Priority::Normal,
+            Arc::new(MemoryGameEvents::default().replacing_console_prints("changed\n")),
+        );
+
+        let (printed, caught) = capture.capture(|| hub.console_print("original\n"));
+
+        assert_eq!(printed.as_deref(), Some("changed\n"));
+        assert_eq!(caught, "changed\n");
+    }
+
+    #[test]
+    fn the_console_text_that_a_subscriber_vetoed_is_not_recorded() {
+        let capture = Arc::new(ConsoleCapture::default());
+        let hub = EventHub::default().with_console_capture(Arc::clone(&capture));
+        hub.subscribe(
+            Priority::Normal,
+            Arc::new(MemoryGameEvents::default().swallowing_console_prints()),
+        );
+
+        let (printed, caught) = capture.capture(|| hub.console_print("text\n"));
+
+        assert_eq!(printed, None);
+        assert_eq!(caught, "");
+    }
+
+    #[test]
+    fn the_console_text_outside_of_a_caught_command_is_not_recorded() {
+        let capture = Arc::new(ConsoleCapture::default());
+        let hub = EventHub::default().with_console_capture(Arc::clone(&capture));
+
+        hub.console_print("text\n");
+
+        assert_eq!(capture.capture(|| ()).1, "");
     }
 
     #[test]

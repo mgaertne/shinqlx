@@ -15,6 +15,7 @@ use crate::domain::command_line::CommandLine;
 use crate::domain::commands::{CommandRegistry, Commands};
 use crate::domain::configstring::ConfigstringStore;
 use crate::domain::console::Console;
+use crate::domain::console_capture::ConsoleCapture;
 use crate::domain::cvar::CvarStore;
 use crate::domain::database::Database;
 use crate::domain::derived_events::GameState;
@@ -282,8 +283,18 @@ impl GameState for RunningGame {
     }
 }
 
+static CONSOLE_CAPTURE: LazyLock<Arc<ConsoleCapture>> = LazyLock::new(Arc::default);
+
+/// What the console prints while a plugin runs a command and reads the answer.
+pub(crate) fn console_capture() -> Arc<ConsoleCapture> {
+    Arc::clone(&CONSOLE_CAPTURE)
+}
+
 static EVENT_HUB: LazyLock<Arc<EventHub>> = LazyLock::new(|| {
-    let hub = Arc::new(EventHub::with_state(Arc::new(RunningGame)));
+    let hub = Arc::new(
+        EventHub::with_state(Arc::new(RunningGame))
+            .with_console_capture(Arc::clone(&CONSOLE_CAPTURE)),
+    );
     hub.subscribe(Priority::Normal, Arc::new(PythonGameEvents));
     hub
 });

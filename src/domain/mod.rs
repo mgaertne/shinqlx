@@ -15,6 +15,7 @@ pub(crate) mod command_line;
 pub(crate) mod commands;
 pub(crate) mod configstring;
 pub(crate) mod console;
+pub(crate) mod console_capture;
 pub(crate) mod cvar;
 pub(crate) mod database;
 pub(crate) mod derived_events;

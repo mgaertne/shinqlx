@@ -516,6 +516,12 @@ pub(crate) mod memory {
             self
         }
 
+        /// The plugins change everything the console is to print into `text`.
+        pub(crate) fn replacing_console_prints(self, text: &str) -> Self {
+            self.state.lock().console_print = Answer::Replace(Some(text.to_owned()));
+            self
+        }
+
         /// The plugins refuse every connection with `reason`.
         pub(crate) fn refusing_connections(self, reason: &str) -> Self {
             self.state.lock().connection_refusal = Some(reason.to_owned());

@@ -540,6 +540,19 @@ impl Host for RemoteHost {
         }
     }
 
+    fn execute_with_output(&self, command: &str) -> Result<String, HostError> {
+        let mut output = String::new();
+        let code = (self.table.execute_with_output)(
+            self.table.context,
+            Text::new(command),
+            TextSink::appending_to(&mut output),
+        );
+        match code {
+            0 => Ok(output),
+            _ => Err(HostError::EngineUnavailable),
+        }
+    }
+
     fn set_cvar(&self, name: &str, value: &str) -> Result<(), HostError> {
         done((self.table.set_cvar)(
             self.table.context,

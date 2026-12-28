@@ -54,6 +54,7 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         cvar,
         set_cvar,
         execute,
+        execute_with_output,
         print,
         broadcast,
         say,
@@ -658,6 +659,19 @@ extern "C" fn cvar(context: *const c_void, name: Text, out: TextSink) -> i32 {
                 0
             }
             Ok(None) => NONE,
+            Err(_) => UNAVAILABLE,
+        }
+    })
+}
+
+extern "C" fn execute_with_output(context: *const c_void, command: Text, out: TextSink) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the command is valid for this call.
+        match slot.host.execute_with_output(unsafe { command.as_str() }) {
+            Ok(output) => {
+                out.push(&output);
+                0
+            }
             Err(_) => UNAVAILABLE,
         }
     })
@@ -2909,6 +2923,29 @@ mod bridge_tests {
         let remote = RemoteHost::new(host_table(host, log));
 
         assert_eq!(remote.game(), Some(game));
+    }
+
+    #[test]
+    fn the_output_of_a_command_crosses_the_table() {
+        let host = Arc::new(MemoryHost::default().with_output("cvarlist", "a 1\nb 2\n"));
+        let remote = RemoteHost::new(host_table(host.clone(), log));
+
+        assert_eq!(
+            remote.execute_with_output("cvarlist"),
+            Ok("a 1\nb 2\n".to_owned())
+        );
+        assert_eq!(remote.execute_with_output("quiet"), Ok(String::new()));
+        assert_eq!(host.executed(), ["cvarlist", "quiet"]);
+    }
+
+    #[test]
+    fn a_host_without_the_output_of_a_command_is_unavailable_across_the_table() {
+        let remote = RemoteHost::new(host_table(Arc::new(Down), log));
+
+        assert_eq!(
+            remote.execute_with_output("cvarlist"),
+            Err(HostError::EngineUnavailable)
+        );
     }
 
     #[test]

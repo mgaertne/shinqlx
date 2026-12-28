@@ -32,6 +32,7 @@ struct State {
     vote: Option<VoteCount>,
     forced_votes: Vec<bool>,
     executed: Vec<String>,
+    outputs: BTreeMap<String, String>,
     printed: Vec<String>,
     broadcasts: Vec<String>,
     said: Vec<String>,
@@ -51,6 +52,7 @@ struct State {
     lists: BTreeMap<String, Vec<String>>,
     sorted: BTreeMap<String, Vec<(String, f64)>>,
     database_down: bool,
+    console_down: bool,
     commands: Vec<Registered>,
     next_command_id: u64,
 }
@@ -170,6 +172,13 @@ impl MemoryHost {
         self
     }
 
+    /// Makes the console refuse the commands whose output is read, as one the engine does not run.
+    #[must_use]
+    pub fn with_console_down(self) -> Self {
+        self.state().console_down = true;
+        self
+    }
+
     /// The text at a key of the database, as the plugin left it.
     #[must_use]
     pub fn text(&self, key: &str) -> Option<String> {
@@ -221,6 +230,15 @@ impl MemoryHost {
     #[must_use]
     pub fn with_vote(self, yes: i32, no: i32) -> Self {
         self.state().vote = Some(VoteCount::new(yes, no));
+        self
+    }
+
+    /// Lets the console print `output` when the command runs, for `execute_with_output`.
+    #[must_use]
+    pub fn with_output(self, command: &str, output: &str) -> Self {
+        self.state()
+            .outputs
+            .insert(command.to_owned(), output.to_owned());
         self
     }
 
@@ -846,6 +864,15 @@ impl Host for MemoryHost {
     fn execute(&self, command: &str) -> Result<(), HostError> {
         self.state().executed.push(command.to_owned());
         Ok(())
+    }
+
+    fn execute_with_output(&self, command: &str) -> Result<String, HostError> {
+        let mut state = self.state();
+        if state.console_down {
+            return Err(HostError::EngineUnavailable);
+        }
+        state.executed.push(command.to_owned());
+        Ok(state.outputs.get(command).cloned().unwrap_or_default())
     }
 
     fn print(&self, text: &str) -> Result<(), HostError> {

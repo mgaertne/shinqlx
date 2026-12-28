@@ -729,6 +729,12 @@ impl api::Host for PluginHost {
         composition::console().execute(command).map_err(unavailable)
     }
 
+    fn execute_with_output(&self, command: &str) -> Result<String, api::HostError> {
+        let (result, output) =
+            composition::console_capture().capture(|| composition::console().execute(command));
+        result.map(|()| output).map_err(unavailable)
+    }
+
     fn print(&self, text: &str) -> Result<(), api::HostError> {
         composition::console().print(text).map_err(unavailable)
     }
@@ -1923,6 +1929,26 @@ mod rust_plugins_tests {
             PluginHost.cvar("sv_hostname"),
             Ok(Some("crimson".to_owned()))
         );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_reads_what_the_console_printed_for_a_command() {
+        let console = MemoryConsole::default()
+            .expecting("cvarlist", 3)
+            .printing_into(composition::console_capture(), "a 1\nb 2\n");
+        let _reset = composition::replace_console(console.clone());
+
+        assert_eq!(
+            PluginHost.execute_with_output("cvarlist"),
+            Ok("a 1\nb 2\n".to_owned())
+        );
+        assert_eq!(PluginHost.execute("cvarlist"), Ok(()));
+        assert_eq!(
+            PluginHost.execute_with_output("cvarlist"),
+            Ok("a 1\nb 2\n".to_owned())
+        );
+        assert_eq!(console.executed(), ["cvarlist", "cvarlist", "cvarlist"]);
     }
 
     #[test]
