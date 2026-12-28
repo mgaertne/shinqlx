@@ -14,7 +14,7 @@ use shinqlx_plugin_api::{
 };
 
 use super::actions::Command;
-use super::tell;
+use super::{command_prefix, tell};
 use crate::native_plugins::cvars;
 
 const VOTE_RESOLUTION_DELAY: f64 = 29.0;
@@ -73,20 +73,13 @@ fn listing(mappool: &Mappool, indent: usize) -> String {
         .join("\n")
 }
 
-fn prefix(host: &dyn Host) -> String {
-    host.cvar("qlx_commandPrefix")
-        .ok()
-        .flatten()
-        .unwrap_or_default()
-}
-
 fn refused(host: &dyn Host, caller: ClientId, message: &str) -> Verdict {
     tell(
         host,
         caller,
         &format!(
             "{message} Use {}mappool to see available options.",
-            prefix(host)
+            command_prefix(host)
         ),
     );
     Verdict::Block

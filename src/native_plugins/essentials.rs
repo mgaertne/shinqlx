@@ -24,6 +24,8 @@ use self::actions::Command;
 use super::answers::answered;
 
 mod actions;
+mod database;
+mod sounds;
 mod votes;
 
 const DATETIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
@@ -52,6 +54,13 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
     let _ = host.tell(client_id, message);
+}
+
+fn command_prefix(host: &dyn Host) -> String {
+    host.cvar("qlx_commandPrefix")
+        .ok()
+        .flatten()
+        .unwrap_or_default()
 }
 
 #[expect(
@@ -383,7 +392,9 @@ impl Plugin for Essentials {
         let commands = commands
             .into_iter()
             .chain(actions::commands())
-            .chain(votes::commands(&self.votes));
+            .chain(votes::commands(&self.votes))
+            .chain(sounds::commands())
+            .chain(database::commands());
         for (spec, handler) in commands {
             if let Err(error) = host.register_command(spec, handler) {
                 let _ = host.print(&format!("essentials: {error}\n"));

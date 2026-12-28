@@ -1,23 +1,13 @@
 use alloc::sync::Arc;
 use core::sync::atomic::AtomicBool;
 
-use pyo3::intern;
-
-use super::{register_client_command, register_command, rust_entry, target, tell};
+use super::{register_command, rust_entry, target};
 use crate::python;
 use crate::python::handlers::PrintRedirectorMethods;
-use crate::python::plugin::PluginMethods;
 use crate::python::prelude::*;
 use crate::python::{AbstractChannel, Player, Plugin, handlers};
 
 mod reports;
-mod sounds;
-
-use self::sounds::SOUNDS_FLAG;
-
-type PlaySound =
-    fn(&Bound<'_, pyo3::types::PyType>, &str, Option<Bound<'_, Player>>) -> PyResult<bool>;
-type StopSound = fn(&Bound<'_, pyo3::types::PyType>, Option<Bound<'_, Player>>) -> PyResult<()>;
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 
@@ -25,32 +15,8 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 #[pyclass(name = "essentials", module = "shinqlx", extends = Plugin, frozen)]
 pub(super) struct Essentials;
 
-fn plugin_class(py: Python<'_>) -> Bound<'_, pyo3::types::PyType> {
-    py.get_type::<Plugin>()
-}
-
-fn command_prefix() -> PyResult<String> {
-    Ok(python::get_cvar("qlx_commandPrefix")?.unwrap_or_default())
-}
-
-fn connected_players(py: Python<'_>) -> PyResult<Vec<Bound<'_, Player>>> {
-    Plugin::players(&plugin_class(py))?
-        .into_iter()
-        .map(|player| Bound::new(py, player))
-        .collect()
-}
-
 #[pymethods]
 impl Essentials {
-    fn cmd_db(
-        slf: &Bound<'_, Self>,
-        _player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        reports::database_value(slf, &msg, channel)
-    }
-
     fn cmd_help(
         slf: &Bound<'_, Self>,
         player: &Bound<'_, Player>,
@@ -79,70 +45,6 @@ impl Essentials {
         redirector.context_manager_exit(py.None(), py.None(), py.None())?;
         result.map(|()| None)
     }
-
-    fn cmd_enable_sounds(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        let database = slf.as_super().get_db()?;
-        let enabled = sounds::sounds_enabled(&database, player)?;
-        database.call_method1(
-            intern!(slf.py(), "set_flag"),
-            (player, SOUNDS_FLAG, !enabled),
-        )?;
-
-        let (state, next) = if enabled {
-            ("disabled", "enable")
-        } else {
-            ("enabled", "disable")
-        };
-        tell(
-            player,
-            &format!(
-                "Sounds have been {state}. Use ^6{}sounds^7 to {next} them again.",
-                command_prefix()?
-            ),
-        )?;
-        target::stop_all()
-    }
-
-    fn cmd_sound(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        sounds::play_for_everybody(slf, player, &msg, Plugin::play_sound)
-    }
-
-    fn cmd_music(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        sounds::play_for_everybody(slf, player, &msg, Plugin::play_music)
-    }
-
-    fn cmd_stopsound(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        sounds::stop_playing(slf, player, Plugin::stop_sound)
-    }
-
-    fn cmd_stopmusic(
-        slf: &Bound<'_, Self>,
-        player: &Bound<'_, Player>,
-        _msg: Vec<String>,
-        _channel: &Bound<'_, AbstractChannel>,
-    ) -> PyResult<Option<i32>> {
-        sounds::stop_playing(slf, player, Plugin::stop_music)
-    }
 }
 
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
@@ -155,17 +57,11 @@ pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
     )?;
 
     for (names, handler, permission, usage) in [
-        (&["sound"][..], "cmd_sound", 1, "<path>"),
-        (&["music"], "cmd_music", 1, "<path>"),
-        (&["stopsound"], "cmd_stopsound", 1, ""),
-        (&["stopmusic"], "cmd_stopmusic", 1, ""),
-        (&["db"], "cmd_db", 5, "<key> [value]"),
-        (&["help", "about", "version"], "cmd_help", 0, ""),
+        (&["help", "about", "version"][..], "cmd_help", 0, ""),
         (&["rcon"], "cmd_rcon", 5, ""),
     ] {
         register_command(plugin.as_super(), names, handler, permission, usage, None)?;
     }
-    register_client_command(plugin.as_super(), &["sounds"], "cmd_enable_sounds", "<0/1>")?;
     Ok(plugin.into_super())
 }
 

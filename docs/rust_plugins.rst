@@ -355,7 +355,9 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
 * The database of the plugins holds texts, sets, hashes, lists and sorted sets under the keys the Python plugins use, so both
   sides see the same data. Its operations are traits of ``shinqlx_plugin_api::database``, one for each type of value,
   and a ``Host`` is all of them: ``Keyspace`` (``exists`` and ``del`` for a key of any type, and ``keys`` for the keys
-  that match a glob pattern, which the server walks in steps with ``SCAN`` so a big database does not stop the game),
+  that match a glob pattern, which the server walks in steps with ``SCAN`` so a big database does not stop the game,
+  and ``key_type``, which says what the value at a key is: ``KeyType::Missing``, ``Text``, ``List``, ``Set``,
+  ``SortedSet``, ``Hash`` or ``Other``),
   ``Strings`` (``get``, ``set``, ``set_nx``, ``mget`` for many keys in one call and ``incr_by``, which counts up or down
   and answers ``HostError::Database`` where the text is no whole number), ``Sets`` (``sadd``, ``srem``, ``smembers``
   and ``sismember``), ``Hashes`` (``hget``, ``hset``, ``hdel``, ``hgetall`` and ``hincr_by``), ``Lists`` (``lpush``, ``rpush``, ``lrange``, ``lindex``, ``llen`` and ``ltrim``, with

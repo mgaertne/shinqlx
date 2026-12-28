@@ -221,8 +221,9 @@ other commands, and a player who is not on the server by name or Steam ID; the a
 player has follows a moment later as a private message.
 
 The cvars ``qlx_votepassThreshold``, ``qlx_teamsizeMinimum`` and ``qlx_teamsizeMaximum`` are read as numbers now and
-the threshold is kept between 0 and 1 by the plugin, where the server limited the cvar before. Sounds, ``!db``, ``!rcon``
-and the help still run in Python.
+the threshold is kept between 0 and 1 by the plugin, where the server limited the cvar before. The sounds and ``!db``
+are written in Rust as well; ``!db`` writes the value the way Python does, whatever type it has. ``!rcon`` and the help
+still run in Python.
 
 Compared to the Python plugin, every command that acts on a player also takes names. ``!allready``, ``!abort`` and
 ``!teamsize`` tell that no game is running instead of failing, ``!random`` needs a positive limit and ``!lock`` with an

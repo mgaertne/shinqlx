@@ -72,16 +72,6 @@ fn register_command(
     add_command(plugin, names, handler, permission, 5, usage, channels)
 }
 
-/// Registers a command that everybody may also use as a client command, such as `/name`.
-fn register_client_command(
-    plugin: &Bound<'_, Plugin>,
-    names: &[&str],
-    handler: &str,
-    usage: &str,
-) -> PyResult<()> {
-    add_command(plugin, names, handler, 0, 0, usage, None)
-}
-
 fn add_command(
     plugin: &Bound<'_, Plugin>,
     names: &[&str],

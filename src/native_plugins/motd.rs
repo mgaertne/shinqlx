@@ -19,10 +19,9 @@ use shinqlx_plugin_api::{
     Timers,
 };
 
-use super::cvars;
+use super::{cvars, sounds};
 
 const MOTD_SET_KEY: &str = "minqlx:motd";
-const SOUNDS_ENABLED_FLAG: &str = "essentials:sounds_enabled";
 const SOUND_CVAR: &str = "qlx_motdSound";
 const HEADER_CVAR: &str = "qlx_motdHeader";
 const DEFAULT_SOUND: &str = "sound/vo/crash_new/37b_07_alt.wav";
@@ -50,18 +49,6 @@ fn appended(existing: &str, addition: &str) -> String {
 
 fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
     let _ = host.tell(client_id, message);
-}
-
-fn sound_is_playable(sound: &str) -> bool {
-    !sound.is_empty() && !sound.contains("music/") && !sound.contains([';', '"', '\n', '\r'])
-}
-
-fn sounds_enabled(host: &dyn Host, steam_id: u64) -> bool {
-    let key = format!("minqlx:players:{steam_id}:flags:{SOUNDS_ENABLED_FLAG}");
-    host.get(&key)
-        .ok()
-        .flatten()
-        .is_none_or(|value| value != "0")
 }
 
 type Operation = fn(&Server, &dyn Host, ClientId, &[&str]) -> Result<CommandOutcome, HostError>;
@@ -92,7 +79,7 @@ impl Server {
             .flatten()
             .filter(|sound| sound != "0")
             .unwrap_or_default();
-        if sound_is_playable(&sound) && sounds_enabled(host, player.steam_id) {
+        if sounds::playable_sound(&sound) && sounds::enabled(host, player.steam_id) {
             let _ = host.send_server_command(client_id, &format!("playSound {sound}"));
         }
         Self::show(host, client_id, &motd);

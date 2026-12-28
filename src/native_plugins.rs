@@ -13,3 +13,4 @@ pub(crate) mod motd;
 pub(crate) mod names;
 pub(crate) mod permission;
 pub(crate) mod silence;
+mod sounds;

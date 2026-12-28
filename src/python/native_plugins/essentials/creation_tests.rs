@@ -38,7 +38,7 @@ fn creating_the_plugin_registers_the_commands_that_run_in_python(_pyshinqlx_setu
                 .and_then(|commands| commands.len())
                 .expect("could not get the commands");
             assert_eq!(hooks, 0);
-            assert_eq!(commands, 8);
+            assert_eq!(commands, 2);
         });
     });
 }
