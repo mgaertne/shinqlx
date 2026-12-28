@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
 use crate::database::Database;
-use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState};
+use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
 
 /// Why the server could not do what a plugin asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -242,6 +242,24 @@ pub trait Host: Database + Send + Sync {
     /// A host that does not know the game answers `None`.
     fn game(&self) -> Option<GameInfo> {
         None
+    }
+
+    /// The votes of the vote that is running, `None` if no vote runs or nobody has voted.
+    ///
+    /// A host that does not know the vote answers `None`.
+    fn vote(&self) -> Option<VoteCount> {
+        None
+    }
+
+    /// Lets everybody vote yes if `pass` is set and no otherwise, which ends the vote that is
+    /// running. `Ok(false)` if no vote runs.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the host cannot end the vote.
+    fn force_vote(&self, pass: bool) -> Result<bool, HostError> {
+        let _ = pass;
+        Err(HostError::EngineUnavailable)
     }
 
     /// Registers a command that runs without Python.

@@ -35,7 +35,9 @@ use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
 };
-use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, TeamChoice};
+use crate::types::{
+    ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, TeamChoice, VoteCount,
+};
 
 /// The server as a library sees it, a [`Host`] that calls the table of the server.
 #[derive(Debug, Clone, Copy)]
@@ -687,6 +689,24 @@ impl Host for RemoteHost {
         let mut found = None;
         let code = (self.table.game)(self.table.context, GameSink::storing_in(&mut found));
         if code == 0 { found } else { None }
+    }
+
+    fn vote(&self) -> Option<VoteCount> {
+        let (mut yes, mut no) = (0, 0);
+        let code = (self.table.vote)(self.table.context, &raw mut yes, &raw mut no);
+        if code == 0 {
+            Some(VoteCount::new(yes, no))
+        } else {
+            None
+        }
+    }
+
+    fn force_vote(&self, pass: bool) -> Result<bool, HostError> {
+        match (self.table.force_vote)(self.table.context, i32::from(pass)) {
+            0 => Ok(true),
+            NONE => Ok(false),
+            _ => Err(HostError::EngineUnavailable),
+        }
     }
 
     fn register_command(

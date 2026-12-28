@@ -382,6 +382,9 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   and the limits (``timelimit``, ``fraglimit``, ``roundlimit``, ``roundtimelimit``, ``scorelimit``, ``capturelimit``,
   ``teamsize``, ``maxclients``). It is ``None`` while the server loads a map. ``GameInfo`` is ``#[non_exhaustive]``; a
   test builds one with ``GameInfo::new(map, factory)`` and hands it to ``MemoryHost::with_game``.
+* ``vote()``, the yes and no votes (``VoteCount``) of the vote that runs, ``None`` if no vote runs or nobody has voted,
+  and ``force_vote(pass)``, which lets everybody vote yes or no and so ends the vote (``Ok(false)`` if none runs). A test
+  sets a vote up with ``MemoryHost::with_vote`` and reads the forced ones with ``forced_votes``.
 * ``register_command`` and ``unregister_command``
 
 Each call that needs the engine returns a ``Result``: ``HostError::EngineUnavailable`` means that the engine is not

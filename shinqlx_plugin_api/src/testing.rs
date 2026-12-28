@@ -15,7 +15,7 @@ use crate::command::{
 };
 use crate::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
 use crate::host::{Host, HostError};
-use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState};
+use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
 
 struct Registered {
     id: CommandId,
@@ -29,6 +29,8 @@ struct State {
     players: Vec<PlayerInfo>,
     player_states: BTreeMap<ClientId, PlayerState>,
     game: Option<GameInfo>,
+    vote: Option<VoteCount>,
+    forced_votes: Vec<bool>,
     executed: Vec<String>,
     printed: Vec<String>,
     broadcasts: Vec<String>,
@@ -213,6 +215,19 @@ impl MemoryHost {
     pub fn with_game(self, game: GameInfo) -> Self {
         self.state().game = Some(game);
         self
+    }
+
+    /// Lets a vote run with the votes so far.
+    #[must_use]
+    pub fn with_vote(self, yes: i32, no: i32) -> Self {
+        self.state().vote = Some(VoteCount::new(yes, no));
+        self
+    }
+
+    /// How the votes were forced, `true` for yes, in order.
+    #[must_use]
+    pub fn forced_votes(&self) -> Vec<bool> {
+        self.state().forced_votes.clone()
     }
 
     /// The commands that the plugin ran in the console.
@@ -977,6 +992,19 @@ impl Host for MemoryHost {
 
     fn game(&self) -> Option<GameInfo> {
         self.state().game.clone()
+    }
+
+    fn vote(&self) -> Option<VoteCount> {
+        self.state().vote
+    }
+
+    fn force_vote(&self, pass: bool) -> Result<bool, HostError> {
+        let mut state = self.state();
+        if state.vote.take().is_none() {
+            return Ok(false);
+        }
+        state.forced_votes.push(pass);
+        Ok(true)
     }
 
     fn register_command(

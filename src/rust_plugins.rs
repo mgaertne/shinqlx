@@ -37,7 +37,7 @@ use crate::domain::players::{
 };
 use crate::domain::priority::Priority;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
-use crate::domain::{EngineUnavailable, messages};
+use crate::domain::{EngineUnavailable, messages, votes};
 
 mod library;
 
@@ -898,6 +898,22 @@ impl api::Host for PluginHost {
             composition::level().as_ref(),
         )
         .map(api_game)
+    }
+
+    fn vote(&self) -> Option<api::VoteCount> {
+        composition::level().vote_time()?;
+        votes::count(composition::configstrings().as_ref())
+            .map(|(yes, no)| api::VoteCount::new(yes, no))
+    }
+
+    fn force_vote(&self, pass: bool) -> Result<bool, api::HostError> {
+        votes::force(
+            composition::level().as_ref(),
+            composition::players().as_ref(),
+            composition::player_control().as_ref(),
+            pass,
+        )
+        .map_err(|_| api::HostError::EngineUnavailable)
     }
 
     fn register_command(
@@ -2603,6 +2619,66 @@ mod rust_plugins_tests {
         game.maxclients = 16;
 
         assert_eq!(PluginHost.game(), Some(game));
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_sees_the_votes_of_the_vote_that_runs() {
+        let _configstrings = composition::replace_configstrings(
+            MemoryConfigstrings::default().with(10, "4").with(11, "1"),
+        );
+        let _level = composition::replace_level(MemoryLevel::running().with_vote_time(100));
+
+        assert_eq!(PluginHost.vote(), Some(api::VoteCount::new(4, 1)));
+    }
+
+    #[test]
+    #[serial]
+    fn without_a_vote_a_plugin_sees_no_votes() {
+        let _configstrings = composition::replace_configstrings(
+            MemoryConfigstrings::default().with(10, "4").with(11, "1"),
+        );
+        let _level = composition::replace_level(MemoryLevel::running());
+
+        assert_eq!(PluginHost.vote(), None);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_ends_the_vote_for_everybody_who_plays() {
+        let _level = composition::replace_level(MemoryLevel::running().with_vote_time(100));
+        let _players = composition::replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(3)
+                .with_client(0, CLIENT_ACTIVE, "", 1)
+                .with_client(1, CLIENT_FREE, "", 2)
+                .with_client(2, CLIENT_ACTIVE, "", 3),
+        );
+        let control = MemoryPlayerControl::default()
+            .with_player(0)
+            .with_player(1)
+            .with_player(2);
+        let _control = composition::replace_player_control(control.clone());
+
+        assert_eq!(PluginHost.force_vote(true), Ok(true));
+        assert_eq!(
+            control.applied(),
+            vec![(0, PlayerChange::Vote(true)), (2, PlayerChange::Vote(true))]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_cannot_end_a_vote_that_does_not_run_and_a_server_without_clients() {
+        let _level = composition::replace_level(MemoryLevel::running());
+        assert_eq!(PluginHost.force_vote(true), Ok(false));
+
+        let _level = composition::replace_level(MemoryLevel::running().with_vote_time(100));
+        let _players = composition::replace_players(MemoryPlayers::default());
+        assert_eq!(
+            PluginHost.force_vote(true),
+            Err(api::HostError::EngineUnavailable)
+        );
     }
 
     #[test]

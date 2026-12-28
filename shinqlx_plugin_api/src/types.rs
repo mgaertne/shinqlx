@@ -223,6 +223,24 @@ pub const CS_PLAYERS: u32 = 529;
 /// The number of client slots that a server can have at most.
 pub const MAX_CLIENTS: u32 = 64;
 
+/// The votes of the vote that is running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct VoteCount {
+    /// How many players voted yes.
+    pub yes: i32,
+    /// How many players voted no.
+    pub no: i32,
+}
+
+impl VoteCount {
+    /// The count of a vote.
+    #[must_use]
+    pub fn new(yes: i32, no: i32) -> Self {
+        Self { yes, no }
+    }
+}
+
 /// What the game knows about a player in the game: how well the player is and how the player did.
 ///
 /// The fields are public to read and to set when a test builds one with [`PlayerState::new`].

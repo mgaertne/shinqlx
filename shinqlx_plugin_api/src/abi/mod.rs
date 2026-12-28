@@ -22,7 +22,7 @@ pub mod host;
 pub mod plugin;
 
 /// The version of the interface. A library that was built for another version is not loaded.
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 
 /// The name of the function that a library exports to hand its plugin to the server.
 pub const ENTRY_SYMBOL: &str = "shinqlx_plugin_entry";
@@ -576,6 +576,11 @@ pub struct HostTable {
     pub player_state: extern "C" fn(*const c_void, i32, PlayerStateSink) -> i32,
     /// Reads the running game: `0` and the game in the sink, [`NONE`] if there is none.
     pub game: extern "C" fn(*const c_void, GameSink) -> i32,
+    /// Reads the votes of the vote that runs: `0` and the yes and no votes, [`NONE`] if no vote
+    /// runs or nobody has voted.
+    pub vote: extern "C" fn(*const c_void, *mut i32, *mut i32) -> i32,
+    /// Lets everybody vote yes (`1`) or no (`0`): `0` if it ended the vote, [`NONE`] if no vote runs.
+    pub force_vote: extern "C" fn(*const c_void, i32) -> i32,
     /// Registers a command: `0` and its id, [`COMMAND_NO_NAME`] or [`COMMAND_REGISTERED`] with the
     /// name in the sink. The server owns the handler from the call on, whatever the result is.
     pub register_command:

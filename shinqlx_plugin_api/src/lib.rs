@@ -78,5 +78,5 @@ pub use timers::Timers;
 pub use types::{
     CS_PLAYERS, ChatScope, ClientId, ConnectionState, GameInfo, GameState, MAX_CLIENTS,
     MeansOfDeath, OWNER_LEVEL, PlayerChange, PlayerInfo, PlayerState, PrivilegeLevel, RoundState,
-    Team, TeamChoice, Weapon,
+    Team, TeamChoice, VoteCount, Weapon,
 };

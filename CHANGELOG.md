@@ -56,6 +56,9 @@ Changes since 0.9.3.
   lists of names and IP addresses, and a number below 64 that `!seen` gets is a client ID, as in the other commands,
   instead of an invalid Steam ID. `!switch` for two players in the same team and a map with a `;` or a `"` in its name
   are answered in the channel now instead of ending with an error in the log.
+* **Plugins in Rust: `Host::vote` and `Host::force_vote`.** A plugin reads the yes and no votes of the vote that runs
+  and lets everybody vote to end it. The interface of the libraries is version 5 now, so libraries that were built for
+  version 4 have to be built again (the plugin crate is still unpublished).
 * **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
   distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
   found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,

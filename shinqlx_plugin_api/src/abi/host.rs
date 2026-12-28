@@ -105,6 +105,8 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         players,
         player_state,
         game,
+        vote,
+        force_vote,
         register_command,
         unregister_command,
     }))
@@ -906,6 +908,30 @@ extern "C" fn game(context: *const c_void, out: GameSink) -> i32 {
     })
 }
 
+extern "C" fn vote(context: *const c_void, yes: *mut i32, no: *mut i32) -> i32 {
+    guarded(context, |slot| {
+        slot.host.vote().map_or(NONE, |count| {
+            // SAFETY: `yes` and `no` are places for a number, or null.
+            if let Some(yes) = unsafe { yes.as_mut() } {
+                *yes = count.yes;
+            }
+            // SAFETY: see above.
+            if let Some(no) = unsafe { no.as_mut() } {
+                *no = count.no;
+            }
+            0
+        })
+    })
+}
+
+extern "C" fn force_vote(context: *const c_void, pass: i32) -> i32 {
+    guarded(context, |slot| match slot.host.force_vote(pass != 0) {
+        Ok(true) => 0,
+        Ok(false) => NONE,
+        Err(_) => UNAVAILABLE,
+    })
+}
+
 fn spec_of(record: &SpecRecord) -> CommandSpec {
     let names = if record.names.is_null() {
         &[]
@@ -1673,7 +1699,7 @@ mod bridge_tests {
     use crate::testing::MemoryHost;
     use crate::types::{
         ChatScope, ClientId, ConnectionState, GameInfo, GameState, MeansOfDeath, PlayerChange,
-        PlayerInfo, PlayerState, PrivilegeLevel, RoundState, Team, Weapon,
+        PlayerInfo, PlayerState, PrivilegeLevel, RoundState, Team, VoteCount, Weapon,
     };
 
     static LOG: Mutex<Vec<(thread::ThreadId, i32, String)>> = Mutex::new(Vec::new());
@@ -2865,6 +2891,39 @@ mod bridge_tests {
         let remote = RemoteHost::new(host_table(host, log));
 
         assert_eq!(remote.game(), Some(game));
+    }
+
+    #[test]
+    fn the_votes_cross_the_table() {
+        let host = Arc::new(MemoryHost::default().with_vote(5, 2));
+        let remote = RemoteHost::new(host_table(host, log));
+
+        assert_eq!(remote.vote(), Some(VoteCount::new(5, 2)));
+    }
+
+    #[test]
+    fn without_a_vote_there_are_no_votes_across_the_table() {
+        let remote = RemoteHost::new(host_table(Arc::new(MemoryHost::default()), log));
+
+        assert_eq!(remote.vote(), None);
+    }
+
+    #[test]
+    fn forcing_a_vote_crosses_the_table_and_ends_the_vote() {
+        let host = Arc::new(MemoryHost::default().with_vote(1, 1));
+        let remote = RemoteHost::new(host_table(Arc::clone(&host) as Arc<dyn Host>, log));
+
+        assert_eq!(remote.force_vote(true), Ok(true));
+        assert_eq!(remote.force_vote(false), Ok(false));
+        assert_eq!(host.forced_votes(), vec![true]);
+        assert_eq!(remote.vote(), None);
+    }
+
+    #[test]
+    fn a_host_that_cannot_end_a_vote_says_so_across_the_table() {
+        let remote = RemoteHost::new(host_table(Arc::new(Down), log));
+
+        assert_eq!(remote.force_vote(true), Err(HostError::EngineUnavailable));
     }
 
     #[test]

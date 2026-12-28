@@ -1,5 +1,5 @@
 use crate::composition;
-use crate::domain::player_control::PlayerChange;
+use crate::domain::votes;
 use crate::python::prelude::*;
 
 /// Forces the current vote to either fail or pass.
@@ -7,22 +7,13 @@ use crate::python::prelude::*;
 #[pyo3(name = "force_vote", signature = (_pass))]
 pub(crate) fn pyshinqlx_force_vote(py: Python<'_>, _pass: bool) -> PyResult<bool> {
     py.detach(|| {
-        if composition::level().vote_time().is_none() {
-            return Ok(false);
-        }
-
-        let players = composition::players();
-        let maxclients = players.max_clients()?;
-        let control = composition::player_control();
-        for client_id in 0..maxclients {
-            if players
-                .client(client_id)
-                .is_some_and(|client| client.is_active())
-            {
-                let _ = control.apply(client_id, PlayerChange::Vote(_pass));
-            }
-        }
-        Ok(true)
+        votes::force(
+            composition::level().as_ref(),
+            composition::players().as_ref(),
+            composition::player_control().as_ref(),
+            _pass,
+        )
+        .map_err(PyErr::from)
     })
 }
 
