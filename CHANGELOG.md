@@ -137,6 +137,9 @@ Changes since 0.9.3.
 * **Fixed:** `mount_workshop_item` mounted nothing and restarted the file system of the engine all the same while all
   256 slots of its table of workshop items were taken. It now answers `False` at once, without the command
   `steam_downloadugc`, if the item is not mounted already; a mounted item still answers `True`.
+* **Fixed:** `qlx !help`, `qlx !about` and `qlx !version` typed in the console gave no answer in the Rust plugin
+  `essentials`, because it told the version to a caller without a client number. The answer now goes to the console;
+  in the chat it is still told to the caller only.
 
 ### plugin_migration
 

@@ -5,19 +5,16 @@ use alloc::sync::Arc;
 use shinqlx_plugin_api::{CommandContext, CommandOutcome, CommandSpec};
 
 use super::actions::Command;
-use super::tell;
+use crate::native_plugins::answers::tell_privately;
 
 const VERSION: &str = env!("SHINQLX_VERSION");
 
 fn about(context: &CommandContext<'_>) -> CommandOutcome {
-    let (host, caller) = (context.host(), context.caller());
-    tell(host, caller, &format!("shinqlx: ^6{VERSION}^7"));
-    tell(
-        host,
-        caller,
+    tell_privately(context, &format!("shinqlx: ^6{VERSION}^7"));
+    tell_privately(
+        context,
         "See ^6github.com/mgaertne/shinqlx^7 for more info about the mod and its commands.",
-    );
-    CommandOutcome::StopAll
+    )
 }
 
 /// The command `!help` and its aliases.
@@ -68,5 +65,29 @@ mod help_tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn the_console_gets_the_version_in_its_own_channel() {
+        let host = MemoryHost::default().with_cvar("qlx_commandPrefix", "!");
+        for (spec, handler) in commands() {
+            host.register_command(spec, handler)
+                .expect("the command should register");
+        }
+
+        let run = host
+            .run_command(ClientId::new(-1), Channel::Console, "!version")
+            .expect("the command should run");
+
+        assert_eq!(run.outcome, CommandOutcome::StopAll);
+        assert_eq!(
+            run.replies,
+            vec![
+                format!("shinqlx: ^6{VERSION}^7"),
+                "See ^6github.com/mgaertne/shinqlx^7 for more info about the mod and its commands."
+                    .to_owned(),
+            ]
+        );
+        assert!(host.tells().is_empty());
     }
 }

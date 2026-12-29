@@ -8,10 +8,11 @@
 use alloc::sync::Arc;
 
 use shinqlx_plugin_api::{
-    Channel, CommandContext, CommandOutcome, CommandSpec, CvarsExt, DemoRequest, DemoState, Host,
-    Plugin, RecordedDemo,
+    CommandContext, CommandOutcome, CommandSpec, CvarsExt, DemoRequest, DemoState, Host, Plugin,
+    RecordedDemo,
 };
 
+use super::answers::tell_privately;
 use super::host_ext::HostExt;
 
 const LISTED_BY_DEFAULT: usize = 10;
@@ -21,16 +22,6 @@ const DEFAULT_REQUEST_PERMISSION: i32 = 1;
 const DEFAULT_KEEP_DAYS: i64 = 30;
 const UNAVAILABLE: &str = "This server cannot record demos.";
 const NOT_READABLE: &str = "The recordings could not be read.";
-
-/// Replies to the caller only and keeps the command out of the chat.
-fn tell_privately(context: &CommandContext<'_>, message: &str) -> CommandOutcome {
-    if context.channel() == Channel::Console {
-        context.reply(message);
-    } else {
-        let _ = context.host().tell(context.caller(), message);
-    }
-    CommandOutcome::StopAll
-}
 
 /// A console without an owner has no SteamID.
 fn requester(context: &CommandContext<'_>) -> Option<u64> {
