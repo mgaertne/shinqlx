@@ -192,7 +192,7 @@ command                                    level   description
 ``!switch <player> <player>``              1       Swaps the teams of two players.
 ``!red <player>``, ``!blue``               1       Moves a player to a team.
 ``!free <player>``                         1       Moves a player to the free team.
-``!spectate <player>``, ``!spec``          1       Moves a player to the spectators.
+``!spectate <player>``, ``!spec``          1       Moves a player to the spectators. ``!spectator`` works too.
 ``!addmod <player>``, ``!addadmin``        5       Gives a player moderator or admin status.
 ``!demote <player>``                       5       Takes all permissions away from a player.
 ``!mute <player>``, ``!unmute``            1       Mutes or unmutes a player.
@@ -251,11 +251,11 @@ command                                                     level   description
 =========================================================== ======= ======================================================
 ``!setmotd <motd>``, ``!newmotd``                           4       Sets the message of the day of this server.
 ``!addmotd <more_motd>``                                    4       Adds a line to the message of this server.
-``!clearmotd``, ``!removemotd``                             4       Removes the message of this server.
+``!clearmotd``, ``!removemotd``                             4       Removes the message of this server. ``!remmmotd`` works too.
 ``!getmotd``, ``!motd``                                     0       Shows the message of the day.
 ``!setmotdall <motd>``, ``!newmotdall``                     4       Sets the message of all servers.
 ``!addmotdall <more_motd>``                                 4       Adds a line to the message of all servers.
-``!clearmotdall``, ``!removemotdall``                       4       Removes the message of all servers.
+``!clearmotdall``, ``!removemotdall``                       4       Removes the message of all servers. ``!remmmotdall`` works too.
 =========================================================== ======= ======================================================
 
 .. list-table::
@@ -285,7 +285,7 @@ Lets players register a colored version of their Steam name.
 ========================= ======= ============================================================
 command                   level   description
 ========================= ======= ============================================================
-``!name <name>``          0       Sets the colored name. Also available via ``client_command``.
+``!name <name>``          0       Sets the colored name. ``!setname`` works too. Also available via ``client_command``.
 ========================= ======= ============================================================
 
 =========================== ========= =============================================================
@@ -309,7 +309,7 @@ Lets players choose their own clan tag.
 ========================= ======= ============================================================
 command                   level   description
 ========================= ======= ============================================================
-``!clan <tag>``           0       Sets the clan tag. Also available via ``client_command``.
+``!clan <tag>``           0       Sets the clan tag. ``!setclan`` works too. Also available via ``client_command``.
 ========================= ======= ============================================================
 
 An empty tag removes the clan tag.

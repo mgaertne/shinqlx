@@ -127,6 +127,10 @@ one per line; empty lines and lines starting with `#` are skipped. The same work
 `plugin-commands.txt` (the commands after `qlx `) and `values.txt` (`cvar<TAB>value<TAB>meaning`), each also with
 `-<host>`.
 
+## Ending the session
+
+`exit` (in any case) or `Ctrl-C` ends the session. `ql_rcon` answers `exit` itself and does not send it to the server.
+
 ## History
 
 The input history is kept per server in `~/.ql_zmq_rcon-<host>.history`.
