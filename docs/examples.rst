@@ -88,12 +88,8 @@ A command to even out the teams by hand can use :meth:`Plugin.put`, which accept
 
 .. code-block:: python
 
-       @shinqlx.command("spec", permission=shinqlx.Permissions.MODERATOR, usage="<player>")
-       def cmd_spec(self, player, msg, channel):
-           target = self.player(msg[1]) if len(msg) > 1 else None
-           if target is None:
-               return shinqlx.ReturnCodes.USAGE
-
+       @shinqlx.command("spec", permission=shinqlx.Permissions.MODERATOR, args=(shinqlx.Player,), min_args=1)
+       def cmd_spec(self, player, msg, channel, target):
            self.put(target, shinqlx.Teams.SPECTATOR)
 
 Weapons
@@ -188,13 +184,30 @@ The player stays connected to the server and respawns as usual, which is what di
 
 
    class slayer(shinqlx.Plugin):
-       @shinqlx.command("slay", permission=shinqlx.Permissions.GAME_ADMIN, usage="<player>")
-       def cmd_slay(self, player, msg, channel):
-           target = self.player(msg[1]) if len(msg) > 1 else None
-           if target is None:
-               return shinqlx.ReturnCodes.USAGE
-
+       @shinqlx.command("slay", permission=shinqlx.Permissions.GAME_ADMIN, args=(shinqlx.Player,), min_args=1)
+       def cmd_slay(self, player, msg, channel, target):
            shinqlx.slay_with_mod(target.id, shinqlx.MeansOfDeath.SUICIDE)
+
+Sounds and music
+================
+
+:meth:`Player.play_sound` and :meth:`Player.play_music` reach one player, :meth:`Plugin.play_sound` and
+:meth:`Plugin.play_music` everybody or the player they are given. :meth:`Player.stop_sound` and
+:meth:`Player.stop_music` end them again. A path that would end the console command is refused.
+
+.. code-block:: python
+
+   import shinqlx
+
+
+   class welcome(shinqlx.Plugin):
+       def __init__(self):
+           super().__init__()
+           self.add_hook(shinqlx.Events.PLAYER_LOADED, self.greet)
+
+       def greet(self, player):
+           player.play_sound("sound/vo/go.wav")
+           player.play_music("music/stinger.ogg")
 
 Deferring calls
 ===============
