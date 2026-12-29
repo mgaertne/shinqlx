@@ -139,6 +139,17 @@ jobs:
         run: cargo test -p shinqlx_plugin_api --doc
       - name: Build the example plugin as a library of its own
         run: cargo build -p shinqlx_example_library
+      - name: Build the example plugin that is built into shinqlx
+        run: cargo build -p shinqlx_example_plugin
+      - name: Package the plugin API as it would be published
+        run: cargo publish --dry-run -p shinqlx_plugin_api
+      - name: Build the packaged plugin API with stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          cp -r target/package/shinqlx_plugin_api-*/ "${RUNNER_TEMP}/packaged"
+          cd "${RUNNER_TEMP}/packaged"
+          cargo +stable check --all-targets
+          cargo +stable test --doc
       - name: Archive the documentation
         uses: actions/upload-artifact@v7
         with:
