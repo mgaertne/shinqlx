@@ -1,0 +1,9 @@
+cvaradd	Adds an amount to the value of a cvar: cvarAdd <variable> <amount>.
+cvarmult	Multiplies the value of a cvar by a factor: cvarMult <variable> <amount>.
+reload_arenas	Reloads the arena definitions.
+reload_factories	Loads the factories of scripts/factories.txt again; the ones that are loaded already stay.
+reload_mappool	Reloads the map pool.
+startrandommap	Changes to a random map.
+steam_downloadugc	Downloads the Steam workshop item with the given id: steam_downloadugc <itemid>.
+writeclientconfig	Writes the hardware configuration of the client to a config file: writeClientConfig <filename>.
+bot_log	Switches the logging of the bot library, 0 by default.

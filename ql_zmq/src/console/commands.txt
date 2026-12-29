@@ -19,7 +19,9 @@ condump
 configstrings
 confirmOrder
 connect
+cvaradd
 cvarlist
+cvarmult
 cvar_restart
 demo
 denyOrder
@@ -83,6 +85,9 @@ ragequit
 readyup
 reconnect
 record
+reload_arenas
+reload_factories
+reload_mappool
 reply
 reset
 say
@@ -111,7 +116,9 @@ spec
 spmap
 s_stop
 startOrbit
+startrandommap
 status
+steam_downloadugc
 stoprecord
 systeminfo
 taskCamp
@@ -161,4 +168,5 @@ wait
 weapnext
 weapon
 weapprev
+writeclientconfig
 writeconfig

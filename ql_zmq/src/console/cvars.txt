@@ -27,10 +27,13 @@ bot_interbreedchar
 bot_interbreedcycle
 bot_interbreedwrite
 bot_itemDelayTime
+bot_log
 bot_maxdebugpolys
+bot_memorydump
 bot_minplayers
 bot_nochat
 bot_pause
+bot_predictobstacles
 bot_reachability
 bot_reloadcharacters
 bot_report
@@ -112,6 +115,7 @@ g_autoAction
 g_banIPs
 g_battleSuitDampen
 g_bestStartingWeapons
+g_botsfile
 g_botSpawnList
 g_complaintDamageThreshold
 g_complaintLimit
@@ -336,6 +340,7 @@ g_splashradius_gl
 g_splashradius_pg
 g_splashradius_pl
 g_splashradius_rl
+g_spskill
 g_startingAmmo_bfg
 g_startingAmmo_cg
 g_startingAmmo_g

@@ -7,6 +7,9 @@ const ENUMS: &str = include_str!("cvar_enums.txt");
 const FLAGS: &str = include_str!("cvar_flags.txt");
 /// `name<TAB>first line of the description`.
 const HELP: &str = include_str!("help.txt");
+/// `name<TAB>description` of the commands and cvars of the server that the guide leaves out, written for shinqlx from
+/// what the server answers.
+const ADDED_HELP: &str = include_str!("added_help.txt");
 /// `name<TAB>description` of the `qlx_` cvars of shinqlx.
 const QLX_CVARS: &str = include_str!("qlx_cvars.txt");
 /// `name<TAB>description` of the commands of the plugins that shinqlx brings, without the command prefix.
@@ -263,6 +266,7 @@ pub(crate) fn help_for(name: &str) -> Option<&'static str> {
         .find(|command| command.name.eq_ignore_ascii_case(name))
         .map(|command| command.short)
         .or_else(|| description_in(HELP, name))
+        .or_else(|| description_in(ADDED_HELP, name))
         .or_else(|| description_in(QLX_CVARS, name))
 }
 
@@ -396,7 +400,7 @@ mod guide_tests {
 
     #[test]
     fn every_line_of_the_shinqlx_tables_has_a_name_and_a_text() {
-        for line in [super::QLX_CVARS, super::PLUGIN_COMMANDS]
+        for line in [super::QLX_CVARS, super::PLUGIN_COMMANDS, super::ADDED_HELP]
             .iter()
             .flat_map(|table| table.lines())
         {
@@ -436,6 +440,46 @@ mod guide_tests {
             .collect::<Vec<_>>();
 
         assert_eq!(missing, Vec::<&str>::new());
+    }
+
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "takes minutes under Miri: compares every name of a server with the tables"
+    )]
+    fn what_the_server_knows_is_in_the_tables() {
+        let in_table =
+            |table: &str, name: &str| table.lines().any(|line| line.eq_ignore_ascii_case(name));
+        let cvars = include_str!("cvars.txt");
+        let commands = include_str!("commands.txt");
+
+        let missing_cvars = include_str!("testdata/server_cvars.txt")
+            .lines()
+            .filter(|name| {
+                !in_table(cvars, name)
+                    && !super::qlx_cvar_names().any(|known| known.eq_ignore_ascii_case(name))
+            })
+            .collect::<Vec<_>>();
+        let missing_commands = include_str!("testdata/server_commands.txt")
+            .lines()
+            .filter(|name| {
+                !in_table(commands, name)
+                    && !super::shinqlx_command_names().any(|known| known.eq_ignore_ascii_case(name))
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(missing_cvars, Vec::<&str>::new());
+        assert_eq!(missing_commands, Vec::<&str>::new());
+    }
+
+    #[test]
+    fn what_the_guide_leaves_out_has_a_description_of_ours() {
+        assert!(help_for("cvaradd").is_some_and(|text| text.contains("Adds")));
+        assert!(help_for("BOT_LOG").is_some());
+        assert_eq!(
+            help_for("timelimit"),
+            Some("Sets the time limit on your server.")
+        );
     }
 
     #[test]

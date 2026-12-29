@@ -203,6 +203,15 @@ Changes since 0.9.3.
   default plugins: they are Rust code and cannot be called from Python any more. A test compares the table of the rule
   with the list of the plugins in shinqlx, so a new default plugin does not go missing again.
 
+### ql_rcon and ql_deck
+
+* **The console knows more of the server.** The commands `cvaradd`, `cvarmult`, `reload_arenas`, `reload_factories`,
+  `reload_mappool`, `startrandommap`, `steam_downloadugc` and `writeclientconfig` and the cvars `bot_log`,
+  `bot_memorydump`, `bot_predictobstacles`, `g_botsFile` and `g_spSkill` are completed now. The commands and `bot_log`
+  carry a short description that was written for shinqlx, because the guide of the game leaves them out. A test holds
+  the names of a running server against the tables, so a name that is missing shows up.
+* **`exit` is documented.** The README of `ql_rcon` says that `exit` and `Ctrl-C` end the session.
+
 ### Internal
 
 * **Documentation of the plugin API.** The crate documentation of `shinqlx_plugin_api` holds a complete plugin with its
