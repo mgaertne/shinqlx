@@ -1,5 +1,6 @@
 use pyo3::intern;
-use pyo3::types::{PyDict, PyModule};
+use pyo3::sync::PyOnceLock;
+use pyo3::types::{PyDict, PyModule, PyString};
 
 use super::string_enums::{
     ChatChannel, DemoStates, EntityType, Factories, MapSourceKind, StatsType, VoteType,
@@ -31,6 +32,16 @@ macro_rules! event_names {
                 match self {
                     $(Self::$variant => $name),+
                 }
+            }
+
+            /// The name of the event as an interned Python string, created once per event.
+            pub(crate) fn interned<'py>(self, py: Python<'py>) -> &'py Bound<'py, PyString> {
+                static NAMES: [PyOnceLock<Py<PyString>>; EventName::ALL.len()] =
+                    [const { PyOnceLock::new() }; EventName::ALL.len()];
+
+                NAMES[self as usize]
+                    .get_or_init(py, || PyString::intern(py, self.as_str()).unbind())
+                    .bind(py)
             }
         }
     };
@@ -358,6 +369,24 @@ assert Events.CHAT.value == 'chat'
             );
 
             assert!(result.is_ok(), "{result:?}");
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn the_interned_name_of_an_event_is_made_once(_pyshinqlx_setup: ()) {
+        Python::attach(|py| {
+            for event in EventName::ALL {
+                let first = event.interned(py);
+                let second = event.interned(py);
+
+                assert!(first.is(second), "{event:?}");
+                assert_eq!(
+                    first.to_str().expect("the name should be text"),
+                    event.as_str()
+                );
+            }
         });
     }
 

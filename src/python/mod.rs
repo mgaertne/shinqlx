@@ -221,12 +221,7 @@ pub(crate) fn dispatcher_of(py: Python<'_>, event: EventName) -> PyResult<Bound<
     EVENT_DISPATCHERS
         .load()
         .as_ref()
-        .and_then(|event_dispatchers| {
-            event_dispatchers
-                .bind(py)
-                .get_item(PyString::intern(py, event.as_str()))
-                .ok()
-        })
+        .and_then(|event_dispatchers| event_dispatchers.bind(py).get_item(event.interned(py)).ok())
         .ok_or_else(|| {
             cold_path();
             PyEnvironmentError::new_err(format!(
