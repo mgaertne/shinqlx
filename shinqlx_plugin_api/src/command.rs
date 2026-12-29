@@ -324,7 +324,7 @@ pub trait CommandHandler: Send + Sync {
 /// What the closure of a command may return: the [`CommandOutcome`] itself, or a [`Result`] of it.
 ///
 /// A `Result` that failed is not handled by every command on its own. The error is a [`Failure`], or
-/// a [`HostError`], which becomes one: a missing word shows the usage, anything else tells the caller
+/// a [`HostError`](crate::HostError), which becomes one: a missing word shows the usage, anything else tells the caller
 /// what went wrong, privately, and the command ends with [`CommandOutcome::StopAll`].
 ///
 /// ```
