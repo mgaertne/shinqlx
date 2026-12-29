@@ -2156,7 +2156,7 @@ mod memory_host_tests {
     fn the_usage_is_shown_when_a_command_asks_for_it() {
         let host = MemoryHost::default();
         let _ = host.register_command(
-            CommandSpec::new(["slap"]).with_usage("<id>"),
+            CommandSpec::new(["slap"]).with_usage("<player>"),
             answering(CommandOutcome::Usage),
         );
 
@@ -2164,7 +2164,7 @@ mod memory_host_tests {
 
         assert_eq!(
             run.map(|run| run.replies),
-            Some(vec!["^7Usage: ^6!slap <id>".to_owned()])
+            Some(vec!["^7Usage: ^6!slap <player>".to_owned()])
         );
     }
 

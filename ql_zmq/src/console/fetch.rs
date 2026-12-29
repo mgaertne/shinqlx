@@ -486,7 +486,7 @@ mod fetch_tests {
         let mut state = collecting();
 
         assert_eq!(
-            state.feed("!ban (plugin ban, permission 5)  <id> <length>"),
+            state.feed("!ban (plugin ban, permission 5)  <player> <length>"),
             Feed::Hide
         );
         assert_eq!(

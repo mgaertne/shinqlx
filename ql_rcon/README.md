@@ -105,9 +105,9 @@ Arguments are completed as well:
 | `qlx !load`, `!unload`, `!reload` | the standard plugins |
 | `qlx !workshop` | `add`, `remove`, `list`; then `all` after `list`, `keep` and `purge` after `remove <id>` |
 | `qlx !map`, `!changemap` | the maps, then the factories, as far as the server reported them |
-| `qlx !ban <id> <length>`, `!silence` | the time units |
+| `qlx !ban <player> <length>`, `!silence` | the time units |
 | `qlx !lock`, `!unlock` | `red`, `blue`, `spectator` |
-| `qlx !setperm <id>` | the levels `0` to `5` |
+| `qlx !setperm <player>` | the levels `0` to `5` |
 | `qlx !request` | `demo` |
 | `reliable`, `scoreboard` | `reset` |
 | `plugincmds` | the standard plugins |

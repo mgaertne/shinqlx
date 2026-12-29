@@ -573,7 +573,7 @@ mod command_tests {
             .with_client_cmd_pass(true)
             .with_client_cmd_permission(3)
             .with_prefix(false)
-            .with_usage("<id>")
+            .with_usage("<player>")
             .with_priority(Priority::Low);
 
         assert_eq!(spec.permission, 2);
@@ -582,7 +582,7 @@ mod command_tests {
         assert!(spec.client_cmd_pass);
         assert_eq!(spec.client_cmd_perm, 3);
         assert!(!spec.prefix);
-        assert_eq!(spec.usage, "<id>");
+        assert_eq!(spec.usage, "<player>");
         assert_eq!(spec.priority, Priority::Low);
     }
 

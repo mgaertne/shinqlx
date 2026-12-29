@@ -547,7 +547,7 @@ class Permissions:
 
     .. code-block:: python
 
-       @shinqlx.command("kick", permission=shinqlx.Permissions.GAME_ADMIN, usage="<id>")
+       @shinqlx.command("kick", permission=shinqlx.Permissions.GAME_ADMIN, usage="<player>")
        def cmd_kick(self, player, msg, channel): ...
 
     The permission of a single command can be overridden in the configuration of the server with

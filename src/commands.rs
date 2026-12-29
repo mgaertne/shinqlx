@@ -1,6 +1,7 @@
 use core::hint::cold_path;
 
 use rand::RngExt;
+use shinqlx_plugin_api as api;
 use tap::{TapOptional, TryConv};
 
 use crate::domain::player_control::{PlayerChange, PlayerEvent};
@@ -10,6 +11,7 @@ use crate::fixes::{reliable_guard, scoreboard_trim};
 use crate::prelude::*;
 use crate::python::prelude::*;
 use crate::python::{CUSTOM_COMMAND_HANDLER, PluginCommandEntry};
+use crate::rust_plugins::PluginHost;
 use crate::{composition, python};
 
 fn print(text: &str) {
@@ -41,8 +43,8 @@ pub extern "C" fn cmd_regular_print() {
     }
 }
 
-/// The client id in the first argument. Tells the console what is wrong with the arguments if there
-/// is none.
+/// The player in the first argument: a client ID, `id:3`, a Steam ID or a part of the name, as in the
+/// commands of the plugins. Tells the console what is wrong with the arguments if there is none.
 fn client_id_argument() -> Option<i32> {
     let Ok(maxclients) = composition::players().max_clients() else {
         cold_path();
@@ -52,22 +54,33 @@ fn client_id_argument() -> Option<i32> {
 
     if command_line.argc() < 2 {
         let command_name = command_line.argv(0)?;
-        print(&format!("Usage: {command_name} <client_id> [damage]\n"));
+        print(&format!("Usage: {command_name} <player> [damage]\n"));
         return None;
     }
 
-    let client_id = command_line
-        .argv(1)?
+    let text = command_line.argv(1)?;
+    if let Some(client_id) = text
         .parse::<i32>()
         .ok()
-        .filter(|client_id| (0..maxclients).contains(client_id));
-    if client_id.is_none() {
-        print(&format!(
-            "client_id must be a number between 0 and {}.\n",
-            maxclients - 1
-        ));
+        .filter(|client_id| (0..maxclients).contains(client_id))
+    {
+        return Some(client_id);
     }
-    client_id
+
+    match api::resolve_reporting(&PluginHost, &text, &|message| {
+        print(&format!("{message}\n"));
+    }) {
+        api::Resolution::Target(api::Target::Connected(player)) => Some(player.client_id.get()),
+        api::Resolution::Target(_) => {
+            print("The player is currently not active.\n");
+            None
+        }
+        api::Resolution::UnknownClientId => {
+            print(&format!("{}\n", api::INVALID_CLIENT_ID));
+            None
+        }
+        _ => None,
+    }
 }
 
 /// The health of the player, unless the player is not in the game or dead.
@@ -343,16 +356,16 @@ mod plugin_commands_listing_tests {
     #[test]
     fn the_listing_is_sorted_by_plugin_and_name_and_ends_with_the_count() {
         let entries = [
-            entry("slap", "fun", 3, "<id> [damage]"),
+            entry("slap", "fun", 3, "<player> [damage]"),
             entry("ban", "ban", 5, ""),
-            entry("unban", "ban", 5, "<id>"),
+            entry("unban", "ban", 5, "<player>"),
         ];
 
         assert_eq!(
             plugin_commands_listing(&entries, "!", None),
             "!ban (plugin ban, permission 5)\n\
-            !unban (plugin ban, permission 5)  <id>\n\
-            !slap (plugin fun, permission 3)  <id> [damage]\n3 plugin commands\n"
+            !unban (plugin ban, permission 5)  <player>\n\
+            !slap (plugin fun, permission 3)  <player> [damage]\n3 plugin commands\n"
         );
     }
 
@@ -396,6 +409,7 @@ mod commands_tests {
     };
     use crate::composition::{CommandLineReset, ConsoleReset};
     use crate::domain::player_control::PlayerEvent;
+    use crate::domain::players::CLIENT_ACTIVE;
     use crate::domain::scripting::PythonInitializationError;
     use crate::domain::scripting::memory::ScriptingCall;
     use crate::python::prelude::*;
@@ -568,24 +582,22 @@ mod commands_tests {
 
         cmd_slap();
 
-        assert_eq!(console.printed(), ["Usage: !slap <client_id> [damage]\n"]);
+        assert_eq!(console.printed(), ["Usage: !slap <player> [damage]\n"]);
     }
 
     #[rstest]
-    #[case("2147483648")]
-    #[case("-1")]
-    #[case("42")]
+    #[case("-1", "Invalid client ID. Use either a client ID or a SteamID64.\n")]
+    #[case("42", "Invalid client ID. Use either a client ID or a SteamID64.\n")]
+    #[case("2147483648", "The player is currently not active.\n")]
+    #[case("nobody", "Sorry, but no players matched your tokens: nobody.\n")]
     #[serial]
-    fn cmd_slap_with_unusable_client_id(#[case] client_id: &str) {
+    fn cmd_slap_with_unusable_player(#[case] player: &str, #[case] answer: &str) {
         let _players = sixteen_players();
-        let (console, _guards) = typed(&format!("slap {client_id}"));
+        let (console, _guards) = typed(&format!("slap {player}"));
 
         cmd_slap();
 
-        assert_eq!(
-            console.printed(),
-            ["client_id must be a number between 0 and 15.\n"]
-        );
+        assert_eq!(console.printed(), [answer]);
     }
 
     #[test]
@@ -764,24 +776,68 @@ mod commands_tests {
 
         cmd_slay();
 
-        assert_eq!(console.printed(), ["Usage: !slap <client_id> [damage]\n"]);
+        assert_eq!(console.printed(), ["Usage: !slap <player> [damage]\n"]);
     }
 
     #[rstest]
-    #[case("2147483648")]
-    #[case("-1")]
-    #[case("42")]
+    #[case("-1", "Invalid client ID. Use either a client ID or a SteamID64.\n")]
+    #[case("42", "Invalid client ID. Use either a client ID or a SteamID64.\n")]
+    #[case("2147483648", "The player is currently not active.\n")]
+    #[case("nobody", "Sorry, but no players matched your tokens: nobody.\n")]
     #[serial]
-    fn cmd_slay_with_unusable_client_id(#[case] client_id: &str) {
+    fn cmd_slay_with_unusable_player(#[case] player: &str, #[case] answer: &str) {
         let _players = sixteen_players();
-        let (console, _guards) = typed(&format!("slay {client_id}"));
+        let (console, _guards) = typed(&format!("slay {player}"));
 
         cmd_slay();
 
-        assert_eq!(
-            console.printed(),
-            ["client_id must be a number between 0 and 15.\n"]
-        );
+        assert_eq!(console.printed(), [answer]);
+    }
+
+    fn two_players_on_the_server() -> impl Drop {
+        replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(16)
+                .with_client(2, CLIENT_ACTIVE, r"\name\Anarki", 76_561_198_000_000_002)
+                .with_entity(2, "Anarki", 1, 0)
+                .with_client(5, CLIENT_ACTIVE, r"\name\Anakin", 76_561_198_000_000_005)
+                .with_entity(5, "Anakin", 2, 0),
+        )
+    }
+
+    #[rstest]
+    #[case("anar")]
+    #[case("id:2")]
+    #[case("76561198000000002")]
+    #[serial]
+    fn cmd_slay_finds_the_player_by_every_form(#[case] player: &str) {
+        let _players = two_players_on_the_server();
+        let (control, _control) = controlled_player();
+        let (console, _guards) = typed(&format!("slay {player}"));
+
+        MockGameEntityBuilder::default()
+            .with_in_use(true, 1)
+            .with_health(0, 1)
+            .run(predicate::eq(2), || {
+                cmd_slay();
+            });
+
+        assert_eq!(console.printed(), ["The player is currently not active.\n"]);
+        assert_eq!(control.applied(), []);
+    }
+
+    #[test]
+    #[serial]
+    fn cmd_slay_with_a_name_that_several_players_have_lists_them() {
+        let _players = two_players_on_the_server();
+        let (console, _guards) = typed("slay ana");
+
+        cmd_slay();
+
+        let printed = console.printed();
+        assert_eq!(printed.len(), 2);
+        assert!(printed[0].starts_with("A total of ^62^7 players matched for ana:"));
+        assert!(printed[1].contains("Anarki") && printed[1].contains("Anakin"));
     }
 
     #[test]

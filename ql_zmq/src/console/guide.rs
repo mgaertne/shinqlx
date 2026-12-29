@@ -62,18 +62,19 @@ const SHINQLX_COMMANDS: [ShinqlxCommand; 11] = [
     },
     ShinqlxCommand {
         name: "slap",
-        short: "Slaps a player, optionally with damage: slap <client_id> [damage].",
+        short: "Slaps a player, optionally with damage: slap <player> [damage].",
         help: &[
-            "slap <client_id> [damage]",
-            "  Slaps the player with the client id on a shinqlx server, optionally with damage.",
+            "slap <player> [damage]",
+            "  Slaps a player on a shinqlx server, optionally with damage. The player is a client ID, a Steam ID",
+            "  or a part of the name.",
         ],
     },
     ShinqlxCommand {
         name: "slay",
-        short: "Kills a player: slay <client_id>.",
+        short: "Kills a player: slay <player>.",
         help: &[
-            "slay <client_id>",
-            "  Kills the player with the client id on a shinqlx server.",
+            "slay <player>",
+            "  Kills a player on a shinqlx server. The player is a client ID, a Steam ID or a part of the name.",
         ],
     },
     ShinqlxCommand {

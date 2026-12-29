@@ -1225,12 +1225,7 @@ impl api::Host for PluginHost {
             .client(client_id.get())
             .filter(|client| !client.is_free())?;
         let steam_id = i64::try_from(client.steam_id).unwrap_or_default();
-        let levels = composition::permission_levels();
-        Some(if levels.is_owner(steam_id) {
-            api::OWNER_LEVEL
-        } else {
-            levels.level(steam_id)
-        })
+        Some(composition::permission_levels().effective_level(steam_id))
     }
 
     fn tell(&self, client_id: api::ClientId, message: &str) -> Result<(), api::HostError> {
@@ -2324,7 +2319,7 @@ mod rust_plugins_tests {
             .with_client_cmd_pass(true)
             .with_client_cmd_permission(1)
             .with_prefix(false)
-            .with_usage("<id>")
+            .with_usage("<player>")
             .with_priority(api::Priority::High);
 
         let domain = domain_spec(&spec);
@@ -2336,7 +2331,7 @@ mod rust_plugins_tests {
         assert!(domain.client_cmd_pass);
         assert_eq!(domain.client_cmd_perm, 1);
         assert!(!domain.prefix);
-        assert_eq!(domain.usage, "<id>");
+        assert_eq!(domain.usage, "<player>");
         assert_eq!(domain.priority, Priority::High);
     }
 

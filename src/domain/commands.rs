@@ -916,7 +916,7 @@ mod command_run_tests {
     #[test]
     fn the_usage_is_shown_in_the_channel() {
         let mut spec = CommandSpec::new(["slap"]);
-        spec.usage = "<id> [damage]".to_owned();
+        spec.usage = "<player> [damage]".to_owned();
 
         let result = run(
             spec,
@@ -930,7 +930,7 @@ mod command_run_tests {
 
         assert_eq!(
             result.answers,
-            vec!["^7Usage: ^6!slap <id> [damage]".to_owned()]
+            vec!["^7Usage: ^6!slap <player> [damage]".to_owned()]
         );
     }
 

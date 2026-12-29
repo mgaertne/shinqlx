@@ -3421,7 +3421,7 @@ mod native_command_tests {
             |spec| {
                 spec.names.push("alias".to_owned());
                 spec.permission = 2;
-                spec.usage = "<id>".to_owned();
+                spec.usage = "<player>".to_owned();
             },
             CommandOutcome::Done,
         );
@@ -3433,7 +3433,10 @@ mod native_command_tests {
             .filter(|entry| entry.plugin == "native")
             .map(|entry| (entry.name.as_str(), entry.permission, entry.usage.as_str()))
             .collect::<Vec<_>>();
-        assert_eq!(native, [("cmd_name", 2, "<id>"), ("alias", 2, "<id>")]);
+        assert_eq!(
+            native,
+            [("cmd_name", 2, "<player>"), ("alias", 2, "<player>")]
+        );
     }
 
     #[rstest]

@@ -196,8 +196,8 @@ pub fn resolve(host: &dyn Host, caller: ClientId, text: &str) -> Resolution {
 }
 
 /// [`resolve`] with the report to the caller in the hands of `report`, so that a command can send it
-/// where the caller listens.
-pub(crate) fn resolve_reporting(host: &dyn Host, text: &str, report: &dyn Fn(&str)) -> Resolution {
+/// where the caller listens, for example to the console of the server.
+pub fn resolve_reporting(host: &dyn Host, text: &str, report: &dyn Fn(&str)) -> Resolution {
     let text = text.trim();
     if let Ok(number) = text.parse::<i64>() {
         return by_number(host, number);
