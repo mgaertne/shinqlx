@@ -6,6 +6,9 @@ Changes since 0.9.3.
 
 ### shinqlx
 
+* **Long work for the Rust plugins.** `Timers::background(work, done)` runs `work` on a thread of its own and hands the
+  result to `done` in the first frame after it, on the thread of the game, so a plugin can calculate for long without
+  stopping the server and still answer with the `Host`. A `Timers` kept in an `Arc` is all it needs.
 * **Plugins in Rust (API 0.1, can still change).** A plugin can be written in Rust: the new crate `shinqlx_plugin_api`
   (re-exported as `shinqlx::plugin_api`) has the `Plugin` trait with the events chat, client connect, client
   disconnect, new game, damage, death and kill, a `Host` to read and set cvars, use the console and read the players,
@@ -113,6 +116,11 @@ Changes since 0.9.3.
 
 ### Internal
 
+* **Less copying in the plugin API and the built-in plugins.** The text of the lists that cross the plugin ABI (the
+  separators, `clean` and the lines of names) lives in one module instead of three, and the lines of names now lose their
+  control characters in the plugin lists, too. The built-in plugins register their commands and report their errors
+  through one extension trait instead of fifteen copies, and the tests of the built-in plugins read what a plugin told
+  with `MemoryHost::tell_texts` and `tells_to`.
 * **One table instead of ten Python entries.** The built-in plugins that are written in Rust and that no Python plugin
   calls into (`clan`, `demos`, `essentials`, `log`, `mapnames`, `motd`, `names`, `permission`, `plugin_manager` and
   `workshop`) no longer have a Python file each. A table names them and starts them the first time their entry is

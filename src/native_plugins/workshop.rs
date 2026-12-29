@@ -22,6 +22,7 @@ use shinqlx_plugin_api::{
 };
 
 use super::cvars;
+use super::host_ext::HostExt;
 use super::later::Later;
 use crate::composition;
 use crate::maps::loader;
@@ -573,9 +574,7 @@ impl Plugin for Workshop {
             .with_permission(permission)
             .with_usage(USAGE);
         let handler = move |context: &CommandContext<'_>| run_command(&shared, context);
-        if let Err(error) = host.register_command(spec, Arc::new(handler)) {
-            let _ = host.print(&format!("workshop: {error}\n"));
-        }
+        host.register("workshop", spec, Arc::new(handler));
         add_references(host);
     }
 

@@ -12,6 +12,8 @@ use shinqlx_plugin_api::{
     HostError, MAX_CLIENTS, Plugin, TextVerdict, clean_text, without_excessive_colors,
 };
 
+use super::host_ext::HostExt;
+
 const MAX_TAG_LENGTH: usize = 5;
 const TAG_KEYS: [&str; 2] = ["xcn", "cn"];
 
@@ -157,9 +159,7 @@ impl Plugin for Clan {
             })
         };
         let spec = CommandSpec::new(["clan", "setclan"]).with_usage("<clan_tag>");
-        if let Err(error) = host.register_command(spec, Arc::new(handler)) {
-            let _ = host.print(&format!("clan: {error}\n"));
-        }
+        host.register("clan", spec, Arc::new(handler));
     }
 
     fn set_configstring(&self, host: &dyn Host, event: &ConfigstringEvent<'_>) -> TextVerdict {
@@ -220,14 +220,6 @@ mod clan_tests {
             .run_command(ADA, Channel::Chat, message)
             .expect("the command should run");
         (run.outcome, run.replies)
-    }
-
-    fn told(host: &MemoryHost, client_id: ClientId) -> Vec<String> {
-        host.tells()
-            .into_iter()
-            .filter(|(id, _)| *id == client_id)
-            .map(|(_, message)| message)
-            .collect()
     }
 
     #[test]
@@ -332,7 +324,7 @@ mod clan_tests {
 
         assert_eq!(outcome, CommandOutcome::StopEvent);
         assert_eq!(
-            told(&host, ADA),
+            host.tells_to(ADA),
             ["Usage to set a clan tag: ^6!setclan <clan_tag>"]
         );
     }
@@ -347,7 +339,7 @@ mod clan_tests {
 
         assert_eq!(outcome, CommandOutcome::StopEvent);
         assert_eq!(host.get(KEY), Ok(None));
-        assert_eq!(told(&host, ADA), ["The clan tag has been cleared."]);
+        assert_eq!(host.tells_to(ADA), ["The clan tag has been cleared."]);
         assert_eq!(
             host.configstring(CS_PLAYERS + 2),
             Ok(r"n\Ada\t\1".to_owned())
@@ -364,7 +356,7 @@ mod clan_tests {
         assert_eq!(outcome, CommandOutcome::StopEvent);
         assert_eq!(host.get(KEY), Ok(None));
         assert_eq!(
-            told(&host, ADA),
+            host.tells_to(ADA),
             ["The clan tag can only be at most 5 characters long, excluding colors."]
         );
     }
@@ -383,8 +375,8 @@ mod clan_tests {
             Ok(r"\n\Ada\t\1\xcn\^2ab\cn\^2ab".to_owned())
         );
         let message = "Ada^7 changed clan tag to ^2ab";
-        assert_eq!(told(&host, ADA), [message]);
-        assert_eq!(told(&host, ClientId::new(3)), [message]);
+        assert_eq!(host.tells_to(ADA), [message]);
+        assert_eq!(host.tells_to(ClientId::new(3)), [message]);
     }
 
     #[test]
@@ -395,6 +387,6 @@ mod clan_tests {
         let (outcome, _) = run(&host, "!clan ab");
 
         assert_eq!(outcome, CommandOutcome::StopEvent);
-        assert_eq!(told(&host, ADA), ["The database did not answer."]);
+        assert_eq!(host.tells_to(ADA), ["The database did not answer."]);
     }
 }

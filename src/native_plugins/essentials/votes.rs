@@ -312,10 +312,6 @@ mod votes_tests {
         votes.vote_called(host, &VoteCalledEvent::new(CALLER, vote, args))
     }
 
-    fn told(host: &MemoryHost) -> Vec<String> {
-        host.tells().into_iter().map(|(_, text)| text).collect()
-    }
-
     #[test]
     fn the_pool_has_the_maps_with_their_factories_and_ignores_comments_and_lines_without_a_bar() {
         assert_eq!(
@@ -447,7 +443,7 @@ mod votes_tests {
         let votes = votes_with_pool(&host);
 
         assert_eq!(called(&votes, &host, "teamsize", size), Verdict::Block);
-        assert_eq!(told(&host), vec![message.to_owned()]);
+        assert_eq!(host.tell_texts(), vec![message.to_owned()]);
         assert_eq!(votes.timers.len(), 0);
     }
 
@@ -462,7 +458,7 @@ mod votes_tests {
         let votes = votes_with_pool(&host);
 
         assert_eq!(called(&votes, &host, vote, args), Verdict::Allow);
-        assert_eq!(told(&host), Vec::<String>::new());
+        assert_eq!(host.tell_texts(), Vec::<String>::new());
         assert_eq!(votes.timers.len(), 1);
     }
 
@@ -494,7 +490,7 @@ mod votes_tests {
         let votes = votes_with_pool(&host);
 
         assert_eq!(called(&votes, &host, "map", args), Verdict::Block);
-        assert_eq!(told(&host)[0], message);
+        assert_eq!(host.tell_texts()[0], message);
     }
 
     #[rstest]
@@ -517,7 +513,7 @@ mod votes_tests {
 
         assert_eq!(called(&votes, &host, "map", "campgrounds"), Verdict::Block);
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec![
                 "This factory is not allowed on that map. Use !mappool to see available options."
                     .to_owned()
@@ -672,6 +668,10 @@ mod votes_tests {
             .expect("the client command should run");
 
         assert_eq!(run.outcome, CommandOutcome::StopAll);
-        assert!(told(&host)[0].starts_with(first), "{:?}", told(&host));
+        assert!(
+            host.tell_texts()[0].starts_with(first),
+            "{:?}",
+            host.tell_texts()
+        );
     }
 }

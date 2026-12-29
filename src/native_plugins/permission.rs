@@ -18,6 +18,7 @@ use shinqlx_plugin_api::{
 };
 
 use super::answers::answered;
+use super::host_ext::HostExt;
 
 fn describe(host: &dyn Host, target: &Target) -> Result<String, HostError> {
     if owner(host) == Some(target.steam_id()) {
@@ -127,11 +128,7 @@ impl Plugin for Permission {
                 Arc::new(|context: &CommandContext<'_>| answered(context, my_permission)),
             ),
         ];
-        for (spec, handler) in commands {
-            if let Err(error) = host.register_command(spec, handler) {
-                let _ = host.print(&format!("permission: {error}\n"));
-            }
-        }
+        host.register_all("permission", commands);
     }
 
     fn frame(&self, host: &dyn Host) {

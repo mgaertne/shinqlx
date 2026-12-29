@@ -10,6 +10,7 @@ pub(crate) mod clan;
 mod cvars;
 pub(crate) mod demos;
 pub(crate) mod essentials;
+mod host_ext;
 mod later;
 pub(crate) mod mapnames;
 pub(crate) mod motd;

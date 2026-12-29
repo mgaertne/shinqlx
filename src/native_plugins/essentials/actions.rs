@@ -466,10 +466,6 @@ mod actions_tests {
         (run.outcome, run.replies)
     }
 
-    fn told(host: &MemoryHost) -> Vec<String> {
-        host.tells().into_iter().map(|(_, text)| text).collect()
-    }
-
     #[rstest]
     #[case("!shuffle", "forceshuffle")]
     #[case("!pause", "pause")]
@@ -598,7 +594,7 @@ mod actions_tests {
 
         assert_eq!(outcome, CommandOutcome::StopAll);
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec!["Sorry, but no players matched your tokens: zed.".to_owned()]
         );
         assert_eq!(host.kicks(), vec![]);
@@ -646,7 +642,7 @@ mod actions_tests {
         let (outcome, _) = run(&host, "!slap ada lots");
 
         assert_eq!(outcome, CommandOutcome::StopAll);
-        assert_eq!(told(&host), vec!["Invalid damage value.".to_owned()]);
+        assert_eq!(host.tell_texts(), vec!["Invalid damage value.".to_owned()]);
         assert_eq!(host.executed(), Vec::<String>::new());
     }
 
@@ -661,7 +657,7 @@ mod actions_tests {
             (slapped, slain),
             (CommandOutcome::StopAll, CommandOutcome::StopAll)
         );
-        assert_eq!(told(&host), vec!["Invalid ID.".to_owned(); 2]);
+        assert_eq!(host.tell_texts(), vec!["Invalid ID.".to_owned(); 2]);
     }
 
     #[test]
@@ -743,7 +739,7 @@ mod actions_tests {
 
         assert_eq!(outcome, CommandOutcome::StopAll);
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec!["Invalid upper limit. Use a positive integer.".to_owned()]
         );
     }
@@ -755,7 +751,7 @@ mod actions_tests {
         let (outcome, _) = run(&host, "!lock yellow");
 
         assert_eq!(outcome, CommandOutcome::StopAll);
-        assert_eq!(told(&host), vec!["Invalid team.".to_owned()]);
+        assert_eq!(host.tell_texts(), vec!["Invalid team.".to_owned()]);
         assert_eq!(host.executed(), Vec::<String>::new());
     }
 

@@ -20,6 +20,7 @@ use shinqlx_plugin_api::{
 
 use self::rotating_file::RotatingFile;
 use super::cvars;
+use super::host_ext::HostExt;
 
 const COUNT_CVAR: &str = "qlx_chatlogs";
 const SIZE_CVAR: &str = "qlx_chatlogsSize";
@@ -116,7 +117,7 @@ impl Plugin for ChatLog {
         match Self::open(host) {
             Ok(file) => *self.file() = Some(file),
             Err(error) => {
-                let _ = host.print(&format!("chat_log: {error}\n"));
+                host.report("chat_log", &error);
                 return;
             }
         }

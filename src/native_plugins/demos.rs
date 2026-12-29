@@ -13,6 +13,7 @@ use shinqlx_plugin_api::{
 };
 
 use super::cvars;
+use super::host_ext::HostExt;
 
 const LISTED_BY_DEFAULT: usize = 10;
 const MOST_LISTED: usize = 30;
@@ -212,9 +213,7 @@ fn register(host: &dyn Host, name: &str, permission: i32, usage: &str, operation
         .with_permission(permission)
         .with_usage(usage);
     let handler = move |context: &CommandContext<'_>| operation(context);
-    if let Err(error) = host.register_command(spec, Arc::new(handler)) {
-        let _ = host.print(&format!("demos: {error}\n"));
-    }
+    host.register("demos", spec, Arc::new(handler));
 }
 
 /// Lets players ask to keep the recording of a match, and admins see what is recorded.
@@ -289,10 +288,6 @@ mod demos_tests {
             .with_demos(status, recordings);
         Demos.init(&host);
         host
-    }
-
-    fn told(host: &MemoryHost) -> Vec<String> {
-        host.tells().into_iter().map(|(_, text)| text).collect()
     }
 
     fn run(host: &MemoryHost, message: &str) -> CommandOutcome {
@@ -408,7 +403,7 @@ mod demos_tests {
             assert_eq!(run(&host, message), CommandOutcome::StopAll, "{message}");
         }
 
-        assert_eq!(told(&host), ["This server cannot record demos."; 3]);
+        assert_eq!(host.tell_texts(), ["This server cannot record demos."; 3]);
         assert_eq!(host.demo_requests(), Vec::new());
     }
 
@@ -425,7 +420,7 @@ mod demos_tests {
         }
 
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             [
                 "Recording ^620260101_100000_aerowalk^7 (0.0 MB, 0 players).\n\
                 Recordings: 1, 0.0 MB in total, 0 requested.",
@@ -462,7 +457,7 @@ mod demos_tests {
 
         run(&host, "!demostatus");
 
-        assert_eq!(told(&host), [expected]);
+        assert_eq!(host.tell_texts(), [expected]);
     }
 
     #[test]
@@ -473,7 +468,7 @@ mod demos_tests {
         run(&host, "!demos");
 
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             ["There is no recording to keep.", "There are no recordings."]
         );
     }
@@ -490,7 +485,7 @@ mod demos_tests {
             [(Some(76_561_198_000_000_003), "what a rail".to_owned())]
         );
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             ["Recording ^6old^7 will be kept for ^67^7 days."]
         );
     }
@@ -504,7 +499,7 @@ mod demos_tests {
         let host = server(DemoStatus::new(DemoState::Waiting, None), &[]);
 
         assert_eq!(run(&host, message), CommandOutcome::Usage);
-        assert_eq!(told(&host), Vec::<String>::new());
+        assert_eq!(host.tell_texts(), Vec::<String>::new());
     }
 
     #[test]
@@ -517,7 +512,7 @@ mod demos_tests {
 
         assert_eq!(run.outcome, CommandOutcome::StopAll);
         assert_eq!(run.replies, ["There are no recordings."]);
-        assert_eq!(told(&host), Vec::<String>::new());
+        assert_eq!(host.tell_texts(), Vec::<String>::new());
     }
 
     #[test]
@@ -528,6 +523,6 @@ mod demos_tests {
             run(&host, message);
         }
 
-        assert_eq!(told(&host), ["The recordings could not be read."; 3]);
+        assert_eq!(host.tell_texts(), ["The recordings could not be read."; 3]);
     }
 }

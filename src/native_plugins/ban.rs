@@ -30,6 +30,7 @@ use shinqlx_plugin_api::{
 
 use super::answers::answered;
 use super::cvars;
+use super::host_ext::HostExt;
 
 const LEAVER_BAN_CVAR: &str = "qlx_leaverBan";
 const THRESHOLD_CVAR: &str = "qlx_leaverBanThreshold";
@@ -549,11 +550,7 @@ impl Plugin for Ban {
                 }),
             ),
         ];
-        for (spec, handler) in commands {
-            if let Err(error) = host.register_command(spec, handler) {
-                let _ = host.print(&format!("ban: {error}\n"));
-            }
-        }
+        host.register_all("ban", commands);
     }
 
     fn client_connect(&self, host: &dyn Host, event: &ConnectEvent) -> ConnectVerdict {
@@ -561,7 +558,7 @@ impl Plugin for Ban {
             return ConnectVerdict::Allow;
         }
         self.bans.connecting(host, event).unwrap_or_else(|error| {
-            let _ = host.print(&format!("ban: {error}\n"));
+            host.report("ban", &error);
             ConnectVerdict::Allow
         })
     }
@@ -604,7 +601,7 @@ impl Plugin for Ban {
 
     fn game_end(&self, host: &dyn Host, event: &GameEndEvent<'_>) {
         if let Err(error) = self.bans.game_ended(host, event) {
-            let _ = host.print(&format!("ban: {error}\n"));
+            host.report("ban", &error);
         }
     }
 

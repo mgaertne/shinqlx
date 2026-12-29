@@ -22,6 +22,7 @@ use shinqlx_plugin_api::{
 
 use self::actions::Command;
 use super::answers::answered;
+use super::host_ext::HostExt;
 
 mod actions;
 mod database;
@@ -399,11 +400,7 @@ impl Plugin for Essentials {
             .chain(database::commands())
             .chain(help::commands())
             .chain(rcon::commands());
-        for (spec, handler) in commands {
-            if let Err(error) = host.register_command(spec, handler) {
-                let _ = host.print(&format!("essentials: {error}\n"));
-            }
-        }
+        host.register_all("essentials", commands);
     }
 
     fn client_connect(&self, host: &dyn Host, event: &ConnectEvent) -> ConnectVerdict {
@@ -411,14 +408,14 @@ impl Plugin for Essentials {
             && let Some(player) = host.player(event.client_id)
             && let Err(error) = remember_player(host, &player)
         {
-            let _ = host.print(&format!("essentials: {error}\n"));
+            host.report("essentials", &error);
         }
         ConnectVerdict::Allow
     }
 
     fn client_disconnect(&self, host: &dyn Host, event: &DisconnectEvent<'_>) {
         if let Err(error) = self.bookkeeping.left(host, event) {
-            let _ = host.print(&format!("essentials: {error}\n"));
+            host.report("essentials", &error);
         }
     }
 
@@ -489,10 +486,6 @@ mod essentials_tests {
             .run_command(ADMIN_SLOT, Channel::Chat, message)
             .expect("the command should run");
         (run.outcome, run.replies)
-    }
-
-    fn told(host: &MemoryHost) -> Vec<String> {
-        host.tells().into_iter().map(|(_, text)| text).collect()
     }
 
     #[test]
@@ -617,7 +610,7 @@ mod essentials_tests {
         );
         assert_eq!(outcome, CommandOutcome::StopAll);
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec![
                 "The most recent ^61^7 player disconnects:".to_owned(),
                 format!("  ^3Ada^7 ({ADA}): ^60^7 seconds ago"),
@@ -636,7 +629,7 @@ mod essentials_tests {
         run(&host, "!disconnects");
 
         assert_eq!(
-            told(&host)[0],
+            host.tell_texts()[0],
             "The most recent ^610^7 player disconnects:".to_owned()
         );
     }
@@ -649,7 +642,7 @@ mod essentials_tests {
         run(&host, "!disconnects");
 
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec!["No players have disconnected yet.".to_owned()]
         );
     }
@@ -667,7 +660,7 @@ mod essentials_tests {
         run(&host, "!commands");
 
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec![
                 "The most recent ^61^7 commands executed:".to_owned(),
                 "  ^3Ada^7 executed: !kick Bob".to_owned(),
@@ -687,7 +680,7 @@ mod essentials_tests {
         run(&host, "!commands");
 
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec!["No commands have been recorded yet.".to_owned()]
         );
     }
@@ -705,7 +698,7 @@ mod essentials_tests {
         run(&host, "!commands");
 
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec!["No commands have been recorded yet.".to_owned()]
         );
     }
@@ -722,7 +715,7 @@ mod essentials_tests {
         run(&host, "!commands");
 
         assert_eq!(
-            told(&host)[0],
+            host.tell_texts()[0],
             "The most recent ^610^7 commands executed:".to_owned()
         );
     }
@@ -736,7 +729,7 @@ mod essentials_tests {
 
         assert_eq!(outcome, CommandOutcome::StopAll);
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec![
                 "All connected players:".to_owned(),
                 "  1^6:^7 Admin\n  2^6:^7 ^3Ada^7".to_owned(),
@@ -752,7 +745,7 @@ mod essentials_tests {
         run(&host, "!id ada ADA 2");
 
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec![
                 "A total of ^61^7 players matched:".to_owned(),
                 "  2^6:^7 ^3Ada^7".to_owned(),
@@ -768,7 +761,7 @@ mod essentials_tests {
         run(&host, "!id zed");
 
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec!["Sorry, but no players matched your tokens.".to_owned()]
         );
     }
@@ -781,7 +774,7 @@ mod essentials_tests {
         run(&host, "!players");
 
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec![format!(
                 "ID |     SteamID64     |   IP Address    | Name\n 1 | {ADMIN} | 192.0.2.1       | Admin\n 2 | {ADA} | 192.0.2.2       | ^3Ada^7\n"
             )]

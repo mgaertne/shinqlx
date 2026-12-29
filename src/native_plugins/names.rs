@@ -17,6 +17,7 @@ use shinqlx_plugin_api::{
 };
 
 use super::cvars;
+use super::host_ext::HostExt;
 
 const ENFORCE_STEAM_NAME_CVAR: &str = "qlx_enforceSteamName";
 const MAX_NAME_BYTES: usize = 36;
@@ -169,9 +170,7 @@ impl Plugin for ColoredNames {
                 })
         };
         let spec = CommandSpec::new(["name", "setname"]).with_usage("<name>");
-        if let Err(error) = host.register_command(spec, Arc::new(handler)) {
-            let _ = host.print(&format!("names: {error}\n"));
-        }
+        host.register("names", spec, Arc::new(handler));
         cvars::create(host, ENFORCE_STEAM_NAME_CVAR, "1");
     }
 
@@ -242,14 +241,6 @@ mod names_tests {
         host.run_command(ADA, Channel::Chat, message)
             .expect("the command should run")
             .outcome
-    }
-
-    fn told(host: &MemoryHost) -> Vec<String> {
-        host.tells()
-            .into_iter()
-            .filter(|(id, _)| *id == ADA)
-            .map(|(_, message)| message)
-            .collect()
     }
 
     fn userinfo(plugin: &ColoredNames, host: &MemoryHost, changed: &str) -> TextVerdict {
@@ -360,7 +351,7 @@ mod names_tests {
 
         assert_eq!(userinfo(&plugin, &host, r"\name\^1Ada"), TextVerdict::Pass);
         assert!(!plugin.names.name_set.load(Ordering::Acquire));
-        assert_eq!(told(&host), Vec::<String>::new());
+        assert_eq!(host.tells_to(ADA), Vec::<String>::new());
     }
 
     #[test]
@@ -416,7 +407,7 @@ mod names_tests {
 
         assert_eq!(userinfo(&plugin, &host, r"\name\Eve"), TextVerdict::Pass);
         assert_eq!(host.text(KEY), None);
-        assert_eq!(told(&host), ["Your registered name has been reset."]);
+        assert_eq!(host.tells_to(ADA), ["Your registered name has been reset."]);
     }
 
     #[test]
@@ -434,7 +425,10 @@ mod names_tests {
 
         assert_eq!(run(&host, "!name"), CommandOutcome::StopAll);
         assert_eq!(host.text(KEY), None);
-        assert_eq!(told(&host), ["Your registered name has been removed."]);
+        assert_eq!(
+            host.tells_to(ADA),
+            ["Your registered name has been removed."]
+        );
     }
 
     #[rstest]
@@ -448,7 +442,7 @@ mod names_tests {
         let _plugin = started(&host);
 
         assert_eq!(run(&host, message), CommandOutcome::StopAll);
-        assert_eq!(told(&host), [reply]);
+        assert_eq!(host.tells_to(ADA), [reply]);
         assert_eq!(host.text(KEY), None);
     }
 
@@ -461,7 +455,7 @@ mod names_tests {
         assert_eq!(run(&host, "!name ^1^2"), CommandOutcome::StopAll);
 
         assert_eq!(
-            told(&host),
+            host.tells_to(ADA),
             [
                 "The character '^6\\^7' cannot be used. Sorry for the inconvenience.",
                 "Blank names cannot be used. Sorry for the inconvenience."
@@ -480,7 +474,7 @@ mod names_tests {
         assert_eq!(host.renames(), [(ADA, "^7^2Ada".to_owned())]);
         assert!(plugin.names.name_set.load(Ordering::Acquire));
         assert_eq!(
-            told(&host),
+            host.tells_to(ADA),
             [
                 "The name has been registered. To make me forget about it, a simple ^6!name^7 will do it."
             ]
@@ -493,6 +487,6 @@ mod names_tests {
         let _plugin = started(&host);
 
         assert_eq!(run(&host, "!name ^1Ada"), CommandOutcome::StopAll);
-        assert_eq!(told(&host), ["The database did not answer."]);
+        assert_eq!(host.tells_to(ADA), ["The database did not answer."]);
     }
 }

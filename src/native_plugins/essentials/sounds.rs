@@ -171,10 +171,6 @@ mod sounds_tests {
             .outcome
     }
 
-    fn told(host: &MemoryHost) -> Vec<String> {
-        host.tells().into_iter().map(|(_, text)| text).collect()
-    }
-
     #[rstest]
     #[case("!sound sound/a.wav", "playSound sound/a.wav")]
     #[case("!music music/b.ogg", "playMusic music/b.ogg")]
@@ -212,7 +208,7 @@ mod sounds_tests {
 
         assert_eq!(run(&host, message), CommandOutcome::StopAll);
 
-        assert_eq!(told(&host), vec!["Invalid sound.".to_owned()]);
+        assert_eq!(host.tell_texts(), vec!["Invalid sound.".to_owned()]);
         assert_eq!(host.server_commands(), vec![]);
     }
 
@@ -227,7 +223,7 @@ mod sounds_tests {
         run(&host, message);
 
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec!["Sounds are disabled. Use ^6!sounds^7 to enable them again.".to_owned()]
         );
         assert_eq!(host.server_commands(), vec![]);
@@ -259,7 +255,7 @@ mod sounds_tests {
         assert_eq!(host.text(CALLER_FLAG), Some("1".to_owned()));
 
         assert_eq!(
-            told(&host),
+            host.tell_texts(),
             vec![
                 "Sounds have been disabled. Use ^6!sounds^7 to enable them again.".to_owned(),
                 "Sounds have been enabled. Use ^6!sounds^7 to disable them again.".to_owned(),
@@ -286,7 +282,7 @@ mod sounds_tests {
                 ("sounds".to_owned(), 0, 0),
             ]
         );
-        assert_eq!(told(&host), Vec::<String>::new());
+        assert_eq!(host.tell_texts(), Vec::<String>::new());
     }
 
     #[test]

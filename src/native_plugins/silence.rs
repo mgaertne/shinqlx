@@ -21,6 +21,7 @@ use shinqlx_plugin_api::{
 };
 
 use super::answers::answered;
+use super::host_ext::HostExt;
 
 const MINIMUM_PERMISSION_TO_BE_PROTECTED: i32 = 2;
 
@@ -285,16 +286,12 @@ impl Plugin for Silence {
                 }),
             ),
         ];
-        for (spec, handler) in commands {
-            if let Err(error) = host.register_command(spec, handler) {
-                let _ = host.print(&format!("silence: {error}\n"));
-            }
-        }
+        host.register_all("silence", commands);
     }
 
     fn client_loaded(&self, host: &dyn Host, event: &ClientEvent) {
         if let Err(error) = self.silences.loaded(host, event) {
-            let _ = host.print(&format!("silence: {error}\n"));
+            host.report("silence", &error);
         }
     }
 

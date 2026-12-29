@@ -19,6 +19,7 @@ use shinqlx_plugin_api::{
     Timers,
 };
 
+use super::host_ext::HostExt;
 use super::{cvars, sounds};
 
 const MOTD_SET_KEY: &str = "minqlx:motd";
@@ -257,9 +258,7 @@ fn register(
     let spec = CommandSpec::new(names.iter().copied())
         .with_permission(permission)
         .with_usage(usage);
-    if let Err(error) = host.register_command(spec, Arc::new(handler)) {
-        let _ = host.print(&format!("motd: {error}\n"));
-    }
+    host.register("motd", spec, Arc::new(handler));
 }
 
 /// Greets the players who joined with the message of the day of this server.
@@ -375,14 +374,6 @@ mod motd_tests {
         (run.outcome, run.replies)
     }
 
-    fn told(host: &MemoryHost, client_id: ClientId) -> Vec<String> {
-        host.tells()
-            .into_iter()
-            .filter(|(id, _)| *id == client_id)
-            .map(|(_, message)| message)
-            .collect()
-    }
-
     #[test]
     fn the_commands_are_registered_with_their_permission_levels() {
         let host = server();
@@ -487,7 +478,7 @@ mod motd_tests {
 
         assert_eq!(outcome, CommandOutcome::StopEvent);
         assert_eq!(host.text(KEY), Some("Have fun!".to_owned()));
-        assert_eq!(told(&host, ADMIN), ["The MOTD has been set."]);
+        assert_eq!(host.tells_to(ADMIN), ["The MOTD has been set."]);
         assert_eq!(
             host.smembers("minqlx:motd"),
             Ok(vec!["/other".to_owned(), "/ql".to_owned()])
@@ -505,7 +496,7 @@ mod motd_tests {
 
         assert_eq!(host.text(KEY), Some("New text".to_owned()));
         assert_eq!(host.text("minqlx:motd:/other"), Some("New text".to_owned()));
-        assert_eq!(told(&host, ADMIN), ["All MOTDs have been set."]);
+        assert_eq!(host.tells_to(ADMIN), ["All MOTDs have been set."]);
     }
 
     #[test]
@@ -516,7 +507,7 @@ mod motd_tests {
         run(&host, "!getmotd");
 
         assert_eq!(
-            told(&host, ADMIN),
+            host.tells_to(ADMIN),
             [
                 "^6======= ^7Message of the Day ^6=======^7",
                 "line one",
@@ -532,7 +523,7 @@ mod motd_tests {
 
         run(&host, "!motd");
 
-        assert_eq!(told(&host, ADMIN), ["No MOTD has been set."]);
+        assert_eq!(host.tells_to(ADMIN), ["No MOTD has been set."]);
     }
 
     #[test]
@@ -545,7 +536,7 @@ mod motd_tests {
 
         assert_eq!(host.text(KEY), None);
         assert_eq!(
-            told(&host, ADMIN),
+            host.tells_to(ADMIN),
             ["The MOTD has been cleared.", "No MOTD has been set."]
         );
     }
@@ -562,7 +553,7 @@ mod motd_tests {
 
         assert_eq!(host.text(KEY), None);
         assert_eq!(host.text("minqlx:motd:/other"), None);
-        assert_eq!(told(&host, ADMIN), ["All MOTDs have been cleared."]);
+        assert_eq!(host.tells_to(ADMIN), ["All MOTDs have been cleared."]);
     }
 
     #[test]
@@ -575,7 +566,7 @@ mod motd_tests {
 
         assert_eq!(host.text(KEY), Some("first second".to_owned()));
         assert_eq!(
-            told(&host, ADMIN),
+            host.tells_to(ADMIN),
             [
                 "No MOTD was set, so a new one was made.",
                 "The MOTD has been updated."
@@ -594,7 +585,7 @@ mod motd_tests {
 
         assert_eq!(host.text(KEY), Some("more".to_owned()));
         assert_eq!(host.text("minqlx:motd:/other"), Some("old more".to_owned()));
-        assert_eq!(told(&host, ADMIN), ["Added to all MOTDs."]);
+        assert_eq!(host.tells_to(ADMIN), ["Added to all MOTDs."]);
     }
 
     #[test]
@@ -606,7 +597,7 @@ mod motd_tests {
         let (outcome, _) = run(&down, "!setmotd hello");
 
         assert_eq!(outcome, CommandOutcome::StopEvent);
-        assert_eq!(told(&down, ADMIN), ["The database did not answer."]);
+        assert_eq!(down.tells_to(ADMIN), ["The database did not answer."]);
     }
 
     #[test]
@@ -625,7 +616,7 @@ mod motd_tests {
             )]
         );
         assert_eq!(
-            told(&host, GUEST),
+            host.tells_to(GUEST),
             ["^6======= ^7Message of the Day ^6=======^7", "Welcome!"]
         );
     }
@@ -639,7 +630,7 @@ mod motd_tests {
         plugin.client_loaded(&host, &ClientEvent::new(GUEST));
         plugin.frame(&host);
 
-        assert_eq!(told(&host, GUEST), Vec::<String>::new());
+        assert_eq!(host.tells_to(GUEST), Vec::<String>::new());
     }
 
     #[test]
@@ -691,7 +682,7 @@ mod motd_tests {
         plugin.frame(&host);
 
         assert_eq!(host.server_commands().len(), usize::from(plays));
-        assert_eq!(told(&host, GUEST).len(), 2);
+        assert_eq!(host.tells_to(GUEST).len(), 2);
     }
 
     #[test]

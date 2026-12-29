@@ -12,6 +12,7 @@ use shinqlx_plugin_api::{
     CommandContext, CommandOutcome, CommandSpec, Host, Plugin, PluginError, Timers,
 };
 
+use super::host_ext::HostExt;
 use super::later::Later;
 
 const NAME: &str = "plugin_manager";
@@ -140,9 +141,7 @@ fn register(host: &dyn Host, timers: &Arc<Timers>, name: &str, usage: &str, comm
         .with_permission(PERMISSION)
         .with_usage(usage);
     let handler = move |context: &CommandContext<'_>| command(&timers, context);
-    if let Err(error) = host.register_command(spec, Arc::new(handler)) {
-        let _ = host.print(&format!("{NAME}: {error}\n"));
-    }
+    host.register(NAME, spec, Arc::new(handler));
 }
 
 /// Loads, unloads and reloads plugins while the server runs.
