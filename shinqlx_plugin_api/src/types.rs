@@ -909,6 +909,12 @@ impl PlayerInfo {
         self
     }
 
+    /// The name without the color codes, which is what to compare and to sort by.
+    #[must_use]
+    pub fn clean_name(&self) -> String {
+        crate::text::clean_text(&self.name)
+    }
+
     /// The same player, a bot of the server if `is_bot`.
     #[must_use]
     pub const fn with_bot_if(mut self, is_bot: bool) -> Self {

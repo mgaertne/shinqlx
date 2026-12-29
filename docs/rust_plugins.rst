@@ -353,7 +353,8 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
 * With ``use shinqlx_plugin_api::PlayerHandleExt`` ``host.handle(client_id)?`` looks a player up once and gives a
   ``PlayerHandle`` with what a plugin does to them: ``tell``, ``center_print``, ``kick``, ``put``, ``change``,
   ``play_sound``, ``play_music``, ``stop_sound`` and ``stop_music`` (the last four reach this player only, as
-  ``Player.play_sound`` does in Python), and ``info()`` for what the server told about them.
+  ``Player.play_sound`` does in Python), and ``info()`` for what the server told about them. ``host.teams()`` groups
+  the players by team as ``Plugin.teams()`` does, and ``PlayerInfo::clean_name()`` is a name without color codes.
 * For work that takes long, ``Timers::background(work, done)`` runs ``work`` on a thread of its own and hands the result
   to ``done`` in the next frame, on the thread of the game, with the host. ``work`` must not touch the host.
 * ``create_cvar(name, value, flags)`` creates a cvar with the ``CvarFlags`` unless it exists, and

@@ -160,6 +160,37 @@ pub trait PlayerHandleExt: Host {
     fn handle(&self, client_id: ClientId) -> Result<PlayerHandle<'_, Self>, HostError> {
         PlayerHandle::new(self, client_id)
     }
+
+    /// The players by team, in the order free, red, blue, spectator, with every team there even if
+    /// nobody plays in it, as `Plugin.teams()` does in Python.
+    ///
+    /// ```
+    /// use shinqlx_plugin_api::testing::MemoryHost;
+    /// use shinqlx_plugin_api::{ClientId, PlayerHandleExt, PlayerInfo, Team};
+    ///
+    /// let host = MemoryHost::default().with_players([
+    ///     PlayerInfo::new(ClientId::new(0), "Anarki", 1, Team::Red),
+    ///     PlayerInfo::new(ClientId::new(1), "Visor", 2, Team::Spectator),
+    /// ]);
+    ///
+    /// let teams = host.teams();
+    ///
+    /// assert_eq!(teams[1].0, Team::Red);
+    /// assert_eq!(teams[1].1.len(), 1);
+    /// assert!(teams[2].1.is_empty());
+    /// ```
+    #[must_use]
+    fn teams(&self) -> [(Team, Vec<PlayerInfo>); 4] {
+        let players = self.players();
+        [Team::Free, Team::Red, Team::Blue, Team::Spectator].map(|team| {
+            let members = players
+                .iter()
+                .filter(|player| player.team == team)
+                .cloned()
+                .collect();
+            (team, members)
+        })
+    }
 }
 
 impl<H: Host + ?Sized> PlayerHandleExt for H {}
@@ -249,6 +280,30 @@ mod player_handle_tests {
             assert_eq!(refused, Err(HostError::InvalidArgument));
         }
         assert_eq!(host.server_commands(), []);
+    }
+
+    #[test]
+    fn the_teams_hold_their_players_and_every_team_is_there() {
+        let host = MemoryHost::default().with_players([
+            PlayerInfo::new(ClientId::new(0), "^1Anarki", 1, Team::Red),
+            PlayerInfo::new(ClientId::new(1), "Visor", 2, Team::Red),
+            PlayerInfo::new(ClientId::new(2), "Sarge", 3, Team::Spectator),
+        ]);
+
+        let teams = host.teams();
+
+        assert_eq!(
+            teams
+                .each_ref()
+                .map(|(team, players)| (*team, players.len())),
+            [
+                (Team::Free, 0),
+                (Team::Red, 2),
+                (Team::Blue, 0),
+                (Team::Spectator, 1)
+            ]
+        );
+        assert_eq!(teams[1].1[0].clean_name(), "Anarki");
     }
 
     #[test]
