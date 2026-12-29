@@ -1206,7 +1206,8 @@ impl api::Host for PluginHost {
                 client.steam_id,
                 team,
             )
-            .with_ip(client.ip()),
+            .with_ip(client.ip())
+            .with_bot_if(client.is_bot),
         )
     }
 
@@ -2526,6 +2527,26 @@ mod rust_plugins_tests {
         assert_eq!(PluginHost.player(api::ClientId::new(2)), None);
         assert_eq!(PluginHost.player(api::ClientId::new(0)), None);
         assert_eq!(PluginHost.players(), [bob, eve]);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_tells_a_bot_from_a_player_over_the_network() {
+        let players = MemoryPlayers::default()
+            .with_max_clients(4)
+            .with_client(1, CLIENT_ACTIVE, r"\name\bob", 11)
+            .with_client(2, CLIENT_ACTIVE, r"\name\Anarki", 0)
+            .with_bot(2);
+        let _reset = composition::replace_players(players);
+
+        assert_eq!(
+            PluginHost
+                .players()
+                .iter()
+                .map(|player| player.is_bot)
+                .collect::<Vec<_>>(),
+            [false, true]
+        );
     }
 
     #[test]

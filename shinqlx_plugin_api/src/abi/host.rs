@@ -1096,6 +1096,7 @@ fn player_record(info: &PlayerInfo) -> PlayerRecord {
         team: team_code(info.team),
         name: Text::new(&info.name),
         ip: Text::new(&info.ip),
+        is_bot: i32::from(info.is_bot),
     }
 }
 
@@ -3024,6 +3025,29 @@ mod bridge_tests {
                 (ClientId::new(1), PlayerChange::Position([1.5, -2.5, 3.0])),
                 (ClientId::new(1), PlayerChange::Weapon(Weapon::Railgun)),
             ]
+        );
+    }
+
+    #[test]
+    fn a_plugin_tells_a_bot_from_a_player_over_the_network_through_the_table() {
+        let server = Arc::new(
+            MemoryHost::default()
+                .with_player(PlayerInfo::new(ClientId::new(1), "bob", 1, Team::Red))
+                .with_player(PlayerInfo::new(ClientId::new(2), "Anarki", 2, Team::Blue).with_bot()),
+        );
+        let remote = RemoteHost::new(host_table(server, log));
+
+        assert_eq!(
+            remote
+                .players()
+                .iter()
+                .map(|player| player.is_bot)
+                .collect::<Vec<_>>(),
+            [false, true]
+        );
+        assert_eq!(
+            remote.player(ClientId::new(2)).map(|player| player.is_bot),
+            Some(true)
         );
     }
 

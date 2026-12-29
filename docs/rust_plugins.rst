@@ -431,8 +431,8 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   so keep them out of code that runs every frame. A ``MemoryHost`` keeps the data in memory; ``with_text``,
   ``with_member``, ``with_field``, ``with_item``, ``with_scored`` and ``with_database_down`` set it up and ``text``,
   ``field``, ``list`` and ``score`` read it back; its ``keys`` knows ``*`` and ``?`` only.
-* ``player(client_id)`` and ``players()``, with the name, the SteamID64, the team and the ``ip`` (without the port, empty
-  for a bot) of a player. A client that is still connecting has the name of its user info.
+* ``player(client_id)`` and ``players()``, with the name, the SteamID64, the team, the ``ip`` (without the port, empty
+  for a bot) and ``is_bot`` of a player. A client that is still connecting has the name of its user info.
 * ``player_state(client_id)``, how a player is doing: alive or frozen, health, armor, the weapon in use
   (``Weapon``, ``None`` for none), how far the client is connected (``ConnectionState``) and its ``PrivilegeLevel``, the
   position and the velocity, the weapons the player holds (``weapons``, one flag for each weapon in the order of

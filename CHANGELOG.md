@@ -14,6 +14,9 @@ Changes since 0.9.3.
   of the command, and `clan` and `motd` end the command with `StopAll` instead of `StopEvent` then. `HostExt` of the
   built-in plugins has `tell_quietly`, and `MemoryHost` has `with_players` and `with_command_prefix`. SemVer: additive
   for the plugin API; a closure whose return type cannot be inferred may need a type.
+* **Bots for the Rust plugins.** `PlayerInfo` has `is_bot`, so a plugin tells a bot of the server from a player on the
+  network, as `Player.is_bot` does in Python. `ABI_VERSION` is 6 now, because `PlayerRecord` has a new field: a plugin
+  library has to be built again against this version.
 * **Typed words for the commands of the Rust plugins.** `context.args()` reads the words of a command as values, with
   `required`, `optional` and `rest`, for a `String`, numbers, a `Target` or a `PlayerInfo`, and the new error type
   `Failure` (usage, reported, invalid, host) ends the command with the right answer. The commands of `essentials` use it

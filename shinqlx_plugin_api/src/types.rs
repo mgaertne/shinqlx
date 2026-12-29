@@ -196,6 +196,8 @@ pub struct PlayerInfo {
     /// The IP address the client connected from, without the port; empty if the server does not
     /// know it.
     pub ip: String,
+    /// Whether the player is a bot of the server, not somebody on the network.
+    pub is_bot: bool,
 }
 
 /// What a plugin can change about a player in the game.
@@ -742,7 +744,22 @@ impl PlayerInfo {
             steam_id,
             team,
             ip: String::new(),
+            is_bot: false,
         }
+    }
+
+    /// The same player, but a bot of the server.
+    #[must_use]
+    pub const fn with_bot(mut self) -> Self {
+        self.is_bot = true;
+        self
+    }
+
+    /// The same player, a bot of the server if `is_bot`.
+    #[must_use]
+    pub const fn with_bot_if(mut self, is_bot: bool) -> Self {
+        self.is_bot = is_bot;
+        self
     }
 
     /// The same player, connected from the IP address.

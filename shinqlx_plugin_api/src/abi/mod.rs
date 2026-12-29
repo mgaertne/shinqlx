@@ -22,7 +22,7 @@ pub mod host;
 pub mod plugin;
 
 /// The version of the interface. A library that was built for another version is not loaded.
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 
 /// The name of the function that a library exports to hand its plugin to the server.
 pub const ENTRY_SYMBOL: &str = "shinqlx_plugin_entry";
@@ -167,6 +167,8 @@ pub struct PlayerRecord {
     pub name: Text,
     /// The IP address of the client without its port.
     pub ip: Text,
+    /// `1` for a bot of the server, `0` for a player on the network.
+    pub is_bot: i32,
 }
 
 /// Where a call puts the players it returns.
@@ -187,17 +189,20 @@ impl PlayerSink {
             let Some(record) = (unsafe { record.as_ref() }) else {
                 return;
             };
-            out.push(
-                crate::types::PlayerInfo::new(
-                    crate::types::ClientId::new(record.client_id),
-                    // SAFETY: the name is valid during the call that pushes it.
-                    unsafe { record.name.as_str() },
-                    record.steam_id,
-                    team_from_code(record.team),
-                )
-                // SAFETY: the address is valid during the call that pushes it.
-                .with_ip(unsafe { record.ip.as_str() }),
-            );
+            let player = crate::types::PlayerInfo::new(
+                crate::types::ClientId::new(record.client_id),
+                // SAFETY: the name is valid during the call that pushes it.
+                unsafe { record.name.as_str() },
+                record.steam_id,
+                team_from_code(record.team),
+            )
+            // SAFETY: the address is valid during the call that pushes it.
+            .with_ip(unsafe { record.ip.as_str() });
+            out.push(if record.is_bot == 0 {
+                player
+            } else {
+                player.with_bot()
+            });
         }
         Self {
             data: core::ptr::from_mut(out).cast(),
