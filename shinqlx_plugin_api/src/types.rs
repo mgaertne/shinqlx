@@ -46,6 +46,62 @@ pub enum Team {
     Spectator,
 }
 
+/// The text is no name of the thing that was asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct ParseNameError {
+    kind: &'static str,
+}
+
+impl fmt::Display for ParseNameError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "that is no {}", self.kind)
+    }
+}
+
+impl core::error::Error for ParseNameError {}
+
+fn simplified(text: &str) -> String {
+    text.chars()
+        .filter(|character| !matches!(character, ' ' | '_' | '-'))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+impl Team {
+    /// The name of the team in lower case, as the commands of the server write it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Free => "free",
+            Self::Red => "red",
+            Self::Blue => "blue",
+            Self::Spectator => "spectator",
+        }
+    }
+}
+
+impl fmt::Display for Team {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl core::str::FromStr for Team {
+    type Err = ParseNameError;
+
+    /// Reads `free`, `red`, `blue`, `spectator` and `spec`, in any case.
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        match simplified(text).as_str() {
+            "free" => Ok(Self::Free),
+            "red" => Ok(Self::Red),
+            "blue" => Ok(Self::Blue),
+            "spectator" | "spec" => Ok(Self::Spectator),
+            _ => Err(ParseNameError { kind: "team" }),
+        }
+    }
+}
+
 /// The team a player asks for with the `team` command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -446,6 +502,19 @@ impl Holdable {
         }
     }
 
+    /// The name of the item in lower case.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Teleporter => "teleporter",
+            Self::MedKit => "medkit",
+            Self::Flight => "flight",
+            Self::Kamikaze => "kamikaze",
+            Self::Portal => "portal",
+            Self::Invulnerability => "invulnerability",
+        }
+    }
+
     /// The item with the number, `None` for none or an unknown one.
     #[must_use]
     pub const fn from_number(number: i32) -> Option<Self> {
@@ -470,6 +539,28 @@ impl PlayerState {
             connection_state: ConnectionState::Active,
             ..Self::default()
         }
+    }
+}
+
+impl fmt::Display for Holdable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl core::str::FromStr for Holdable {
+    type Err = ParseNameError;
+
+    /// Reads the name of an item (`medkit`, `med kit`, `Med_Kit`, ...), in any case.
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let wanted = simplified(text);
+        [27, 28, 34, 37, 38, 39]
+            .into_iter()
+            .filter_map(Self::from_number)
+            .find(|item| item.name() == wanted)
+            .ok_or(ParseNameError {
+                kind: "holdable item",
+            })
     }
 }
 
@@ -532,6 +623,49 @@ impl Weapon {
         }
     }
 
+    /// The name of the weapon in lower case, without spaces.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Gauntlet => "gauntlet",
+            Self::MachineGun => "machinegun",
+            Self::Shotgun => "shotgun",
+            Self::GrenadeLauncher => "grenadelauncher",
+            Self::RocketLauncher => "rocketlauncher",
+            Self::Lightning => "lightning",
+            Self::Railgun => "railgun",
+            Self::PlasmaGun => "plasmagun",
+            Self::Bfg => "bfg",
+            Self::GrapplingHook => "grapplinghook",
+            Self::NailGun => "nailgun",
+            Self::ProxLauncher => "proxlauncher",
+            Self::ChainGun => "chaingun",
+            Self::Hmg => "hmg",
+            Self::Hands => "hands",
+        }
+    }
+
+    /// The short name that the Python plugins use: `rg` for the railgun.
+    const fn code(self) -> &'static str {
+        match self {
+            Self::Gauntlet => "g",
+            Self::MachineGun => "mg",
+            Self::Shotgun => "sg",
+            Self::GrenadeLauncher => "gl",
+            Self::RocketLauncher => "rl",
+            Self::Lightning => "lg",
+            Self::Railgun => "rg",
+            Self::PlasmaGun => "pg",
+            Self::Bfg => "bfg",
+            Self::GrapplingHook => "gh",
+            Self::NailGun => "ng",
+            Self::ProxLauncher => "pl",
+            Self::ChainGun => "cg",
+            Self::Hmg => "hmg",
+            Self::Hands => "hands",
+        }
+    }
+
     /// The weapon with the number of the game, `None` for no weapon (`0`) and for a number that is
     /// unknown.
     #[must_use]
@@ -554,6 +688,26 @@ impl Weapon {
             15 => Some(Self::Hands),
             _ => None,
         }
+    }
+}
+
+impl fmt::Display for Weapon {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl core::str::FromStr for Weapon {
+    type Err = ParseNameError;
+
+    /// Reads the name of a weapon (`railgun`, `Rocket Launcher`, ...) or its short name (`rg`, `rl`), in
+    /// any case.
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let wanted = simplified(text);
+        (1..=15)
+            .filter_map(Self::from_number)
+            .find(|weapon| weapon.name() == wanted || weapon.code() == wanted)
+            .ok_or(ParseNameError { kind: "weapon" })
     }
 }
 
@@ -824,9 +978,55 @@ mod types_tests {
     use pretty_assertions::assert_eq;
 
     use super::{
-        ClientId, ConnectionState, CvarFlags, Flight, Holdable, PlayerInfo, PlayerState, Powerups,
-        PrivilegeLevel, Team, Weapon,
+        ClientId, ConnectionState, CvarFlags, Flight, Holdable, ParseNameError, PlayerInfo,
+        PlayerState, Powerups, PrivilegeLevel, Team, Weapon,
     };
+
+    #[test]
+    fn a_team_is_written_and_read_by_its_name() {
+        for team in [Team::Free, Team::Red, Team::Blue, Team::Spectator] {
+            assert_eq!(team.to_string().parse::<Team>(), Ok(team));
+        }
+        assert_eq!("SPEC".parse::<Team>(), Ok(Team::Spectator));
+        assert_eq!("Red".parse::<Team>(), Ok(Team::Red));
+        assert_eq!(
+            "green".parse::<Team>().map_err(|error| error.to_string()),
+            Err("that is no team".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_weapon_is_written_and_read_by_its_name_or_its_short_name() {
+        for number in 1..=15 {
+            let weapon = Weapon::from_number(number).expect("a weapon of the game");
+            assert_eq!(weapon.to_string().parse::<Weapon>(), Ok(weapon));
+        }
+        assert_eq!("rg".parse::<Weapon>(), Ok(Weapon::Railgun));
+        assert_eq!(
+            "Rocket Launcher".parse::<Weapon>(),
+            Ok(Weapon::RocketLauncher)
+        );
+        assert_eq!("plasma_gun".parse::<Weapon>(), Ok(Weapon::PlasmaGun));
+        assert_eq!(
+            "sword".parse::<Weapon>(),
+            Err(ParseNameError { kind: "weapon" })
+        );
+    }
+
+    #[test]
+    fn a_holdable_item_is_written_and_read_by_its_name() {
+        for number in [27, 28, 34, 37, 38, 39] {
+            let item = Holdable::from_number(number).expect("a holdable item of the game");
+            assert_eq!(item.to_string().parse::<Holdable>(), Ok(item));
+        }
+        assert_eq!("Med Kit".parse::<Holdable>(), Ok(Holdable::MedKit));
+        assert_eq!(
+            "boots"
+                .parse::<Holdable>()
+                .map_err(|error| error.to_string()),
+            Err("that is no holdable item".to_owned())
+        );
+    }
 
     #[test]
     fn the_powerups_the_flight_and_the_holdable_keep_the_order_of_the_game() {

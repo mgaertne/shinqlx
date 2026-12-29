@@ -252,8 +252,12 @@ pub enum ConnectVerdict {
 /// assert_eq!(NoBots.client_connect(&host, &human), ConnectVerdict::Allow);
 /// ```
 pub trait Plugin: Send + Sync {
-    /// The name of the plugin, as it shows in the logs.
-    fn name(&self) -> &str;
+    /// The name of the plugin, as it shows in the logs. Without an own definition it is the name of the
+    /// type, without its path.
+    fn name(&self) -> &str {
+        let name = core::any::type_name::<Self>();
+        name.rsplit("::").next().unwrap_or(name)
+    }
 
     /// The plugin is loaded and the server is ready. A plugin registers its commands here.
     fn init(&self, host: &dyn Host) {
@@ -527,6 +531,16 @@ mod plugin_tests {
         fn name(&self) -> &str {
             "quiet"
         }
+    }
+
+    struct Unnamed;
+
+    impl Plugin for Unnamed {}
+
+    #[test]
+    fn a_plugin_without_a_name_is_named_after_its_type() {
+        assert_eq!(Unnamed.name(), "Unnamed");
+        assert_eq!(Quiet.name(), "quiet");
     }
 
     #[test]

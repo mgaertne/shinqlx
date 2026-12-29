@@ -8,22 +8,13 @@ use alloc::sync::Arc;
 use rand::RngExt;
 use shinqlx_plugin_api::{
     CommandContext, CommandHandler, CommandOutcome, CommandSpec, Failure, GameState, Host,
-    HostError, PlayerInfo, Team,
+    HostError, PlayerInfo,
 };
 
 pub(super) type Command = (CommandSpec, Arc<dyn CommandHandler>);
 type PlayerAction = fn(&dyn Host, &PlayerInfo) -> Result<(), HostError>;
 
 const NO_GAME: &str = "There is no game running.";
-
-fn team_name(team: Team) -> &'static str {
-    match team {
-        Team::Red => "red",
-        Team::Blue => "blue",
-        Team::Spectator => "spectator",
-        _ => "free",
-    }
-}
 
 fn finished(context: &CommandContext<'_>, result: Result<(), HostError>) -> CommandOutcome {
     if let Err(error) = result {
@@ -135,18 +126,8 @@ fn switch(context: &CommandContext<'_>) -> Result<CommandOutcome, Failure> {
 
     let host = context.host();
     let result = host
-        .execute(&format!(
-            "put {} {}",
-            first.client_id,
-            team_name(second.team)
-        ))
-        .and_then(|()| {
-            host.execute(&format!(
-                "put {} {}",
-                second.client_id,
-                team_name(first.team)
-            ))
-        });
+        .execute(&format!("put {} {}", first.client_id, second.team.name()))
+        .and_then(|()| host.execute(&format!("put {} {}", second.client_id, first.team.name())));
     Ok(finished(context, result))
 }
 

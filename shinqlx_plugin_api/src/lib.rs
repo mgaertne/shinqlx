@@ -214,7 +214,7 @@ pub use text::{clean_text, without_excessive_colors};
 pub use timers::Timers;
 pub use types::{
     CS_PLAYERS, ChatScope, ClientId, ConnectionState, CvarFlags, Flight, GameInfo, GameState,
-    Holdable, MAX_CLIENTS, MeansOfDeath, OWNER_LEVEL, PlayerChange, PlayerInfo, PlayerState,
-    Powerups, PrivilegeLevel, RoundState, Team, TeamChoice, VoteCount, Weapon,
+    Holdable, MAX_CLIENTS, MeansOfDeath, OWNER_LEVEL, ParseNameError, PlayerChange, PlayerInfo,
+    PlayerState, Powerups, PrivilegeLevel, RoundState, Team, TeamChoice, VoteCount, Weapon,
 };
 pub use variables::{PlayerVariablesExt, Variables};
