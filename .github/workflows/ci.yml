@@ -146,7 +146,7 @@ jobs:
       - name: Build the packaged plugin API with stable Rust
         run: |
           rustup toolchain install stable --profile minimal
-          cp -r target/package/shinqlx_plugin_api-*/ "${RUNNER_TEMP}/packaged"
+          cp -R target/package/shinqlx_plugin_api-*/ "${RUNNER_TEMP}/packaged"
           cd "${RUNNER_TEMP}/packaged"
           cargo +stable check --all-targets
           cargo +stable test --doc
