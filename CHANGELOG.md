@@ -30,8 +30,8 @@ Changes since 0.9.3.
   `"Rocket Launcher"`, `"spec".parse::<Team>()`, with the new error `ParseNameError`. `Plugin::name` has a default, the
   name of the type, so a plugin does not need to write it (SemVer: additive).
 * **Bots for the Rust plugins.** `PlayerInfo` has `is_bot`, so a plugin tells a bot of the server from a player on the
-  network, as `Player.is_bot` does in Python. `ABI_VERSION` is 6 now, because `PlayerRecord` has a new field: a plugin
-  library has to be built again against this version.
+  network, as `Player.is_bot` does in Python. `ABI_VERSION` is 6, because `PlayerRecord` has a new field. No release has used an earlier version, so a
+  plugin library has to be built against this one.
 * **Typed words for the commands of the Rust plugins.** `context.args()` reads the words of a command as values, with
   `required`, `optional` and `rest`, for a `String`, numbers, a `Target` or a `PlayerInfo`, and the new error type
   `Failure` (usage, reported, invalid, host) ends the command with the right answer. The commands of `essentials` use it
@@ -135,17 +135,15 @@ Changes since 0.9.3.
   `!reloadall` are built into the server in Rust now, and only the entry stays in the list of the plugins. The commands,
   the permission and the answers are unchanged; `!reload`, `!loadall` and `!reloadall` still work in the next frame.
   The Rust plugins get the plugins through `Host::load_plugin`, `Host::unload_plugin`, `Host::reload_plugin`, `Host::load_preset_plugins`
-  and `Host::loaded_plugins`. The interface of the libraries stays at version 5, which no release has used yet.
+  and `Host::loaded_plugins`.
 * **`mapnames` is written in Rust.** The plugin that resolves the long name of a map in `callvote map` and shows the long
   names in the votes is built into the server in Rust now, and only its entry stays in the list of the plugins. What it
   does is unchanged; an ambiguous long name is still answered with the list of the candidates. The Rust plugins get the
-  maps through `Host::votable_maps` and `Host::factory_ids`. The interface of the libraries stays at version 5, which
-  no release has used yet.
+  maps through `Host::votable_maps` and `Host::factory_ids`.
 * **`demos` is written in Rust.** The plugin with `!request demo`, `!demos` and `!demostatus` is built into the server
   in Rust now, and only its entry stays in the list of the plugins. The commands, the permissions and the answers are
   unchanged; a failing recorder is answered with "The recordings could not be read." instead of an error in the log. The
   Rust plugins get the recorder of the matches through `Host::demo_status`, `Host::recordings` and `Host::request_demo`.
-  The interface of the libraries stays at version 5, which no release has used yet.
 * **`workshop` is written in Rust.** The plugin that adds the workshop items to the maps and installs and removes items
   with `!workshop` is built into the server in Rust now, and only its entry stays in the list of the plugins. It
   does the same as before: the cvars, the answers and the polling of a download (every 3 seconds, 200 times at most)
@@ -156,16 +154,13 @@ Changes since 0.9.3.
 * **Plugins in Rust: answering later and the workshop items.** A command keeps the channel it was typed in with
   `CommandContext::keep_reply` and a plugin answers in it later with `Host::reply_to`, until it gives the channel up with
   `Host::drop_reply`. `Host::workshop_items` and `Host::set_workshop_items` read and set the workshop items of the
-  running game. The interface of the libraries stays at version 5, which no release has used yet.
+  running game.
 * **Plugins in Rust: `Host::execute_with_output`.** A plugin runs a console command and reads what the console printed
-  meanwhile, without what a plugin swallowed. The interface of the libraries stays at version 5, which no release has
-  used yet.
+  meanwhile, without what a plugin swallowed.
 * **Plugins in Rust: `Keyspace::key_type`.** A plugin asks the database of what type the value at a key is (`KeyType`:
-  missing, text, list, set, sorted set, hash or other). The interface of the libraries stays at version 5, which no
-  release has used yet.
+  missing, text, list, set, sorted set, hash or other).
 * **Plugins in Rust: `Host::vote` and `Host::force_vote`.** A plugin reads the yes and no votes of the vote that runs
-  and lets everybody vote to end it. The interface of the libraries is version 5 now, so libraries that were built for
-  version 4 have to be built again (the plugin crate is still unpublished).
+  and lets everybody vote to end it.
 * **Fixed:** `run_server_shinqlx.sh` did not find the library of a package that was installed from the source
   distribution (`uv pip install --no-binary shinqlx`, `pip install shinqlx`), and stopped with "shinqlx library not
   found". The build puts the library into `site-packages` as a module of its own, next to a folder with the stubs,
@@ -215,7 +210,7 @@ Changes since 0.9.3.
 
 * **Documentation of the plugin API.** The crate documentation of `shinqlx_plugin_api` holds a complete plugin with its
   test, a table of what a plugin can do and examples for `Host`, `Plugin`, `CommandSpec`, the database, the permissions,
-  `PlayerChange` and `resolve`. A job of the CI builds it with warnings as errors, runs the examples and builds the
+  `PlayerChange`, `resolve`, `Verdict`, `TextVerdict`, `CommandOutcome` and `Team`. A job of the CI builds it with warnings as errors, runs the examples and builds the
   example plugin; the two `cargo doc` steps of the lint job fail on warnings now, too.
 * **`shinqlx_plugin_api` is ready for a release on crates.io.** The crate has a README (its example is compiled as a
   doctest), a repository, the license `BSD-3-Clause`, keywords and categories. Its version is the one of shinqlx now

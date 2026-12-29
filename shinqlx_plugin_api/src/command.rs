@@ -174,6 +174,29 @@ impl CommandSpec {
 }
 
 /// What a command tells the server when it is done.
+///
+/// ```
+/// use shinqlx_plugin_api::testing::MemoryHost;
+/// use shinqlx_plugin_api::{Channel, ClientId, CommandContext, CommandOutcome, CommandSpec, Host};
+/// use std::sync::Arc;
+///
+/// let caller = ClientId::new(1);
+/// let host = MemoryHost::default().with_command_prefix("!");
+/// let handler = |context: &CommandContext<'_>| {
+///     if context.words().len() < 2 {
+///         return CommandOutcome::Usage;
+///     }
+///     context.reply("Done.");
+///     CommandOutcome::Done
+/// };
+/// host.register_command(CommandSpec::new(["demo"]), Arc::new(handler))
+///     .expect("the host takes the command");
+///
+/// let run = host.run_command(caller, Channel::Chat, "!demo now").expect("the command matched");
+/// assert_eq!((run.outcome, run.replies), (CommandOutcome::Done, vec!["Done.".to_owned()]));
+/// let run = host.run_command(caller, Channel::Chat, "!demo").expect("the command matched");
+/// assert_eq!(run.outcome, CommandOutcome::Usage);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum CommandOutcome {

@@ -33,6 +33,17 @@ impl fmt::Display for ClientId {
 }
 
 /// The team a player plays in.
+///
+/// A team is read from the text that players type, in any case, and shown the same way:
+///
+/// ```
+/// use shinqlx_plugin_api::Team;
+///
+/// assert_eq!("RED".parse::<Team>(), Ok(Team::Red));
+/// assert_eq!("spec".parse::<Team>(), Ok(Team::Spectator));
+/// assert!("orange".parse::<Team>().is_err());
+/// assert_eq!(Team::Blue.to_string(), "blue");
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Team {

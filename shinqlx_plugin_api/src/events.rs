@@ -4,6 +4,30 @@
 use crate::types::{ClientId, Team, TeamChoice};
 
 /// What a plugin decides about something that is about to happen.
+///
+/// ```
+/// use shinqlx_plugin_api::testing::MemoryHost;
+/// use shinqlx_plugin_api::{ClientId, Plugin, Verdict, VoteCalledEvent};
+///
+/// struct NoKickVotes;
+///
+/// impl Plugin for NoKickVotes {
+///     fn vote_called(&self, _host: &dyn shinqlx_plugin_api::Host, event: &VoteCalledEvent<'_>) -> Verdict {
+///         if event.vote == "kick" { Verdict::Block } else { Verdict::Allow }
+///     }
+/// }
+///
+/// let host = MemoryHost::default();
+/// let caller = ClientId::new(1);
+/// assert_eq!(
+///     NoKickVotes.vote_called(&host, &VoteCalledEvent::new(caller, "kick", "Ada")),
+///     Verdict::Block
+/// );
+/// assert_eq!(
+///     NoKickVotes.vote_called(&host, &VoteCalledEvent::new(caller, "map", "campgrounds")),
+///     Verdict::Allow
+/// );
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum Verdict {
@@ -15,6 +39,29 @@ pub enum Verdict {
 }
 
 /// What a plugin decides about a text that the server is about to handle.
+///
+/// ```
+/// use shinqlx_plugin_api::testing::MemoryHost;
+/// use shinqlx_plugin_api::{ClientId, Host, Plugin, TextVerdict, UserinfoEvent};
+///
+/// struct SlowRate;
+///
+/// impl Plugin for SlowRate {
+///     fn userinfo(&self, _host: &dyn Host, event: &UserinfoEvent<'_>) -> TextVerdict {
+///         match event.pairs().find(|(key, _)| *key == "rate") {
+///             Some((_, "25000")) => TextVerdict::Replace(r"\rate\16000".to_owned()),
+///             _ => TextVerdict::Pass,
+///         }
+///     }
+/// }
+///
+/// let host = MemoryHost::default();
+/// let event = UserinfoEvent::new(ClientId::new(1), r"\rate\25000");
+/// assert_eq!(
+///     SlowRate.userinfo(&host, &event),
+///     TextVerdict::Replace(r"\rate\16000".to_owned())
+/// );
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum TextVerdict {
