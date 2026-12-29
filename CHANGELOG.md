@@ -14,6 +14,9 @@ Changes since 0.9.3.
   of the command, and `clan` and `motd` end the command with `StopAll` instead of `StopEvent` then. `HostExt` of the
   built-in plugins has `tell_quietly`, and `MemoryHost` has `with_players` and `with_command_prefix`. SemVer: additive
   for the plugin API; a closure whose return type cannot be inferred may need a type.
+* **The Rust examples use the short forms.** `shinqlx_example_plugin` and `shinqlx_example_library` read the cvar with
+  `cvar_or`, log with `LogExt`, take the name of the type, and `!kills` takes a player by id, name or Steam ID through
+  `context.args()`; the plugin example in `docs/rust_plugins.rst` shrinks the same way.
 * **Python helpers for the Rust plugins.** `PlayerInfo::clean_name()` is the name without color codes, and `host.teams()`
   (`PlayerHandleExt`) groups the players by team like `Plugin.teams()`.
 * **Player handle for the Rust plugins.** `host.handle(client_id)?` (`PlayerHandleExt`) gives a `PlayerHandle` with `tell`,

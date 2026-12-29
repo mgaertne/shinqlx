@@ -18,8 +18,8 @@ use alloc::sync::Arc;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use shinqlx_plugin_api::{
-    ClientId, CommandContext, CommandOutcome, CommandSpec, DeathEvent, DeathKind, Host,
-    NewGameEvent, Plugin,
+    ClientId, CommandContext, CommandOutcome, CommandSpec, DeathEvent, DeathKind, Failure, Host,
+    LogExt, NewGameEvent, PlayerInfo, Plugin,
 };
 
 type Kills = Arc<Mutex<BTreeMap<ClientId, u32>>>;
@@ -35,22 +35,27 @@ pub struct KillCounter {
 }
 
 impl Plugin for KillCounter {
-    fn name(&self) -> &str {
-        "kill_counter"
-    }
-
     fn init(&self, host: &dyn Host) {
         let kills = Arc::clone(&self.kills);
-        let ask = move |context: &CommandContext<'_>| {
-            let count = counts(&kills)
-                .get(&context.caller())
-                .copied()
-                .unwrap_or_default();
-            context.reply(&format!("^7You have ^6{count}^7 kills in this game."));
-            CommandOutcome::Done
+        let ask = move |context: &CommandContext<'_>| -> Result<CommandOutcome, Failure> {
+            let asked = context.args().optional::<PlayerInfo>()?;
+            let count = |id| counts(&kills).get(&id).copied().unwrap_or_default();
+            let answer = match asked {
+                Some(player) => format!(
+                    "^7{} has ^6{}^7 kills in this game.",
+                    player.clean_name(),
+                    count(player.client_id)
+                ),
+                None => format!(
+                    "^7You have ^6{}^7 kills in this game.",
+                    count(context.caller())
+                ),
+            };
+            context.reply(&answer);
+            Ok(CommandOutcome::Done)
         };
         if let Err(error) = host.register_command(CommandSpec::new(["kills"]), Arc::new(ask)) {
-            let _ = host.print(&format!("kill_counter: {error}\n"));
+            host.error(self.name(), &error.to_string());
         }
     }
 
@@ -71,7 +76,9 @@ shinqlx_plugin_api::export_plugin!(KillCounter::default());
 mod kill_counter_tests {
     use pretty_assertions::assert_eq;
     use shinqlx_plugin_api::testing::MemoryHost;
-    use shinqlx_plugin_api::{Channel, ClientId, DeathEvent, DeathKind, GameStart, NewGameEvent};
+    use shinqlx_plugin_api::{
+        Channel, ClientId, DeathEvent, DeathKind, GameStart, NewGameEvent, PlayerInfo, Team,
+    };
 
     use super::{KillCounter, Plugin};
 
@@ -109,7 +116,7 @@ mod kill_counter_tests {
         );
         plugin.kill(&host, &DeathEvent::new(bob, None, "LAVA", DeathKind::Kill));
 
-        assert_eq!(plugin.name(), "kill_counter");
+        assert_eq!(plugin.name(), "KillCounter");
         assert_eq!(ask(&host, 1), ["^7You have ^62^7 kills in this game."]);
         assert_eq!(ask(&host, 2), ["^7You have ^61^7 kills in this game."]);
         assert_eq!(ask(&host, 3), ["^7You have ^60^7 kills in this game."]);
@@ -117,6 +124,42 @@ mod kill_counter_tests {
         plugin.new_game(&host, &NewGameEvent::new(GameStart::NewMap));
 
         assert_eq!(ask(&host, 1), ["^7You have ^60^7 kills in this game."]);
+    }
+
+    #[test]
+    fn a_player_can_ask_for_another_by_name_or_slot() {
+        let host = MemoryHost::default().with_players([
+            PlayerInfo::new(ClientId::new(1), "^1Alice", 11, Team::Red),
+            PlayerInfo::new(ClientId::new(2), "Bob", 12, Team::Blue),
+        ]);
+        let plugin = KillCounter::default();
+        plugin.init(&host);
+        plugin.kill(
+            &host,
+            &DeathEvent::new(
+                ClientId::new(2),
+                Some(ClientId::new(1)),
+                "ROCKET",
+                DeathKind::Kill,
+            ),
+        );
+
+        let ask_about = |word: &str| {
+            host.run_command(ClientId::new(2), Channel::Chat, &format!("!kills {word}"))
+                .expect("the command should run")
+                .replies
+        };
+
+        assert_eq!(
+            ask_about("alice"),
+            ["^7Alice has ^61^7 kills in this game."]
+        );
+        assert_eq!(ask_about("1"), ["^7Alice has ^61^7 kills in this game."]);
+        assert_eq!(ask_about("nobody"), Vec::<String>::new());
+        assert_eq!(
+            host.tells_to(ClientId::new(2)),
+            ["Sorry, but no players matched your tokens: nobody."]
+        );
     }
 
     #[test]

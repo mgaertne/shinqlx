@@ -96,25 +96,22 @@ nightly only. Until the crate is published, a plugin that is built with stable t
 A plugin
 ========
 
-A plugin implements ``Plugin``. Only ``name`` is required, every other method does nothing by default. The methods take
-``&self`` and the plugin is ``Send + Sync``, because the server may call it from more than one place. A plugin that
-keeps state guards it with a mutex or an atomic.
+A plugin implements ``Plugin``. No method is required: every one does nothing by default, and ``name`` is the name of
+the type (``NoSpam`` below) unless the plugin gives another. The methods take ``&self`` and the plugin is
+``Send + Sync``, because the server may call it from more than one place. A plugin that keeps state guards it with a
+mutex or an atomic.
 
 .. code-block:: rust
 
    use std::sync::Arc;
-   use shinqlx::plugin_api::{ChatEvent, ChatVerdict, Host, Plugin};
+   use shinqlx::plugin_api::{ChatEvent, ChatVerdict, Host, LogExt, Plugin};
 
    struct NoSpam;
 
    impl Plugin for NoSpam {
-       fn name(&self) -> &str {
-           "no_spam"
-       }
-
        fn chat(&self, host: &dyn Host, event: &ChatEvent<'_>) -> ChatVerdict {
            if event.message.contains("spam") {
-               let _ = host.print("blocked a message\n");
+               host.info(self.name(), "blocked a message");
                ChatVerdict::Block
            } else {
                ChatVerdict::Allow

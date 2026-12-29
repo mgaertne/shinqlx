@@ -15,8 +15,8 @@ use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use shinqlx::plugin_api::{
-    ChatEvent, ChatVerdict, CommandContext, CommandHandler, CommandOutcome, CommandSpec, Host,
-    Plugin,
+    ChatEvent, ChatVerdict, CommandContext, CommandHandler, CommandOutcome, CommandSpec, CvarsExt,
+    Host, LogExt, Plugin,
 };
 
 /// The cvar that holds the word to block, empty or unset to block nothing.
@@ -30,25 +30,17 @@ pub struct WordFilter {
 
 impl WordFilter {
     fn word(host: &dyn Host) -> Option<String> {
-        host.cvar(WORD_CVAR)
-            .ok()
-            .flatten()
-            .filter(|word| !word.is_empty())
-            .map(|word| word.to_lowercase())
+        Some(host.cvar_or(WORD_CVAR, String::new()).to_lowercase()).filter(|word| !word.is_empty())
     }
 }
 
 fn register_command(host: &dyn Host, name: &str, handler: impl CommandHandler + 'static) {
     if let Err(error) = host.register_command(CommandSpec::new([name]), Arc::new(handler)) {
-        let _ = host.print(&format!("word_filter: {error}\n"));
+        host.error("WordFilter", &error.to_string());
     }
 }
 
 impl Plugin for WordFilter {
-    fn name(&self) -> &str {
-        "word_filter"
-    }
-
     fn init(&self, host: &dyn Host) {
         let blocked = Arc::clone(&self.blocked);
         let count = move |context: &CommandContext<'_>| {
@@ -60,7 +52,7 @@ impl Plugin for WordFilter {
         };
         let whoami = |context: &CommandContext<'_>| {
             let answer = match context.host().player(context.caller()) {
-                Some(player) => format!("^7You are ^6{}^7 in team {:?}.", player.name, player.team),
+                Some(player) => format!("^7You are ^6{}^7 in team {}.", player.name, player.team),
                 None => "^7You are not a player.".to_owned(),
             };
             context.reply(&answer);
@@ -113,7 +105,7 @@ mod word_filter_tests {
         let host = MemoryHost::default().with_cvar("wordfilter_word", "Spam");
         let plugin = WordFilter::default();
 
-        assert_eq!(plugin.name(), "word_filter");
+        assert_eq!(plugin.name(), "WordFilter");
         assert_eq!(said(&plugin, &host, "buy SPAM now"), ChatVerdict::Block);
         assert_eq!(said(&plugin, &host, "hello"), ChatVerdict::Allow);
     }
@@ -161,7 +153,7 @@ mod word_filter_tests {
 
         assert_eq!(
             replies(&host, PLAYER, "!whoami"),
-            ["^7You are ^6bob^7 in team Red."]
+            ["^7You are ^6bob^7 in team red."]
         );
         assert_eq!(
             replies(&host, ClientId::new(7), "!whoami"),
