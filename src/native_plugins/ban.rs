@@ -25,7 +25,7 @@ use shinqlx_plugin_api::{
     ConnectEvent, ConnectVerdict, CvarsExt, DisconnectEvent, GameEndEvent, GameStartEvent,
     GameState, Host, HostError, INVALID_CLIENT_ID, NameSearches, PlayerInfo, Plugin,
     RecentDepartures, Resolution, Target, Team, TeamSwitchEvent, Timers, clean_text, permissions,
-    resolve_with_departures, with_known_player,
+    with_known_player,
 };
 
 use super::answers::answered;
@@ -361,7 +361,7 @@ impl Bans {
         let Some(text) = context.words().get(1) else {
             return Err(CommandOutcome::Usage);
         };
-        match resolve_with_departures(context.host(), context.caller(), text, &self.departures) {
+        match context.resolve_with_departures(text, &self.departures) {
             Resolution::Target(target) => Ok(target),
             Resolution::UnknownClientId => {
                 context.reply(INVALID_CLIENT_ID);

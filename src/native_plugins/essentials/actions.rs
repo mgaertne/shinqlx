@@ -8,18 +8,16 @@ use alloc::sync::Arc;
 use rand::RngExt;
 use shinqlx_plugin_api::{
     CommandContext, CommandHandler, CommandOutcome, CommandSpec, GameState, Host, HostError,
-    PlayerInfo, Resolution, Target, Team, resolve,
+    PlayerInfo, Resolution, Target, Team,
 };
+
+use crate::native_plugins::answers::tell_privately;
 
 pub(super) type Command = (CommandSpec, Arc<dyn CommandHandler>);
 type PlayerAction = fn(&dyn Host, &PlayerInfo) -> Result<(), HostError>;
 
 const INVALID_ID: &str = "Invalid ID.";
 const NO_GAME: &str = "There is no game running.";
-
-fn tell(host: &dyn Host, client_id: shinqlx_plugin_api::ClientId, message: &str) {
-    let _ = host.tell(client_id, message);
-}
 
 fn team_name(team: Team) -> &'static str {
     match team {
@@ -45,12 +43,11 @@ fn named_player(
     invalid: &str,
     to_caller: bool,
 ) -> Result<PlayerInfo, CommandOutcome> {
-    let (host, caller) = (context.host(), context.caller());
-    match resolve(host, caller, text) {
+    match context.resolve(text) {
         Resolution::Target(Target::Connected(player)) => Ok(player),
         Resolution::Reported => Err(CommandOutcome::StopAll),
         _ if to_caller => {
-            tell(host, caller, invalid);
+            context.tell_caller(invalid);
             Err(CommandOutcome::StopAll)
         }
         _ => {
@@ -101,7 +98,7 @@ fn console(
 }
 
 fn slap(context: &CommandContext<'_>) -> CommandOutcome {
-    let (host, caller) = (context.host(), context.caller());
+    let host = context.host();
     let Some(text) = context.words().get(1) else {
         return CommandOutcome::Usage;
     };
@@ -114,8 +111,7 @@ fn slap(context: &CommandContext<'_>) -> CommandOutcome {
         None => 0,
         Some(Ok(damage)) => damage,
         Some(Err(_)) => {
-            tell(host, caller, "Invalid damage value.");
-            return CommandOutcome::StopAll;
+            return tell_privately(context, "Invalid damage value.");
         }
     };
     let result = host.execute(&format!("slap {} {damage}", player.client_id));
@@ -209,12 +205,7 @@ fn random(context: &CommandContext<'_>) -> CommandOutcome {
         return CommandOutcome::Usage;
     };
     let Ok(limit @ 1..) = limit.parse::<i64>() else {
-        tell(
-            context.host(),
-            context.caller(),
-            "Invalid upper limit. Use a positive integer.",
-        );
-        return CommandOutcome::StopAll;
+        return tell_privately(context, "Invalid upper limit. Use a positive integer.");
     };
 
     let number = rand::rng().random_range(1..=limit);
@@ -234,8 +225,7 @@ fn change_lock(context: &CommandContext<'_>, command: &str) -> CommandOutcome {
             Some('r') => Some("red"),
             Some('b') => Some("blue"),
             _ => {
-                tell(context.host(), context.caller(), "Invalid team.");
-                return CommandOutcome::StopAll;
+                return tell_privately(context, "Invalid team.");
             }
         },
     };
@@ -643,6 +633,29 @@ mod actions_tests {
 
         assert_eq!(outcome, CommandOutcome::StopAll);
         assert_eq!(host.tell_texts(), vec!["Invalid damage value.".to_owned()]);
+        assert_eq!(host.executed(), Vec::<String>::new());
+    }
+
+    #[rstest]
+    #[case("!slap ada lots", "Invalid damage value.")]
+    #[case("!random lots", "Invalid upper limit. Use a positive integer.")]
+    #[case("!lock green", "Invalid team.")]
+    #[case("!slap 40", "Invalid ID.")]
+    #[case("!slap nobody", "Sorry, but no players matched your tokens: nobody.")]
+    fn the_console_is_told_what_is_wrong_in_its_own_channel(
+        #[case] message: &str,
+        #[case] expected: &str,
+    ) {
+        let host = server();
+        Essentials::default().init(&host);
+
+        let run = host
+            .run_command(ClientId::new(-1), Channel::Console, message)
+            .expect("the command should run");
+
+        assert_eq!(run.outcome, CommandOutcome::StopAll);
+        assert_eq!(run.replies.last().map(String::as_str), Some(expected));
+        assert!(host.tells().is_empty());
         assert_eq!(host.executed(), Vec::<String>::new());
     }
 

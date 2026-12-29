@@ -13,8 +13,7 @@ use alloc::sync::Arc;
 use shinqlx_plugin_api::permissions::{level_of, owner, set_level};
 use shinqlx_plugin_api::{
     Channel, CommandContext, CommandHandler, CommandOutcome, CommandSpec, Host, HostError,
-    INVALID_CLIENT_ID, NameSearches, OWNER_LEVEL, Plugin, Resolution, Target, resolve,
-    with_known_player,
+    INVALID_CLIENT_ID, NameSearches, OWNER_LEVEL, Plugin, Resolution, Target, with_known_player,
 };
 
 use super::answers::answered;
@@ -36,7 +35,7 @@ fn set_permission(context: &CommandContext<'_>) -> Result<CommandOutcome, HostEr
     if words.len() < 3 {
         return Ok(CommandOutcome::Usage);
     }
-    let target = match resolve(context.host(), context.caller(), words[1]) {
+    let target = match context.resolve(words[1]) {
         Resolution::Target(target) => target,
         Resolution::UnknownClientId => {
             context.reply(INVALID_CLIENT_ID);

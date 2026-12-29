@@ -22,7 +22,7 @@ use shinqlx_plugin_api::{
 };
 
 use self::actions::Command;
-use super::answers::answered;
+use super::answers::{answered, tell_privately};
 use super::host_ext::HostExt;
 
 mod actions;
@@ -129,30 +129,26 @@ fn matching_players(host: &dyn Host, words: &[&str]) -> Vec<PlayerInfo> {
 }
 
 fn player_ids(context: &CommandContext<'_>) -> CommandOutcome {
-    let (host, caller) = (context.host(), context.caller());
+    let host = context.host();
     let words = context.words();
 
     if words.len() <= 1 {
-        tell(host, caller, "All connected players:");
-        tell(host, caller, &listing(&host.players()));
+        context.tell_caller("All connected players:");
+        context.tell_caller(&listing(&host.players()));
     } else {
         let found = matching_players(host, &words[1..]);
         if found.is_empty() {
-            tell(host, caller, "Sorry, but no players matched your tokens.");
+            context.tell_caller("Sorry, but no players matched your tokens.");
         } else {
-            tell(
-                host,
-                caller,
-                &format!("A total of ^6{}^7 players matched:", found.len()),
-            );
-            tell(host, caller, &listing(&found));
+            context.tell_caller(&format!("A total of ^6{}^7 players matched:", found.len()));
+            context.tell_caller(&listing(&found));
         }
     }
     CommandOutcome::StopAll
 }
 
 fn player_table(context: &CommandContext<'_>) -> CommandOutcome {
-    let (host, caller) = (context.host(), context.caller());
+    let host = context.host();
     let mut table = format!(
         "{:^2} | {:^17} | {:^15} | Name\n",
         "ID", "SteamID64", "IP Address"
@@ -166,8 +162,7 @@ fn player_table(context: &CommandContext<'_>) -> CommandOutcome {
             player.name
         ));
     }
-    tell(host, caller, &table);
-    CommandOutcome::StopAll
+    tell_privately(context, &table)
 }
 
 fn current_time(context: &CommandContext<'_>) -> CommandOutcome {
@@ -772,6 +767,44 @@ mod essentials_tests {
                 "ID |     SteamID64     |   IP Address    | Name\n 1 | {ADMIN} | 192.0.2.1       | Admin\n 2 | {ADA} | 192.0.2.2       | ^3Ada^7\n"
             )]
         );
+    }
+
+    fn run_on_console(host: &MemoryHost, message: &str) -> Vec<String> {
+        started(host);
+        host.run_command(ClientId::new(-1), Channel::Console, message)
+            .expect("the command should run")
+            .replies
+    }
+
+    #[test]
+    fn the_console_gets_the_ids_in_its_own_channel() {
+        let host = server();
+
+        let replies = run_on_console(&host, "!id ada");
+
+        assert_eq!(
+            replies,
+            vec![
+                "A total of ^61^7 players matched:".to_owned(),
+                "  2^6:^7 ^3Ada^7".to_owned(),
+            ]
+        );
+        assert!(host.tells().is_empty());
+    }
+
+    #[test]
+    fn the_console_gets_the_table_of_the_players_in_its_own_channel() {
+        let host = server();
+
+        let replies = run_on_console(&host, "!players");
+
+        assert_eq!(
+            replies,
+            vec![format!(
+                "ID |     SteamID64     |   IP Address    | Name\n 1 | {ADMIN} | 192.0.2.1       | Admin\n 2 | {ADA} | 192.0.2.2       | ^3Ada^7\n"
+            )]
+        );
+        assert!(host.tells().is_empty());
     }
 
     #[test]

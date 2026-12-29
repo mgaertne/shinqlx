@@ -52,7 +52,7 @@ fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
     let _ = host.tell(client_id, message);
 }
 
-type Operation = fn(&Server, &dyn Host, ClientId, &[&str]) -> Result<CommandOutcome, HostError>;
+type Operation = fn(&Server, &CommandContext<'_>) -> Result<CommandOutcome, HostError>;
 
 /// The message of the server that the plugin runs on, which is named after its home path.
 #[derive(Debug)]
@@ -86,90 +86,77 @@ impl Server {
         Self::show(host, client_id, &motd);
     }
 
-    fn show(host: &dyn Host, client_id: ClientId, motd: &str) {
+    fn lines(host: &dyn Host, motd: &str) -> Vec<String> {
         let header = host.cvar(HEADER_CVAR).ok().flatten().unwrap_or_default();
-        for line in header.split(LINE_BREAK).chain(motd.split(LINE_BREAK)) {
-            tell(host, client_id, line);
+        header
+            .split(LINE_BREAK)
+            .chain(motd.split(LINE_BREAK))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn show(host: &dyn Host, client_id: ClientId, motd: &str) {
+        for line in Self::lines(host, motd) {
+            tell(host, client_id, &line);
         }
     }
 
-    fn set(
-        &self,
-        host: &dyn Host,
-        caller: ClientId,
-        words: &[&str],
-    ) -> Result<CommandOutcome, HostError> {
+    fn set(&self, context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
+        let (host, words) = (context.host(), context.words());
         if words.len() < 2 {
             return Ok(CommandOutcome::Usage);
         }
         host.sadd(MOTD_SET_KEY, &self.home)?;
         host.set(&self.key, &joined_arguments(words))?;
-        tell(host, caller, "The MOTD has been set.");
+        context.tell_caller("The MOTD has been set.");
         Ok(CommandOutcome::StopEvent)
     }
 
-    fn set_all(
-        &self,
-        host: &dyn Host,
-        caller: ClientId,
-        words: &[&str],
-    ) -> Result<CommandOutcome, HostError> {
-        let motd = joined_arguments(words);
+    fn set_all(&self, context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
+        let host = context.host();
+        let motd = joined_arguments(context.words());
         for home in host.smembers(MOTD_SET_KEY)? {
             host.set(&motd_key_of(&home), &motd)?;
         }
-        tell(host, caller, "All MOTDs have been set.");
+        context.tell_caller("All MOTDs have been set.");
         Ok(CommandOutcome::StopEvent)
     }
 
-    fn get(
-        &self,
-        host: &dyn Host,
-        caller: ClientId,
-        _words: &[&str],
-    ) -> Result<CommandOutcome, HostError> {
+    fn get(&self, context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
+        let host = context.host();
         match host.get(&self.key)? {
-            Some(motd) => Self::show(host, caller, &motd),
-            None => tell(host, caller, "No MOTD has been set."),
+            Some(motd) => {
+                for line in Self::lines(host, &motd) {
+                    context.tell_caller(&line);
+                }
+            }
+            None => context.tell_caller("No MOTD has been set."),
         }
         Ok(CommandOutcome::StopEvent)
     }
 
-    fn clear(
-        &self,
-        host: &dyn Host,
-        caller: ClientId,
-        _words: &[&str],
-    ) -> Result<CommandOutcome, HostError> {
-        let message = if host.del(&self.key)? {
+    fn clear(&self, context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
+        let message = if context.host().del(&self.key)? {
             "The MOTD has been cleared."
         } else {
             "No MOTD has been set."
         };
-        tell(host, caller, message);
+        context.tell_caller(message);
         Ok(CommandOutcome::StopEvent)
     }
 
-    fn clear_all(
-        &self,
-        host: &dyn Host,
-        caller: ClientId,
-        _words: &[&str],
-    ) -> Result<CommandOutcome, HostError> {
+    fn clear_all(&self, context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
+        let host = context.host();
         for home in host.smembers(MOTD_SET_KEY)? {
             host.del(&motd_key_of(&home))?;
         }
-        tell(host, caller, "All MOTDs have been cleared.");
+        context.tell_caller("All MOTDs have been cleared.");
         Ok(CommandOutcome::StopEvent)
     }
 
-    fn add(
-        &self,
-        host: &dyn Host,
-        caller: ClientId,
-        words: &[&str],
-    ) -> Result<CommandOutcome, HostError> {
-        let addition = joined_arguments(words);
+    fn add(&self, context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
+        let host = context.host();
+        let addition = joined_arguments(context.words());
         let message = match host.get(&self.key)?.filter(|motd| !motd.is_empty()) {
             None => {
                 host.set(&self.key, &addition)?;
@@ -180,17 +167,13 @@ impl Server {
                 "The MOTD has been updated."
             }
         };
-        tell(host, caller, message);
+        context.tell_caller(message);
         Ok(CommandOutcome::StopEvent)
     }
 
-    fn add_all(
-        &self,
-        host: &dyn Host,
-        caller: ClientId,
-        words: &[&str],
-    ) -> Result<CommandOutcome, HostError> {
-        let addition = joined_arguments(words);
+    fn add_all(&self, context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
+        let host = context.host();
+        let addition = joined_arguments(context.words());
         for home in host.smembers(MOTD_SET_KEY)? {
             let key = motd_key_of(&home);
             let updated = match host.get(&key)? {
@@ -199,7 +182,7 @@ impl Server {
             };
             host.set(&key, &updated)?;
         }
-        tell(host, caller, "Added to all MOTDs.");
+        context.tell_caller("Added to all MOTDs.");
         Ok(CommandOutcome::StopEvent)
     }
 }
@@ -249,9 +232,8 @@ fn register(
 ) {
     let server = Arc::clone(server);
     let handler = move |context: &CommandContext<'_>| {
-        let (host, caller) = (context.host(), context.caller());
-        operation(&server, host, caller, context.words()).unwrap_or_else(|_| {
-            tell(host, caller, "The database did not answer.");
+        operation(&server, context).unwrap_or_else(|_| {
+            context.tell_caller("The database did not answer.");
             CommandOutcome::StopEvent
         })
     };
@@ -524,6 +506,35 @@ mod motd_tests {
         run(&host, "!motd");
 
         assert_eq!(host.tells_to(ADMIN), ["No MOTD has been set."]);
+    }
+
+    #[test]
+    fn the_console_reads_the_motd_in_its_own_channel() {
+        let host = server().with_text(KEY, "line one");
+        let _plugin = started(&host);
+
+        let run = host
+            .run_command(ClientId::new(-1), Channel::Console, "!getmotd")
+            .expect("the command should run");
+
+        assert_eq!(
+            run.replies,
+            ["^6======= ^7Message of the Day ^6=======^7", "line one"]
+        );
+        assert!(host.tells().is_empty());
+    }
+
+    #[test]
+    fn the_console_is_told_that_no_motd_has_been_set() {
+        let host = server();
+        let _plugin = started(&host);
+
+        let run = host
+            .run_command(ClientId::new(-1), Channel::Console, "!getmotd")
+            .expect("the command should run");
+
+        assert_eq!(run.replies, ["No MOTD has been set."]);
+        assert!(host.tells().is_empty());
     }
 
     #[test]

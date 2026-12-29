@@ -17,7 +17,7 @@ use shinqlx_plugin_api::timed::{self, Entry};
 use shinqlx_plugin_api::{
     ClientCommandEvent, ClientEvent, ClientId, CommandContext, CommandHandler, CommandOutcome,
     CommandSpec, DisconnectEvent, Host, HostError, INVALID_CLIENT_ID, Plugin, RecentDepartures,
-    Resolution, Target, TextVerdict, Timers, UserinfoEvent, permissions, resolve_with_departures,
+    Resolution, Target, TextVerdict, Timers, UserinfoEvent, permissions,
 };
 
 use super::answers::answered;
@@ -148,7 +148,7 @@ impl Silences {
         let Some(text) = context.words().get(1) else {
             return Err(CommandOutcome::Usage);
         };
-        match resolve_with_departures(context.host(), context.caller(), text, &self.departures) {
+        match context.resolve_with_departures(text, &self.departures) {
             Resolution::Target(target) => Ok(target),
             Resolution::UnknownClientId => {
                 context.reply(INVALID_CLIENT_ID);

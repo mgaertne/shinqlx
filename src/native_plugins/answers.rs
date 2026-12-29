@@ -1,18 +1,13 @@
 //! How the commands of the native plugins answer: to the caller only, and when the database does not.
 
-use shinqlx_plugin_api::{Channel, CommandContext, CommandOutcome, HostError};
+use shinqlx_plugin_api::{CommandContext, CommandOutcome, HostError};
 
 const DATABASE_DID_NOT_ANSWER: &str = "The database did not answer.";
 
-/// Replies to the caller only and keeps the command out of the chat. A caller on the console has no
-/// client number to tell, so the answer goes to the console, as the Python plugins did through the
-/// dummy player of the console.
+/// Answers the caller only, as the Python plugins did through the dummy player of the console, and
+/// ends the command with this answer.
 pub(super) fn tell_privately(context: &CommandContext<'_>, message: &str) -> CommandOutcome {
-    if context.channel() == Channel::Console {
-        context.reply(message);
-    } else {
-        let _ = context.host().tell(context.caller(), message);
-    }
+    context.tell_caller(message);
     CommandOutcome::StopAll
 }
 

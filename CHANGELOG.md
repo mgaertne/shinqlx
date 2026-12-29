@@ -140,6 +140,16 @@ Changes since 0.9.3.
 * **Fixed:** `qlx !help`, `qlx !about` and `qlx !version` typed in the console gave no answer in the Rust plugin
   `essentials`, because it told the version to a caller without a client number. The answer now goes to the console;
   in the chat it is still told to the caller only.
+* **Fixed:** more commands of the Rust plugins answered nobody when they were typed in the console, because they told
+  the caller, and a caller on the console has no client to tell: `!id`, `!players`, the commands of `motd`, the
+  complaints of the commands of `essentials` about an unknown player, an invalid damage, upper limit or team, and the
+  report of every command that takes a player, which lists who matched a name. They now answer on the console and still
+  tell the caller only in the chat. The console is not sent to the players, but it is in the log of the server and
+  reaches remote consoles, so `!players` shows the IP addresses there, as `status` does. `!sound` and `!music` stay as
+  they are: the console has no player who could hear them.
+* **Added (Rust plugin API):** `CommandContext::tell_caller` for such answers, and `CommandContext::resolve` and
+  `CommandContext::resolve_with_departures`, which report to the caller in the same way as `resolve` and
+  `resolve_with_departures`, but also on the console. A minor-version bump of `shinqlx_plugin_api` (new methods only).
 
 ### plugin_migration
 
