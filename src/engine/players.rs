@@ -37,6 +37,7 @@ impl Players for EnginePlayers {
                     .unwrap_or_default(),
                 user_info: client.get_user_info().into_owned(),
                 steam_id: client.get_steam_id(),
+                is_bot: client.is_bot(),
             })
     }
 
@@ -282,6 +283,7 @@ mod engine_players_tests {
             .expect_get_user_info()
             .returning(|| r"\name\Mynx".into());
         mock_client.expect_get_steam_id().return_const(1234u64);
+        mock_client.expect_is_bot().return_const(true);
         let from_ctx = MockClient::from_context();
         from_ctx
             .expect()
@@ -294,6 +296,7 @@ mod engine_players_tests {
                 connection_state: ConnectionState::Active,
                 user_info: r"\name\Mynx".to_owned(),
                 steam_id: 1234,
+                is_bot: true,
             })
         );
     }

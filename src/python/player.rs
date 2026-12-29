@@ -19,7 +19,7 @@ use crate::engine::types::{CS_PLAYERS, clientState_t, privileges_t, weapon_t};
 use crate::python::channels::AbstractChannelMethods;
 use crate::python::prelude::*;
 use crate::python::{
-    Flight, Holdable, PlayerInfo, PlayerState, PlayerStats, Powerups, TellChannel, Vector3,
+    Flight, Holdable, PlayerInfo, PlayerState, PlayerStats, Plugin, Powerups, TellChannel, Vector3,
     Weapons, embed,
 };
 use crate::{composition, python};
@@ -438,6 +438,12 @@ impl Player {
         slf.get_stats()
     }
 
+    /// Whether the player is a bot of the server.
+    #[getter(is_bot)]
+    fn get_is_bot(slf: &Bound<'_, Self>) -> PyResult<bool> {
+        embed::pyshinqlx_player_is_bot(slf.py(), slf.get().id)
+    }
+
     /// The player's current ping.
     #[getter(ping)]
     fn get_ping(slf: &Bound<'_, Self>) -> PyResult<i32> {
@@ -671,6 +677,40 @@ impl Player {
     /// Center print the provided `msg` to this player.
     fn center_print(slf: &Bound<'_, Self>, msg: &str) -> PyResult<()> {
         slf.center_print(msg)
+    }
+
+    /// Play a sound to this player.
+    fn play_sound(slf: &Bound<'_, Self>, sound_path: &str) -> PyResult<bool> {
+        Plugin::play_sound(
+            &slf.py().get_type::<Plugin>(),
+            sound_path,
+            Some(PlayerRef::Player(slf.clone())),
+        )
+    }
+
+    /// Play a music to this player.
+    fn play_music(slf: &Bound<'_, Self>, music_path: &str) -> PyResult<bool> {
+        Plugin::play_music(
+            &slf.py().get_type::<Plugin>(),
+            music_path,
+            Some(PlayerRef::Player(slf.clone())),
+        )
+    }
+
+    /// Stop the sounds playing for this player.
+    fn stop_sound(slf: &Bound<'_, Self>) -> PyResult<()> {
+        Plugin::stop_sound(
+            &slf.py().get_type::<Plugin>(),
+            Some(PlayerRef::Player(slf.clone())),
+        )
+    }
+
+    /// Stop the music playing for this player.
+    fn stop_music(slf: &Bound<'_, Self>) -> PyResult<()> {
+        Plugin::stop_music(
+            &slf.py().get_type::<Plugin>(),
+            Some(PlayerRef::Player(slf.clone())),
+        )
     }
 
     #[pyo3(signature = (msg, **kwargs))]

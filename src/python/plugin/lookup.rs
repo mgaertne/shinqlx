@@ -47,6 +47,14 @@ pub(in crate::python) fn lookup_target<'py>(
         return TargetLookup::Found(found.to_owned());
     }
 
+    if let Some(found) = target.trim().parse::<i64>().ok().and_then(|steam_id| {
+        players
+            .iter()
+            .find(|player| player.get().steam_id == steam_id)
+    }) {
+        return TargetLookup::Found(found.to_owned());
+    }
+
     let mut matches = players_matching_name(players, target);
     match matches.len() {
         0 => TargetLookup::NotFound,

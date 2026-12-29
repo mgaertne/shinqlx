@@ -272,6 +272,11 @@ impl Plugin {
         slf.get_db()
     }
 
+    /// The database instance, for plugins that cannot work without one.
+    fn require_db<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        slf.get_db()
+    }
+
     /// The name of this plugin.
     #[getter(name)]
     fn get_name(slf: &Bound<'_, Self>) -> PyResult<String> {
@@ -656,7 +661,32 @@ impl Plugin {
         lookup::players_matching_name(PlayerList::or_connected(player_list, cls.py()), name)
     }
 
-    /// Find exactly one player by client ID or by name, for commands that should accept either.
+    /// Find the players that any of the tokens names, without a player twice.
+    #[classmethod]
+    #[pyo3(signature = (*tokens, player_list = None), text_signature = "(*tokens, player_list = None)")]
+    fn find_players<'py>(
+        cls: &Bound<'py, PyType>,
+        tokens: &Bound<'py, PyTuple>,
+        player_list: Option<PlayerList<'py>>,
+    ) -> PyResult<Vec<Bound<'py, Player>>> {
+        let players = PlayerList::or_connected(player_list, cls.py());
+        let mut found: Vec<Bound<'py, Player>> = Vec::new();
+        for token in tokens.extract::<Vec<String>>()? {
+            let matching = match lookup_target(players.clone(), &token) {
+                TargetLookup::Found(player) => vec![player],
+                TargetLookup::Ambiguous(matches) => matches,
+                TargetLookup::NotFound => Vec::new(),
+            };
+            for player in matching {
+                if !found.iter().any(|known| known.get().id == player.get().id) {
+                    found.push(player);
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    /// Find exactly one player by client ID, Steam ID or name, for commands that should accept any of them.
     #[classmethod]
     #[pyo3(signature = (player, target, player_list = None), text_signature = "(player, target, player_list = None)")]
     pub(crate) fn find_by_name_or_id<'py>(
@@ -912,7 +942,7 @@ impl Plugin {
     pub(crate) fn play_sound(
         cls: &Bound<'_, PyType>,
         sound_path: &str,
-        player: Option<Bound<'_, Player>>,
+        player: Option<PlayerRef<'_>>,
     ) -> PyResult<bool> {
         if sound_path.is_empty() || sound_path.contains("music/") {
             return Ok(false);
@@ -921,7 +951,9 @@ impl Plugin {
         let play_sound_cmd = format!("playSound {}", console_word("sound_path", sound_path)?);
         embed::pyshinqlx_send_server_command(
             cls.py(),
-            player.map(|player| player.get().id),
+            player
+                .map(|player| player.valid_client_id(cls.py()))
+                .transpose()?,
             &play_sound_cmd,
         )
         .map(|_| true)
@@ -933,7 +965,7 @@ impl Plugin {
     pub(crate) fn play_music(
         cls: &Bound<'_, PyType>,
         music_path: &str,
-        player: Option<Bound<'_, Player>>,
+        player: Option<PlayerRef<'_>>,
     ) -> PyResult<bool> {
         if music_path.is_empty() || music_path.contains("sound/") {
             return Ok(false);
@@ -942,7 +974,9 @@ impl Plugin {
         let play_music_cmd = format!("playMusic {}", console_word("music_path", music_path)?);
         embed::pyshinqlx_send_server_command(
             cls.py(),
-            player.map(|player| player.get().id),
+            player
+                .map(|player| player.valid_client_id(cls.py()))
+                .transpose()?,
             &play_music_cmd,
         )
         .map(|_| true)
@@ -953,11 +987,13 @@ impl Plugin {
     #[pyo3(signature = (player = None), text_signature = "(player = None)")]
     pub(crate) fn stop_sound(
         cls: &Bound<'_, PyType>,
-        player: Option<Bound<'_, Player>>,
+        player: Option<PlayerRef<'_>>,
     ) -> PyResult<()> {
         embed::pyshinqlx_send_server_command(
             cls.py(),
-            player.map(|player| player.get().id),
+            player
+                .map(|player| player.valid_client_id(cls.py()))
+                .transpose()?,
             "clearSounds",
         )
         .map(|_| ())
@@ -968,11 +1004,13 @@ impl Plugin {
     #[pyo3(signature = (player = None), text_signature = "(player = None)")]
     pub(crate) fn stop_music(
         cls: &Bound<'_, PyType>,
-        player: Option<Bound<'_, Player>>,
+        player: Option<PlayerRef<'_>>,
     ) -> PyResult<()> {
         embed::pyshinqlx_send_server_command(
             cls.py(),
-            player.map(|player| player.get().id),
+            player
+                .map(|player| player.valid_client_id(cls.py()))
+                .transpose()?,
             "stopMusic",
         )
         .map(|_| ())

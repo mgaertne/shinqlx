@@ -77,7 +77,7 @@ pub(crate) use maps::{
 pub(crate) use noclip::pyshinqlx_noclip;
 pub(crate) use player_info::pyshinqlx_player_info;
 pub(crate) use player_spawn::pyshinqlx_player_spawn;
-pub(crate) use player_state::pyshinqlx_player_state;
+pub(crate) use player_state::{pyshinqlx_player_is_bot, pyshinqlx_player_state};
 pub(crate) use player_stats::pyshinqlx_player_stats;
 pub(crate) use players_info::pyshinqlx_players_info;
 use pyo3::PyResult;

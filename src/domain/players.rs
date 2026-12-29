@@ -167,6 +167,8 @@ pub(crate) struct ClientView {
     pub(crate) connection_state: ConnectionState,
     pub(crate) user_info: String,
     pub(crate) steam_id: u64,
+    /// The client is a bot of the server, not a connection over the network.
+    pub(crate) is_bot: bool,
 }
 
 impl ClientView {
@@ -351,8 +353,16 @@ pub(crate) mod memory {
                         .unwrap_or_default(),
                     user_info: user_info.into(),
                     steam_id,
+                    is_bot: false,
                 },
             );
+            self
+        }
+
+        pub(crate) fn with_bot(self, client_id: i32) -> Self {
+            if let Some(client) = self.state.lock().clients.get_mut(&client_id) {
+                client.is_bot = true;
+            }
             self
         }
 

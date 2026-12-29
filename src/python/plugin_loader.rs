@@ -127,6 +127,7 @@ pub(super) fn try_load_plugin(py: Python<'_>, plugin: &str, plugins_path: &Path)
         )));
     }
 
+    decorators::check_required_database(&plugin_class, plugin)?;
     decorators::register_declared_cvars(&plugin_class)?;
 
     plugin_class.call0().and_then(|loaded_plugin| {

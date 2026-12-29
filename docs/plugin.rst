@@ -12,6 +12,8 @@ Plugins
 
    .. autoapiproperty:: shinqlx.Plugin.db
 
+   .. autoapimethod:: shinqlx.Plugin.require_db
+
    .. autoapiproperty:: shinqlx.Plugin.name
 
    .. autoapiproperty:: shinqlx.Plugin.plugins
@@ -370,6 +372,8 @@ Class methods
 
 .. autoapimethod:: shinqlx.Plugin.find_player
 
+.. autoapimethod:: shinqlx.Plugin.find_players
+
 .. autoapimethod:: shinqlx.Plugin.find_by_name_or_id
 
 .. autoapimethod:: shinqlx.Plugin.teams
@@ -485,6 +489,8 @@ plugin is loaded, and they are removed again when it is unloaded or reloaded, ju
 
 .. autoapifunction:: shinqlx.game(state=None, message=None) -> Callable
 
+.. autoapifunction:: shinqlx.requires_db(plugin_class) -> type
+
 .. autoapiclass:: shinqlx.Cvar(name, default=None, *, type=None, flags=0, minimum=None, maximum=None)
 
 The signature of the decorated method is checked against what is passed to it, as soon as the class is defined:
@@ -493,3 +499,14 @@ differ from event to event, e.g. ``(player, old_team, new_team)`` for ``team_swi
 be called that way, for example one that takes too few arguments, raises a :class:`TypeError` naming the method and the
 expected arguments. Methods that take ``*args`` pass for any event. If the event is not yet known while the class is
 defined, the check is made again when the hooks and commands are registered.
+
+A plugin that cannot work without a database is marked with :func:`shinqlx.requires_db`. Loading it on a server without
+a database driver then fails with a :exc:`~shinqlx.PluginLoadError` that names the plugin, and inside the plugin
+:meth:`Plugin.require_db` gives the database with the type of a database, not of "a database or ``None``".
+
+.. code-block:: python
+
+   @shinqlx.requires_db
+   class scoreboard(shinqlx.Plugin):
+       def __init__(self):
+           self.require_db().set("scoreboard:started", "1")

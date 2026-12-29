@@ -556,6 +556,20 @@ def command(
       ``args``.
     """
 
+def requires_db(plugin_class: type[_PluginT]) -> type[_PluginT]:
+    """
+    .. shinqlx-only::
+
+    Marks the decorated plugin class as one that cannot work without a database.
+
+    Loading such a plugin on a server without a database driver fails with a :exc:`~shinqlx.PluginLoadError` that names
+    the plugin, instead of the plugin failing later on its first use of :attr:`~shinqlx.Plugin.db`.
+
+    :param plugin_class: The plugin class to mark.
+    :return: The same plugin class.
+    :raises TypeError: if it is not applied to a class.
+    """
+
 def game(
     state: GameStates | _GameStateName | Iterable[GameStates | _GameStateName] | None = ...,
     message: str | None = ...,
@@ -820,6 +834,22 @@ class Plugin:
         """
 
     @classmethod
+    def find_players(cls, *tokens: str, player_list: Iterable[Player] | None = ...) -> list[Player]:
+        """
+        .. shinqlx-only::
+
+        Find the players that any of the tokens names, without a player twice.
+
+        A token is a client ID (also ``id:5``), a Steam ID or part of a name, ignoring case and color codes. A name
+        that several players have names all of them; a token that names nobody is ignored.
+
+        :param str tokens: Client IDs, Steam IDs or names or parts of names.
+        :param Iterable[Player] | None player_list: the list of players to search in. If ``None``,
+            :meth:`~.Plugin.players` is used. (default: ``None``)
+        :return: The matching players in the order in which the tokens found them.
+        """
+
+    @classmethod
     def find_by_name_or_id(
         cls,
         player: Player | None,
@@ -829,17 +859,18 @@ class Plugin:
         """
         .. shinqlx-only::
 
-        Find exactly one player by client ID or by name, for commands that should accept either.
+        Find exactly one player by client ID, Steam ID or name, for commands that should accept any of them.
 
-        A client ID of a connected player always wins, and may also be written as ``id:5`` or ``id=5``. Everything else
-        is matched against part of the names of the players, ignoring case and color codes.
+        A client ID of a connected player always wins, and may also be written as ``id:5`` or ``id=5``. The Steam ID of
+        a connected player names that player. Everything else is matched against part of the names of the players,
+        ignoring case and color codes.
 
         If there is no matching player, or more than one, the calling ``player`` is told so, listing the candidates when
         there are several.
 
         :param Player | None player: The player that issued the command and who is told about problems. ``None`` to
             tell nobody.
-        :param str target: Client ID, ``id:<client ID>`` or name or part of the name of the player.
+        :param str target: Client ID, ``id:<client ID>``, Steam ID or name or part of the name of the player.
         :param Iterable[Player] | None player_list: the list of players to search in. If ``None``,
             :meth:`~.Plugin.players` is used. (default: ``None``)
         :return: The found player, or ``None`` if there was not exactly one matching player.
@@ -939,48 +970,48 @@ class Plugin:
         """
 
     @classmethod
-    def switch(cls, player: Player, other_player: Player) -> None:
+    def switch(cls, player: str | int | Player, other_player: str | int | Player) -> None:
         """Switch ``player`` with ``other_player`` on the respective teams.
 
-        :param Player player: the first player to switch.
-        :param Player other_player: the second player to switch.
+        :param str | int | Player player: the first player to switch.
+        :param str | int | Player other_player: the second player to switch.
         :raises ValueError: if either player is invalid or both players are on the same team.
         """
 
     @classmethod
-    def play_sound(cls, sound_path: str, player: Player | None = ...) -> bool:
+    def play_sound(cls, sound_path: str, player: str | int | Player | None = ...) -> bool:
         """Play a sound to one player or all players.
 
         :param str sound_path: the path to the sound that shall be played.
-        :param Player | None player: the player to play the sound to. If ``None``, the sound is played for all players.
-            (default: ``None``)
+        :param str | int | Player | None player: the player to play the sound to. If ``None``, the sound is played
+            for all players. (default: ``None``)
         :return: ``False`` if ``sound_path`` starts with ``"music/"``, ``True`` otherwise.
         """
 
     @classmethod
-    def play_music(cls, music_path: str, player: Player | None = ...) -> bool:
+    def play_music(cls, music_path: str, player: str | int | Player | None = ...) -> bool:
         """Play a music to one player or all players.
 
         :param str music_path: the path to the music file that shall be played.
-        :param Player | None player: the player to play the music to. If ``None``, the music is played for all players.
-            (default: ``None``)
+        :param str | int | Player | None player: the player to play the music to. If ``None``, the music is played
+            for all players. (default: ``None``)
         :return: ``False`` if ``music_path`` starts with ``"sound/"``, ``True`` otherwise.
         """
 
     @classmethod
-    def stop_sound(cls, player: Player | None = ...) -> None:
+    def stop_sound(cls, player: str | int | Player | None = ...) -> None:
         """Stop sounds playing for one or all players.
 
-        :param Player | None player: the player to stop playing sounds to. If ``None``, sound playback is stopped for
-            all players. (default: ``None``)
+        :param str | int | Player | None player: the player to stop playing sounds to. If ``None``, sound playback is
+            stopped for all players. (default: ``None``)
         """
 
     @classmethod
-    def stop_music(cls, player: Player | None = ...) -> None:
+    def stop_music(cls, player: str | int | Player | None = ...) -> None:
         """Stop music playing for one or all players.
 
-        :param Player | None player: the player to stop playing music to. If ``None``, music playback is stopped for all
-            players. (default: ``None``)
+        :param str | int | Player | None player: the player to stop playing music to. If ``None``, music playback is
+            stopped for all players. (default: ``None``)
         """
 
     @classmethod
@@ -1036,50 +1067,50 @@ class Plugin:
         """
 
     @classmethod
-    def put(cls, player: Player, team: str | Teams) -> None:
+    def put(cls, player: str | int | Player, team: str | Teams) -> None:
         """Put a player on a specific team.
 
-        :param Player player: The player to move.
+        :param str | int | Player player: The player to move.
         :param str | Teams team: The team the player should be put onto.
         """
 
     @classmethod
-    def mute(cls, player: Player) -> None:
+    def mute(cls, player: str | int | Player) -> None:
         """Mute the given player.
 
         Chat events will still be triggered, but chat messages will be blocked by the quake live engine.
 
-        :param Player player: The player to mute.
+        :param str | int | Player player: The player to mute.
         """
 
     @classmethod
-    def unmute(cls, player: Player) -> None:
+    def unmute(cls, player: str | int | Player) -> None:
         """Unmute a :meth:`~.Plugin.mute` ed player.
 
-        :param Player player: The player to unmute.
+        :param str | int | Player player: The player to unmute.
         """
 
     @classmethod
-    def tempban(cls, player: Player) -> None:
+    def tempban(cls, player: str | int | Player) -> None:
         """Temporarily ban a player from the server.
 
         Upon map change, the player will be allowed to connect again.
 
-        :param Player player: The player to temporarily ban.
+        :param str | int | Player player: The player to temporarily ban.
         """
 
     @classmethod
-    def ban(cls, player: Player) -> None:
+    def ban(cls, player: str | int | Player) -> None:
         """Ban a player (permanently) from the server.
 
-        :param Player player: The player to ban.
+        :param str | int | Player player: The player to ban.
         """
 
     @classmethod
-    def unban(cls, player: Player) -> None:
+    def unban(cls, player: str | int | Player) -> None:
         """Unban a player from the server that was :meth:`~.Plugin.ban` ed before.
 
-        :param Player player: The player to unban.
+        :param str | int | Player player: The player to unban.
         """
 
     @classmethod
@@ -1090,24 +1121,24 @@ class Plugin:
         """
 
     @classmethod
-    def addadmin(cls, player: Player) -> None:
+    def addadmin(cls, player: str | int | Player) -> None:
         """Grant the given player admin permissions.
 
-        :param Player player: The player to promote to an admin.
+        :param str | int | Player player: The player to promote to an admin.
         """
 
     @classmethod
-    def addmod(cls, player: Player) -> None:
+    def addmod(cls, player: str | int | Player) -> None:
         """Grant the given player moderation permissions.
 
-        :param Player player: The player to promote to a moderator.
+        :param str | int | Player player: The player to promote to a moderator.
         """
 
     @classmethod
-    def demote(cls, player: Player) -> None:
+    def demote(cls, player: str | int | Player) -> None:
         """Demote a player, i.e. stripping away all their permissions.
 
-        :param Player player: The player to demote.
+        :param str | int | Player player: The player to demote.
         """
 
     @classmethod
@@ -1115,10 +1146,10 @@ class Plugin:
         """Abort the current game, setting it back to warm-up."""
 
     @classmethod
-    def addscore(cls, player: Player, score: int) -> None:
+    def addscore(cls, player: str | int | Player, score: int) -> None:
         """Add the given score to the given player.
 
-        :param Player player: The player to add score points to.
+        :param str | int | Player player: The player to add score points to.
         :param int score: The amount of score points to add to the player. Can be negative.
         """
 
@@ -1145,6 +1176,16 @@ class Plugin:
     @property
     def db(self) -> Redis | None:
         """Read-only accessor for the database instance."""
+
+    def require_db(self) -> Redis:
+        """
+        .. shinqlx-only::
+
+        The database instance, for plugins that cannot work without one. Unlike :attr:`db`, the type checker knows
+        that it is not ``None``.
+
+        :raises RuntimeError: if the server has no database driver.
+        """
 
     @property
     def name(self) -> str:

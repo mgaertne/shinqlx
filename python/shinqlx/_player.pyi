@@ -254,8 +254,19 @@ class Player:
     def ping(self) -> int:
         """The player's current ping. **Read-only**."""
 
+    @property
+    def is_bot(self) -> bool:
+        """Whether the player is a bot of the server. **Read-only**.
+
+        .. shinqlx-only::
+        """
+
     def position(self, reset: bool = ..., **kwargs: Unpack[Vector3Kwargs]) -> Vector3 | bool:
         """Gather or set the player's position.
+
+        .. note::
+           Kept for compatibility with minqlx. Prefer the property :attr:`~.Player.location`, which reads and
+           writes the same value and always has one type.
 
         When called without any arguments, it returns the current position of the player.
 
@@ -274,6 +285,10 @@ class Player:
     def velocity(self, reset: bool = ..., **kwargs: Unpack[Vector3Kwargs]) -> bool | Vector3:
         """Gather or set the player's velocity.
 
+        .. note::
+           Kept for compatibility with minqlx. Prefer the property :attr:`~.Player.speed`, which reads and
+           writes the same value and always has one type.
+
         When called without any arguments, it returns the current velocity of the player.
 
         When ``reset`` is set to ``True``, the player's velocity is set to `0` for any coordinates that were not
@@ -290,6 +305,10 @@ class Player:
 
     def weapons(self, reset: bool = ..., **kwargs: Unpack[WeaponsKwargs]) -> bool | Weapons:
         """Gather or set the player's weapons.
+
+        .. note::
+           Kept for compatibility with minqlx. Prefer the property :attr:`~.Player.weapon_loadout`, which reads and
+           writes the same value and always has one type.
 
         When called without any arguments, it returns the current weapons of the player.
 
@@ -374,6 +393,10 @@ class Player:
     def ammo(self, reset: bool = ..., **kwargs: Unpack[AmmoKwargs]) -> bool | Weapons:
         """Gather or set the player's ammos.
 
+        .. note::
+           Kept for compatibility with minqlx. Prefer the property :attr:`~.Player.ammo_counts`, which reads and
+           writes the same value and always has one type.
+
         When called without any arguments, it returns the current ammos of the player.
 
         When ``reset`` is set to ``True``, the player's ammos are reset for any weapon not provided. Otherwise the
@@ -402,6 +425,10 @@ class Player:
 
     def powerups(self, reset: bool = ..., **kwargs: Unpack[PowerupsKwargs]) -> bool | Powerups:
         """Gather or set the player's powerups.
+
+        .. note::
+           Kept for compatibility with minqlx. Prefer the property :attr:`~.Player.powerup_times`, which reads and
+           writes the same value and always has one type.
 
         When called without any arguments, it returns the current powerups of the player.
 
@@ -450,6 +477,10 @@ class Player:
 
     def flight(self, reset: bool = ..., **kwargs: Unpack[FlightKwargs]) -> bool | Flight:
         """Gather or set the player's flight parameters.
+
+        .. note::
+           Kept for compatibility with minqlx. Prefer the property :attr:`~.Player.flight_state`, which reads and
+           writes the same value and always has one type.
 
         When called without any arguments, it returns the current flight parameters of the player.
 
@@ -578,6 +609,40 @@ class Player:
         """Center print the provided ``msg`` to this player.
 
         :param str msg: The message to center print.
+        """
+
+    def play_sound(self, sound_path: str) -> bool:
+        """
+        .. shinqlx-only::
+
+        Play a sound to this player.
+
+        :param str sound_path: The path of the sound, for example ``sound/vo/midair.ogg``.
+        :return: ``False`` for an empty path or one that names music, ``True`` otherwise.
+        """
+
+    def play_music(self, music_path: str) -> bool:
+        """
+        .. shinqlx-only::
+
+        Play a music to this player.
+
+        :param str music_path: The path of the music, for example ``music/sonic1.ogg``.
+        :return: ``False`` for an empty path or one that names a sound, ``True`` otherwise.
+        """
+
+    def stop_sound(self) -> None:
+        """
+        .. shinqlx-only::
+
+        Stop the sounds playing for this player.
+        """
+
+    def stop_music(self) -> None:
+        """
+        .. shinqlx-only::
+
+        Stop the music playing for this player.
         """
 
     def tell(self, msg: str, **kwargs: Unpack[ReplyKwargs]) -> None:

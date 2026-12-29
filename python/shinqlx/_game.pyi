@@ -288,50 +288,50 @@ class Game:
         """
 
     @classmethod
-    def put(cls, player: Player, team: str | Teams) -> None:
+    def put(cls, player: str | int | Player, team: str | Teams) -> None:
         """Put a player on a specific team.
 
-        :param Player player: The player to move.
+        :param str | int | Player player: The player to move.
         :param str | Teams team: The team the player should be put onto.
         """
 
     @classmethod
-    def mute(cls, player: Player) -> None:
+    def mute(cls, player: str | int | Player) -> None:
         """Mute the given player.
 
         Chat events will still be triggered, but chat messages will be blocked by the quake live engine.
 
-        :param Player player: The player to mute.
+        :param str | int | Player player: The player to mute.
         """
 
     @classmethod
-    def unmute(cls, player: Player) -> None:
+    def unmute(cls, player: str | int | Player) -> None:
         """Unmute a :meth:`~.Game.mute` ed player.
 
-        :param Player player: The player to unmute.
+        :param str | int | Player player: The player to unmute.
         """
 
     @classmethod
-    def tempban(cls, player: Player) -> None:
+    def tempban(cls, player: str | int | Player) -> None:
         """Temporarily ban a player from the server.
 
         Upon map change, the player will be allowed to connect again.
 
-        :param Player player: The player to temporarily ban.
+        :param str | int | Player player: The player to temporarily ban.
         """
 
     @classmethod
-    def ban(cls, player: Player) -> None:
+    def ban(cls, player: str | int | Player) -> None:
         """Ban a player (permanently) from the server.
 
-        :param Player player: The player to ban.
+        :param str | int | Player player: The player to ban.
         """
 
     @classmethod
-    def unban(cls, player: Player) -> None:
+    def unban(cls, player: str | int | Player) -> None:
         """Unban a player from the server that was :meth:`~.Game.ban` ed before.
 
-        :param Player player: The player to unban.
+        :param str | int | Player player: The player to unban.
         """
 
     @classmethod
@@ -342,24 +342,24 @@ class Game:
         """
 
     @classmethod
-    def addadmin(cls, player: Player) -> None:
+    def addadmin(cls, player: str | int | Player) -> None:
         """Grant the given player admin permissions.
 
-        :param Player player: The player to promote to an admin.
+        :param str | int | Player player: The player to promote to an admin.
         """
 
     @classmethod
-    def addmod(cls, player: Player) -> None:
+    def addmod(cls, player: str | int | Player) -> None:
         """Grant the given player moderation permissions.
 
-        :param Player player: The player to promote to a moderator.
+        :param str | int | Player player: The player to promote to a moderator.
         """
 
     @classmethod
-    def demote(cls, player: Player) -> None:
+    def demote(cls, player: str | int | Player) -> None:
         """Demote a player, i.e. stripping away all their permissions.
 
-        :param Player player: The player to demote.
+        :param str | int | Player player: The player to demote.
         """
 
     @classmethod
@@ -367,10 +367,10 @@ class Game:
         """Abort the current game, setting it back to warm-up."""
 
     @classmethod
-    def addscore(cls, player: Player, score: int) -> None:
+    def addscore(cls, player: str | int | Player, score: int) -> None:
         """Add the given score to the given player.
 
-        :param Player player: The player to add score points to.
+        :param str | int | Player player: The player to add score points to.
         :param int score: The amount of score points to add to the player. Can be negative.
         """
 

@@ -13,11 +13,12 @@ use super::game::{Game, GameMethods};
 use super::game_enums::GameState;
 use super::player::Player;
 use super::plugin::{CvarType, Plugin, PluginMethods};
-use super::{PythonReturnCodes, plugin};
+use super::{PluginLoadError, PythonReturnCodes, plugin};
 use crate::python::prelude::*;
 
 const HOOKS_MARKER: &str = "_shinqlx_hooks";
 const COMMANDS_MARKER: &str = "_shinqlx_commands";
+const REQUIRES_DB_MARKER: &str = "_shinqlx_requires_db";
 const GAME_STATES: [&str; 3] = ["warmup", "countdown", "in_progress"];
 const ARGS_OPTION: &str = "args";
 const MIN_ARGS_OPTION: &str = "min_args";
@@ -786,7 +787,45 @@ pub(crate) fn register_decorators(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(hook, m)?)?;
     m.add_function(wrap_pyfunction!(command, m)?)?;
     m.add_function(wrap_pyfunction!(game, m)?)?;
+    m.add_function(wrap_pyfunction!(requires_db, m)?)?;
     m.add_class::<Cvar>()
+}
+
+/// Marks the decorated plugin class as one that cannot work without a database.
+#[pyfunction]
+fn requires_db<'py>(plugin_class: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    if !plugin_class.is_instance_of::<PyType>() {
+        cold_path();
+        return Err(PyTypeError::new_err("requires_db decorates a plugin class"));
+    }
+
+    plugin_class.setattr(REQUIRES_DB_MARKER, true)?;
+    Ok(plugin_class.clone())
+}
+
+/// A `PluginLoadError` if the plugin class is marked with `requires_db` and the server has no database
+/// driver configured.
+pub(crate) fn check_required_database(
+    plugin_class: &Bound<'_, PyAny>,
+    plugin: &str,
+) -> PyResult<()> {
+    let required = plugin_class
+        .getattr(REQUIRES_DB_MARKER)
+        .and_then(|marker| marker.is_truthy())
+        .unwrap_or(false);
+    let py = plugin_class.py();
+    let has_driver = py
+        .get_type::<Plugin>()
+        .getattr(intern!(py, "database"))
+        .is_ok_and(|driver| !driver.is_none());
+
+    if required && !has_driver {
+        cold_path();
+        return Err(PluginLoadError::new_err(format!(
+            "The plugin '{plugin}' needs a database, but the server has no database driver configured."
+        )));
+    }
+    Ok(())
 }
 
 /// Creates the cvars that were declared as :class:`Cvar` attributes of the plugin class, unless they
@@ -986,11 +1025,12 @@ pub(super) fn thread<'py>(func: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny
 #[cfg(test)]
 mod decorators_tests {
 
+    use pyo3::exceptions::PyTypeError;
     use pyo3::intern;
     use pyo3::types::{PyDict, PyList};
     use rstest::rstest;
 
-    use super::register_decorated_handlers;
+    use super::{check_required_database, register_decorated_handlers, requires_db};
     use crate::engine::types::CS_SERVERINFO;
     use crate::python::commands::CommandInvoker;
     use crate::python::events::{
@@ -998,8 +1038,77 @@ mod decorators_tests {
     };
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_setup_fixture::pyshinqlx_setup;
-    use crate::python::{COMMANDS, EVENT_DISPATCHERS, pyshinqlx_test_support};
+    use crate::python::pyshinqlx_test_support::RestoredAttribute;
+    use crate::python::{
+        COMMANDS, EVENT_DISPATCHERS, Plugin, PluginLoadError, Redis, pyshinqlx_test_support,
+    };
     use crate::test_prelude::*;
+
+    fn plugin_class_that_may_need_a_database<'py>(
+        py: Python<'py>,
+        needs_a_database: bool,
+    ) -> Bound<'py, PyAny> {
+        let decorator = if needs_a_database {
+            "@shinqlx.requires_db\n"
+        } else {
+            ""
+        };
+        let code = alloc::ffi::CString::new(format!(
+            "import shinqlx\n\n{decorator}class guarded(shinqlx.Plugin):\n    pass\n"
+        ))
+        .expect("this should not happen");
+        PyModule::from_code(py, &code, c"", c"")
+            .and_then(|module| module.getattr(intern!(py, "guarded")))
+            .expect("could not create the plugin class")
+    }
+
+    #[rstest]
+    #[case(true, false, true)]
+    #[case(true, true, false)]
+    #[case(false, false, false)]
+    #[case(false, true, false)]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_plugin_that_needs_a_database_loads_only_with_a_driver(
+        _pyshinqlx_setup: (),
+        #[case] needs_a_database: bool,
+        #[case] has_a_driver: bool,
+        #[case] refused: bool,
+    ) {
+        Python::attach(|py| {
+            let _restore_database =
+                RestoredAttribute::capture(py.get_type::<Plugin>().as_any(), "database");
+            let driver = if has_a_driver {
+                py.get_type::<Redis>().into_any()
+            } else {
+                py.None().into_bound(py)
+            };
+            py.get_type::<Plugin>()
+                .setattr("database", driver)
+                .expect("this should not happen");
+
+            let result = check_required_database(
+                &plugin_class_that_may_need_a_database(py, needs_a_database),
+                "guarded",
+            );
+
+            assert_eq!(
+                result.is_err_and(|err| err.is_instance_of::<PluginLoadError>(py)),
+                refused
+            );
+        });
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn requires_db_only_decorates_a_class(_pyshinqlx_setup: ()) {
+        Python::attach(|py| {
+            let result = requires_db(&py.None().into_bound(py));
+
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyTypeError>(py)));
+        });
+    }
 
     fn decorated_plugin<'py>(py: Python<'py>, class_body: &str) -> Bound<'py, PyAny> {
         let code = alloc::ffi::CString::new(format!(

@@ -6,6 +6,15 @@ Changes since 0.9.3.
 
 ### shinqlx
 
+* **Python API additions.** `Player.play_sound`, `play_music`, `stop_sound` and `stop_music` play to that one player,
+  and `Player.is_bot` tells a bot of the server from a player over the network. `Plugin.find_players(*tokens)` finds the
+  players that any of several client IDs, Steam IDs or names names, without a player twice. `Plugin.require_db()` gives
+  the database, and the class decorator `shinqlx.requires_db` makes loading a plugin fail with a `PluginLoadError` that
+  names it when the server has no database driver. The stubs mark `position`, `velocity`, `weapons`, `ammo`, `powerups`
+  and `flight` as kept for compatibility and name the properties to use instead. All of it is additive.
+* **Fixed:** `Plugin.find_by_name_or_id` did not take a Steam ID, although the console commands of the built-in plugins
+  do. The stubs of the `Plugin` methods that take a player (`put`, `mute`, `ban`, `addadmin`, `switch`, `play_sound`, …)
+  said `Player | int | str` in only some places; they all say `str | int | Player` now, as the code has always accepted.
 * **The variables of a player for the Rust plugins.** `Variables` parses and writes the `key\value` strings of the game,
   and `PlayerVariablesExt` reads and writes the variables the clients see of a player, so a plugin does not parse the
   configstring of a player on its own. The built-in `clan` plugin uses it, too.

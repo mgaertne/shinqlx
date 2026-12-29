@@ -183,6 +183,41 @@ fn get_db_when_db_set_to_redis(_pyshinqlx_setup: ()) {
 }
 
 #[rstest]
+#[case(true)]
+#[case(false)]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn require_db_gives_the_database_or_says_there_is_none(
+    _pyshinqlx_setup: (),
+    #[case] has_a_driver: bool,
+) {
+    Python::attach(|py| {
+        let _restore_database =
+            RestoredAttribute::capture(py.get_type::<Plugin>().as_any(), "database");
+        let redis_type = py.get_type::<Redis>();
+        let driver = if has_a_driver {
+            redis_type.clone().into_any()
+        } else {
+            py.None().into_bound(py)
+        };
+        py.get_type::<Plugin>()
+            .setattr("database", driver)
+            .expect("this should not happen");
+        let plugin_instance = pyshinqlx_test_support::test_plugin(py)
+            .call0()
+            .expect("this should not happen");
+
+        let result = Plugin::require_db(plugin_instance.cast().expect("this should not happen"));
+
+        if has_a_driver {
+            assert!(result.is_ok_and(|db| db.is_instance(&redis_type).unwrap()));
+        } else {
+            assert!(result.is_err_and(|err| err.is_instance_of::<PyRuntimeError>(py)));
+        }
+    });
+}
+
+#[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
 fn name_property_returns_plugin_typename(_pyshinqlx_setup: ()) {
@@ -2587,6 +2622,90 @@ fn client_id_for_unsupported_search_criteria(_pyshinqlx_setup: ()) {
     });
 }
 
+fn named_test_player(id: i32, steam_id: i64, name: &str) -> Player {
+    Player {
+        id,
+        name: name.to_string().into(),
+        steam_id,
+        player_info: PlayerInfo {
+            client_id: id,
+            name: name.to_string(),
+            steam_id,
+            ..default_test_player_info()
+        }
+        .into(),
+        ..pyshinqlx_test_support::default_test_player()
+    }
+}
+
+#[rstest]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn find_players_takes_client_ids_steam_ids_and_names_without_a_player_twice(_pyshinqlx_setup: ()) {
+    let ada = named_test_player(21, 1234, "Ada");
+    let bob = named_test_player(0, 1235, "Bob");
+    let adam = named_test_player(5, 1236, "Adam");
+    Python::attach(|py| {
+        let tokens = PyTuple::new(py, ["1235", "ad", "21", "nobody"]).expect("tuple");
+        let result = Plugin::find_players(
+            &py.get_type::<Plugin>(),
+            &tokens,
+            player_list(py, vec![ada.to_owned(), bob.to_owned(), adam.to_owned()]),
+        );
+        let found = result.expect("the tokens are strings");
+        assert_eq!(found.len(), 3);
+        assert_eq!(
+            found
+                .iter()
+                .map(|player| player.get().id)
+                .collect::<Vec<_>>(),
+            [bob.id, ada.id, adam.id]
+        );
+    });
+}
+
+#[rstest]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn find_players_without_tokens_finds_nobody(_pyshinqlx_setup: ()) {
+    Python::attach(|py| {
+        let tokens = PyTuple::empty(py);
+        let result = Plugin::find_players(
+            &py.get_type::<Plugin>(),
+            &tokens,
+            player_list(py, vec![named_test_player(2, 1234, "Ada")]),
+        );
+        assert!(result.is_ok_and(|found| found.is_empty()));
+    });
+}
+
+#[rstest]
+#[case("2")]
+#[case("id:2")]
+#[case("ada")]
+#[case("1234")]
+#[cfg_attr(miri, ignore)]
+#[serial]
+fn find_by_name_or_id_takes_the_client_id_the_name_and_the_steam_id(
+    _pyshinqlx_setup: (),
+    #[case] target: &str,
+) {
+    let ada = named_test_player(2, 1234, "Ada");
+    let bob = named_test_player(3, 1235, "Bob");
+    Python::attach(|py| {
+        let caller = Bound::new(py, bob.to_owned())
+            .expect("the player can be created")
+            .into_any();
+        let result = Plugin::find_by_name_or_id(
+            &py.get_type::<Plugin>(),
+            &caller,
+            target,
+            player_list(py, vec![ada.to_owned(), bob.to_owned()]),
+        );
+        assert!(result.is_ok_and(|found| found.is_some_and(|player| player.get().id == ada.id)));
+    });
+}
+
 #[rstest]
 #[cfg_attr(miri, ignore)]
 #[serial]
@@ -3466,7 +3585,9 @@ fn play_sound_to_a_specific_player(_pyshinqlx_setup: ()) {
         let result = Plugin::play_sound(
             &py.get_type::<Plugin>(),
             "sound/vo/midair.ogg",
-            Some(Bound::new(py, player).expect("could not create the player")),
+            Some(PlayerRef::Player(
+                Bound::new(py, player).expect("could not create the player"),
+            )),
         );
         assert!(result.is_ok_and(|value| value),);
     });
@@ -3536,7 +3657,9 @@ fn play_music_to_a_specific_player(_pyshinqlx_setup: ()) {
         let result = Plugin::play_music(
             &py.get_type::<Plugin>(),
             "music/sonic1.ogg",
-            Some(Bound::new(py, player).expect("could not create the player")),
+            Some(PlayerRef::Player(
+                Bound::new(py, player).expect("could not create the player"),
+            )),
         );
         assert!(result.is_ok_and(|value| value),);
     });
@@ -3605,7 +3728,9 @@ fn stop_sound_for_a_specific_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::stop_sound(
             &py.get_type::<Plugin>(),
-            Some(Bound::new(py, player).expect("could not create the player")),
+            Some(PlayerRef::Player(
+                Bound::new(py, player).expect("could not create the player"),
+            )),
         );
         assert!(result.is_ok());
     });
@@ -3654,7 +3779,9 @@ fn stop_music_for_a_specific_player(_pyshinqlx_setup: ()) {
     Python::attach(|py| {
         let result = Plugin::stop_music(
             &py.get_type::<Plugin>(),
-            Some(Bound::new(py, player).expect("could not create the player")),
+            Some(PlayerRef::Player(
+                Bound::new(py, player).expect("could not create the player"),
+            )),
         );
         assert!(result.is_ok());
     });

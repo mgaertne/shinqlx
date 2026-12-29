@@ -7,7 +7,7 @@ use core::ptr::NonNull;
 use tap::TapOptional;
 
 use crate::MAIN_ENGINE;
-use crate::engine::types::{client_t, clientState_t};
+use crate::engine::types::{client_t, clientState_t, netadrtype_t};
 use crate::prelude::*;
 
 /// Handle to a client slot of the engine. Several handles may name the same client.
@@ -119,6 +119,11 @@ impl Client {
     pub(crate) fn get_steam_id(&self) -> u64 {
         self.client().steam_id
     }
+
+    /// Whether the client is a bot of the server rather than a connection over the network.
+    pub(crate) fn is_bot(&self) -> bool {
+        self.client().netchan.remoteAddress.type_ == netadrtype_t::NA_BOT
+    }
 }
 
 #[cfg(test)]
@@ -144,6 +149,7 @@ mod client_mock {
             pub(crate) fn disconnect(&mut self, reason: &str);
             pub(crate) fn get_user_info(&self) -> Cow<'_, str>;
             pub(crate) fn get_steam_id(&self) -> u64;
+            pub(crate) fn is_bot(&self) -> bool;
         }
 
         impl TryFrom<*mut client_t> for Client {
@@ -178,8 +184,8 @@ mod client_tests {
     use super::Client;
     use crate::engine::patterns::EngineFunction;
     use crate::engine::types::{
-        ClientBuilder, MAX_INFO_STRING, MAX_NAME_LENGTH, SharedEntityBuilder, client_t,
-        clientState_t, sharedEntity_t,
+        ClientBuilder, MAX_INFO_STRING, MAX_NAME_LENGTH, NetadrBuilder, NetchanBuilder,
+        SharedEntityBuilder, client_t, clientState_t, netadrtype_t, sharedEntity_t,
     };
     use crate::prelude::*;
     use crate::test_prelude::*;
@@ -506,5 +512,38 @@ mod client_tests {
         let rust_client =
             Client::try_from(client.borrow_mut() as *mut client_t).expect("this should not happen");
         assert_eq!(rust_client.get_steam_id(), 1234);
+    }
+
+    #[test]
+    fn a_client_without_a_network_address_is_a_bot() {
+        let mut client = ClientBuilder::default()
+            .build()
+            .expect("this should not happen");
+        let rust_client =
+            Client::try_from(client.borrow_mut() as *mut client_t).expect("this should not happen");
+
+        assert!(rust_client.is_bot());
+    }
+
+    #[test]
+    fn a_client_on_the_network_is_no_bot() {
+        let mut client = ClientBuilder::default()
+            .netchan(
+                NetchanBuilder::default()
+                    .remoteAddress(
+                        NetadrBuilder::default()
+                            .type_(netadrtype_t::NA_IP)
+                            .build()
+                            .expect("this should not happen"),
+                    )
+                    .build()
+                    .expect("this should not happen"),
+            )
+            .build()
+            .expect("this should not happen");
+        let rust_client =
+            Client::try_from(client.borrow_mut() as *mut client_t).expect("this should not happen");
+
+        assert!(!rust_client.is_bot());
     }
 }

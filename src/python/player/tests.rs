@@ -4355,6 +4355,119 @@ fn center_print_sends_center_print_server_command(_pyshinqlx_setup: ()) {
 }
 
 #[rstest]
+#[case("play_sound", "sound/vo/midair.ogg", "playSound sound/vo/midair.ogg")]
+#[case("play_music", "music/sonic1.ogg", "playMusic music/sonic1.ogg")]
+#[serial]
+#[cfg_attr(miri, ignore)]
+fn a_player_plays_a_sound_or_music_to_itself(
+    _pyshinqlx_setup: (),
+    #[case] method: &str,
+    #[case] path: &str,
+    #[case] expected: &str,
+) {
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+        2,
+        crate::domain::players::CLIENT_ACTIVE,
+        "",
+        1234,
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
+
+        let played = match method {
+            "play_sound" => Player::play_sound(&player, path),
+            _ => Player::play_music(&player, path),
+        };
+        assert!(played.is_ok_and(|value| value));
+        assert!(!Player::play_sound(&player, "").expect("the empty path is not played"));
+        assert!(!Player::play_music(&player, "").expect("the empty path is not played"));
+    });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: Some(2),
+            command: expected.to_owned()
+        }]
+    );
+}
+
+#[rstest]
+#[case("stop_sound", "clearSounds")]
+#[case("stop_music", "stopMusic")]
+#[serial]
+#[cfg_attr(miri, ignore)]
+fn a_player_stops_the_sound_or_music_it_hears(
+    _pyshinqlx_setup: (),
+    #[case] method: &str,
+    #[case] expected: &str,
+) {
+    let clients = MemoryClientCommands::default().with_client(2);
+    let _clients = replace_client_commands(clients.clone());
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+        2,
+        crate::domain::players::CLIENT_ACTIVE,
+        "",
+        1234,
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
+
+        let stopped = match method {
+            "stop_sound" => Player::stop_sound(&player),
+            _ => Player::stop_music(&player),
+        };
+        assert!(stopped.is_ok());
+    });
+    assert_eq!(
+        clients.calls(),
+        [crate::domain::client_commands::ClientCall::ServerCommand {
+            client_id: Some(2),
+            command: expected.to_owned()
+        }]
+    );
+}
+
+#[rstest]
+#[serial]
+#[cfg_attr(miri, ignore)]
+fn a_bot_says_so(_pyshinqlx_setup: ()) {
+    let _players = replace_players(
+        MemoryPlayers::default()
+            .with_max_clients(16)
+            .with_client(2, crate::domain::players::CLIENT_ACTIVE, "", 1234)
+            .with_bot(2),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
+
+        assert!(Player::get_is_bot(&player).is_ok_and(|is_bot| is_bot));
+    });
+}
+
+#[rstest]
+#[serial]
+#[cfg_attr(miri, ignore)]
+fn a_player_over_the_network_is_no_bot(_pyshinqlx_setup: ()) {
+    let _players = replace_players(MemoryPlayers::default().with_max_clients(16).with_client(
+        2,
+        crate::domain::players::CLIENT_ACTIVE,
+        "",
+        1234,
+    ));
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
+
+        assert!(Player::get_is_bot(&player).is_ok_and(|is_bot| !is_bot));
+    });
+}
+
+#[rstest]
 #[serial]
 #[cfg_attr(miri, ignore)]
 #[serial]

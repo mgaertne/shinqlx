@@ -147,7 +147,7 @@ from ._player import (
     Player,
     RconDummyPlayer,
 )
-from ._plugin import Cvar, Plugin, command, game, hook
+from ._plugin import Cvar, Plugin, command, game, hook, requires_db
 from ._shinqlx import (
     CS_ACTIVE,
     CS_CONNECTED,
@@ -1128,6 +1128,7 @@ __all__ = [
     "remove_entity",
     "replace_items",
     "request_demo",
+    "requires_db",
     "send_server_command",
     "set_ammo",
     "set_armor",

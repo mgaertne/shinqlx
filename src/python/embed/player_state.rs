@@ -19,6 +19,15 @@ pub(crate) fn pyshinqlx_player_state(
     }
 }
 
+/// Whether the client in the slot is a bot of the server; a slot without a client is none.
+pub(crate) fn pyshinqlx_player_is_bot(_py: Python<'_>, client_id: i32) -> PyResult<bool> {
+    validate_client_id(client_id)?;
+
+    Ok(composition::players()
+        .client(client_id)
+        .is_some_and(|client| client.is_bot))
+}
+
 #[cfg(test)]
 mod player_state_tests {
 
@@ -26,7 +35,7 @@ mod player_state_tests {
     use pyo3::exceptions::{PyEnvironmentError, PyValueError};
     use rstest::rstest;
 
-    use crate::python::embed::pyshinqlx_player_state;
+    use crate::python::embed::{pyshinqlx_player_is_bot, pyshinqlx_player_state};
     use crate::python::prelude::*;
     use crate::python::pyshinqlx_test_support;
     use crate::test_prelude::*;
@@ -70,6 +79,29 @@ mod player_state_tests {
         let _players = replace_players(MemoryPlayers::default().with_max_clients(16));
         let result = Python::attach(|py| pyshinqlx_player_state(py, 2));
         assert_eq!(result.expect("result was not OK"), None);
+    }
+
+    #[rstest]
+    #[cfg_attr(miri, ignore)]
+    #[serial]
+    fn a_bot_is_told_from_a_player_over_the_network(_pyshinqlx_setup: ()) {
+        let _players = replace_players(
+            MemoryPlayers::default()
+                .with_max_clients(16)
+                .with_client(2, crate::domain::players::CLIENT_ACTIVE, "", 1)
+                .with_client(3, crate::domain::players::CLIENT_ACTIVE, "", 2)
+                .with_bot(3),
+        );
+
+        Python::attach(|py| {
+            assert!(!pyshinqlx_player_is_bot(py, 2).expect("result was not OK"));
+            assert!(pyshinqlx_player_is_bot(py, 3).expect("result was not OK"));
+            assert!(!pyshinqlx_player_is_bot(py, 4).expect("result was not OK"));
+            assert!(
+                pyshinqlx_player_is_bot(py, 99)
+                    .is_err_and(|err| err.is_instance_of::<PyValueError>(py))
+            );
+        });
     }
 
     #[rstest]
