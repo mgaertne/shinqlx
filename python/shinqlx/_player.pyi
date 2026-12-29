@@ -261,6 +261,16 @@ class Player:
         .. shinqlx-only::
         """
 
+    @property
+    def permission(self) -> int:
+        """The permission level of the player, 0 to 5. **Read-only**.
+
+        The owner of the server has 5, a player that nobody gave a level 0. The level comes from the database
+        of the plugins, so it is 0 for everybody while there is none.
+
+        .. shinqlx-only::
+        """
+
     def position(self, reset: bool = ..., **kwargs: Unpack[Vector3Kwargs]) -> Vector3 | bool:
         """Gather or set the player's position.
 

@@ -7,8 +7,10 @@ use pyo3::{IntoPyObjectExt, intern};
 use rstest::rstest;
 
 use super::{NonexistentPlayerError, PlayerMethods};
+use crate::composition;
 use crate::domain::entity_control::EntityChange;
 use crate::domain::entity_control::memory::EntityCall;
+use crate::domain::permission_levels::memory::MemoryPermissionLevels;
 use crate::domain::player_control::PlayerChange;
 use crate::domain::players::{PlayerCondition, PlayerStateView, PlayerStatsView, Weapon};
 use crate::engine::types::{
@@ -4464,6 +4466,42 @@ fn a_player_over_the_network_is_no_bot(_pyshinqlx_setup: ()) {
             .expect("this should not happen");
 
         assert!(Player::get_is_bot(&player).is_ok_and(|is_bot| !is_bot));
+    });
+}
+
+#[rstest]
+#[case(1_234_567_890, 5)]
+#[case(1, 3)]
+#[serial]
+#[cfg_attr(miri, ignore)]
+fn the_permission_is_the_level_of_the_owner_or_of_the_database(
+    _pyshinqlx_setup: (),
+    #[case] owner: i64,
+    #[case] expected: i32,
+) {
+    let _levels = composition::replace_permission_levels(
+        MemoryPermissionLevels::default()
+            .with_owner(owner)
+            .with_level(1_234_567_890, 3),
+    );
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
+
+        assert_eq!(Player::get_permission(&player), expected);
+    });
+}
+
+#[rstest]
+#[serial]
+#[cfg_attr(miri, ignore)]
+fn a_player_that_nobody_gave_a_level_has_none(_pyshinqlx_setup: ()) {
+    let _levels = composition::replace_permission_levels(MemoryPermissionLevels::default());
+    Python::attach(|py| {
+        let player = Bound::new(py, pyshinqlx_test_support::default_test_player())
+            .expect("this should not happen");
+
+        assert_eq!(Player::get_permission(&player), 0);
     });
 }
 

@@ -36,10 +36,11 @@ Changes since 0.9.3.
   `required`, `optional` and `rest`, for a `String`, numbers, a `Target` or a `PlayerInfo`, and the new error type
   `Failure` (usage, reported, invalid, host) ends the command with the right answer. The commands of `essentials` use it
   in place of their own parsing. A player that is not found, a damage, a limit, a team or a size that is not understood
-  is now told to the caller only, where `kick`, `mute`, `red`, `blue`, `spectate`, `free`, `addmod`, `addadmin`,
+  is now told to the caller only, and the console commands `slap` and `slay` take the player in these forms, too, where `kick`, `mute`, `red`, `blue`, `spectate`, `free`, `addmod`, `addadmin`,
   `demote`, `unmute`, `kickban`, `switch` and `teamsize` answered in the channel of the command.
 * **Python API additions.** `Player.play_sound`, `play_music`, `stop_sound` and `stop_music` play to that one player,
-  and `Player.is_bot` tells a bot of the server from a player over the network. `Plugin.find_players(*tokens)` finds the
+  `Player.is_bot` tells a bot of the server from a player over the network, and `Player.permission` gives the permission
+  level, 5 for the owner of the server. `Plugin.find_players(*tokens)` finds the
   players that any of several client IDs, Steam IDs or names names, without a player twice. `Plugin.require_db()` gives
   the database, and the class decorator `shinqlx.requires_db` makes loading a plugin fail with a `PluginLoadError` that
   names it when the server has no database driver. The stubs mark `position`, `velocity`, `weapons`, `ammo`, `powerups`

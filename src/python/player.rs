@@ -444,6 +444,12 @@ impl Player {
         embed::pyshinqlx_player_is_bot(slf.py(), slf.get().id)
     }
 
+    /// The permission level of the player, 0 to 5.
+    #[getter(permission)]
+    fn get_permission(slf: &Bound<'_, Self>) -> i32 {
+        composition::permission_levels().effective_level(slf.get().steam_id)
+    }
+
     /// The player's current ping.
     #[getter(ping)]
     fn get_ping(slf: &Bound<'_, Self>) -> PyResult<i32> {

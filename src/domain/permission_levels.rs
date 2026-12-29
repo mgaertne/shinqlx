@@ -7,6 +7,15 @@ pub(crate) trait PermissionLevels: Send + Sync {
 
     /// The permission level of the player, 0 for a player that nobody gave a level.
     fn level(&self, steam_id: i64) -> i32;
+
+    /// The level that counts for a command: the owner of the server has the highest one.
+    fn effective_level(&self, steam_id: i64) -> i32 {
+        if self.is_owner(steam_id) {
+            shinqlx_plugin_api::OWNER_LEVEL
+        } else {
+            self.level(steam_id)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -62,6 +71,18 @@ pub(crate) mod memory {
             assert!(!levels.is_owner(2));
             assert_eq!(levels.level(2), 5);
             assert_eq!(levels.level(3), 0);
+        }
+
+        #[test]
+        fn the_owner_has_the_highest_level_whatever_the_database_says() {
+            let levels = MemoryPermissionLevels::default()
+                .with_owner(1)
+                .with_level(1, 2)
+                .with_level(2, 3);
+
+            assert_eq!(levels.effective_level(1), 5);
+            assert_eq!(levels.effective_level(2), 3);
+            assert_eq!(levels.effective_level(3), 0);
         }
     }
 }
