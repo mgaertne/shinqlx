@@ -26,6 +26,8 @@ use crate::domain::commands::{
 };
 use crate::domain::database::{DatabaseError, KeyKind};
 use crate::domain::demo_recorder::{RecorderState, RecordingSummary};
+use crate::domain::entities::EntityView;
+use crate::domain::entity_control::{EntityChange, EntityChangeError, spawn_and_find};
 use crate::domain::event_hub::SubscriptionId;
 use crate::domain::game_events::{
     ChatScope, GameEvents, Team, TeamChoice, UserinfoDecision, VoteResult,
@@ -40,7 +42,7 @@ use crate::domain::plugin_control::PluginFailure;
 use crate::domain::priority::Priority;
 use crate::domain::stats_events::{GameEnd, GameStart, RoundEnd, TeamSwitch};
 use crate::domain::{EngineUnavailable, messages, votes};
-use crate::engine::types::CS_STEAM_WORKSHOP_IDS;
+use crate::engine::types::{CS_STEAM_WORKSHOP_IDS, MAX_CLIENTS, MAX_GENTITIES};
 use crate::maps::model::MapInfo;
 use crate::maps::store;
 
@@ -322,6 +324,26 @@ fn api_player_state(
         state.ping = stats.ping;
     }
     state
+}
+
+fn api_entity(view: EntityView) -> api::EntityInfo {
+    api::EntityInfo::new(
+        view.id,
+        view.classname,
+        view.entity_type,
+        view.origin,
+        view.in_use,
+    )
+}
+
+fn entity_error(error: EntityChangeError) -> api::HostError {
+    match error {
+        EntityChangeError::NoSuchEntity => api::HostError::NoSuchEntity,
+        EntityChangeError::NotAnItem | EntityChangeError::NotAPlayer => {
+            api::HostError::InvalidArgument
+        }
+        EntityChangeError::NotLinked => api::HostError::EngineUnavailable,
+    }
 }
 
 fn api_weapon(weapon: Weapon) -> api::Weapon {
@@ -853,6 +875,106 @@ impl api::Host for PluginHost {
                 .map(|info| info.factory.id.clone())
                 .collect()
         })
+    }
+
+    fn entities(&self, in_use_only: bool) -> Result<Vec<api::EntityInfo>, api::HostError> {
+        let entities = composition::entities();
+        let limit = entities.limit();
+        if limit == 0 {
+            return Err(api::HostError::EngineUnavailable);
+        }
+        Ok((0..limit)
+            .filter_map(|entity_id| entities.entity(i32::try_from(entity_id).ok()?))
+            .filter(|view| !in_use_only || view.in_use)
+            .map(api_entity)
+            .collect())
+    }
+
+    fn change_entity(
+        &self,
+        entity_id: i32,
+        change: api::EntityChange,
+    ) -> Result<(), api::HostError> {
+        if !(MAX_CLIENTS as i32..MAX_GENTITIES as i32).contains(&entity_id) {
+            return Err(api::HostError::NoSuchEntity);
+        }
+        let change = match change {
+            api::EntityChange::Free => EntityChange::Free,
+            api::EntityChange::Move(position) if position.iter().all(|c| c.is_finite()) => {
+                EntityChange::Move(position)
+            }
+            api::EntityChange::ReplaceItem(item_id)
+                if (0..composition::entities().item_count()).contains(&item_id) =>
+            {
+                EntityChange::ReplaceItem(item_id)
+            }
+            api::EntityChange::Move(_) | api::EntityChange::ReplaceItem(_) => {
+                return Err(api::HostError::InvalidArgument);
+            }
+            _ => return Err(api::HostError::EngineUnavailable),
+        };
+        composition::entity_control()
+            .apply(entity_id, change)
+            .map_err(entity_error)
+    }
+
+    fn spawn_entity(
+        &self,
+        classname: &str,
+        keys: &[(&str, &str)],
+    ) -> Result<Option<api::EntityInfo>, api::HostError> {
+        api::check_spawn(classname, keys)?;
+        let vars: Vec<(String, String)> =
+            core::iter::once(("classname".to_owned(), classname.to_owned()))
+                .chain(
+                    keys.iter()
+                        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned())),
+                )
+                .collect();
+        Ok(spawn_and_find(
+            composition::entities().as_ref(),
+            composition::entity_control().as_ref(),
+            classname,
+            &vars,
+        )
+        .map(api_entity))
+    }
+
+    fn item_classnames(&self) -> Result<Vec<String>, api::HostError> {
+        let entities = composition::entities();
+        let count = entities.item_count();
+        if count == 0 {
+            return Err(api::HostError::EngineUnavailable);
+        }
+        Ok((1..count)
+            .map(|item_id| entities.item_classname(item_id).unwrap_or_default())
+            .collect())
+    }
+
+    fn spawn_item(&self, item_id: i32, position: [i32; 3]) -> Result<(), api::HostError> {
+        if !(1..composition::entities().item_count()).contains(&item_id) {
+            return Err(api::HostError::InvalidArgument);
+        }
+        composition::entity_control().spawn_item(item_id, position);
+        Ok(())
+    }
+
+    fn remove_dropped_items(&self) -> Result<(), api::HostError> {
+        composition::entity_control().remove_dropped_items();
+        Ok(())
+    }
+
+    fn destroy_kamikaze_timers(&self) -> Result<(), api::HostError> {
+        composition::entity_control().destroy_kamikaze_timers();
+        Ok(())
+    }
+
+    fn set_weapon_respawn_time(&self, respawn_time: i32) -> Result<(), api::HostError> {
+        if respawn_time < 0 {
+            return Err(api::HostError::InvalidArgument);
+        }
+        composition::entity_control().set_weapon_respawn_time(respawn_time);
+        Ok(())
     }
 
     fn demo_status(&self) -> api::DemoStatus {
@@ -1708,6 +1830,9 @@ mod rust_plugins_tests {
     use crate::domain::demo_recorder::{
         RecorderState, RecordingSummary, RequestSummary, UnavailableRecorder,
     };
+    use crate::domain::entities::memory::MemoryEntities;
+    use crate::domain::entity_control::memory::{EntityCall, MemoryEntityControl};
+    use crate::domain::entity_control::{EntityChange, EntityChangeError, EntityControl};
     use crate::domain::game_events::{ChatScope, GameEvents, Team};
     use crate::domain::game_info::{GameInfo, GameState, RoundState};
     use crate::domain::kept_replies::LaterReply;
@@ -2715,6 +2840,236 @@ mod rust_plugins_tests {
                 (1, PlayerChange::Velocity([0.0, 0.0, 300.0])),
                 (1, PlayerChange::Position([1.5, -2.5, 3.0])),
                 (1, PlayerChange::Privileges(2)),
+            ]
+        );
+    }
+
+    struct RefusingEntities(EntityChangeError);
+
+    impl EntityControl for RefusingEntities {
+        fn apply(&self, _entity_id: i32, _change: EntityChange) -> Result<(), EntityChangeError> {
+            Err(self.0)
+        }
+
+        fn remove_dropped_items(&self) {}
+
+        fn destroy_kamikaze_timers(&self) {}
+
+        fn set_weapon_respawn_time(&self, _respawn_time: i32) {}
+
+        fn spawn(&self, _vars: &[(String, String)]) -> bool {
+            false
+        }
+
+        fn spawn_item(&self, _item_id: i32, _position: [i32; 3]) {}
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_reads_the_entities_of_the_game() {
+        let _entities = composition::replace_entities(
+            MemoryEntities::default()
+                .with_entity(70, "item_armor_body", 2, [64.0, 0.0, 16.0], true)
+                .with_entity(71, "func_door", 4, [0.0; 3], false),
+        );
+
+        assert_eq!(
+            PluginHost.entities(true),
+            Ok(vec![api::EntityInfo::new(
+                70,
+                "item_armor_body",
+                2,
+                [64.0, 0.0, 16.0],
+                true
+            )])
+        );
+        assert_eq!(PluginHost.entities(false).map(|all| all.len()), Ok(2));
+    }
+
+    #[test]
+    #[serial]
+    fn without_a_game_module_there_are_no_entities_and_no_items() {
+        let _entities = composition::replace_entities(MemoryEntities::default());
+
+        assert_eq!(
+            PluginHost.entities(true),
+            Err(api::HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            PluginHost.item_classnames(),
+            Err(api::HostError::EngineUnavailable)
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_changes_the_entities_of_the_game_through_the_port() {
+        let _entities = composition::replace_entities(
+            MemoryEntities::default().with_items(&["noitem", "item_a", "item_b"]),
+        );
+        let control = MemoryEntityControl::default()
+            .with_entity(70)
+            .with_entity(71);
+        let _control = composition::replace_entity_control(control.clone());
+
+        assert_eq!(
+            PluginHost.change_entity(70, api::EntityChange::Free),
+            Ok(())
+        );
+        assert_eq!(
+            PluginHost.change_entity(71, api::EntityChange::Move([1.0, 2.0, 3.0])),
+            Ok(())
+        );
+        assert_eq!(
+            PluginHost.change_entity(70, api::EntityChange::ReplaceItem(2)),
+            Ok(())
+        );
+        assert_eq!(
+            PluginHost.change_entity(70, api::EntityChange::ReplaceItem(0)),
+            Ok(())
+        );
+        assert_eq!(
+            control.calls(),
+            [
+                EntityCall::Change(70, EntityChange::Free),
+                EntityCall::Change(71, EntityChange::Move([1.0, 2.0, 3.0])),
+                EntityCall::Change(70, EntityChange::ReplaceItem(2)),
+                EntityCall::Change(70, EntityChange::ReplaceItem(0)),
+            ]
+        );
+    }
+
+    #[rstest]
+    #[case(63, api::EntityChange::Free, api::HostError::NoSuchEntity)]
+    #[case(1024, api::EntityChange::Free, api::HostError::NoSuchEntity)]
+    #[case(99, api::EntityChange::Free, api::HostError::NoSuchEntity)]
+    #[case(70, api::EntityChange::Move([f32::NAN, 0.0, 0.0]), api::HostError::InvalidArgument)]
+    #[case(70, api::EntityChange::ReplaceItem(3), api::HostError::InvalidArgument)]
+    #[case(70, api::EntityChange::ReplaceItem(-1), api::HostError::InvalidArgument)]
+    #[serial]
+    fn a_change_the_game_would_not_survive_is_refused_before_the_port(
+        #[case] entity_id: i32,
+        #[case] change: api::EntityChange,
+        #[case] expected: api::HostError,
+    ) {
+        let _entities = composition::replace_entities(
+            MemoryEntities::default().with_items(&["noitem", "item_a", "item_b"]),
+        );
+        let control = MemoryEntityControl::default().with_entity(70);
+        let _control = composition::replace_entity_control(control.clone());
+
+        assert_eq!(PluginHost.change_entity(entity_id, change), Err(expected));
+        assert_eq!(control.calls(), []);
+    }
+
+    #[rstest]
+    #[case(EntityChangeError::NoSuchEntity, api::HostError::NoSuchEntity)]
+    #[case(EntityChangeError::NotAnItem, api::HostError::InvalidArgument)]
+    #[case(EntityChangeError::NotAPlayer, api::HostError::InvalidArgument)]
+    #[case(EntityChangeError::NotLinked, api::HostError::EngineUnavailable)]
+    #[serial]
+    fn why_an_entity_was_not_changed_reaches_the_plugin(
+        #[case] error: EntityChangeError,
+        #[case] expected: api::HostError,
+    ) {
+        let _control = composition::replace_entity_control(RefusingEntities(error));
+
+        assert_eq!(
+            PluginHost.change_entity(70, api::EntityChange::Free),
+            Err(expected)
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_spawns_an_entity_and_finds_it_again() {
+        let entities =
+            MemoryEntities::default().with_entity(200, "func_door", 4, [1.0, 2.0, 3.0], false);
+        let _entities = composition::replace_entities(entities.clone());
+        let control = MemoryEntityControl::default().spawning_into(entities, 200);
+        let _control = composition::replace_entity_control(control.clone());
+
+        assert_eq!(
+            PluginHost.spawn_entity("func_door", &[("wait", "2")]),
+            Ok(Some(api::EntityInfo::new(
+                200,
+                "func_door",
+                4,
+                [1.0, 2.0, 3.0],
+                true
+            )))
+        );
+        assert_eq!(
+            PluginHost.spawn_entity("", &[]),
+            Err(api::HostError::InvalidArgument)
+        );
+        assert_eq!(
+            PluginHost.spawn_entity("func_door", &[("classname", "x")]),
+            Err(api::HostError::InvalidArgument)
+        );
+        assert_eq!(
+            control.calls(),
+            [EntityCall::Spawn(vec![
+                ("classname".to_owned(), "func_door".to_owned()),
+                ("wait".to_owned(), "2".to_owned()),
+            ])]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_spawn_the_game_does_not_do_gives_no_entity() {
+        let _entities = composition::replace_entities(MemoryEntities::default());
+        let _control =
+            composition::replace_entity_control(MemoryEntityControl::default().failing_spawns());
+
+        assert_eq!(PluginHost.spawn_entity("func_door", &[]), Ok(None));
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_reads_the_items_and_spawns_one() {
+        let _entities = composition::replace_entities(
+            MemoryEntities::default().with_items(&["noitem", "item_a", "item_b"]),
+        );
+        let control = MemoryEntityControl::default();
+        let _control = composition::replace_entity_control(control.clone());
+
+        assert_eq!(
+            PluginHost.item_classnames(),
+            Ok(vec!["item_a".to_owned(), "item_b".to_owned()])
+        );
+        assert_eq!(PluginHost.spawn_item(2, [1, 2, 3]), Ok(()));
+        assert_eq!(
+            PluginHost.spawn_item(3, [1, 2, 3]),
+            Err(api::HostError::InvalidArgument)
+        );
+        assert_eq!(
+            PluginHost.spawn_item(0, [1, 2, 3]),
+            Err(api::HostError::InvalidArgument)
+        );
+        assert_eq!(control.calls(), [EntityCall::SpawnItem(2, [1, 2, 3])]);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_cleans_up_the_world_through_the_port() {
+        let control = MemoryEntityControl::default();
+        let _control = composition::replace_entity_control(control.clone());
+
+        assert_eq!(PluginHost.remove_dropped_items(), Ok(()));
+        assert_eq!(PluginHost.destroy_kamikaze_timers(), Ok(()));
+        assert_eq!(PluginHost.set_weapon_respawn_time(250), Ok(()));
+        assert_eq!(
+            PluginHost.set_weapon_respawn_time(-1),
+            Err(api::HostError::InvalidArgument)
+        );
+        assert_eq!(
+            control.calls(),
+            [
+                EntityCall::RemoveDroppedItems,
+                EntityCall::DestroyKamikazeTimers,
+                EntityCall::SetWeaponRespawnTime(250),
             ]
         );
     }
