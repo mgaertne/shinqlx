@@ -14,6 +14,12 @@ Changes since 0.9.3.
   of the command, and `clan` and `motd` end the command with `StopAll` instead of `StopEvent` then. `HostExt` of the
   built-in plugins has `tell_quietly`, and `MemoryHost` has `with_players` and `with_command_prefix`. SemVer: additive
   for the plugin API; a closure whose return type cannot be inferred may need a type.
+* **Typed words for the commands of the Rust plugins.** `context.args()` reads the words of a command as values, with
+  `required`, `optional` and `rest`, for a `String`, numbers, a `Target` or a `PlayerInfo`, and the new error type
+  `Failure` (usage, reported, invalid, host) ends the command with the right answer. The commands of `essentials` use it
+  in place of their own parsing. A player that is not found, a damage, a limit, a team or a size that is not understood
+  is now told to the caller only, where `kick`, `mute`, `red`, `blue`, `spectate`, `free`, `addmod`, `addadmin`,
+  `demote`, `unmute`, `kickban`, `switch` and `teamsize` answered in the channel of the command.
 * **Python API additions.** `Player.play_sound`, `play_music`, `stop_sound` and `stop_music` play to that one player,
   and `Player.is_bot` tells a bot of the server from a player over the network. `Plugin.find_players(*tokens)` finds the
   players that any of several client IDs, Steam IDs or names names, without a player twice. `Plugin.require_db()` gives

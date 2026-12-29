@@ -475,6 +475,24 @@ channels, the permission, the usage and the priority, with the same meaning as f
   the caller what went wrong, privately and as a sentence (``The database did not answer.``), and ends the command with
   ``StopAll``, so a command does not repeat that handling. The closure of a command returns a ``CommandOutcome`` or such
   a ``Result`` (``IntoCommandOutcome``).
+* ``context.args()`` reads the words after the name as values: ``required::<T>()`` fails with ``Failure::Usage`` if the
+  word is missing, so the usage is shown, ``optional::<T>()`` gives ``None``, and ``rest()`` joins what is left. ``T``
+  is a ``String``, a number, a ``Target`` or a ``PlayerInfo`` (a connected player, given as slot, ``id:5``, Steam ID or
+  part of the name; a name that fits nobody or several is reported to the caller). ``Failure::saying`` replaces the
+  text for a word that was not understood.
+
+  .. code-block:: rust
+
+     fn slap(context: &CommandContext<'_>) -> Result<CommandOutcome, Failure> {
+         let mut args = context.args();
+         let player: PlayerInfo = args.required()?;
+         let damage = args
+             .optional::<i32>()
+             .map_err(|failure| failure.saying("Invalid damage value."))?
+             .unwrap_or(0);
+         context.host().execute(&format!("slap {} {damage}", player.client_id))?;
+         Ok(CommandOutcome::StopAll)
+     }
 * The names are compared in lower case, so they are stored in lower case.
 * The permission level that a player needs can be set by the server with the cvar ``qlx_perm_<name>`` (and
   ``qlx_ccmd_perm_<name>`` for a client command), like for the commands of Python plugins.

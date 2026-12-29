@@ -7,16 +7,13 @@ use alloc::sync::Arc;
 
 use rand::RngExt;
 use shinqlx_plugin_api::{
-    CommandContext, CommandHandler, CommandOutcome, CommandSpec, GameState, Host, HostError,
-    PlayerInfo, Resolution, Target, Team,
+    CommandContext, CommandHandler, CommandOutcome, CommandSpec, Failure, GameState, Host,
+    HostError, PlayerInfo, Team,
 };
-
-use crate::native_plugins::answers::tell_privately;
 
 pub(super) type Command = (CommandSpec, Arc<dyn CommandHandler>);
 type PlayerAction = fn(&dyn Host, &PlayerInfo) -> Result<(), HostError>;
 
-const INVALID_ID: &str = "Invalid ID.";
 const NO_GAME: &str = "There is no game running.";
 
 fn team_name(team: Team) -> &'static str {
@@ -35,36 +32,12 @@ fn finished(context: &CommandContext<'_>, result: Result<(), HostError>) -> Comm
     CommandOutcome::Done
 }
 
-/// The connected player that `text` names, or the outcome that ends the command when nobody is
-/// named: the caller is told in a private message if `to_caller`, otherwise in the channel.
-fn named_player(
+fn act_on_player(
     context: &CommandContext<'_>,
-    text: &str,
-    invalid: &str,
-    to_caller: bool,
-) -> Result<PlayerInfo, CommandOutcome> {
-    match context.resolve(text) {
-        Resolution::Target(Target::Connected(player)) => Ok(player),
-        Resolution::Reported => Err(CommandOutcome::StopAll),
-        _ if to_caller => {
-            context.tell_caller(invalid);
-            Err(CommandOutcome::StopAll)
-        }
-        _ => {
-            context.reply(invalid);
-            Err(CommandOutcome::Done)
-        }
-    }
-}
-
-fn act_on_player(context: &CommandContext<'_>, action: PlayerAction) -> CommandOutcome {
-    let Some(text) = context.words().get(1) else {
-        return CommandOutcome::Usage;
-    };
-    match named_player(context, text, INVALID_ID, false) {
-        Ok(player) => finished(context, action(context.host(), &player)),
-        Err(outcome) => outcome,
-    }
+    action: PlayerAction,
+) -> Result<CommandOutcome, Failure> {
+    let player: PlayerInfo = context.args().required()?;
+    Ok(finished(context, action(context.host(), &player)))
 }
 
 fn on_player(
@@ -97,90 +70,67 @@ fn console(
     )
 }
 
-fn slap(context: &CommandContext<'_>) -> CommandOutcome {
-    let host = context.host();
-    let Some(text) = context.words().get(1) else {
-        return CommandOutcome::Usage;
-    };
-    let player = match named_player(context, text, INVALID_ID, true) {
-        Ok(player) => player,
-        Err(outcome) => return outcome,
-    };
+fn slap(context: &CommandContext<'_>) -> Result<CommandOutcome, Failure> {
+    let mut args = context.args();
+    let player: PlayerInfo = args.required()?;
+    let damage = args
+        .optional::<i32>()
+        .map_err(|failure| failure.saying("Invalid damage value."))?
+        .unwrap_or(0);
 
-    let damage = match context.words().get(2).map(|damage| damage.parse::<i32>()) {
-        None => 0,
-        Some(Ok(damage)) => damage,
-        Some(Err(_)) => {
-            return tell_privately(context, "Invalid damage value.");
-        }
-    };
-    let result = host.execute(&format!("slap {} {damage}", player.client_id));
+    let result = context
+        .host()
+        .execute(&format!("slap {} {damage}", player.client_id));
     finished(context, result);
-    CommandOutcome::StopAll
+    Ok(CommandOutcome::StopAll)
 }
 
-fn slay(context: &CommandContext<'_>) -> CommandOutcome {
-    let Some(text) = context.words().get(1) else {
-        return CommandOutcome::Usage;
-    };
-    let player = match named_player(context, text, INVALID_ID, true) {
-        Ok(player) => player,
-        Err(outcome) => return outcome,
-    };
+fn slay(context: &CommandContext<'_>) -> Result<CommandOutcome, Failure> {
+    let player: PlayerInfo = context.args().required()?;
     finished(
         context,
         context
             .host()
             .execute(&format!("slay {}", player.client_id)),
     );
-    CommandOutcome::StopAll
+    Ok(CommandOutcome::StopAll)
 }
 
-fn kick(context: &CommandContext<'_>) -> CommandOutcome {
-    let reason = context.words().get(2..).unwrap_or_default().join(" ");
-    let Some(text) = context.words().get(1) else {
-        return CommandOutcome::Usage;
-    };
-    match named_player(context, text, INVALID_ID, false) {
-        Ok(player) => finished(context, context.host().kick(player.client_id, &reason)),
-        Err(outcome) => outcome,
+fn kick(context: &CommandContext<'_>) -> Result<CommandOutcome, Failure> {
+    let mut args = context.args();
+    let player: PlayerInfo = args.required()?;
+    let reason = args.rest();
+    Ok(finished(
+        context,
+        context.host().kick(player.client_id, &reason),
+    ))
+}
+
+fn mute(context: &CommandContext<'_>) -> Result<CommandOutcome, Failure> {
+    let player: PlayerInfo = context.args().required()?;
+    if player.client_id == context.caller() {
+        context.reply("I refuse.");
+        return Ok(CommandOutcome::Done);
     }
+    Ok(finished(
+        context,
+        context
+            .host()
+            .execute(&format!("mute {}", player.client_id)),
+    ))
 }
 
-fn mute(context: &CommandContext<'_>) -> CommandOutcome {
-    let Some(text) = context.words().get(1) else {
-        return CommandOutcome::Usage;
-    };
-    match named_player(context, text, INVALID_ID, false) {
-        Ok(player) if player.client_id == context.caller() => {
-            context.reply("I refuse.");
-            CommandOutcome::Done
-        }
-        Ok(player) => finished(
-            context,
-            context
-                .host()
-                .execute(&format!("mute {}", player.client_id)),
-        ),
-        Err(outcome) => outcome,
-    }
-}
-
-fn switch(context: &CommandContext<'_>) -> CommandOutcome {
-    let [_, first, second, ..] = context.words() else {
-        return CommandOutcome::Usage;
-    };
-    let first = match named_player(context, first, "The first ID is invalid.", false) {
-        Ok(player) => player,
-        Err(outcome) => return outcome,
-    };
-    let second = match named_player(context, second, "The second ID is invalid.", false) {
-        Ok(player) => player,
-        Err(outcome) => return outcome,
-    };
+fn switch(context: &CommandContext<'_>) -> Result<CommandOutcome, Failure> {
+    let mut args = context.args();
+    let first: PlayerInfo = args
+        .required()
+        .map_err(|failure| failure.saying("The first ID is invalid."))?;
+    let second: PlayerInfo = args
+        .required()
+        .map_err(|failure| failure.saying("The second ID is invalid."))?;
     if first.team == second.team {
         context.reply("Both players are on the same team.");
-        return CommandOutcome::Done;
+        return Ok(CommandOutcome::Done);
     }
 
     let host = context.host();
@@ -197,24 +147,26 @@ fn switch(context: &CommandContext<'_>) -> CommandOutcome {
                 team_name(first.team)
             ))
         });
-    finished(context, result)
+    Ok(finished(context, result))
 }
 
-fn random(context: &CommandContext<'_>) -> CommandOutcome {
-    let Some(limit) = context.words().get(1) else {
-        return CommandOutcome::Usage;
-    };
-    let Ok(limit @ 1..) = limit.parse::<i64>() else {
-        return tell_privately(context, "Invalid upper limit. Use a positive integer.");
-    };
+fn random(context: &CommandContext<'_>) -> Result<CommandOutcome, Failure> {
+    const INVALID_LIMIT: &str = "Invalid upper limit. Use a positive integer.";
+    let limit = context
+        .args()
+        .required::<i64>()
+        .map_err(|failure| failure.saying(INVALID_LIMIT))?;
+    if limit < 1 {
+        return Err(Failure::invalid(INVALID_LIMIT));
+    }
 
     let number = rand::rng().random_range(1..=limit);
     context.reply(&format!("^3Random number is: ^5{number}"));
-    CommandOutcome::Done
+    Ok(CommandOutcome::Done)
 }
 
-fn change_lock(context: &CommandContext<'_>, command: &str) -> CommandOutcome {
-    let team = match context.words().get(1) {
+fn change_lock(context: &CommandContext<'_>, command: &str) -> Result<CommandOutcome, Failure> {
+    let team = match context.args().optional::<String>()? {
         None => None,
         Some(team) => match team
             .chars()
@@ -224,13 +176,11 @@ fn change_lock(context: &CommandContext<'_>, command: &str) -> CommandOutcome {
             Some('s') => Some("spectator"),
             Some('r') => Some("red"),
             Some('b') => Some("blue"),
-            _ => {
-                return tell_privately(context, "Invalid team.");
-            }
+            _ => return Err(Failure::invalid("Invalid team.")),
         },
     };
     let command = team.map_or_else(|| command.to_owned(), |team| format!("{command} {team}"));
-    finished(context, context.host().execute(&command))
+    Ok(finished(context, context.host().execute(&command)))
 }
 
 enum Phase {
@@ -288,22 +238,19 @@ fn change_map(context: &CommandContext<'_>) -> CommandOutcome {
     finished(context, context.host().execute(&command))
 }
 
-fn teamsize(context: &CommandContext<'_>) -> CommandOutcome {
+fn teamsize(context: &CommandContext<'_>) -> Result<CommandOutcome, Failure> {
     let host = context.host();
-    let Some(size) = context.words().get(1) else {
-        return CommandOutcome::Usage;
-    };
-    let Ok(size) = size.parse::<i32>() else {
-        context.reply("^7Unintelligible size.");
-        return CommandOutcome::Done;
-    };
+    let size = context
+        .args()
+        .required::<i32>()
+        .map_err(|failure| failure.saying("^7Unintelligible size."))?;
     if matches!(phase(host), Phase::NoGame) {
         context.reply(NO_GAME);
-        return CommandOutcome::Done;
+        return Ok(CommandOutcome::Done);
     }
 
     if let Err(error) = host.set_cvar("teamsize", &size.to_string()) {
-        return finished(context, Err(error));
+        return Ok(finished(context, Err(error)));
     }
     let caller = host
         .player(context.caller())
@@ -312,7 +259,7 @@ fn teamsize(context: &CommandContext<'_>) -> CommandOutcome {
     let _ = host.say(&format!(
         "The teamsize has been set to ^6{size}^7 by {caller}."
     ));
-    CommandOutcome::StopAll
+    Ok(CommandOutcome::StopAll)
 }
 
 /// The commands, to be registered with the host.
@@ -566,13 +513,14 @@ mod actions_tests {
     #[case("!red 76561198000000042")]
     #[case("!mute 40")]
     #[case("!demote 7")]
-    fn an_id_that_nobody_has_is_invalid_in_the_channel(#[case] message: &str) {
+    fn an_id_that_nobody_has_is_invalid_for_the_caller(#[case] message: &str) {
         let host = server();
 
         let (outcome, replies) = run(&host, message);
 
-        assert_eq!(outcome, CommandOutcome::Done);
-        assert_eq!(replies, vec!["Invalid ID.".to_owned()]);
+        assert_eq!(outcome, CommandOutcome::StopAll);
+        assert!(replies.is_empty());
+        assert_eq!(host.tells_to(ADMIN_SLOT), ["Invalid ID."]);
         assert_eq!(host.executed(), Vec::<String>::new());
     }
 
@@ -728,7 +676,8 @@ mod actions_tests {
 
         let (_, replies) = run(&host, message);
 
-        assert_eq!(replies, vec![expected.to_owned()]);
+        assert!(replies.is_empty());
+        assert_eq!(host.tells_to(ADMIN_SLOT), [expected]);
     }
 
     #[test]
@@ -850,16 +799,26 @@ mod actions_tests {
         assert_eq!(host.cvar("teamsize"), Ok(Some("4".to_owned())));
     }
 
-    #[rstest]
-    #[case("!teamsize big", "^7Unintelligible size.")]
-    #[case("!teamsize 4", "There is no game running.")]
-    fn teamsize_reports_problems(#[case] message: &str, #[case] expected: &str) {
+    #[test]
+    fn teamsize_tells_the_caller_a_size_it_does_not_understand() {
         let host = server();
 
-        let (outcome, replies) = run(&host, message);
+        let (outcome, replies) = run(&host, "!teamsize big");
+
+        assert_eq!(outcome, CommandOutcome::StopAll);
+        assert!(replies.is_empty());
+        assert_eq!(host.tells_to(ADMIN_SLOT), ["^7Unintelligible size."]);
+        assert_eq!(host.said(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn teamsize_says_when_no_game_runs() {
+        let host = server();
+
+        let (outcome, replies) = run(&host, "!teamsize 4");
 
         assert_eq!(outcome, CommandOutcome::Done);
-        assert_eq!(replies, vec![expected.to_owned()]);
+        assert_eq!(replies, vec!["There is no game running.".to_owned()]);
         assert_eq!(host.said(), Vec::<String>::new());
     }
 }
