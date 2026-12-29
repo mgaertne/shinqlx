@@ -28,7 +28,6 @@ use shinqlx_plugin_api::{
     with_known_player,
 };
 
-use super::answers::answered;
 use super::host_ext::HostExt;
 
 const LEAVER_BAN_CVAR: &str = "qlx_leaverBan";
@@ -520,31 +519,23 @@ impl Plugin for Ban {
                 CommandSpec::new(["ban"])
                     .with_permission(2)
                     .with_usage("<player> <length> seconds|minutes|hours|days|... [reason]"),
-                Arc::new(move |context: &CommandContext<'_>| {
-                    answered(context, |context| ban.ban(context))
-                }),
+                Arc::new(move |context: &CommandContext<'_>| ban.ban(context)),
             ),
             (
                 CommandSpec::new(["unban"])
                     .with_permission(2)
                     .with_usage("<player>"),
-                Arc::new(move |context: &CommandContext<'_>| {
-                    answered(context, |context| unban.unban(context))
-                }),
+                Arc::new(move |context: &CommandContext<'_>| unban.unban(context)),
             ),
             (
                 CommandSpec::new(["checkban"]).with_usage("<player>"),
-                Arc::new(move |context: &CommandContext<'_>| {
-                    answered(context, |context| check.check(context))
-                }),
+                Arc::new(move |context: &CommandContext<'_>| check.check(context)),
             ),
             (
                 CommandSpec::new(["forgive"])
                     .with_permission(2)
                     .with_usage("<player> [leaves_to_forgive]"),
-                Arc::new(move |context: &CommandContext<'_>| {
-                    answered(context, |context| forgive.forgive(context))
-                }),
+                Arc::new(move |context: &CommandContext<'_>| forgive.forgive(context)),
             ),
         ];
         host.register_all("ban", commands);
@@ -983,7 +974,8 @@ mod ban_tests {
         let (outcome, replies) = run(&host, "!ban 2 1 day");
 
         assert_eq!(outcome, CommandOutcome::StopAll);
-        assert_eq!(replies, ["The database did not answer."]);
+        assert!(replies.is_empty());
+        assert_eq!(host.tells_to(ADMIN_SLOT), ["The database did not answer."]);
         assert_eq!(host.kicks(), []);
     }
 

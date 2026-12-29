@@ -227,12 +227,7 @@ fn register(
     operation: Operation,
 ) {
     let server = Arc::clone(server);
-    let handler = move |context: &CommandContext<'_>| {
-        operation(&server, context).unwrap_or_else(|_| {
-            context.tell_caller("The database did not answer.");
-            CommandOutcome::StopEvent
-        })
-    };
+    let handler = move |context: &CommandContext<'_>| operation(&server, context);
     let spec = CommandSpec::new(names.iter().copied())
         .with_permission(permission)
         .with_usage(usage);
@@ -603,7 +598,7 @@ mod motd_tests {
 
         let (outcome, _) = run(&down, "!setmotd hello");
 
-        assert_eq!(outcome, CommandOutcome::StopEvent);
+        assert_eq!(outcome, CommandOutcome::StopAll);
         assert_eq!(down.tells_to(ADMIN), ["The database did not answer."]);
     }
 

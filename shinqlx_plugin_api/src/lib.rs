@@ -182,7 +182,7 @@ mod variables;
 
 pub use command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
-    Priority, ReplyId,
+    IntoCommandOutcome, Priority, ReplyId,
 };
 pub use cvars::{Cvar, CvarsExt};
 pub use demos::{DemoRequest, DemoState, DemoStatus, RecordedDemo};

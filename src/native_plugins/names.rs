@@ -151,13 +151,7 @@ impl Plugin for ColoredNames {
     fn init(&self, host: &dyn Host) {
         let names = Arc::clone(&self.names);
         let handler = move |context: &CommandContext<'_>| {
-            let (host, caller) = (context.host(), context.caller());
-            names
-                .register(host, caller, context.words())
-                .unwrap_or_else(|_| {
-                    host.tell_quietly(caller, "The database did not answer.");
-                    CommandOutcome::StopAll
-                })
+            names.register(context.host(), context.caller(), context.words())
         };
         let spec = CommandSpec::new(["name", "setname"]).with_usage("<name>");
         host.register("names", spec, Arc::new(handler));

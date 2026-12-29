@@ -128,9 +128,7 @@ pub(super) fn commands() -> Vec<Command> {
             CommandSpec::new(["sounds"])
                 .with_client_cmd_permission(0)
                 .with_usage("<0/1>"),
-            Arc::new(|context: &CommandContext<'_>| {
-                super::super::answers::answered(context, toggle)
-            }),
+            Arc::new(|context: &CommandContext<'_>| toggle(context)),
         ),
     ]
 }
@@ -293,6 +291,7 @@ mod sounds_tests {
             .expect("the command should run");
 
         assert_eq!(run.outcome, CommandOutcome::StopAll);
-        assert_eq!(run.replies, vec!["The database did not answer.".to_owned()]);
+        assert!(run.replies.is_empty());
+        assert_eq!(host.tells_to(CALLER), ["The database did not answer."]);
     }
 }

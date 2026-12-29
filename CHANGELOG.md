@@ -6,6 +6,14 @@ Changes since 0.9.3.
 
 ### shinqlx
 
+* **Commands of the Rust plugins can return a `Result`.** The closure of a command may return a
+  `Result<CommandOutcome, E>` (`IntoCommandOutcome`) next to the `CommandOutcome`, so a command uses `?` on the calls of
+  the host. If it fails, the caller is told what went wrong, privately and as a sentence, and the command ends with
+  `StopAll`. The built-in plugins use it instead of their own handling of a database that does not answer. That answer
+  now goes to the caller only, where `ban`, `silence`, `permission`, `sounds`, `seen` and `db` answered in the channel
+  of the command, and `clan` and `motd` end the command with `StopAll` instead of `StopEvent` then. `HostExt` of the
+  built-in plugins has `tell_quietly`, and `MemoryHost` has `with_players` and `with_command_prefix`. SemVer: additive
+  for the plugin API; a closure whose return type cannot be inferred may need a type.
 * **Python API additions.** `Player.play_sound`, `play_music`, `stop_sound` and `stop_music` play to that one player,
   and `Player.is_bot` tells a bot of the server from a player over the network. `Plugin.find_players(*tokens)` finds the
   players that any of several client IDs, Steam IDs or names names, without a player twice. `Plugin.require_db()` gives

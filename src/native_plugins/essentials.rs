@@ -22,7 +22,7 @@ use shinqlx_plugin_api::{
 };
 
 use self::actions::Command;
-use super::answers::{answered, tell_privately};
+use super::answers::tell_privately;
 use super::host_ext::HostExt;
 
 mod actions;
@@ -367,9 +367,7 @@ impl Plugin for Essentials {
             ),
             (
                 CommandSpec::new(["seen"]).with_usage("<player>"),
-                Arc::new(move |context: &CommandContext<'_>| {
-                    answered(context, |context| seen.last_seen(context))
-                }),
+                Arc::new(move |context: &CommandContext<'_>| seen.last_seen(context)),
             ),
             (
                 CommandSpec::new(["time"]).with_usage("[timezone_offset]"),
@@ -899,7 +897,8 @@ mod essentials_tests {
         let (outcome, replies) = run(&host, "!seen 76561198000000007");
 
         assert_eq!(outcome, CommandOutcome::StopAll);
-        assert_eq!(replies, vec!["The database did not answer.".to_owned()]);
+        assert!(replies.is_empty());
+        assert_eq!(host.tells_to(ADMIN_SLOT), ["The database did not answer."]);
     }
 
     #[rstest]

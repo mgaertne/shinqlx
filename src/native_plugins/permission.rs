@@ -16,7 +16,6 @@ use shinqlx_plugin_api::{
     INVALID_CLIENT_ID, NameSearches, OWNER_LEVEL, Plugin, Resolution, Target, with_known_player,
 };
 
-use super::answers::answered;
 use super::host_ext::HostExt;
 
 fn describe(host: &dyn Host, target: &Target) -> Result<String, HostError> {
@@ -104,16 +103,14 @@ impl Plugin for Permission {
                 CommandSpec::new(["setperm"])
                     .with_permission(OWNER_LEVEL)
                     .with_usage("<player> <level>"),
-                Arc::new(|context: &CommandContext<'_>| answered(context, set_permission))
+                Arc::new(|context: &CommandContext<'_>| set_permission(context))
                     as Arc<dyn CommandHandler>,
             ),
             (
                 CommandSpec::new(["getperm"])
                     .with_permission(OWNER_LEVEL)
                     .with_usage("<player>"),
-                Arc::new(move |context: &CommandContext<'_>| {
-                    answered(context, |context| get_permission(&searches, context))
-                }),
+                Arc::new(move |context: &CommandContext<'_>| get_permission(&searches, context)),
             ),
             (
                 CommandSpec::new(["myperm"]).with_channels([
@@ -124,7 +121,7 @@ impl Plugin for Permission {
                     Channel::FreeChat,
                     Channel::ClientCommand,
                 ]),
-                Arc::new(|context: &CommandContext<'_>| answered(context, my_permission)),
+                Arc::new(|context: &CommandContext<'_>| my_permission(context)),
             ),
         ];
         host.register_all("permission", commands);
@@ -351,7 +348,8 @@ mod permission_tests {
         let (outcome, replies) = run(&host, Channel::Chat, "!setperm 2 3");
 
         assert_eq!(outcome, CommandOutcome::StopAll);
-        assert_eq!(replies, ["The database did not answer."]);
+        assert!(replies.is_empty());
+        assert_eq!(host.tells_to(CALLER), ["The database did not answer."]);
     }
 
     fn known_players() -> MemoryHost {

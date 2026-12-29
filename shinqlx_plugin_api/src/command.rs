@@ -314,12 +314,77 @@ pub trait CommandHandler: Send + Sync {
     fn run(&self, context: &CommandContext<'_>) -> CommandOutcome;
 }
 
-impl<F> CommandHandler for F
+/// What the closure of a command may return: the [`CommandOutcome`] itself, or a [`Result`] of it.
+///
+/// A `Result` that failed is not handled by every command on its own: the caller is told what went
+/// wrong, privately and in a sentence, and the command ends with [`CommandOutcome::StopAll`].
+///
+/// ```
+/// use std::sync::Arc;
+///
+/// use shinqlx_plugin_api::testing::MemoryHost;
+/// use shinqlx_plugin_api::database::Strings;
+/// use shinqlx_plugin_api::{
+///     Channel, ClientId, CommandContext, CommandOutcome, CommandSpec, Host, HostError, PlayerInfo,
+///     Team,
+/// };
+///
+/// let ada = ClientId::new(1);
+/// let host = MemoryHost::default()
+///     .with_command_prefix("!")
+///     .with_player(PlayerInfo::new(ada, "Ada", 1, Team::Red))
+///     .with_database_down();
+/// let handler = |context: &CommandContext<'_>| -> Result<CommandOutcome, HostError> {
+///     context.host().get("somewhere")?;
+///     Ok(CommandOutcome::Done)
+/// };
+/// host.register_command(CommandSpec::new(["demo"]), Arc::new(handler))
+///     .expect("the host takes the command");
+///
+/// let run = host.run_command(ada, Channel::Chat, "!demo").expect("the command matched");
+///
+/// assert_eq!(run.outcome, CommandOutcome::StopAll);
+/// assert_eq!(host.tells_to(ada), ["The database did not answer."]);
+/// ```
+pub trait IntoCommandOutcome {
+    /// The outcome of the command, after the caller was told about a failure.
+    fn into_outcome(self, context: &CommandContext<'_>) -> CommandOutcome;
+}
+
+impl IntoCommandOutcome for CommandOutcome {
+    fn into_outcome(self, _context: &CommandContext<'_>) -> CommandOutcome {
+        self
+    }
+}
+
+impl<E: fmt::Display> IntoCommandOutcome for Result<CommandOutcome, E> {
+    fn into_outcome(self, context: &CommandContext<'_>) -> CommandOutcome {
+        self.unwrap_or_else(|error| {
+            context.tell_caller(&sentence(&error.to_string()));
+            CommandOutcome::StopAll
+        })
+    }
+}
+
+fn sentence(text: &str) -> String {
+    let mut characters = text.chars();
+    let Some(first) = characters.next() else {
+        return String::new();
+    };
+    let mut sentence: String = first.to_uppercase().chain(characters).collect();
+    if !sentence.ends_with(['.', '!', '?']) {
+        sentence.push('.');
+    }
+    sentence
+}
+
+impl<F, R> CommandHandler for F
 where
-    F: Fn(&CommandContext<'_>) -> CommandOutcome + Send + Sync,
+    F: Fn(&CommandContext<'_>) -> R + Send + Sync,
+    R: IntoCommandOutcome,
 {
     fn run(&self, context: &CommandContext<'_>) -> CommandOutcome {
-        self(context)
+        self(context).into_outcome(context)
     }
 }
 
@@ -395,11 +460,54 @@ mod command_tests {
 
     use super::{
         Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
-        CommandSpec, Priority,
+        CommandSpec, IntoCommandOutcome, Priority, sentence,
     };
     use crate::targets::{RecentDepartures, Resolution};
     use crate::testing::MemoryHost;
     use crate::types::{ClientId, PlayerInfo, Team};
+
+    #[test]
+    fn an_error_becomes_a_sentence() {
+        assert_eq!(
+            sentence("the database did not answer"),
+            "The database did not answer."
+        );
+        assert_eq!(sentence("Already a sentence!"), "Already a sentence!");
+        assert_eq!(sentence("é"), "É.");
+        assert_eq!(sentence(""), "");
+    }
+
+    #[test]
+    fn a_failed_command_tells_the_caller_and_stops_everything() {
+        let ada = ClientId::new(2);
+        let host = MemoryHost::default().with_player(PlayerInfo::new(ada, "Ada", 1, Team::Red));
+        let replies = RefCell::new(Vec::new());
+        let reply = |text: &str| replies.borrow_mut().push(text.to_owned());
+        let context = CommandContext::new(ada, Channel::Chat, vec!["!demo"], &host, &reply);
+
+        let outcome = Err::<CommandOutcome, _>("no luck today").into_outcome(&context);
+
+        assert_eq!(outcome, CommandOutcome::StopAll);
+        assert_eq!(host.tells_to(ada), ["No luck today."]);
+        assert!(replies.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_command_that_worked_keeps_its_outcome() {
+        let ada = ClientId::new(2);
+        let host = MemoryHost::default().with_player(PlayerInfo::new(ada, "Ada", 1, Team::Red));
+        let reply = |_: &str| {};
+        let context = CommandContext::new(ada, Channel::Chat, vec!["!demo"], &host, &reply);
+
+        let kept = Ok::<_, &str>(CommandOutcome::Usage).into_outcome(&context);
+
+        assert_eq!(kept, CommandOutcome::Usage);
+        assert_eq!(
+            CommandOutcome::Done.into_outcome(&context),
+            CommandOutcome::Done
+        );
+        assert!(host.tells().is_empty());
+    }
 
     #[test]
     fn a_new_command_is_for_everybody_in_every_channel() {

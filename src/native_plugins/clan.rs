@@ -128,16 +128,8 @@ impl Plugin for Clan {
     }
 
     fn init(&self, host: &dyn Host) {
-        let handler = |context: &CommandContext<'_>| {
-            command(context).unwrap_or_else(|_| {
-                context
-                    .host()
-                    .tell_quietly(context.caller(), "The database did not answer.");
-                CommandOutcome::StopEvent
-            })
-        };
         let spec = CommandSpec::new(["clan", "setclan"]).with_usage("<clan_tag>");
-        host.register("clan", spec, Arc::new(handler));
+        host.register("clan", spec, Arc::new(command));
     }
 
     fn set_configstring(&self, host: &dyn Host, event: &ConfigstringEvent<'_>) -> TextVerdict {
@@ -364,7 +356,7 @@ mod clan_tests {
 
         let (outcome, _) = run(&host, "!clan ab");
 
-        assert_eq!(outcome, CommandOutcome::StopEvent);
+        assert_eq!(outcome, CommandOutcome::StopAll);
         assert_eq!(host.tells_to(ADA), ["The database did not answer."]);
     }
 }

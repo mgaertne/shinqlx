@@ -10,7 +10,6 @@ use shinqlx_plugin_api::database::KeyType;
 use shinqlx_plugin_api::{CommandContext, CommandOutcome, CommandSpec, Host, HostError};
 
 use super::actions::Command;
-use crate::native_plugins::answers::answered;
 
 fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
@@ -62,17 +61,15 @@ fn describe(host: &dyn Host, key: &str) -> Result<Option<String>, HostError> {
     })
 }
 
-fn show(context: &CommandContext<'_>) -> CommandOutcome {
+fn show(context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
     let Some(key) = context.words().get(1) else {
-        return CommandOutcome::Usage;
+        return Ok(CommandOutcome::Usage);
     };
-    answered(context, |context| {
-        match describe(context.host(), key)? {
-            Some(value) => context.reply(&value),
-            None => context.reply("The key is not present in the database."),
-        }
-        Ok(CommandOutcome::Done)
-    })
+    match describe(context.host(), key)? {
+        Some(value) => context.reply(&value),
+        None => context.reply("The key is not present in the database."),
+    }
+    Ok(CommandOutcome::Done)
 }
 
 /// The command `!db`.
@@ -167,6 +164,7 @@ mod database_tests {
 
         let (_, replies) = run(&host, "!db key");
 
-        assert_eq!(replies, vec!["The database did not answer.".to_owned()]);
+        assert!(replies.is_empty());
+        assert_eq!(host.tells_to(CALLER), ["The database did not answer."]);
     }
 }

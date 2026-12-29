@@ -471,6 +471,10 @@ channels, the permission, the usage and the priority, with the same meaning as f
        CommandOutcome::Done
    }))?;
 
+* A command that can fail returns a ``Result<CommandOutcome, E>`` and uses ``?`` for the calls of the host. The server tells
+  the caller what went wrong, privately and as a sentence (``The database did not answer.``), and ends the command with
+  ``StopAll``, so a command does not repeat that handling. The closure of a command returns a ``CommandOutcome`` or such
+  a ``Result`` (``IntoCommandOutcome``).
 * The names are compared in lower case, so they are stored in lower case.
 * The permission level that a player needs can be set by the server with the cvar ``qlx_perm_<name>`` (and
   ``qlx_ccmd_perm_<name>`` for a client command), like for the commands of Python plugins.

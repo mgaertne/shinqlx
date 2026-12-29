@@ -20,7 +20,6 @@ use shinqlx_plugin_api::{
     Resolution, Target, TextVerdict, Timers, UserinfoEvent, permissions,
 };
 
-use super::answers::answered;
 use super::host_ext::HostExt;
 
 const MINIMUM_PERMISSION_TO_BE_PROTECTED: i32 = 2;
@@ -267,23 +266,17 @@ impl Plugin for Silence {
                 CommandSpec::new(["silence"])
                     .with_permission(2)
                     .with_usage("<player> <length> seconds|minutes|hours|days|... [reason]"),
-                Arc::new(move |context: &CommandContext<'_>| {
-                    answered(context, |context| silence.silence(context))
-                }),
+                Arc::new(move |context: &CommandContext<'_>| silence.silence(context)),
             ),
             (
                 CommandSpec::new(["unsilence"])
                     .with_permission(2)
                     .with_usage("<player>"),
-                Arc::new(move |context: &CommandContext<'_>| {
-                    answered(context, |context| unsilence.unsilence(context))
-                }),
+                Arc::new(move |context: &CommandContext<'_>| unsilence.unsilence(context)),
             ),
             (
                 CommandSpec::new(["checksilence"]).with_usage("<player>"),
-                Arc::new(move |context: &CommandContext<'_>| {
-                    answered(context, |context| check.check(context))
-                }),
+                Arc::new(move |context: &CommandContext<'_>| check.check(context)),
             ),
         ];
         host.register_all("silence", commands);
@@ -704,7 +697,8 @@ mod silence_tests {
         let (outcome, replies) = run(&host, "!silence 2 5 minutes");
 
         assert_eq!(outcome, CommandOutcome::StopAll);
-        assert_eq!(replies, ["The database did not answer."]);
+        assert!(replies.is_empty());
+        assert_eq!(host.tells_to(ADMIN_SLOT), ["The database did not answer."]);
     }
 
     #[test]
