@@ -138,6 +138,13 @@ Changes since 0.9.3.
   256 slots of its table of workshop items were taken. It now answers `False` at once, without the command
   `steam_downloadugc`, if the item is not mounted already; a mounted item still answers `True`.
 
+### plugin_migration
+
+* **The warning for the default plugins follows the Rust plugins.** The rule `default-plugin-access` knows all twelve
+  default plugins now, `demos` and `mapnames` were missing. It also warns for the `cmd_*` and `handle_*` methods of the
+  default plugins: they are Rust code and cannot be called from Python any more. A test compares the table of the rule
+  with the list of the plugins in shinqlx, so a new default plugin does not go missing again.
+
 ### Internal
 
 * **Documentation of the plugin API.** The crate documentation of `shinqlx_plugin_api` holds a complete plugin with its

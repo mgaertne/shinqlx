@@ -2,32 +2,44 @@ use super::{Rule, RuleOutput, Warning};
 use crate::source::{self, Source};
 use crate::tree;
 
-/// A default plugin that shinqlx provides in Rust, with the public members besides the
-/// `cmd_*` and `handle_*` ones that other plugins can call.
+/// A default plugin that shinqlx provides in Rust, with the members that other plugins can call.
+/// The commands and handlers of the plugin are Rust code and cannot be called from Python.
 struct NativePlugin {
     name: &'static str,
     members: &'static [&'static str],
 }
 
-const NATIVE_PLUGINS: [NativePlugin; 10] = [
-    NativePlugin {
-        name: "essentials",
-        members: &[],
-    },
+const NATIVE_PLUGINS: [NativePlugin; 12] = [
     NativePlugin {
         name: "ban",
         members: &["is_banned", "leave_status", "warn_player"],
     },
     NativePlugin {
-        name: "silence",
-        members: &["is_silenced"],
-    },
-    NativePlugin {
-        name: "names",
+        name: "clan",
         members: &[],
     },
     NativePlugin {
-        name: "clan",
+        name: "demos",
+        members: &[],
+    },
+    NativePlugin {
+        name: "essentials",
+        members: &[],
+    },
+    NativePlugin {
+        name: "log",
+        members: &[],
+    },
+    NativePlugin {
+        name: "mapnames",
+        members: &[],
+    },
+    NativePlugin {
+        name: "motd",
+        members: &[],
+    },
+    NativePlugin {
+        name: "names",
         members: &[],
     },
     NativePlugin {
@@ -39,15 +51,11 @@ const NATIVE_PLUGINS: [NativePlugin; 10] = [
         members: &[],
     },
     NativePlugin {
+        name: "silence",
+        members: &["is_silenced"],
+    },
+    NativePlugin {
         name: "workshop",
-        members: &[],
-    },
-    NativePlugin {
-        name: "motd",
-        members: &[],
-    },
-    NativePlugin {
-        name: "log",
         members: &[],
     },
 ];
@@ -56,7 +64,7 @@ const NATIVE_PLUGINS: [NativePlugin; 10] = [
 pub(crate) struct DefaultPluginAccess;
 
 fn is_provided(plugin: &NativePlugin, member: &str) -> bool {
-    member.starts_with("cmd_") || member.starts_with("handle_") || plugin.members.contains(&member)
+    plugin.members.contains(&member)
 }
 
 fn plugin_name_of_lookup<'a>(
@@ -186,7 +194,13 @@ mod tests {
     #[case("plugins['ban'].is_banned(p)\n", 0)]
     #[case("self.plugins['silence'].is_silenced(p)\n", 0)]
     #[case("self.plugins['essentials'].force(1, 2)\n", 1)]
-    #[case("self.plugins['essentials'].cmd_kick(p, m, c)\n", 0)]
+    #[case("self.plugins['essentials'].cmd_kick(p, m, c)\n", 1)]
+    #[case("self.plugins['ban'].handle_player_connect(p)\n", 1)]
+    #[case("self.plugins['ban'].cmd_ban(p, m, c)\n", 1)]
+    #[case("self.plugins['demos'].cmd_demo(p, m, c)\n", 1)]
+    #[case("self.plugins['mapnames'].map_name(m)\n", 1)]
+    #[case("self.plugins['ban'].leave_status(p)\n", 0)]
+    #[case("self.plugins['ban'].warn_player(p, 0.5)\n", 0)]
     #[case("self.plugins['balance'].suggested_pair\n", 0)]
     #[case("self.plugins['fun'].play_sound(x)\n", 0)]
     #[case("self.other['essentials'].mappool\n", 0)]
@@ -200,6 +214,37 @@ mod tests {
     #[case("self.stats = None\n", 0)]
     fn counts_warnings(#[case] input: &str, #[case] expected: usize) {
         assert_eq!(warnings(input), expected);
+    }
+
+    fn names_in_the_native_plugin_list() -> Vec<String> {
+        let path = format!(
+            "{}/../src/python/native_plugins/mod.rs",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let list = fs::read_to_string(&path).expect("could not read the list of the plugins");
+        list.lines()
+            .filter_map(|line| {
+                let call = line.trim_start();
+                let rest = call
+                    .strip_prefix("rust(\"")
+                    .or_else(|| call.strip_prefix("shell(\""))?;
+                rest.split_once('"').map(|(name, _)| name.to_owned())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_table_lists_exactly_the_native_plugins_of_shinqlx() {
+        let mut listed = names_in_the_native_plugin_list();
+        let mut known = NATIVE_PLUGINS
+            .iter()
+            .map(|plugin| plugin.name.to_owned())
+            .collect::<Vec<_>>();
+        listed.sort();
+        known.sort();
+
+        assert!(!listed.is_empty(), "no plugin found in the list of shinqlx");
+        assert_eq!(known, listed);
     }
 
     #[test]

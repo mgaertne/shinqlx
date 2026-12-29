@@ -192,11 +192,13 @@ Members of the default plugins
 
 The default plugins are built into shinqlx as Rust plugins, see :ref:`native_plugins`. Plugins that call methods of the
 default plugins with ``self.plugins["name"]`` find the ones that other community plugins commonly use: ``ban`` offers
-``is_banned``, ``leave_status`` and ``warn_player``, ``silence`` offers
-``is_silenced``, and a few more. Members that were only used inside of a default plugin are not rebuilt, for example
-``update_player`` and ``force`` of ``essentials``, or ``clean_tag`` of ``clan``. The tool warns for every access to a
-member that is missing. Fix those by hand, by copying the original default plugin to the plugins directory under the
-same name: A Python plugin of a name wins over the built-in plugin of that name, so nothing else has to be configured.
+``is_banned``, ``leave_status`` and ``warn_player``, and ``silence`` offers ``is_silenced``. The other ten default
+plugins have no members that Python can call. The commands and handlers of the default plugins, the ``cmd_*`` and
+``handle_*`` methods, are Rust code as well and cannot be called from Python. Members that were only used inside of a
+default plugin are not rebuilt, for example ``update_player`` and ``force`` of ``essentials``, or ``clean_tag`` of
+``clan``. The tool warns for every access to a member that is missing. Fix those by hand, by copying the original
+default plugin to the plugins directory under the same name: A Python plugin of a name wins over the built-in plugin of
+that name, so nothing else has to be configured.
 
 ``next_frame_tasks``
 --------------------

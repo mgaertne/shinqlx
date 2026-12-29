@@ -27,7 +27,7 @@ The rules run in this order, each on the result of the previous one:
 | `slay-with-mod` | `mod=` of `slay_with_mod` becomes `means_of_death=` (`mean_of_death=` for the module function). |
 | `team-chat-channels` | `minqlx.RedTeamChatChannel()` (and the blue, free and spectator classes) without arguments becomes the constant `minqlx.RED_TEAM_CHAT_CHANNEL`; calls with arguments, `isinstance` checks and imports of the four classes only get a warning. |
 | `logger-handlers` | Only warnings: `addHandler` and `removeHandler` on the logger of shinqlx, and `main_logger`, which shinqlx does not have; shinqlx logs through `shinqlx_log.yml`. |
-| `default-plugin-access` | Warns about `plugins["essentials"].something` that the Rust default plugins do not provide (the Python plugin of that name is still needed then), about `minqlx.StatsListener` and `minqlx.stats_listener()`, which exist only with the Cargo feature `zmq-stats`, and about `next_frame_tasks` and `Plugin.cointoss`, which is gone. |
+| `default-plugin-access` | Warns about `plugins["essentials"].something`, including the `cmd_*` and `handle_*` methods, that the Rust default plugins do not provide (the Python plugin of that name is still needed then), about `minqlx.StatsListener` and `minqlx.stats_listener()`, which exist only with the Cargo feature `zmq-stats`, and about `next_frame_tasks` and `Plugin.cointoss`, which is gone. |
 | `event-names` | The event name in `add_hook`/`remove_hook` becomes `Events.X`. Unknown names stay strings. |
 | `enum-constants` | `RET_*`, `PRI_*`, `CVAR_*`, `TEAM_*`, `CS_*`, `MOD_*`, `PRIV_*` and `DAMAGE_*` become members of `ReturnCodes`, `Priorities`, `CvarFlags`, `Teams`, `ConnectionStates`, `MeansOfDeath`, `Privileges` and `DamageFlags`, but only where a member is accepted: in `return`, in `==`/`!=`/`in` comparisons and in the arguments that take the enum. |
 | `enum-imports` | The same for constants imported with `from minqlx import RET_STOP`: the use becomes `ReturnCodes.STOP` and the import brings in `ReturnCodes`. Multi-line imports and imports with `as` are left alone. |
@@ -36,7 +36,7 @@ The rules run in this order, each on the result of the previous one:
 | `module-rename` | `minqlx` becomes `shinqlx` in imports and attribute accesses. If a file rebinds the name `minqlx`, it is left alone. |
 
 The names of the enums and constants are read from `python/shinqlx/_shinqlx.pyi` when the tool is built, so they follow
-the stub. The members that the Rust default plugins provide are checked against their sources by a test.
+the stub. The members that the Rust default plugins provide are checked against their sources by a test, and the table of the default plugins against the list in shinqlx.
 
 ## Checked against
 
