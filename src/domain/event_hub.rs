@@ -485,7 +485,7 @@ impl GameEvents for EventHub {
         if let Some(kind) = stats["TYPE"].as_str() {
             self.stats(kind, message);
         }
-        if let Some(death) = PlayerDeath::from_message(message) {
+        if let Some(death) = PlayerDeath::from_stats(&stats) {
             self.player_death(&death);
         }
         match self.matches.read(&stats) {

@@ -53,8 +53,13 @@ pub(crate) struct PlayerDeath {
 
 impl PlayerDeath {
     /// Reads a stats message; `None` if it is no `PLAYER_DEATH` or lacks the name of the victim.
+    #[cfg(test)]
     pub(crate) fn from_message(message: &str) -> Option<Self> {
-        let stats = serde_json::from_str::<Value>(message).ok()?;
+        Self::from_stats(&serde_json::from_str::<Value>(message).ok()?)
+    }
+
+    /// Reads a stats message that is parsed already, with the same rules as `from_message`.
+    pub(crate) fn from_stats(stats: &Value) -> Option<Self> {
         if stats["TYPE"].as_str() != Some("PLAYER_DEATH") {
             return None;
         }
@@ -89,6 +94,16 @@ mod player_death_tests {
     use super::{DeathKind, PlayerDeath, StatsPlayer};
 
     const KILL: &str = r#"{"DATA":{"KILLER":{"NAME":"^1Alice^7","STEAM_ID":"76561198000000001"},"MOD":"ROCKET","SUICIDE":false,"TEAMKILL":false,"VICTIM":{"NAME":"Bob","STEAM_ID":"0"},"WARMUP":false},"TYPE":"PLAYER_DEATH"}"#;
+
+    #[test]
+    fn a_parsed_message_reads_like_its_text() {
+        let stats = serde_json::from_str(KILL).expect("the test data was no json");
+
+        assert_eq!(
+            PlayerDeath::from_stats(&stats),
+            PlayerDeath::from_message(KILL)
+        );
+    }
 
     #[test]
     fn a_kill_names_both_players_and_the_cause() {
