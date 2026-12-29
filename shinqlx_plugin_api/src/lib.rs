@@ -18,7 +18,7 @@
 //! crate-type = ["cdylib"]
 //!
 //! [dependencies]
-//! shinqlx_plugin_api = { path = "../shinqlx/shinqlx_plugin_api" }
+//! shinqlx_plugin_api = "0.10"
 //! ```
 //!
 //! The plugin below counts the kills of a game and answers the command `!kills`. The events come as

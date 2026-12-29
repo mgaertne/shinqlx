@@ -18,9 +18,10 @@ build.
 
 .. note::
 
-   The API is at version 0.1 and is not published on crates.io. It can still change between releases of shinqlx.
-   Depend on shinqlx with a path or a git dependency, and build the plugin with the same Rust toolchain as shinqlx
-   (see ``rust-toolchain.toml``).
+   The API crate ``shinqlx_plugin_api`` is on crates.io and has the version of shinqlx. It can still change between
+   releases of shinqlx while the version starts with ``0.``. A plugin that is a library for ``qlx_rustPlugins`` may be
+   built with another Rust toolchain than shinqlx. A plugin that is built into shinqlx needs the same one (see
+   ``rust-toolchain.toml``).
 
 The reference of the API, with a complete plugin and its test, an example for the larger types and the table of what a
 plugin can do, is the documentation of the crate: ``cargo doc -p shinqlx_plugin_api --no-deps --open``. Its examples are
@@ -67,7 +68,7 @@ left lately. A plugin exports itself with one line instead of a constructor:
    crate-type = ["cdylib"]
 
    [dependencies]
-   shinqlx_plugin_api = { path = "../shinqlx/shinqlx_plugin_api" }
+   shinqlx_plugin_api = "0.10"
 
 The server names the libraries in two cvars. Nothing is loaded unless ``qlx_rustPlugins`` says so:
 
@@ -90,8 +91,8 @@ stable toolchain, with a copy of the API crate of its own, ran on a server that 
 library is caught on its side and the server stops that plugin, like a panic in a plugin that is built into the
 server. The interface has a version, and the server refuses a library of another one.
 
-The workspace of shinqlx needs the nightly Cargo, so a path or git dependency on ``shinqlx_plugin_api`` builds with
-nightly only. Until the crate is published, a plugin that is built with stable takes a copy of its sources.
+The crate ``shinqlx_plugin_api`` of crates.io builds with stable Rust. A path or git dependency on the workspace of
+shinqlx needs the nightly Cargo, because the workspace asks for it.
 
 A plugin
 ========

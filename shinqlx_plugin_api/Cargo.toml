@@ -1,5 +1,3 @@
-cargo-features = ["profile-rustflags"]
-
 [package]
 name = "shinqlx_plugin_api"
 version.workspace = true
@@ -12,7 +10,6 @@ repository = "https://github.com/mgaertne/shinqlx"
 license = "BSD-3-Clause"
 keywords = ["quake", "quake-live", "shinqlx", "plugin", "game-server"]
 categories = ["game-development", "api-bindings"]
-publish = false
 
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu"]
