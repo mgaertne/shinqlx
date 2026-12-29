@@ -567,10 +567,12 @@ mod host_tests {
     use pretty_assertions::assert_eq;
 
     use super::{Host, HostError};
-    use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec};
+    use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec, ReplyId};
     use crate::database::{Hashes, Keyspace, Lists, Sets, SortedSets, Strings};
+    use crate::demos::{DemoStatus, RecordedDemo};
+    use crate::entities::EntityChange;
     use crate::plugins::PluginError;
-    use crate::types::{ClientId, PlayerChange, PlayerInfo};
+    use crate::types::{ClientId, CvarFlags, PlayerChange, PlayerInfo};
 
     struct Blind;
 
@@ -686,7 +688,80 @@ mod host_tests {
     }
 
     #[test]
+    fn a_host_that_is_not_the_server_cannot_create_cvars_or_read_the_console() {
+        assert_eq!(
+            Blind.create_cvar("sample", "1", CvarFlags::ARCHIVE),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Blind.create_limited_cvar("sample", "1", "0", "2", CvarFlags::ARCHIVE),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Blind.execute_with_output("cvarlist"),
+            Err(HostError::EngineUnavailable)
+        );
+    }
+
+    #[test]
+    fn a_host_without_a_game_has_nothing_to_look_at() {
+        assert_eq!(Blind.demo_status(), DemoStatus::unavailable());
+        assert_eq!(Blind.recordings(), Ok(Vec::<RecordedDemo>::new()));
+        assert_eq!(Blind.request_demo(Some(1), "why"), Ok(None));
+        assert_eq!(Blind.votable_maps(), Vec::new());
+        assert_eq!(Blind.factory_ids(), Vec::<String>::new());
+        assert_eq!(Blind.player_state(ClientId::new(1)), None);
+        assert!(Blind.game().is_none());
+        assert!(Blind.vote().is_none());
+        assert_eq!(Blind.force_vote(true), Err(HostError::EngineUnavailable));
+        assert_eq!(Blind.workshop_items(), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Blind.set_workshop_items(&[1]),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Blind.reply_to(ReplyId::new(1), "later"),
+            Err(HostError::EngineUnavailable)
+        );
+        assert!(!Blind.drop_reply(ReplyId::new(1)));
+    }
+
+    #[test]
+    fn a_host_without_a_game_module_has_no_entities_and_no_items() {
+        assert_eq!(Blind.entities(true), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Blind.change_entity(70, EntityChange::Free),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Blind.spawn_entity("func_door", &[]),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(Blind.item_classnames(), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            Blind.spawn_item(1, [0; 3]),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Blind.remove_dropped_items(),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Blind.destroy_kamikaze_timers(),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            Blind.set_weapon_respawn_time(250),
+            Err(HostError::EngineUnavailable)
+        );
+    }
+
+    #[test]
     fn the_error_says_what_is_missing() {
+        assert_eq!(
+            HostError::NoSuchEntity.to_string(),
+            "there is no entity in use with that number"
+        );
         assert_eq!(
             HostError::EngineUnavailable.to_string(),
             "the engine is not available"
