@@ -164,6 +164,31 @@ impl MemoryHost {
         self
     }
 
+    /// Puts several players on the server.
+    ///
+    /// ```
+    /// use shinqlx_plugin_api::testing::MemoryHost;
+    /// use shinqlx_plugin_api::{ClientId, Host, PlayerInfo, Team};
+    ///
+    /// let host = MemoryHost::default().with_players([
+    ///     PlayerInfo::new(ClientId::new(0), "Ada", 1, Team::Red),
+    ///     PlayerInfo::new(ClientId::new(1), "Bob", 2, Team::Blue),
+    /// ]);
+    ///
+    /// assert_eq!(host.players().len(), 2);
+    /// ```
+    #[must_use]
+    pub fn with_players(self, players: impl IntoIterator<Item = PlayerInfo>) -> Self {
+        self.state().players.extend(players);
+        self
+    }
+
+    /// Gives the server the prefix of the chat commands, as the cvar `qlx_commandPrefix` sets it.
+    #[must_use]
+    pub fn with_command_prefix(self, prefix: &str) -> Self {
+        self.with_cvar("qlx_commandPrefix", prefix)
+    }
+
     /// Gives the player in the slot a permission level.
     #[must_use]
     pub fn with_permission(self, client_id: ClientId, level: i32) -> Self {

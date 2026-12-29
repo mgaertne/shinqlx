@@ -42,7 +42,7 @@ mod help_tests {
     #[case("!version")]
     fn the_help_tells_the_version_and_where_to_read_more(#[case] message: &str) {
         let host = MemoryHost::default()
-            .with_cvar("qlx_commandPrefix", "!")
+            .with_command_prefix("!")
             .with_player(PlayerInfo::new(CALLER, "Caller", 1, Team::Red));
         for (spec, handler) in commands() {
             host.register_command(spec, handler)
@@ -69,7 +69,7 @@ mod help_tests {
 
     #[test]
     fn the_console_gets_the_version_in_its_own_channel() {
-        let host = MemoryHost::default().with_cvar("qlx_commandPrefix", "!");
+        let host = MemoryHost::default().with_command_prefix("!");
         for (spec, handler) in commands() {
             host.register_command(spec, handler)
                 .expect("the command should register");

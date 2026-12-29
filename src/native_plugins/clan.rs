@@ -50,16 +50,12 @@ fn with_clan_tag(configstring: &str, tag: &str) -> String {
     format!("\\{variables}")
 }
 
-fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
-    let _ = host.tell(client_id, message);
-}
-
 fn clear(host: &dyn Host, caller: ClientId, key: &str, index: u32) -> Result<(), HostError> {
     host.del(key)?;
     let _ = host
         .configstring(index)
         .and_then(|configstring| host.set_configstring(index, &without_clan_tag(&configstring)));
-    tell(host, caller, "The clan tag has been cleared.");
+    host.tell_quietly(caller, "The clan tag has been cleared.");
     Ok(())
 }
 
@@ -80,7 +76,7 @@ fn set(
         .map_or_else(String::new, |player| player.name);
     let message = format!("{name}^7 changed clan tag to {tag}");
     for player in host.players() {
-        tell(host, player.client_id, &message);
+        host.tell_quietly(player.client_id, &message);
     }
     Ok(())
 }
@@ -103,8 +99,7 @@ fn command(context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
             clear(host, caller, &key, index)?;
         } else {
             let command = words.first().copied().unwrap_or("clan");
-            tell(
-                host,
+            host.tell_quietly(
                 caller,
                 &format!("Usage to set a clan tag: ^6{command} <clan_tag>"),
             );
@@ -113,8 +108,7 @@ fn command(context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
     };
 
     if clean_text(requested).chars().count() > MAX_TAG_LENGTH {
-        tell(
-            host,
+        host.tell_quietly(
             caller,
             "The clan tag can only be at most 5 characters long, excluding colors.",
         );
@@ -136,11 +130,9 @@ impl Plugin for Clan {
     fn init(&self, host: &dyn Host) {
         let handler = |context: &CommandContext<'_>| {
             command(context).unwrap_or_else(|_| {
-                tell(
-                    context.host(),
-                    context.caller(),
-                    "The database did not answer.",
-                );
+                context
+                    .host()
+                    .tell_quietly(context.caller(), "The database did not answer.");
                 CommandOutcome::StopEvent
             })
         };

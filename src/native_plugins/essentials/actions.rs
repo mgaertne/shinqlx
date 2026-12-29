@@ -433,7 +433,7 @@ mod actions_tests {
 
     fn server() -> MemoryHost {
         MemoryHost::default()
-            .with_cvar("qlx_commandPrefix", "!")
+            .with_command_prefix("!")
             .with_player(PlayerInfo::new(ADMIN_SLOT, "Admin", ADMIN, Team::Red))
             .with_player(PlayerInfo::new(ADA_SLOT, "^3Ada^7", ADA, Team::Blue))
             .with_player(PlayerInfo::new(BOB_SLOT, "Bob", BOB, Team::Red))

@@ -10,6 +10,7 @@ use shinqlx_plugin_api::{
     clean_text,
 };
 
+use super::host_ext::HostExt;
 use crate::engine::types::{CS_ROTATIONMAPS, CS_VOTE_STRING};
 
 const MIN_PARTIAL_LENGTH: usize = 3;
@@ -248,7 +249,7 @@ fn tell_matches(host: &dyn Host, client_id: ClientId, matches: &[&MapEntry]) {
                 .map(|more| format!("  and {more} more")),
         );
     for line in lines {
-        let _ = host.tell(client_id, &line);
+        host.tell_quietly(client_id, &line);
     }
 }
 

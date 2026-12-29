@@ -151,7 +151,7 @@ mod permission_tests {
 
     fn server() -> MemoryHost {
         MemoryHost::default()
-            .with_cvar("qlx_commandPrefix", "!")
+            .with_command_prefix("!")
             .with_cvar("qlx_owner", &OWNER.to_string())
             .with_player(PlayerInfo::new(CALLER, "Boss", OWNER, Team::Red))
             .with_player(PlayerInfo::new(ADA_SLOT, "^3Ada^7", ADA, Team::Blue))

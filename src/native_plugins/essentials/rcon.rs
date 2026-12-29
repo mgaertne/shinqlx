@@ -43,7 +43,7 @@ mod rcon_tests {
 
     fn server() -> MemoryHost {
         let host = MemoryHost::default()
-            .with_cvar("qlx_commandPrefix", "!")
+            .with_command_prefix("!")
             .with_player(PlayerInfo::new(CALLER, "Admin", 1, Team::Red))
             .with_text("minqlx:players:1:permission", "5");
         for (spec, handler) in commands() {

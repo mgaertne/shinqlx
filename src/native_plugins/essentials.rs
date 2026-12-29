@@ -16,7 +16,7 @@ use jiff::fmt::strtime;
 use jiff::tz::{Offset, TimeZone};
 use shinqlx_plugin_api::timed::whole_seconds;
 use shinqlx_plugin_api::{
-    ClientId, ClientKind, CommandContext, CommandEvent, CommandOutcome, CommandSpec, ConnectEvent,
+    ClientKind, CommandContext, CommandEvent, CommandOutcome, CommandSpec, ConnectEvent,
     ConnectVerdict, DisconnectEvent, Host, HostError, Lookup, NameSearches, PlayerInfo, Plugin,
     Target, Verdict, VoteCalledEvent, clean_text, find_connected, permissions, with_known_player,
 };
@@ -54,10 +54,6 @@ struct Bookkeeping {
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
-    let _ = host.tell(client_id, message);
 }
 
 fn command_prefix(host: &dyn Host) -> String {
@@ -283,19 +279,17 @@ impl Bookkeeping {
         let (host, caller) = (context.host(), context.caller());
         let recent: Vec<Departure> = locked(&self.recent_disconnects).iter().cloned().collect();
         if recent.is_empty() {
-            tell(host, caller, "No players have disconnected yet.");
+            host.tell_quietly(caller, "No players have disconnected yet.");
             return CommandOutcome::StopAll;
         }
 
-        tell(
-            host,
+        host.tell_quietly(
             caller,
             &format!("The most recent ^6{}^7 player disconnects:", recent.len()),
         );
         let now = host.unix_time();
         for departure in &recent {
-            tell(
-                host,
+            host.tell_quietly(
                 caller,
                 &format!(
                     "  {} ({}): ^6{:.0}^7 seconds ago",
@@ -316,17 +310,16 @@ impl Bookkeeping {
             .cloned()
             .collect();
         if earlier.is_empty() {
-            tell(host, caller, "No commands have been recorded yet.");
+            host.tell_quietly(caller, "No commands have been recorded yet.");
             return CommandOutcome::StopAll;
         }
 
-        tell(
-            host,
+        host.tell_quietly(
             caller,
             &format!("The most recent ^6{}^7 commands executed:", earlier.len()),
         );
         for (name, message) in &earlier {
-            tell(host, caller, &format!("  {name} executed: {message}"));
+            host.tell_quietly(caller, &format!("  {name} executed: {message}"));
         }
         CommandOutcome::StopAll
     }
@@ -460,7 +453,7 @@ mod essentials_tests {
 
     fn server() -> MemoryHost {
         MemoryHost::default()
-            .with_cvar("qlx_commandPrefix", "!")
+            .with_command_prefix("!")
             .with_cvar("qlx_owner", "76561198000000009")
             .with_player(player(ADMIN_SLOT, "Admin", ADMIN, "192.0.2.1"))
             .with_player(player(ADA_SLOT, "^3Ada^7", ADA, "192.0.2.2"))

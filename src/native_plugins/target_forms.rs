@@ -14,7 +14,7 @@ const ADMIN_SLOT: ClientId = ClientId::new(1);
 
 fn server() -> MemoryHost {
     let host = MemoryHost::default()
-        .with_cvar("qlx_commandPrefix", "!")
+        .with_command_prefix("!")
         .with_cvar("qlx_owner", "76561198000000009")
         .with_player(PlayerInfo::new(
             ADMIN_SLOT,

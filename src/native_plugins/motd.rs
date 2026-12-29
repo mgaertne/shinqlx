@@ -48,10 +48,6 @@ fn appended(existing: &str, addition: &str) -> String {
     format!("{existing}{leading_space}{addition}")
 }
 
-fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
-    let _ = host.tell(client_id, message);
-}
-
 type Operation = fn(&Server, &CommandContext<'_>) -> Result<CommandOutcome, HostError>;
 
 /// The message of the server that the plugin runs on, which is named after its home path.
@@ -97,7 +93,7 @@ impl Server {
 
     fn show(host: &dyn Host, client_id: ClientId, motd: &str) {
         for line in Self::lines(host, motd) {
-            tell(host, client_id, &line);
+            host.tell_quietly(client_id, &line);
         }
     }
 

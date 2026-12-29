@@ -90,7 +90,7 @@ impl Silences {
         let message = notice(&silenced);
         self.silenced().insert(player.steam_id, silenced);
         mute(host, event.client_id);
-        let _ = host.tell(event.client_id, &message);
+        host.tell_quietly(event.client_id, &message);
         Ok(())
     }
 
@@ -120,7 +120,7 @@ impl Silences {
         };
 
         if host.unix_time() < silenced.score {
-            let _ = host.tell(event.client_id, &notice(&silenced));
+            host.tell_quietly(event.client_id, &notice(&silenced));
         } else {
             self.silenced().remove(&player.steam_id);
             unmute(host, event.client_id);
@@ -333,7 +333,7 @@ mod silence_tests {
 
     fn server() -> MemoryHost {
         MemoryHost::default()
-            .with_cvar("qlx_commandPrefix", "!")
+            .with_command_prefix("!")
             .with_cvar("qlx_owner", "42")
             .with_player(PlayerInfo::new(ADMIN_SLOT, "Admin", ADMIN, Team::Red))
             .with_player(PlayerInfo::new(ADA_SLOT, "^3Ada^7", ADA, Team::Blue))
@@ -541,7 +541,7 @@ mod silence_tests {
         let plugin = started(&host);
         plugin.client_disconnect(&host, &DisconnectEvent::new(ADA_SLOT, "bye"));
         let host = MemoryHost::default()
-            .with_cvar("qlx_commandPrefix", "!")
+            .with_command_prefix("!")
             .with_player(PlayerInfo::new(ADMIN_SLOT, "Admin", ADMIN, Team::Red))
             .with_text("minqlx:players:76561198000000001:permission", "5");
         plugin.init(&host);

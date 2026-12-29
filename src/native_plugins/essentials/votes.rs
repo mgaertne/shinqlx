@@ -14,7 +14,8 @@ use shinqlx_plugin_api::{
 };
 
 use super::actions::Command;
-use super::{command_prefix, tell};
+use super::command_prefix;
+use crate::native_plugins::host_ext::HostExt;
 
 const VOTE_RESOLUTION_DELAY: f64 = 29.0;
 const NO_POOL: &str = "No map pool is being enforced. You are free to vote any map.";
@@ -73,8 +74,7 @@ fn listing(mappool: &Mappool, indent: usize) -> String {
 }
 
 fn refused(host: &dyn Host, caller: ClientId, message: &str) -> Verdict {
-    tell(
-        host,
+    host.tell_quietly(
         caller,
         &format!(
             "{message} Use {}mappool to see available options.",
@@ -145,15 +145,13 @@ impl Votes {
             host.cvar_or("qlx_teamsizeMaximum", 8_i64),
         );
         if size > maximum {
-            tell(
-                host,
+            host.tell_quietly(
                 caller,
                 "The team size is larger than what the server allows.",
             );
             Verdict::Block
         } else if size < minimum {
-            tell(
-                host,
+            host.tell_quietly(
                 caller,
                 "The team size is smaller than what the server allows.",
             );
@@ -209,8 +207,8 @@ impl Votes {
 fn check_map(host: &dyn Host, event: &VoteCalledEvent<'_>, mappool: &Mappool) -> Verdict {
     let mut words = event.args.split_whitespace();
     let Some(map) = words.next() else {
-        tell(host, event.caller, "Available maps and factories:");
-        tell(host, event.caller, &listing(mappool, 2));
+        host.tell_quietly(event.caller, "Available maps and factories:");
+        host.tell_quietly(event.caller, &listing(mappool, 2));
         return Verdict::Block;
     };
     let Some(factories) = mappool.get(&map.to_lowercase()) else {
@@ -244,7 +242,7 @@ fn list_mappool(votes: &Votes, context: &CommandContext<'_>) -> CommandOutcome {
     let message = votes
         .enforced_mappool(host)
         .map_or_else(|| NO_POOL.to_owned(), |mappool| listing(mappool, 0));
-    tell(host, context.caller(), &message);
+    host.tell_quietly(context.caller(), &message);
     CommandOutcome::StopAll
 }
 
@@ -285,7 +283,7 @@ mod votes_tests {
 
     fn server() -> MemoryHost {
         MemoryHost::default()
-            .with_cvar("qlx_commandPrefix", "!")
+            .with_command_prefix("!")
             .with_player(PlayerInfo::new(
                 CALLER,
                 "Admin",

@@ -9,7 +9,8 @@ use shinqlx_plugin_api::{
 };
 
 use super::actions::Command;
-use super::{command_prefix, tell};
+use super::command_prefix;
+use crate::native_plugins::host_ext::HostExt;
 use crate::native_plugins::sounds;
 
 fn caller_of(context: &CommandContext<'_>) -> Option<PlayerInfo> {
@@ -17,8 +18,7 @@ fn caller_of(context: &CommandContext<'_>) -> Option<PlayerInfo> {
 }
 
 fn tell_sounds_are_off(host: &dyn Host, caller: ClientId) {
-    tell(
-        host,
+    host.tell_quietly(
         caller,
         &format!(
             "Sounds are disabled. Use ^6{}sounds^7 to enable them again.",
@@ -46,7 +46,7 @@ fn play(context: &CommandContext<'_>, command: &str, playable: fn(&str) -> bool)
     if !sounds::enabled(host, caller.steam_id) {
         tell_sounds_are_off(host, caller_id);
     } else if !playable(path) {
-        tell(host, caller_id, "Invalid sound.");
+        host.tell_quietly(caller_id, "Invalid sound.");
     } else {
         let command = format!("{command} {path}");
         let _ = host.send_server_command(caller_id, &command);
@@ -87,8 +87,7 @@ fn toggle(context: &CommandContext<'_>) -> Result<CommandOutcome, HostError> {
     } else {
         ("enabled", "disable")
     };
-    tell(
-        host,
+    host.tell_quietly(
         context.caller(),
         &format!(
             "Sounds have been {state}. Use ^6{}sounds^7 to {next} them again.",
@@ -153,7 +152,7 @@ mod sounds_tests {
 
     fn server() -> MemoryHost {
         let host = MemoryHost::default()
-            .with_cvar("qlx_commandPrefix", "!")
+            .with_command_prefix("!")
             .with_player(PlayerInfo::new(CALLER, "Caller", 1, Team::Red))
             .with_player(PlayerInfo::new(ADA, "Ada", 2, Team::Blue))
             .with_player(PlayerInfo::new(BOB, "Bob", 3, Team::Spectator))

@@ -25,10 +25,6 @@ fn name_key(steam_id: u64) -> String {
     format!("minqlx:players:{steam_id}:colored_name")
 }
 
-fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
-    let _ = host.tell(client_id, message);
-}
-
 fn enforces_steam_name(host: &dyn Host) -> bool {
     host.cvar(ENFORCE_STEAM_NAME_CVAR)
         .ok()
@@ -80,11 +76,7 @@ impl Names {
         }
 
         let _ = host.del(&key);
-        tell(
-            host,
-            event.client_id,
-            "Your registered name has been reset.",
-        );
+        host.tell_quietly(event.client_id, "Your registered name has been reset.");
         None
     }
 
@@ -104,7 +96,7 @@ impl Names {
                 return Ok(CommandOutcome::Usage);
             }
             host.del(&key)?;
-            tell(host, caller, "Your registered name has been removed.");
+            host.tell_quietly(caller, "Your registered name has been removed.");
             return Ok(CommandOutcome::StopAll);
         }
 
@@ -121,7 +113,7 @@ impl Names {
             None
         };
         if let Some(rejection) = rejection {
-            tell(host, caller, rejection);
+            host.tell_quietly(caller, rejection);
             return Ok(CommandOutcome::StopAll);
         }
 
@@ -134,12 +126,11 @@ impl Names {
             .ok()
             .flatten()
             .unwrap_or_default();
-        tell(
-            host,
+        host.tell_quietly(
             caller,
             &format!(
                 "The name has been registered. To make me forget about it, \
-                a simple ^6{prefix}name^7 will do it."
+            a simple ^6{prefix}name^7 will do it."
             ),
         );
         Ok(CommandOutcome::StopAll)
@@ -164,7 +155,7 @@ impl Plugin for ColoredNames {
             names
                 .register(host, caller, context.words())
                 .unwrap_or_else(|_| {
-                    tell(host, caller, "The database did not answer.");
+                    host.tell_quietly(caller, "The database did not answer.");
                     CommandOutcome::StopAll
                 })
         };
@@ -226,7 +217,7 @@ mod names_tests {
 
     fn server() -> MemoryHost {
         MemoryHost::default()
-            .with_cvar("qlx_commandPrefix", "!")
+            .with_command_prefix("!")
             .with_player(PlayerInfo::new(ADA, "^3Ada", STEAM_ID, Team::Red))
     }
 

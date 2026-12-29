@@ -263,14 +263,14 @@ impl Bans {
             return;
         };
 
-        let _ = host.tell(
+        host.tell_quietly(
             client_id,
             &format!(
                 "^7You have only completed ^6{:.1}^7 percent of your games.",
                 ratio * 100.0
             ),
         );
-        let _ = host.tell(client_id, "^7If you keep leaving you ^6will^7 be banned.");
+        host.tell_quietly(client_id, "^7If you keep leaving you ^6will^7 be banned.");
     }
 
     fn left(&self, host: &dyn Host, event: &DisconnectEvent<'_>) {
@@ -640,7 +640,7 @@ mod ban_tests {
 
     fn server() -> MemoryHost {
         MemoryHost::default()
-            .with_cvar("qlx_commandPrefix", "!")
+            .with_command_prefix("!")
             .with_cvar("qlx_owner", "42")
             .with_player(PlayerInfo::new(ADMIN_SLOT, "Admin", ADMIN, Team::Red))
             .with_player(PlayerInfo::new(ADA_SLOT, "^3Ada^7", ADA, Team::Blue))
