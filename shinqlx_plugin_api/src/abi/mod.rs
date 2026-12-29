@@ -510,6 +510,9 @@ pub struct HostTable {
     /// Changes the player in the slot as [`change`] numbers it, to the value: [`NONE`] if there is no
     /// player and [`NOTHING_TO_CHANGE`] if the player is as wanted.
     pub change_player: extern "C" fn(*const c_void, i32, i32, i32) -> i32,
+    /// The same for the changes that take a list of numbers, which come as text with blanks
+    /// between them.
+    pub change_player_values: extern "C" fn(*const c_void, i32, i32, Text) -> i32,
     /// Reads the permission level of a client into the number behind the pointer: [`NONE`] if the
     /// slot is free.
     pub permission: extern "C" fn(*const c_void, i32, *mut i32) -> i32,
@@ -922,21 +925,81 @@ pub mod change {
     pub const NOCLIP: i32 = 4;
     /// Spawns the player again.
     pub const SPAWN: i32 = 5;
+    /// Makes the weapon of the number the one in use.
+    pub const WEAPON: i32 = 6;
+    /// Gives the holdable item of the number.
+    pub const HOLDABLE: i32 = 7;
+    /// Makes the player invulnerable for the value in milliseconds.
+    pub const INVULNERABILITY: i32 = 8;
+    /// Sets the privileges to the number of the level.
+    pub const PRIVILEGES: i32 = 9;
+    /// Drops the holdable item.
+    pub const DROP_HOLDABLE: i32 = 10;
+    /// Sets which weapons the player holds: 15 numbers, `1` or `0`.
+    pub const WEAPONS: i32 = 11;
+    /// Sets the ammo: 15 numbers.
+    pub const AMMOS: i32 = 12;
+    /// Sets the powerups: 6 numbers.
+    pub const POWERUPS: i32 = 13;
+    /// Sets the flight: 4 numbers.
+    pub const FLIGHT: i32 = 14;
+    /// Sets the velocity: 3 numbers.
+    pub const VELOCITY: i32 = 15;
+    /// Moves the player: 3 numbers.
+    pub const POSITION: i32 = 16;
 }
 
-/// The kind and the value of a change, as they cross the border.
+/// A change of a player as it crosses the border: one number, or a list of numbers as text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChangeCode {
+    /// The kind and the value.
+    Value(i32, i32),
+    /// The kind and the numbers, separated by blanks.
+    Values(i32, String),
+}
+
+fn numbers<T: core::fmt::Display>(values: &[T]) -> String {
+    values
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The kind and the value, or the values, of a change, as they cross the border.
 #[must_use]
-pub fn change_code(change: PlayerChange) -> (i32, i32) {
+pub fn change_code(change: PlayerChange) -> ChangeCode {
     match change {
-        PlayerChange::Health(value) => (change::HEALTH, value),
-        PlayerChange::Armor(value) => (change::ARMOR, value),
-        PlayerChange::Score(value) => (change::SCORE, value),
-        PlayerChange::Noclip(on) => (change::NOCLIP, i32::from(on)),
-        PlayerChange::Spawn => (change::SPAWN, 0),
+        PlayerChange::Health(value) => ChangeCode::Value(change::HEALTH, value),
+        PlayerChange::Armor(value) => ChangeCode::Value(change::ARMOR, value),
+        PlayerChange::Score(value) => ChangeCode::Value(change::SCORE, value),
+        PlayerChange::Noclip(on) => ChangeCode::Value(change::NOCLIP, i32::from(on)),
+        PlayerChange::Spawn => ChangeCode::Value(change::SPAWN, 0),
+        PlayerChange::Weapon(weapon) => ChangeCode::Value(change::WEAPON, weapon.number()),
+        PlayerChange::Holdable(holdable) => ChangeCode::Value(change::HOLDABLE, holdable.number()),
+        PlayerChange::DropHoldable => ChangeCode::Value(change::DROP_HOLDABLE, 0),
+        PlayerChange::Invulnerability(value) => ChangeCode::Value(change::INVULNERABILITY, value),
+        PlayerChange::Privileges(level) => ChangeCode::Value(change::PRIVILEGES, level.number()),
+        PlayerChange::Weapons(held) => {
+            ChangeCode::Values(change::WEAPONS, numbers(&held.map(i32::from)))
+        }
+        PlayerChange::Ammos(ammo) => ChangeCode::Values(change::AMMOS, numbers(&ammo)),
+        PlayerChange::Powerups(powerups) => {
+            ChangeCode::Values(change::POWERUPS, numbers(&powerups.to_array()))
+        }
+        PlayerChange::Flight(flight) => {
+            ChangeCode::Values(change::FLIGHT, numbers(&flight.to_array()))
+        }
+        PlayerChange::Velocity(velocity) => {
+            ChangeCode::Values(change::VELOCITY, numbers(&velocity))
+        }
+        PlayerChange::Position(position) => {
+            ChangeCode::Values(change::POSITION, numbers(&position))
+        }
     }
 }
 
-/// The change of a kind and a value, `None` for a kind that is unknown.
+/// The change of a kind and a value, `None` for a kind that is unknown or one that takes a list.
 #[must_use]
 pub fn change_from_code(kind: i32, value: i32) -> Option<PlayerChange> {
     match kind {
@@ -945,6 +1008,40 @@ pub fn change_from_code(kind: i32, value: i32) -> Option<PlayerChange> {
         change::SCORE => Some(PlayerChange::Score(value)),
         change::NOCLIP => Some(PlayerChange::Noclip(value != 0)),
         change::SPAWN => Some(PlayerChange::Spawn),
+        change::WEAPON => Weapon::from_number(value).map(PlayerChange::Weapon),
+        change::HOLDABLE => Holdable::from_number(value).map(PlayerChange::Holdable),
+        change::DROP_HOLDABLE => Some(PlayerChange::DropHoldable),
+        change::INVULNERABILITY => Some(PlayerChange::Invulnerability(value)),
+        change::PRIVILEGES => PrivilegeLevel::from_number(value).map(PlayerChange::Privileges),
+        _ => None,
+    }
+}
+
+fn parsed<T: core::str::FromStr, const N: usize>(text: &str) -> Option<[T; N]> {
+    let values = text
+        .split_whitespace()
+        .map(|word| word.parse().ok())
+        .collect::<Option<Vec<T>>>()?;
+    values.try_into().ok()
+}
+
+/// The change of a kind and a list of numbers, `None` for a kind that is unknown, one that takes a
+/// single value, or a list that is too short, too long or no numbers.
+#[must_use]
+pub fn change_from_values(kind: i32, text: &str) -> Option<PlayerChange> {
+    match kind {
+        change::WEAPONS => {
+            parsed::<i32, 15>(text).map(|held| PlayerChange::Weapons(held.map(|flag| flag != 0)))
+        }
+        change::AMMOS => parsed(text).map(PlayerChange::Ammos),
+        change::POWERUPS => {
+            parsed(text).map(|times| PlayerChange::Powerups(Powerups::from_array(times)))
+        }
+        change::FLIGHT => {
+            parsed(text).map(|values| PlayerChange::Flight(Flight::from_array(values)))
+        }
+        change::VELOCITY => parsed(text).map(PlayerChange::Velocity),
+        change::POSITION => parsed(text).map(PlayerChange::Position),
         _ => None,
     }
 }
@@ -1207,15 +1304,18 @@ mod abi_tests {
     use rstest::rstest;
 
     use super::{
-        CHANNELS, PRIORITIES, Text, TextSink, cause_code, cause_from_code, change_code,
-        change_from_code, channel_code, channel_from_code, death_kind_code, death_kind_from_code,
-        kind_code, kind_from_code, outcome_code, outcome_from_code, priority_code,
-        priority_from_code, scope_code, scope_from_code, start_code, start_from_code, team_code,
-        team_from_code,
+        CHANNELS, ChangeCode, PRIORITIES, Text, TextSink, cause_code, cause_from_code, change,
+        change_code, change_from_code, change_from_values, channel_code, channel_from_code,
+        death_kind_code, death_kind_from_code, kind_code, kind_from_code, outcome_code,
+        outcome_from_code, priority_code, priority_from_code, scope_code, scope_from_code,
+        start_code, start_from_code, team_code, team_from_code,
     };
     use crate::command::CommandOutcome;
     use crate::plugin::{ClientKind, DeathKind, GameStart};
-    use crate::types::{ChatScope, MeansOfDeath, PlayerChange, Team};
+    use crate::types::{
+        ChatScope, Flight, Holdable, MeansOfDeath, PlayerChange, Powerups, PrivilegeLevel, Team,
+        Weapon,
+    };
 
     #[test]
     fn every_change_of_a_player_survives_the_trip() {
@@ -1226,12 +1326,51 @@ mod abi_tests {
             PlayerChange::Noclip(true),
             PlayerChange::Noclip(false),
             PlayerChange::Spawn,
+            PlayerChange::Weapon(Weapon::Railgun),
+            PlayerChange::Holdable(Holdable::Portal),
+            PlayerChange::DropHoldable,
+            PlayerChange::Invulnerability(5_000),
+            PlayerChange::Privileges(PrivilegeLevel::Moderator),
         ] {
-            let (kind, value) = change_code(change);
+            let ChangeCode::Value(kind, value) = change_code(change) else {
+                panic!("{change:?} should cross as one number");
+            };
             assert_eq!(change_from_code(kind, value), Some(change));
         }
         assert_eq!(change_from_code(0, 1), None);
         assert_eq!(change_from_code(99, 1), None);
+        assert_eq!(change_from_code(change::WEAPON, 99), None);
+        assert_eq!(change_from_code(change::WEAPONS, 1), None);
+    }
+
+    #[test]
+    fn every_list_change_of_a_player_survives_the_trip() {
+        let mut held = [false; 15];
+        held[4] = true;
+        let mut ammo = [0; 15];
+        ammo[6] = 12;
+        for change in [
+            PlayerChange::Weapons(held),
+            PlayerChange::Ammos(ammo),
+            PlayerChange::Powerups(Powerups::from_array([30_000, 0, 5_000, 0, 0, 1_000])),
+            PlayerChange::Flight(Flight::from_array([16_000, 16_000, 800, 200])),
+            PlayerChange::Velocity([0.5, -2.25, 100.0]),
+            PlayerChange::Position([1.5, -2.5, 3.0]),
+        ] {
+            let ChangeCode::Values(kind, values) = change_code(change) else {
+                panic!("{change:?} should cross as a list");
+            };
+            assert_eq!(change_from_values(kind, &values), Some(change));
+        }
+    }
+
+    #[test]
+    fn a_list_that_does_not_fit_is_no_change() {
+        assert_eq!(change_from_values(change::VELOCITY, "1 2"), None);
+        assert_eq!(change_from_values(change::VELOCITY, "1 2 3 4"), None);
+        assert_eq!(change_from_values(change::VELOCITY, "1 two 3"), None);
+        assert_eq!(change_from_values(change::HEALTH, "1 2 3"), None);
+        assert_eq!(change_from_values(99, "1 2 3"), None);
     }
 
     #[test]

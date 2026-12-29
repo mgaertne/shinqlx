@@ -10,13 +10,13 @@ use std::panic;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
-    ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
-    ConnectRecord, DATABASE, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameSink,
-    HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PASS, PlayerSink, PlayerStateSink,
-    PluginTable, REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE, VERSION_MISMATCH,
-    cause_from_code, change_code, channel_code, channel_from_code, death_kind_from_code, event,
-    join_ids, kind_from_code, level, outcome_code, priority_code, scope_from_code, split_ids,
-    start_from_code, team_from_code,
+    ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChangeCode,
+    ChatRecord, ConnectRecord, DATABASE, DamageRecord, DeathRecord, DisconnectRecord, EventRecord,
+    GameSink, HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PASS, PlayerSink,
+    PlayerStateSink, PluginTable, REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE,
+    VERSION_MISMATCH, cause_from_code, change_code, channel_code, channel_from_code,
+    death_kind_from_code, event, join_ids, kind_from_code, level, outcome_code, priority_code,
+    scope_from_code, split_ids, start_from_code, team_from_code,
 };
 use crate::codec::decode_names;
 use crate::command::{
@@ -739,13 +739,17 @@ impl Host for RemoteHost {
     }
 
     fn change_player(&self, client_id: ClientId, change: PlayerChange) -> Result<(), HostError> {
-        let (kind, value) = change_code(change);
-        about_player((self.table.change_player)(
-            self.table.context,
-            client_id.get(),
-            kind,
-            value,
-        ))
+        about_player(match change_code(change) {
+            ChangeCode::Value(kind, value) => {
+                (self.table.change_player)(self.table.context, client_id.get(), kind, value)
+            }
+            ChangeCode::Values(kind, values) => (self.table.change_player_values)(
+                self.table.context,
+                client_id.get(),
+                kind,
+                Text::new(&values),
+            ),
+        })
     }
 
     fn permission(&self, client_id: ClientId) -> Option<i32> {

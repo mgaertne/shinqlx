@@ -14,10 +14,10 @@ use super::{
     ConnectRecord, DATABASE, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameRecord,
     GameSink, HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PlayerRecord,
     PlayerSink, PlayerStateRecord, PlayerStateSink, PluginTable, REPLACE, SpecRecord, Text,
-    TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_code, change_from_code, channel_code,
-    channel_from_code, death_kind_code, event, game_state_code, join_ids, kind_code, level,
-    outcome_from_code, priority_from_code, round_state_code, scope_code, split_ids, start_code,
-    team_code,
+    TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_code, change_from_code, change_from_values,
+    channel_code, channel_from_code, death_kind_code, event, game_state_code, join_ids, kind_code,
+    level, outcome_from_code, priority_from_code, round_state_code, scope_code, split_ids,
+    start_code, team_code,
 };
 use crate::codec::encode_names;
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
@@ -77,6 +77,7 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         unix_time,
         local_time,
         change_player,
+        change_player_values,
         permission,
         db_get,
         db_exists,
@@ -896,6 +897,20 @@ extern "C" fn local_time(context: *const c_void, epoch_seconds: i64, out: TextSi
 extern "C" fn change_player(context: *const c_void, client_id: i32, kind: i32, value: i32) -> i32 {
     guarded(context, |slot| {
         change_from_code(kind, value).map_or(UNAVAILABLE, |change| {
+            about_player(slot.host.change_player(ClientId::new(client_id), change))
+        })
+    })
+}
+
+extern "C" fn change_player_values(
+    context: *const c_void,
+    client_id: i32,
+    kind: i32,
+    values: Text,
+) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        change_from_values(kind, unsafe { values.as_str() }).map_or(UNAVAILABLE, |change| {
             about_player(slot.host.change_player(ClientId::new(client_id), change))
         })
     })
@@ -1914,7 +1929,8 @@ mod bridge_tests {
     use super::{ConnectError, RemotePlugin, connect, host_table};
     use crate::abi::plugin::{RemoteHost, entry};
     use crate::abi::{
-        ABI_VERSION, HostTable, NONE, PANICKED, PluginTable, UNAVAILABLE, VERSION_MISMATCH, level,
+        ABI_VERSION, HostTable, NONE, PANICKED, PluginTable, Text, UNAVAILABLE, VERSION_MISMATCH,
+        change, level,
     };
     use crate::command::{
         Channel, CommandContext, CommandError, CommandId, CommandOutcome, CommandSpec, Priority,
@@ -2727,6 +2743,51 @@ mod bridge_tests {
         fn unregister_command(&self, _id: CommandId) -> bool {
             false
         }
+    }
+
+    #[test]
+    fn a_plugin_changes_the_lists_of_a_player_through_the_table() {
+        let server = Arc::new(MemoryHost::default().with_player(PlayerInfo::new(
+            ClientId::new(1),
+            "bob",
+            1,
+            Team::Red,
+        )));
+        let remote = RemoteHost::new(host_table(server.clone(), log));
+        let mut held = [false; 15];
+        held[6] = true;
+
+        assert_eq!(
+            remote.change_player(ClientId::new(1), PlayerChange::Weapons(held)),
+            Ok(())
+        );
+        assert_eq!(
+            remote.change_player(ClientId::new(1), PlayerChange::Position([1.5, -2.5, 3.0])),
+            Ok(())
+        );
+        assert_eq!(
+            remote.change_player(ClientId::new(1), PlayerChange::Weapon(Weapon::Railgun)),
+            Ok(())
+        );
+        assert_eq!(
+            remote.change_player(ClientId::new(9), PlayerChange::Velocity([0.0; 3])),
+            Err(HostError::NoSuchPlayer)
+        );
+        let table = host_table(server.clone(), log);
+        let bad = Text::new("1 2");
+        assert_eq!(
+            (table.change_player_values)(table.context, 1, change::VELOCITY, bad),
+            UNAVAILABLE
+        );
+
+        assert_eq!(
+            server.changes(),
+            [
+                (ClientId::new(1), PlayerChange::Weapons(held)),
+                (ClientId::new(1), PlayerChange::Position([1.5, -2.5, 3.0])),
+                (ClientId::new(1), PlayerChange::Weapon(Weapon::Railgun)),
+            ]
+        );
     }
 
     #[test]

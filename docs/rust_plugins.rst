@@ -336,8 +336,9 @@ The host
 Every event and every command gets a ``Host`` that reads and acts on the server:
 
 * ``cvar``, ``set_cvar``, and with ``use shinqlx_plugin_api::CvarsExt`` on every host ``set_cvar_once`` (sets a cvar
-  unless it exists, ``true`` if it was created), ``cvar_or`` (the cvar as a ``String`` or a number, or the default if there is
-  none, it is empty or no number)
+  unless it exists, ``true`` if it was created), ``cvar_or`` (the cvar as a ``String``, a number or any type with a
+  ``FromStr``, or the default if there is none, it is empty or does not parse) and ``cvar_as`` (the cvar as any type
+  that implements ``From<Cvar>``, so a plugin makes its own settings type from a cvar; ``bool`` is a switch)
 * With ``use shinqlx_plugin_api::GameControlExt`` every host controls the game and its players with methods instead of
   console commands to put together: ``abort``, ``shuffle``, ``pause``, ``unpause``, ``timeout``, ``timein``,
   ``allready``, ``lock`` and ``unlock`` (a team or both), ``set_match_time``, ``add_team_score``, ``add_score``,
@@ -369,8 +370,11 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
 * ``say(message)`` writes in the chat of everybody, as ``Plugin.msg`` does: it splits long messages into lines of
   at most 100 characters and goes on with the color that the line before ended with. A test reads it with ``said()``.
 * ``kick(client_id, reason)`` removes a client. ``change_player(client_id, change)`` sets the health, the armor or the
-  score of a player, switches noclip on or off, or spawns the player again (``PlayerChange``, which is
-  ``#[non_exhaustive]``); it answers ``HostError::NothingToChange`` if the player is as the change wants it.
+  score of a player, switches noclip on or off, spawns the player again, makes a weapon the one in use, sets the weapons
+  held, the ammo, the powerups, the flight, the velocity and the position, gives a holdable item or drops it, makes the
+  player invulnerable for a time, or sets the privileges (``PlayerChange``, which is ``#[non_exhaustive]`` and is
+  ``PartialEq`` but no longer ``Eq``, because of the floats); it answers ``HostError::NothingToChange`` if the player is
+  as the change wants it.
   ``permission(client_id)`` is the permission level of a player, ``OWNER_LEVEL`` (5) for the owner of the server, and
   ``None`` for a free slot. A test gives a ``MemoryHost`` a level with ``with_permission`` and reads ``kicks()`` and
   ``changes()``.

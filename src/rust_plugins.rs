@@ -988,6 +988,17 @@ impl api::Host for PluginHost {
             api::PlayerChange::Score(value) => PlayerChange::Score(value),
             api::PlayerChange::Noclip(on) => PlayerChange::Noclip(on),
             api::PlayerChange::Spawn => PlayerChange::Spawn,
+            api::PlayerChange::Weapon(weapon) => PlayerChange::Weapon(weapon.number()),
+            api::PlayerChange::Weapons(held) => PlayerChange::Weapons(held.map(i32::from)),
+            api::PlayerChange::Ammos(ammo) => PlayerChange::Ammos(ammo),
+            api::PlayerChange::Powerups(powerups) => PlayerChange::Powerups(powerups.to_array()),
+            api::PlayerChange::Holdable(holdable) => PlayerChange::Holdable(holdable.number()),
+            api::PlayerChange::DropHoldable => PlayerChange::DropHoldable,
+            api::PlayerChange::Flight(flight) => PlayerChange::Flight(flight.to_array()),
+            api::PlayerChange::Invulnerability(value) => PlayerChange::Invulnerability(value),
+            api::PlayerChange::Velocity(velocity) => PlayerChange::Velocity(velocity),
+            api::PlayerChange::Position(position) => PlayerChange::Position(position),
+            api::PlayerChange::Privileges(level) => PlayerChange::Privileges(level.number()),
             _ => return Err(api::HostError::EngineUnavailable),
         };
         composition::player_control()
@@ -2655,6 +2666,55 @@ mod rust_plugins_tests {
                 (1, PlayerChange::Score(3)),
                 (1, PlayerChange::Noclip(true)),
                 (1, PlayerChange::Spawn),
+            ]
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_changes_the_weapons_powerups_and_position_of_a_player_through_the_port() {
+        let control = MemoryPlayerControl::default().with_player(1);
+        let _control = composition::replace_player_control(control.clone());
+        let mut held = [false; 15];
+        held[4] = true;
+        let mut ammo = [0; 15];
+        ammo[4] = 25;
+
+        for change in [
+            api::PlayerChange::Weapon(api::Weapon::RocketLauncher),
+            api::PlayerChange::Weapons(held),
+            api::PlayerChange::Ammos(ammo),
+            api::PlayerChange::Powerups(api::Powerups::from_array([30_000, 0, 5_000, 0, 0, 0])),
+            api::PlayerChange::Holdable(api::Holdable::Teleporter),
+            api::PlayerChange::DropHoldable,
+            api::PlayerChange::Flight(api::Flight::from_array([16_000, 16_000, 800, 200])),
+            api::PlayerChange::Invulnerability(3_000),
+            api::PlayerChange::Velocity([0.0, 0.0, 300.0]),
+            api::PlayerChange::Position([1.5, -2.5, 3.0]),
+            api::PlayerChange::Privileges(api::PrivilegeLevel::Admin),
+        ] {
+            assert_eq!(
+                PluginHost.change_player(api::ClientId::new(1), change),
+                Ok(())
+            );
+        }
+
+        let mut weapons = [0; 15];
+        weapons[4] = 1;
+        assert_eq!(
+            control.applied(),
+            [
+                (1, PlayerChange::Weapon(5)),
+                (1, PlayerChange::Weapons(weapons)),
+                (1, PlayerChange::Ammos(ammo)),
+                (1, PlayerChange::Powerups([30_000, 0, 5_000, 0, 0, 0])),
+                (1, PlayerChange::Holdable(27)),
+                (1, PlayerChange::DropHoldable),
+                (1, PlayerChange::Flight([16_000, 16_000, 800, 200])),
+                (1, PlayerChange::Invulnerability(3_000)),
+                (1, PlayerChange::Velocity([0.0, 0.0, 300.0])),
+                (1, PlayerChange::Position([1.5, -2.5, 3.0])),
+                (1, PlayerChange::Privileges(2)),
             ]
         );
     }

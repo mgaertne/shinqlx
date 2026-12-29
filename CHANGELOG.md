@@ -6,6 +6,10 @@ Changes since 0.9.3.
 
 ### shinqlx
 
+* **More changes of a player for the Rust plugins.** `PlayerChange` also sets the weapon in use, the weapons held, the
+  ammo, the powerups, the holdable item (or drops it), the flight, the invulnerability, the velocity, the position and
+  the privileges, the same things the Python `Player` sets. The lists cross the ABI as text in a second table entry,
+  `change_player_values`. `PlayerChange` is no longer `Eq`, because of the floats of the velocity and the position.
 * **More about a player for the Rust plugins.** `Host::player_state` also tells the weapons a player holds and their ammo,
   the times of the powerups, the holdable item and the flight, with the new types `Powerups`, `Flight` and `Holdable`.
 * **Game controls for the Rust plugins.** `GameControlExt` gives every `Host` the commands an admin uses on the game and
@@ -13,7 +17,7 @@ Changes since 0.9.3.
   `change_map`, `put`, ban, mute and the admin rights. A map or factory with a `;`, a `"` or a line break is refused with
   the new `HostError::InvalidArgument`, and a player slot that is empty with `NoSuchPlayer`, so a plugin cannot be made
   to run a second command.
-* **Cvar helpers for the Rust plugins.** `CvarsExt` gives every `Host` `set_cvar_once` and the generic `cvar_or`,
+* **Cvar helpers for the Rust plugins.** `CvarsExt` gives every `Host` `set_cvar_once`, the generic `cvar_or` and `cvar_as`, which reads a cvar as any type that implements `From<Cvar>`,
   the Rust counterparts of `set_cvar_once` and of reading a cvar with a fallback, so a plugin no longer needs a helper
   module of its own for them. `Host::create_cvar` and `Host::create_limited_cvar` create a cvar with `CvarFlags`, and
   with a minimum and a maximum, like `set_cvar_once` and `set_cvar_limit` of the Python plugins.

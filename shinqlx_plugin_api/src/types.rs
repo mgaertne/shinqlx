@@ -199,7 +199,7 @@ pub struct PlayerInfo {
 }
 
 /// What a plugin can change about a player in the game.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum PlayerChange {
     /// Sets the health.
@@ -212,6 +212,28 @@ pub enum PlayerChange {
     Noclip(bool),
     /// Spawns the player again.
     Spawn,
+    /// Makes the weapon the one in use.
+    Weapon(Weapon),
+    /// Sets which weapons the player holds, in the order of [`Weapon::number`].
+    Weapons([bool; 15]),
+    /// Sets the ammo for each weapon, in the order of [`Weapon::number`].
+    Ammos([i32; 15]),
+    /// Sets how long the powerups last, in milliseconds.
+    Powerups(Powerups),
+    /// Gives the player the holdable item.
+    Holdable(Holdable),
+    /// Takes the holdable item away and drops it, if the player carries one.
+    DropHoldable,
+    /// Sets the flight.
+    Flight(Flight),
+    /// Makes the player invulnerable for the milliseconds.
+    Invulnerability(i32),
+    /// Sets the velocity.
+    Velocity([f32; 3]),
+    /// Moves the player to the position.
+    Position([f32; 3]),
+    /// Sets what the server lets the player do.
+    Privileges(PrivilegeLevel),
 }
 
 /// The permission level of the owner of the server, who may run every command.
