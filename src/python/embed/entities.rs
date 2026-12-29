@@ -4,7 +4,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::types::PyDict;
 
 use crate::composition;
-use crate::domain::entity_control::EntityChange;
+use crate::domain::entity_control::{EntityChange, spawn_and_find};
 use crate::engine::types::{MAX_CLIENTS, MAX_GENTITIES};
 use crate::python::prelude::*;
 use crate::python::{EntityInfo, entity_classes};
@@ -78,13 +78,6 @@ pub(crate) fn pyshinqlx_move_entity(
     })
 }
 
-fn entity_ids_in_use() -> Vec<i32> {
-    let entities = composition::entities();
-    (MAX_CLIENTS as i32..MAX_GENTITIES as i32)
-        .filter(|&entity_id| entities.entity(entity_id).is_some_and(|view| view.in_use))
-        .collect()
-}
-
 /// Spawns an entity of the game like the entity string of a map does.
 #[pyfunction]
 #[pyo3(
@@ -132,18 +125,13 @@ pub(crate) fn pyshinqlx_spawn_entity(
     }
 
     py.detach(|| {
-        let before = entity_ids_in_use();
-        if !composition::entity_control().spawn(&vars) {
-            return Ok(None);
-        }
-
-        let entities = composition::entities();
-        Ok(entity_ids_in_use()
-            .into_iter()
-            .filter(|entity_id| !before.contains(entity_id))
-            .filter_map(|entity_id| entities.entity(entity_id))
-            .map(EntityInfo::from)
-            .find(|info| info.classname == classname))
+        Ok(spawn_and_find(
+            composition::entities().as_ref(),
+            composition::entity_control().as_ref(),
+            classname,
+            &vars,
+        )
+        .map(EntityInfo::from))
     })
 }
 

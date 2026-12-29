@@ -1,5 +1,7 @@
 //! Port for changing the entities of the game.
 
+use crate::domain::entities::{Entities, EntityView};
+
 /// What can be done to a single entity.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum EntityChange {
@@ -50,6 +52,32 @@ pub(crate) trait EntityControl: Send + Sync {
 
     /// Spawns the item with the number at the position.
     fn spawn_item(&self, item_id: i32, position: [i32; 3]);
+}
+
+fn entity_ids_in_use(entities: &dyn Entities) -> Vec<i32> {
+    (0..i32::try_from(entities.limit()).unwrap_or(i32::MAX))
+        .filter(|&entity_id| entities.entity(entity_id).is_some_and(|view| view.in_use))
+        .collect()
+}
+
+/// Spawns an entity from the keys and values of a map entity string and finds it again: the first
+/// entity that is in use now and was not before, and has the classname. `None` if the game did
+/// not spawn it.
+pub(crate) fn spawn_and_find(
+    entities: &dyn Entities,
+    control: &dyn EntityControl,
+    classname: &str,
+    vars: &[(String, String)],
+) -> Option<EntityView> {
+    let before = entity_ids_in_use(entities);
+    if !control.spawn(vars) {
+        return None;
+    }
+    entity_ids_in_use(entities)
+        .into_iter()
+        .filter(|entity_id| !before.contains(entity_id))
+        .filter_map(|entity_id| entities.entity(entity_id))
+        .find(|view| view.classname == classname)
 }
 
 #[cfg(test)]
