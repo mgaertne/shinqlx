@@ -30,9 +30,11 @@
 //! }
 //! ```
 
+use alloc::sync::Arc;
 use core::time::Duration;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
+use std::{io, thread};
 
 use crate::host::Host;
 
@@ -85,6 +87,30 @@ impl Timers {
                 run: Box::new(task),
             },
         );
+    }
+
+    /// Does the work on a thread of its own and runs `done` with its result in the first frame
+    /// after the work is finished, on the thread of the game.
+    ///
+    /// The work must not touch the host: the engine is not made for more than one thread. A thread
+    /// whose work panics never calls `done`.
+    ///
+    /// # Errors
+    ///
+    /// Answers the error of the system if it cannot start the thread.
+    pub fn background<R: Send + 'static>(
+        self: &Arc<Self>,
+        work: impl FnOnce() -> R + Send + 'static,
+        done: impl FnOnce(&dyn Host, R) + Send + 'static,
+    ) -> io::Result<()> {
+        let timers = Arc::clone(self);
+        thread::Builder::new()
+            .name("plugin-background".to_owned())
+            .spawn(move || {
+                let result = work();
+                timers.after(Duration::ZERO, move |host| done(host, result));
+            })
+            .map(drop)
     }
 
     fn push(&self, due: Instant, task: Task) {
@@ -140,7 +166,8 @@ impl Timers {
 mod timers_tests {
     use alloc::sync::Arc;
     use core::time::Duration;
-    use std::sync::Mutex;
+    use std::sync::{Mutex, mpsc};
+    use std::thread;
     use std::time::Instant;
 
     use pretty_assertions::assert_eq;
@@ -169,6 +196,38 @@ mod timers_tests {
 
         assert_eq!(*log.lock().expect("lock"), ["late"]);
         assert!(timers.is_empty());
+    }
+
+    #[test]
+    fn the_result_of_a_thread_arrives_in_a_frame_on_the_calling_thread() {
+        let host = MemoryHost::default();
+        let timers = Arc::new(Timers::default());
+        let game = thread::current().id();
+        let (sender, receiver) = mpsc::channel();
+        let (work_sender, work_receiver) = mpsc::channel();
+
+        timers
+            .background(
+                move || {
+                    work_sender.send(thread::current().id()).expect("send");
+                    6 * 7
+                },
+                move |_, answer| {
+                    sender.send((answer, thread::current().id())).expect("send");
+                },
+            )
+            .expect("the thread should start");
+        let worker = work_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the work should run");
+        while timers.is_empty() {
+            thread::yield_now();
+        }
+
+        assert_eq!(receiver.try_recv().ok(), None);
+        timers.run(&host);
+        assert_eq!(receiver.try_recv().ok(), Some((42, game)));
+        assert!(worker != game);
     }
 
     #[test]

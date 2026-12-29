@@ -18,6 +18,7 @@ use super::{
     join_ids, kind_from_code, level, outcome_code, priority_code, scope_from_code, split_ids,
     start_from_code, team_from_code,
 };
+use crate::codec::decode_names;
 use crate::command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandSpec, ReplyId,
 };
@@ -32,7 +33,7 @@ use crate::events::{
     VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 use crate::host::{Host, HostError};
-use crate::maps::{MapEntry, decode_maps, decode_names};
+use crate::maps::{MapEntry, decode_maps};
 use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
@@ -602,7 +603,7 @@ impl Host for RemoteHost {
     fn loaded_plugins(&self) -> Vec<String> {
         let mut text = String::new();
         (self.table.loaded_plugins)(self.table.context, TextSink::appending_to(&mut text));
-        plugins::decode_names(&text)
+        decode_names(&text)
     }
 
     fn votable_maps(&self) -> Vec<MapEntry> {

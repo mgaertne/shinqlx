@@ -1,7 +1,6 @@
 //! The maps of the server as the plugins see them.
 
-const FIELD: char = '\t';
-const ITEM: char = '\u{1f}';
+use crate::codec::{FIELD, ITEM, clean};
 
 /// A map that the server can vote for: an installed map, or one of a workshop item that is not
 /// mounted yet.
@@ -38,12 +37,6 @@ impl MapEntry {
     pub fn long_names(&self) -> impl Iterator<Item = &str> {
         core::iter::once(self.long_name.as_str()).chain(self.arena_names.iter().map(String::as_str))
     }
-}
-
-fn clean(text: &str) -> String {
-    text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
 }
 
 pub(crate) fn encode_maps(maps: &[MapEntry]) -> String {
@@ -86,23 +79,11 @@ pub(crate) fn decode_maps(text: &str) -> Vec<MapEntry> {
         .collect()
 }
 
-pub(crate) fn encode_names(names: &[String]) -> String {
-    names
-        .iter()
-        .map(|name| clean(name))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-pub(crate) fn decode_names(text: &str) -> Vec<String> {
-    text.lines().map(str::to_owned).collect()
-}
-
 #[cfg(test)]
 mod maps_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{MapEntry, decode_maps, decode_names, encode_maps, encode_names};
+    use super::{MapEntry, decode_maps, encode_maps};
 
     #[test]
     fn maps_survive_the_text_with_their_arena_names() {
@@ -140,13 +121,5 @@ mod maps_tests {
         let map = MapEntry::new("a", "A").with_arena_name("B");
 
         assert_eq!(map.long_names().collect::<Vec<_>>(), ["A", "B"]);
-    }
-
-    #[test]
-    fn names_survive_the_text() {
-        let names = vec!["ca".to_owned(), "duel".to_owned()];
-
-        assert_eq!(decode_names(&encode_names(&names)), names);
-        assert_eq!(decode_names(""), Vec::<String>::new());
     }
 }

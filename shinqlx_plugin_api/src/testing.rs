@@ -390,6 +390,27 @@ impl MemoryHost {
         self.state().tells.clone()
     }
 
+    /// The messages that the plugin told to one player, whoever it was.
+    #[must_use]
+    pub fn tell_texts(&self) -> Vec<String> {
+        self.state()
+            .tells
+            .iter()
+            .map(|(_, text)| text.clone())
+            .collect()
+    }
+
+    /// The messages that the plugin told to this player.
+    #[must_use]
+    pub fn tells_to(&self, client_id: ClientId) -> Vec<String> {
+        self.state()
+            .tells
+            .iter()
+            .filter(|(id, _)| *id == client_id)
+            .map(|(_, text)| text.clone())
+            .collect()
+    }
+
     /// The messages that the plugin showed in the middle of the screen of one player, with the slot.
     #[must_use]
     pub fn center_prints(&self) -> Vec<(ClientId, String)> {

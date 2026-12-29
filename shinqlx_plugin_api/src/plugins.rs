@@ -40,19 +40,11 @@ pub(crate) const UNLOAD: u32 = 1;
 pub(crate) const RELOAD: u32 = 2;
 pub(crate) const LOAD_PRESET: u32 = 3;
 
-pub(crate) fn encode_names(names: &[String]) -> String {
-    names.join("\n")
-}
-
-pub(crate) fn decode_names(text: &str) -> Vec<String> {
-    text.lines().map(str::to_owned).collect()
-}
-
 #[cfg(test)]
 mod plugins_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{PluginError, decode_names, encode_names};
+    use super::PluginError;
 
     #[test]
     fn the_error_shows_the_message_of_the_loader() {
@@ -64,13 +56,5 @@ mod plugins_tests {
             PluginError::unavailable().to_string(),
             "the plugins are not available"
         );
-    }
-
-    #[test]
-    fn names_survive_the_text() {
-        let names = vec!["essentials".to_owned(), "ban".to_owned()];
-
-        assert_eq!(decode_names(&encode_names(&names)), names);
-        assert_eq!(decode_names(""), Vec::<String>::new());
     }
 }

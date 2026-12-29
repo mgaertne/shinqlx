@@ -2,8 +2,7 @@
 
 use core::str::FromStr;
 
-const FIELD: char = '\t';
-const ITEM: char = '\u{1f}';
+use crate::codec::{FIELD, ITEM, clean};
 
 /// What the recorder of the server is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -151,12 +150,6 @@ impl DemoStatus {
     pub fn new(state: DemoState, current: Option<RecordedDemo>) -> Self {
         Self { state, current }
     }
-}
-
-fn clean(text: &str) -> String {
-    text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
 }
 
 pub(crate) fn encode_demo(demo: &RecordedDemo) -> String {

@@ -312,6 +312,12 @@ A plugin that wants to do something later owns a ``Timers`` and runs it from its
 a task once, ``every(interval, task)`` again and again; each task gets the ``Host``. ``clear()`` drops the tasks that
 wait. The frame of the game is the clock, so a task runs at the first frame after its time.
 
+A calculation that takes long belongs on a thread of its own, because the plugins run on the thread of the game and a
+plugin that blocks stops the server. Keep the ``Timers`` in an ``Arc`` and call ``background(work, done)``: ``work`` runs
+on a new thread, and ``done`` gets the ``Host`` and the result of ``work`` in the first frame after it is finished, on
+the thread of the game. The work itself must not use the ``Host``, because the engine is not made for more than one
+thread. If ``work`` panics, ``done`` never runs.
+
 How the events reach the plugins
 --------------------------------
 
@@ -454,6 +460,6 @@ Things to know
   server go on. The cost is about one nanosecond for every plugin and event. Still, keep ``unwrap`` and ``expect`` out
   of the methods of a plugin and answer a ``HostError`` instead, because the plugin is silent after its first panic.
 * The plugins run on the thread of the game. A plugin that blocks stops the server, so it does long work on a thread
-  of its own.
+  of its own, with ``Timers::background``, and answers from the frame. A thread of its own must not call the ``Host``.
 * The ``command`` event of the Python plugins is not there: a Rust plugin registers its commands with the host and
   gets them called, and it hears the client commands that pass the server.

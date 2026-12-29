@@ -38,6 +38,7 @@ extern crate alloc;
 
 #[doc(hidden)]
 pub mod abi;
+mod codec;
 mod command;
 pub mod database;
 mod demos;

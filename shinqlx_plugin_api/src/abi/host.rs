@@ -19,6 +19,7 @@ use super::{
     outcome_from_code, priority_from_code, round_state_code, scope_code, split_ids, start_code,
     team_code,
 };
+use crate::codec::encode_names;
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
 use crate::demos::{encode_demo, encode_demos, encode_status};
 use crate::events::{
@@ -30,7 +31,7 @@ use crate::events::{
     VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 use crate::host::{Host, HostError};
-use crate::maps::{encode_maps, encode_names};
+use crate::maps::encode_maps;
 use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
     NewGameEvent, Plugin,
@@ -751,7 +752,7 @@ extern "C" fn change_plugin(
 
 extern "C" fn loaded_plugins(context: *const c_void, out: TextSink) -> i32 {
     guarded(context, |slot| {
-        out.push(&plugins::encode_names(&slot.host.loaded_plugins()));
+        out.push(&encode_names(&slot.host.loaded_plugins()));
         0
     })
 }
