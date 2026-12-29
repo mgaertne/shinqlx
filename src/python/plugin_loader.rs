@@ -19,6 +19,7 @@ use crate::python::commands::CommandInvokerMethods;
 use crate::python::events::UnloadDispatcherMethods;
 use crate::python::events_enum::EventName;
 use crate::python::prelude::*;
+use crate::rust_plugins::stop_named;
 
 pub(crate) static DEFAULT_PLUGINS: [&str; 10] = [
     "plugin_manager",
@@ -371,6 +372,10 @@ pub(super) fn try_unload_plugin(py: Python<'_>, plugin: &str) -> PyResult<()> {
                     if let Err(err) = remove_command(py, &cmd) {
                         log_exception(py, &err);
                     }
+                }
+
+                if native_plugins::is_native_plugin(&loaded_plugin) {
+                    stop_named(plugin);
                 }
 
                 loaded_plugins.del_item(plugin)

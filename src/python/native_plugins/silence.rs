@@ -1,13 +1,10 @@
 use alloc::sync::Arc;
-use core::sync::atomic::AtomicBool;
 
 use super::{rust_entry, timed_entries};
 use crate::python;
 use crate::python::Plugin;
 use crate::python::plugin::PluginMethods;
 use crate::python::prelude::*;
-
-static STARTED: AtomicBool = AtomicBool::new(false);
 
 fn silences_key(steam_id: i64) -> String {
     format!("{}:silences", python::player_key(steam_id))
@@ -39,7 +36,7 @@ impl Silence {
 }
 
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
-    rust_entry::start_plugin(&STARTED, || {
+    rust_entry::start_plugin("silence", || {
         Arc::new(crate::native_plugins::silence::Silence::default())
     });
     let plugin = Bound::new(

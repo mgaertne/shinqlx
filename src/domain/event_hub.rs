@@ -97,7 +97,6 @@ impl EventHub {
     }
 
     /// Stops the events for the subscription, `false` if there was none with that id.
-    #[cfg(test)]
     pub(crate) fn unsubscribe(&self, id: SubscriptionId) -> bool {
         let mut removed = false;
         self.subscriptions.rcu(|current| {

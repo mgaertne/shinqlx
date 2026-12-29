@@ -6,7 +6,6 @@ mod test_support;
 mod timed_entries;
 
 use alloc::sync::Arc;
-use core::sync::atomic::AtomicBool;
 
 use pyo3::intern;
 use shinqlx_plugin_api as api;
@@ -29,10 +28,7 @@ type Constructor = for<'py> fn(Python<'py>) -> PyResult<Bound<'py, Plugin>>;
 enum Entry {
     /// A plugin that is written in Rust and has nothing on the Python side but its entry in the list
     /// of the plugins, which only starts it.
-    Rust {
-        started: AtomicBool,
-        plugin: fn() -> Arc<dyn api::Plugin>,
-    },
+    Rust(fn() -> Arc<dyn api::Plugin>),
     /// A plugin whose Python side other plugins call into.
     Shell(Constructor),
 }
@@ -45,10 +41,7 @@ struct NativePlugin {
 const fn rust(name: &'static str, plugin: fn() -> Arc<dyn api::Plugin>) -> NativePlugin {
     NativePlugin {
         name,
-        entry: Entry::Rust {
-            started: AtomicBool::new(false),
-            plugin,
-        },
+        entry: Entry::Rust(plugin),
     }
 }
 
@@ -84,9 +77,7 @@ pub(super) fn create_native_plugin<'py>(
 ) -> Option<PyResult<Bound<'py, Plugin>>> {
     let native = NATIVE_PLUGINS.iter().find(|plugin| plugin.name == name)?;
     Some(match &native.entry {
-        Entry::Rust { started, plugin } => {
-            rust_entry::rust_plugin_entry(py, native.name, started, plugin)
-        }
+        Entry::Rust(plugin) => rust_entry::rust_plugin_entry(py, native.name, plugin),
         Entry::Shell(constructor) => constructor(py),
     })
 }

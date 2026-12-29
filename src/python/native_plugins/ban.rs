@@ -1,5 +1,4 @@
 use alloc::sync::Arc;
-use core::sync::atomic::AtomicBool;
 
 use pyo3::exceptions::{PyKeyError, PyValueError};
 
@@ -8,8 +7,6 @@ use crate::native_plugins::ban::{LeaveAction, leave_action};
 use crate::python::plugin::PluginMethods;
 use crate::python::prelude::*;
 use crate::python::{Player, PlayerMethods, Plugin, player_key};
-
-static STARTED: AtomicBool = AtomicBool::new(false);
 
 const LEAVER_BAN_CVAR: &str = "qlx_leaverBan";
 
@@ -114,7 +111,7 @@ impl Ban {
 }
 
 pub(super) fn create(py: Python<'_>) -> PyResult<Bound<'_, Plugin>> {
-    rust_entry::start_plugin(&STARTED, || {
+    rust_entry::start_plugin("ban", || {
         Arc::new(crate::native_plugins::ban::Ban::default())
     });
     let plugin = Bound::new(

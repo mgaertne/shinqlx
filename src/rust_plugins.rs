@@ -47,16 +47,28 @@ use crate::maps::model::MapInfo;
 use crate::maps::store;
 
 mod library;
+mod ownership;
+
+/// A plugin that waits for the server to start, with the entry that owns it, if there is one.
+struct Waiting {
+    plugin: Arc<dyn api::Plugin>,
+    owner: Option<ownership::Owner>,
+}
 
 /// Plugins that wait for the server to start, then the plugins that are running already.
 enum Queue {
-    Waiting(Vec<Arc<dyn api::Plugin>>),
+    Waiting(Vec<Waiting>),
     Started,
 }
 
 impl Queue {
     /// Queues the plugin; hands it back when the server runs already so that it starts at once.
-    fn add(&mut self, plugin: Arc<dyn api::Plugin>) -> Option<Arc<dyn api::Plugin>> {
+    fn add(
+        &mut self,
+        plugin: Arc<dyn api::Plugin>,
+        owner: Option<ownership::Owner>,
+    ) -> Option<Waiting> {
+        let plugin = Waiting { plugin, owner };
         match self {
             Self::Waiting(waiting) => {
                 waiting.push(plugin);
@@ -67,10 +79,22 @@ impl Queue {
     }
 
     /// The plugins that waited, in the order of their registration; later calls give none.
-    fn start(&mut self) -> Vec<Arc<dyn api::Plugin>> {
+    fn start(&mut self) -> Vec<Waiting> {
         match mem::replace(self, Self::Started) {
             Self::Waiting(waiting) => waiting,
             Self::Started => Vec::new(),
+        }
+    }
+
+    /// Takes the plugin of an entry out of the queue; whether it waited there.
+    fn remove(&mut self, name: &str) -> bool {
+        match self {
+            Self::Waiting(waiting) => {
+                let before = waiting.len();
+                waiting.retain(|queued| queued.owner.as_deref() != Some(name));
+                waiting.len() != before
+            }
+            Self::Started => false,
         }
     }
 }
@@ -110,8 +134,46 @@ pub(crate) fn load_libraries() {
     });
 }
 
+/// Starts the plugin of a built-in entry as long as the entry is loaded: with the other plugins when
+/// the server starts, or at once when it runs already. Loading the entry again changes nothing.
+#[cfg(not(test))]
+pub(crate) fn start_named(name: &str, plugin: impl FnOnce() -> Arc<dyn api::Plugin>) {
+    if let Some(owner) = ownership::begin(name) {
+        register_owned_in(&QUEUE, plugin(), Some(owner));
+    }
+}
+
+/// Stops the plugin of a built-in entry and takes back its commands and its events; `false` if it
+/// did not run.
+pub(crate) fn stop_named(name: &str) -> bool {
+    stop_in(&QUEUE, name)
+}
+
+fn stop_in(queue: &Mutex<Queue>, name: &str) -> bool {
+    queue.lock().remove(name);
+    let Some(registrations) = ownership::end(name) else {
+        return false;
+    };
+    for id in registrations.commands {
+        composition::commands().unregister(id);
+    }
+    if let Some(subscription) = registrations.subscription {
+        composition::unsubscribe_events(subscription);
+    }
+    info!(target: "shinqlx", "Stopped the Rust plugin {name}.");
+    true
+}
+
 fn register_in(queue: &Mutex<Queue>, plugin: Arc<dyn api::Plugin>) -> Option<SubscriptionId> {
-    let late = queue.lock().add(plugin);
+    register_owned_in(queue, plugin, None)
+}
+
+fn register_owned_in(
+    queue: &Mutex<Queue>,
+    plugin: Arc<dyn api::Plugin>,
+    owner: Option<ownership::Owner>,
+) -> Option<SubscriptionId> {
+    let late = queue.lock().add(plugin, owner);
     late.and_then(start_plugin)
 }
 
@@ -121,10 +183,15 @@ fn start_all(queue: &Mutex<Queue>) -> Vec<SubscriptionId> {
 }
 
 /// Starts a plugin; a plugin whose `init` panics is not started.
-fn start_plugin(plugin: Arc<dyn api::Plugin>) -> Option<SubscriptionId> {
-    let subscriber = PluginSubscriber::new(plugin);
+fn start_plugin(waiting: Waiting) -> Option<SubscriptionId> {
+    let owner = waiting.owner;
+    let subscriber = PluginSubscriber::new(waiting.plugin).owned_by(owner.clone());
     info!(target: "shinqlx", "Starting the Rust plugin {}.", subscriber.name);
-    if let Err(message) = catch(|| subscriber.plugin.init(&PluginHost)) {
+    let init = {
+        let _scope = ownership::enter(owner.as_ref());
+        catch(|| subscriber.plugin.init(&PluginHost))
+    };
+    if let Err(message) = init {
         error!(
             target: "shinqlx",
             "The Rust plugin {} panicked in init: {message}. It is not started.",
@@ -133,10 +200,11 @@ fn start_plugin(plugin: Arc<dyn api::Plugin>) -> Option<SubscriptionId> {
         return None;
     }
 
-    Some(composition::subscribe_events(
-        Priority::Normal,
-        Arc::new(subscriber),
-    ))
+    let subscription = composition::subscribe_events(Priority::Normal, Arc::new(subscriber));
+    if let Some(owner) = &owner {
+        ownership::record_subscription(owner, subscription);
+    }
+    Some(subscription)
 }
 
 fn plugin_error(failure: PluginFailure) -> api::PluginError {
@@ -483,7 +551,8 @@ fn wrapped(handler: &Arc<dyn api::CommandHandler>) -> Arc<dyn CommandHandler> {
     {
         return wrapper;
     }
-    let wrapper: Arc<dyn CommandHandler> = Arc::new(NativeHandler::new(Arc::clone(handler)));
+    let wrapper: Arc<dyn CommandHandler> =
+        Arc::new(NativeHandler::new(Arc::clone(handler)).owned_by(ownership::current()));
     known.push((wanted, Arc::downgrade(&wrapper)));
     wrapper
 }
@@ -491,6 +560,7 @@ fn wrapped(handler: &Arc<dyn api::CommandHandler>) -> Arc<dyn CommandHandler> {
 /// The command of a plugin as the registry runs it, until the command panics.
 struct NativeHandler {
     handler: Arc<dyn api::CommandHandler>,
+    owner: Option<ownership::Owner>,
     stopped: AtomicBool,
 }
 
@@ -498,8 +568,15 @@ impl NativeHandler {
     fn new(handler: Arc<dyn api::CommandHandler>) -> Self {
         Self {
             handler,
+            owner: None,
             stopped: AtomicBool::new(false),
         }
+    }
+
+    /// The commands that the handler registers belong to the plugin of `owner`.
+    fn owned_by(mut self, owner: Option<ownership::Owner>) -> Self {
+        self.owner = owner;
+        self
     }
 }
 
@@ -509,6 +586,7 @@ impl CommandHandler for NativeHandler {
             return CommandOutcome::Done;
         }
 
+        let _scope = ownership::enter(self.owner.as_ref());
         let reply = |message: &str| context.reply(message);
         let keep = || {
             context
@@ -1276,6 +1354,11 @@ impl api::Host for PluginHost {
     ) -> Result<api::CommandId, api::CommandError> {
         composition::commands()
             .register(domain_spec(&spec), wrapped(&handler))
+            .inspect(|id| {
+                if let Some(owner) = ownership::current() {
+                    ownership::record_command(&owner, *id);
+                }
+            })
             .map(|id| api::CommandId::new(id.get()))
             .map_err(|error| match error {
                 CommandError::NoName => api::CommandError::NoName,
@@ -1306,6 +1389,7 @@ fn catch<R>(run: impl FnOnce() -> R) -> Result<R, String> {
 struct PluginSubscriber {
     plugin: Arc<dyn api::Plugin>,
     name: String,
+    owner: Option<ownership::Owner>,
     stopped: AtomicBool,
 }
 
@@ -1315,8 +1399,15 @@ impl PluginSubscriber {
         Self {
             plugin,
             name,
+            owner: None,
             stopped: AtomicBool::new(false),
         }
+    }
+
+    /// The commands that the plugin registers while it reacts belong to the entry `owner`.
+    fn owned_by(mut self, owner: Option<ownership::Owner>) -> Self {
+        self.owner = owner;
+        self
     }
 
     /// Runs the reaction of the plugin to an event. A plugin that panicked gets no more events and
@@ -1326,6 +1417,7 @@ impl PluginSubscriber {
             return fallback;
         }
 
+        let _scope = ownership::enter(self.owner.as_ref());
         catch(|| run(self.plugin.as_ref())).unwrap_or_else(|message| {
             self.stopped.store(true, Ordering::Relaxed);
             error!(
@@ -1822,8 +1914,8 @@ mod rust_plugins_tests {
     use super::{
         HANDLERS, PluginHost, PluginSubscriber, Queue, api_cause, api_channel,
         api_connection_state, api_death_kind, api_domain_team, api_game, api_privilege, api_scope,
-        api_weapon, catch, domain_channel, domain_outcome, domain_priority, domain_spec,
-        register_in, start_all, unavailable, wrapped,
+        api_weapon, catch, domain_channel, domain_outcome, domain_priority, domain_spec, ownership,
+        register_in, register_owned_in, start_all, stop_in, unavailable, wrapped,
     };
     use crate::composition;
     use crate::domain::EngineUnavailable;
@@ -4015,15 +4107,37 @@ mod rust_plugins_tests {
         let first: Arc<dyn api::Plugin> = Arc::new(Recorder::default());
         let second: Arc<dyn api::Plugin> = Arc::new(Recorder::strict());
 
-        assert!(queue.add(Arc::clone(&first)).is_none());
-        assert!(queue.add(Arc::clone(&second)).is_none());
+        assert!(queue.add(Arc::clone(&first), None).is_none());
+        assert!(queue.add(Arc::clone(&second), None).is_none());
         let started = queue.start();
 
         assert_eq!(started.len(), 2);
-        assert!(Arc::ptr_eq(&started[0], &first));
-        assert!(Arc::ptr_eq(&started[1], &second));
+        assert!(Arc::ptr_eq(&started[0].plugin, &first));
+        assert!(Arc::ptr_eq(&started[1].plugin, &second));
         assert!(queue.start().is_empty());
-        assert!(queue.add(Arc::clone(&first)).is_some());
+        assert!(queue.add(Arc::clone(&first), None).is_some());
+    }
+
+    #[test]
+    fn a_plugin_of_an_entry_leaves_the_queue_with_its_entry() {
+        let mut queue = Queue::Waiting(Vec::new());
+        let named: Arc<dyn api::Plugin> = Arc::new(Recorder::default());
+        let other: Arc<dyn api::Plugin> = Arc::new(Recorder::default());
+
+        assert!(
+            queue
+                .add(Arc::clone(&named), Some(Arc::from("sample")))
+                .is_none()
+        );
+        assert!(queue.add(Arc::clone(&other), None).is_none());
+
+        assert!(!queue.remove("elsewhere"));
+        assert!(queue.remove("sample"));
+        assert!(!queue.remove("sample"));
+        let started = queue.start();
+        assert_eq!(started.len(), 1);
+        assert!(Arc::ptr_eq(&started[0].plugin, &other));
+        assert!(!queue.remove("sample"));
     }
 
     #[test]
@@ -4056,6 +4170,123 @@ mod rust_plugins_tests {
 
         assert_eq!(recorder.seen(), ["init"]);
         assert!(composition::unsubscribe_events(id));
+    }
+
+    /// Registers a command in `init` and another one at the first frame.
+    #[derive(Default)]
+    struct Registering {
+        frames: Mutex<usize>,
+    }
+
+    fn quiet_command() -> Arc<dyn api::CommandHandler> {
+        Arc::new(|_: &api::CommandContext<'_>| -> api::CommandOutcome { api::CommandOutcome::Done })
+    }
+
+    impl api::Plugin for Registering {
+        fn name(&self) -> &str {
+            "registering"
+        }
+
+        fn init(&self, host: &dyn Host) {
+            host.register_command(api::CommandSpec::new(["first"]), quiet_command())
+                .expect("the first command should be registered");
+        }
+
+        fn frame(&self, host: &dyn Host) {
+            let mut frames = self.frames.lock();
+            *frames += 1;
+            if *frames == 1 {
+                host.register_command(api::CommandSpec::new(["second"]), quiet_command())
+                    .expect("the second command should be registered");
+            }
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn stopping_a_plugin_takes_back_its_commands_and_its_events() {
+        let _reset = composition::replace_commands(CommandRegistry::default());
+        let queue = Mutex::new(Queue::Started);
+        let owner = ownership::begin("stop_sample").expect("the plugin should begin");
+
+        let subscription = register_owned_in(
+            &queue,
+            Arc::new(Registering::default()) as Arc<dyn api::Plugin>,
+            Some(owner),
+        )
+        .expect("the plugin should start at once");
+        assert_eq!(composition::commands().all().len(), 1);
+
+        assert!(stop_in(&queue, "stop_sample"));
+
+        assert!(composition::commands().all().is_empty());
+        assert!(!composition::unsubscribe_events(subscription));
+        assert!(!stop_in(&queue, "stop_sample"));
+    }
+
+    #[test]
+    #[serial]
+    fn a_command_that_a_plugin_registers_later_is_taken_back_too() {
+        let _reset = composition::replace_commands(CommandRegistry::default());
+        let queue = Mutex::new(Queue::Started);
+        let owner = ownership::begin("stop_late").expect("the plugin should begin");
+        let plugin = Arc::new(Registering::default());
+        let subscription = register_owned_in(
+            &queue,
+            Arc::clone(&plugin) as Arc<dyn api::Plugin>,
+            Some(Arc::clone(&owner)),
+        )
+        .expect("the plugin should start at once");
+
+        PluginSubscriber::new(plugin as Arc<dyn api::Plugin>)
+            .owned_by(Some(owner))
+            .frame();
+        assert_eq!(composition::commands().all().len(), 2);
+
+        assert!(stop_in(&queue, "stop_late"));
+
+        assert!(composition::commands().all().is_empty());
+        composition::unsubscribe_events(subscription);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_that_is_stopped_before_the_server_starts_never_starts() {
+        let queue = Mutex::new(Queue::Waiting(Vec::new()));
+        let owner = ownership::begin("stop_waiting").expect("the plugin should begin");
+        let recorder = Arc::new(Recorder::default());
+
+        assert_eq!(
+            register_owned_in(
+                &queue,
+                Arc::clone(&recorder) as Arc<dyn api::Plugin>,
+                Some(owner)
+            ),
+            None
+        );
+        assert!(stop_in(&queue, "stop_waiting"));
+
+        assert!(start_all(&queue).is_empty());
+        assert_eq!(recorder.seen(), Vec::<String>::new());
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_without_an_entry_keeps_its_commands_when_another_one_stops() {
+        let _reset = composition::replace_commands(CommandRegistry::default());
+        let queue = Mutex::new(Queue::Started);
+        let own = ownership::begin("stop_other").expect("the plugin should begin");
+        let kept = register_in(
+            &queue,
+            Arc::new(Registering::default()) as Arc<dyn api::Plugin>,
+        )
+        .expect("the plugin should start at once");
+
+        assert!(stop_in(&queue, "stop_other"));
+        drop(own);
+
+        assert_eq!(composition::commands().all().len(), 1);
+        assert!(composition::unsubscribe_events(kept));
     }
 }
 

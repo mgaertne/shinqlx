@@ -105,8 +105,8 @@ Changes since 0.9.3.
   (`exists`, `del`, `keys`), `Strings` (`get`, `set`, `set_nx`, `mget`, `incr_by`), `Sets` (`sadd`, `srem`, `smembers`, `sismember`), `Hashes` (`hget`, `hset`, `hdel`, `hgetall`, `hincr_by`), `Lists` (`lpush`, `rpush`, `lrange`, `lrange_many`, `lindex`, `llen`, `ltrim`) and `SortedSets` (`zadd`, `zrem`, `zrange_by_score`, `zcard`, `zincr_by`, `zrange`, `zrevrange`, `zscore`, `zrem_range_by_score`) of `shinqlx_plugin_api::database`
   use the database of the plugins in Redis, with the keys of the Python plugins, through a Redis client of the server itself that waits one second at most. The plugins `log`,
   `motd`, `clan`, `names`, `permission`, `silence` and `ban` are written in Rust against this API and built into the server;
-  their entries in the list of the plugins only start them, so unloading one does not stop it. They keep their data in
-  the database under the keys of the Python plugins and have the lines, cvars and commands of the Python plugins. A
+  their entries in the list of the plugins start them, and unloading an entry stops the plugin and takes back its commands
+  and its events, as it does for a Python plugin. They keep their data in the database under the keys of the Python plugins and have the lines, cvars and commands of the Python plugins. A
   connect is logged when the client asks to connect, a sound of the message of the day that cannot be played is left out
   and the message is shown anyway, `!getperm` shows the answer for a player who is not on the server as a private
   message to the caller, `silence` still answers `is_silenced` and `ban` still answers `is_banned`, `leave_status` and `warn_player`. `Host::say` writes to the chat of everybody like `Plugin.msg`, and `with_known_player()` runs a command on the player a name finds, also in the database. For these plugins `Host::client_command` has the server run a command as if a client had typed it, `Host::local_time` gives the time of the server as text, the module `timed` keeps entries with a time limit in the layout of the Python plugins `ban` and `silence`, the module `permissions` reads and sets the permission levels, and `RecentDepartures` and `resolve_with_departures()` look up players who left lately by name. `resolve()` turns the text of a command (a client ID, a Steam ID or a part of a name) into a `Target`, and `NameSearches` finds players by the names the database knows them by, a batch in each frame. `Host::send_server_command` sends a server command to one client, `Host::configstring` and
@@ -134,8 +134,7 @@ Changes since 0.9.3.
 * **`plugin_manager` is written in Rust.** The commands `!load`, `!unload`, `!reload`, `!loadall`, `!unloadall` and
   `!reloadall` are built into the server in Rust now, and only the entry stays in the list of the plugins. The commands,
   the permission and the answers are unchanged; `!reload`, `!loadall` and `!reloadall` still work in the next frame.
-  Unloading the entry no longer removes the commands, as with the other plugins written in Rust. The Rust plugins get
-  the plugins through `Host::load_plugin`, `Host::unload_plugin`, `Host::reload_plugin`, `Host::load_preset_plugins`
+  The Rust plugins get the plugins through `Host::load_plugin`, `Host::unload_plugin`, `Host::reload_plugin`, `Host::load_preset_plugins`
   and `Host::loaded_plugins`. The interface of the libraries stays at version 5, which no release has used yet.
 * **`mapnames` is written in Rust.** The plugin that resolves the long name of a map in `callvote map` and shows the long
   names in the votes is built into the server in Rust now, and only its entry stays in the list of the plugins. What it

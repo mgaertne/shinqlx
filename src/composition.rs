@@ -330,7 +330,6 @@ pub(crate) fn subscribe_events(
 }
 
 /// Stops the events for the subscription, `false` if there was none with that id.
-#[cfg(test)]
 pub(crate) fn unsubscribe_events(id: SubscriptionId) -> bool {
     EVENT_HUB.unsubscribe(id)
 }

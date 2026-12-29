@@ -59,8 +59,8 @@ plugin_manager
 ==============
 
 Loads and unloads plugins while the server is running. All commands need permission level 5. The plugin is written in
-Rust and built into the server; the entry ``plugin_manager`` in the list of the plugins only starts it, and unloading
-the entry does not remove the commands.
+Rust and built into the server; the entry ``plugin_manager`` in the list of the plugins starts it, and unloading
+the entry removes the commands.
 
 ========================= ==================================================================
 command                   description
@@ -89,8 +89,8 @@ command                       level   description
 The owner (``qlx_owner``) always has all permissions, whatever level is stored for them in the database.
 
 The plugin is written in Rust and built into the server; the entry ``permission`` in
-the list of the plugins only starts it. The levels stay in the database of the plugins under the same keys as before.
-Unloading ``permission`` does not stop it, it runs until the server stops. A player is given by the client ID, the Steam
+the list of the plugins starts it, and unloading the entry stops it. The levels stay in the database of the plugins under the
+same keys as before. A player is given by the client ID, the Steam
 ID or a part of the name. ``!getperm`` also finds players who are not on the server by the names the database knows
 them by; the search reads a batch of players in each frame, and the answer comes as a private message to the caller. A
 database that does not answer within a second ends the command with ``The database did not answer.``.
@@ -129,9 +129,9 @@ Other plugins can ask the plugin through ``self.plugins["ban"]``, as with the Py
 ``None``, ``leave_status(steam_id)`` returns the action (``"warn"``, ``"ban"`` or ``None``) and the share of
 completed games or ``None``, and ``warn_player(player, ratio)`` tells a player about their leaves.
 
-The plugin is written in Rust and built into the server; the entry ``ban`` in the list of the plugins only starts it
-and still answers these three methods. The bans stay in the database of the plugins under the same keys as before.
-Unloading ``ban`` does not stop it, it runs until the server stops. The cvars are created with the defaults when they
+The plugin is written in Rust and built into the server; the entry ``ban`` in the list of the plugins starts it, and unloading the entry stops it. The entry
+still answers these three methods. The bans stay in the database of the plugins under the same keys as before.
+The cvars are created with the defaults when they
 are missing, and a share above ``1`` or below ``0`` counts as ``1`` or ``0``. A player who is warned hears it four
 seconds after the map has loaded, and a database that does not answer lets the player in.
 
@@ -152,8 +152,8 @@ Other plugins can ask the plugin through ``self.plugins["silence"]``: ``is_silen
 :class:`datetime.datetime`, the score and the reason of the longest active silence, or ``None``.
 
 The plugin is written in Rust and built into the server; the entry ``silence`` in the
-list of the plugins only starts it and still answers ``is_silenced``. The silences stay in the database of the plugins
-under the same keys as before. Unloading ``silence`` does not stop it, it runs until the server stops. A player is given
+list of the plugins starts it, and unloading the entry stops it. The entry still answers ``is_silenced``. The silences
+stay in the database of the plugins under the same keys as before. A player is given
 by the client ID, the Steam ID or a part of the name, also of someone who left lately. A silenced player cannot chat; a
 message of someone whose silence has just run out is sent again in the next frame. A database that does not answer
 within a second ends the command with ``The database did not answer.``.
@@ -223,8 +223,7 @@ passing a leading vote after 29 seconds, ``!yes``, ``!no`` and the map pool with
 on players and on the game (``!kick``, ``!kickban``, ``!slap``, ``!slay``, ``!red``, ``!blue``, ``!spectate``, ``!free``,
 ``!switch``, ``!mute``, ``!unmute``, ``!addmod``, ``!addadmin``, ``!demote``, ``!random``, ``!lock``, ``!unlock``,
 ``!shuffle``, ``!pause``, ``!unpause``, ``!allready``, ``!abort``, ``!map`` and ``!teamsize``). The entry
-``essentials`` in the list of the plugins starts it, so unloading ``essentials`` does not stop that part, it runs until
-the server stops. The commands that act on a player take a client ID or a part of the name of a connected player. The names,
+``essentials`` in the list of the plugins starts it, and unloading the entry stops that part. The commands that act on a player take a client ID or a part of the name of a connected player. The names,
 the IP addresses and the time of the last visit stay in the database of the plugins under the same keys as before.
 Bots are not written to the lists of names and IP addresses. ``!seen`` takes a number below 64 for a client ID, like the
 other commands, and a player who is not on the server by name or Steam ID; the answer for a name that no connected
@@ -272,8 +271,8 @@ command                                                     level   description
      - The header shown above the message.
 
 The plugin is written in Rust and built into the server; the entry ``motd`` in the list of
-the plugins only starts it. It keeps the messages in the database of the plugins under the same keys as before, so
-nothing has to be moved. Unloading ``motd`` does not stop it, it runs until the server stops. A sound that cannot be
+the plugins starts it, and unloading the entry stops it. It keeps the messages in the database of the plugins under the
+same keys as before, so nothing has to be moved. A sound that cannot be
 played (it names music or has a semicolon or a quote in it) is left out, and the message is shown anyway. A database that
 does not answer within a second ends the command with ``The database did not answer.``.
 
@@ -297,8 +296,8 @@ cvar                        default   description
 If the Steam name of a player is not known, the current name without colors is used instead of failing.
 
 The plugin is written in Rust and built into the server; the entry ``names`` in the list
-of the plugins only starts it. The names stay in the database of the plugins under the same keys as before. Unloading
-``names`` does not stop it, it runs until the server stops. A database that does not answer within a second ends the
+of the plugins starts it, and unloading the entry stops it. The names stay in the database of the plugins under the same
+keys as before. A database that does not answer within a second ends the
 command with ``The database did not answer.``.
 
 clan
@@ -315,8 +314,8 @@ command                   level   description
 An empty tag removes the clan tag.
 
 The plugin is written in Rust and built into the server; the entry ``clan`` in the list of
-the plugins only starts it. The tags stay in the database of the plugins under the same keys as before. Unloading
-``clan`` does not stop it, it runs until the server stops. The usage message names the command as the player typed it,
+the plugins starts it, and unloading the entry stops it. The tags stay in the database of the plugins under the same keys
+as before. The usage message names the command as the player typed it,
 with the command prefix.
 
 log
@@ -326,7 +325,7 @@ Writes the chat and the commands of the players to ``chatlogs/chat.log`` in ``fs
 connects and disconnects. The log files are rotated.
 
 The plugin is written in Rust and built into the server; the entry ``log`` in the
-list of the plugins only starts it. Unloading ``log`` does not stop it, the log runs until the server stops. The lines
+list of the plugins starts it, and unloading the entry stops it. The lines
 are the same as before, and a connect is logged when the client asks to connect, before other plugins decide about it.
 
 =========================== ============= =====================================
@@ -341,8 +340,7 @@ demos
 
 .. cargo-feature:: demo-recording
 
-The plugin is written in Rust and built into the server; the entry ``demos`` in the list of the plugins only starts
-it.
+The plugin is written in Rust and built into the server; the entry ``demos`` in the list of the plugins starts it, and unloading the entry stops it.
 
 Lets players ask to keep the recording of a match, and admins see what is recorded. The recording itself is part of the
 server, see :ref:`Recording matches <demos>`; in a build without the Cargo feature ``demo-recording`` the commands only
@@ -372,7 +370,7 @@ mapnames
 ========
 
 Lets players call map votes with the long name of a map and shows the long names in the votes. The plugin is written in
-Rust and built into the server; the entry ``mapnames`` in the list of the plugins only starts it. It is new in
+Rust and built into the server; the entry ``mapnames`` in the list of the plugins starts it, and unloading the entry stops it. It is new in
 shinqlx, has no commands and no cvars and is not among the default plugins of ``qlx_plugins``, load it with
 ``r!mapnames``.
 
@@ -394,8 +392,7 @@ then.
 workshop
 ========
 
-The plugin is written in Rust and built into the server; the entry ``workshop`` in the list of the plugins only starts
-it.
+The plugin is written in Rust and built into the server; the entry ``workshop`` in the list of the plugins starts it, and unloading the entry stops it.
 
 Adds the workshop items from the cvar ``qlx_workshopReferences`` to every map. The cvar takes a comma separated list
 of workshop item ids. The items are also added to the map that is already running when the plugin is loaded, so that
