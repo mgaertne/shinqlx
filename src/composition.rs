@@ -578,7 +578,6 @@ mod event_subscription_tests {
     use crate::test_prelude::*;
 
     #[test]
-    #[cfg_attr(miri, ignore)]
     #[serial]
     fn a_subscriber_sees_the_events_until_it_is_cancelled() {
         let events = MemoryGameEvents::default();
@@ -592,7 +591,6 @@ mod event_subscription_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
     #[serial]
     fn a_subscriber_can_drop_a_client_command_of_the_game() {
         let events = MemoryGameEvents::default().swallowing_client_commands();

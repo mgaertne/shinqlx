@@ -255,7 +255,7 @@ mod review_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "touches the file system")]
     fn a_recording_without_sidecar_is_skipped_unless_the_warmup_is_looked_at() {
         let path = recording_named("no-sidecar");
 
@@ -265,7 +265,7 @@ mod review_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "touches the file system")]
     fn a_recording_that_cannot_be_opened_is_only_logged() {
         let path = recording_named("missing");
         let settings = ReviewSettings {
@@ -279,7 +279,7 @@ mod review_tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
+    #[cfg_attr(miri, ignore = "touches the file system")]
     fn a_broken_sidecar_is_left_alone_and_only_logged() {
         let path = recording_named("broken-sidecar");
         let sidecar_path = ql_sqx::sidecar::path_of(&path);
