@@ -4,6 +4,9 @@ use core::error::Error;
 use core::fmt;
 
 use crate::host::Host;
+use crate::targets::{
+    RecentDepartures, Resolution, resolve_reporting, resolve_with_departures_reporting,
+};
 use crate::types::ClientId;
 
 /// Where a command was typed.
@@ -260,6 +263,39 @@ impl<'a> CommandContext<'a> {
     pub fn reply(&self, message: &str) {
         (self.reply)(message);
     }
+
+    /// Answers the caller only, and keeps the answer out of the chat. A caller on the console has no
+    /// client to tell, so the answer goes to the console, as with [`CommandContext::reply`]; for
+    /// everybody else the host tells the caller.
+    ///
+    /// The console is not sent to the players, but it stands in the log of the server, it reaches the
+    /// clients of the remote console and the plugins that watch [`Plugin::console_print`], so leave
+    /// out of such an answer what must not be read there.
+    ///
+    /// [`Plugin::console_print`]: crate::Plugin::console_print
+    pub fn tell_caller(&self, message: &str) {
+        if self.channel == Channel::Console {
+            self.reply(message);
+        } else {
+            let _ = self.host.tell(self.caller, message);
+        }
+    }
+
+    /// [`resolve`](crate::resolve) for the caller of this command: the report that nobody or too
+    /// many players matched goes through [`CommandContext::tell_caller`], so it reaches the console, too.
+    #[must_use]
+    pub fn resolve(&self, text: &str) -> Resolution {
+        resolve_reporting(self.host, text, &|message| self.tell_caller(message))
+    }
+
+    /// [`resolve_with_departures`](crate::resolve_with_departures) for the caller of this command,
+    /// with the report as in [`CommandContext::resolve`].
+    #[must_use]
+    pub fn resolve_with_departures(&self, text: &str, departures: &RecentDepartures) -> Resolution {
+        resolve_with_departures_reporting(self.host, text, departures, &|message| {
+            self.tell_caller(message);
+        })
+    }
 }
 
 impl fmt::Debug for CommandContext<'_> {
@@ -361,8 +397,9 @@ mod command_tests {
         Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
         CommandSpec, Priority,
     };
+    use crate::targets::{RecentDepartures, Resolution};
     use crate::testing::MemoryHost;
-    use crate::types::ClientId;
+    use crate::types::{ClientId, PlayerInfo, Team};
 
     #[test]
     fn a_new_command_is_for_everybody_in_every_channel() {
@@ -399,6 +436,98 @@ mod command_tests {
         assert!(!spec.prefix);
         assert_eq!(spec.usage, "<id>");
         assert_eq!(spec.priority, Priority::Low);
+    }
+
+    fn answers_of(
+        host: &MemoryHost,
+        caller: ClientId,
+        channel: Channel,
+        act: impl Fn(&CommandContext<'_>),
+    ) -> Vec<String> {
+        let answers = RefCell::new(Vec::new());
+        let reply = |message: &str| answers.borrow_mut().push(message.to_owned());
+        let context = CommandContext::new(caller, channel, vec!["!kick", "nobody"], host, &reply);
+        act(&context);
+        answers.into_inner()
+    }
+
+    #[test]
+    fn the_caller_is_told_in_private_and_the_console_gets_the_answer_in_its_channel() {
+        let caller = ClientId::new(2);
+        let host = MemoryHost::default().with_player(PlayerInfo::new(caller, "Ada", 7, Team::Red));
+
+        let in_chat = answers_of(&host, caller, Channel::Chat, |context| {
+            context.tell_caller("done");
+        });
+        assert_eq!(in_chat, Vec::<String>::new());
+        assert_eq!(host.tells(), [(caller, "done".to_owned())]);
+
+        let on_console = answers_of(&host, ClientId::new(-1), Channel::Console, |context| {
+            context.tell_caller("done");
+        });
+        assert_eq!(on_console, ["done"]);
+        assert_eq!(host.tells().len(), 1);
+    }
+
+    #[test]
+    fn a_name_that_nobody_has_is_reported_where_the_caller_listens() {
+        let caller = ClientId::new(2);
+        let host = MemoryHost::default().with_player(PlayerInfo::new(caller, "Ada", 7, Team::Red));
+
+        let in_chat = answers_of(&host, caller, Channel::Chat, |context| {
+            assert_eq!(context.resolve("nobody"), Resolution::Reported);
+        });
+        assert_eq!(in_chat, Vec::<String>::new());
+        assert_eq!(
+            host.tells(),
+            [(
+                caller,
+                "Sorry, but no players matched your tokens: nobody.".to_owned()
+            )]
+        );
+
+        let on_console = answers_of(&host, ClientId::new(-1), Channel::Console, |context| {
+            assert_eq!(context.resolve("nobody"), Resolution::Reported);
+        });
+        assert_eq!(
+            on_console,
+            ["Sorry, but no players matched your tokens: nobody."]
+        );
+        assert_eq!(host.tells().len(), 1);
+    }
+
+    #[test]
+    fn a_name_that_several_players_have_lists_them_for_the_console() {
+        let host = MemoryHost::default()
+            .with_player(PlayerInfo::new(ClientId::new(1), "Ada", 7, Team::Red))
+            .with_player(PlayerInfo::new(ClientId::new(2), "Adam", 8, Team::Blue));
+
+        let on_console = answers_of(&host, ClientId::new(-1), Channel::Console, |context| {
+            assert_eq!(context.resolve("ada"), Resolution::Reported);
+        });
+
+        assert_eq!(on_console.len(), 2);
+        assert!(on_console[0].starts_with("A total of ^6"));
+        assert!(on_console[1].contains("Ada") && on_console[1].contains("Adam"));
+        assert!(host.tells().is_empty());
+    }
+
+    #[test]
+    fn a_player_who_left_is_found_through_the_context_and_nobody_is_reported() {
+        let host = MemoryHost::default();
+        let departures = RecentDepartures::default();
+
+        let on_console = answers_of(&host, ClientId::new(-1), Channel::Console, |context| {
+            assert_eq!(
+                context.resolve_with_departures("nobody", &departures),
+                Resolution::Reported
+            );
+        });
+
+        assert_eq!(
+            on_console,
+            ["Sorry, but no players matched your tokens: nobody."]
+        );
     }
 
     #[test]

@@ -192,6 +192,12 @@ fn by_number(host: &dyn Host, number: i64) -> Resolution {
 /// assert_eq!(host.tells_to(caller).len(), 1);
 /// ```
 pub fn resolve(host: &dyn Host, caller: ClientId, text: &str) -> Resolution {
+    resolve_reporting(host, text, &|message| tell(host, caller, message))
+}
+
+/// [`resolve`] with the report to the caller in the hands of `report`, so that a command can send it
+/// where the caller listens.
+pub(crate) fn resolve_reporting(host: &dyn Host, text: &str, report: &dyn Fn(&str)) -> Resolution {
     let text = text.trim();
     if let Ok(number) = text.parse::<i64>() {
         return by_number(host, number);
@@ -200,28 +206,22 @@ pub fn resolve(host: &dyn Host, caller: ClientId, text: &str) -> Resolution {
     match find_connected(host, text) {
         Lookup::Found(player) => Resolution::Target(Target::Connected(player)),
         Lookup::NotFound => {
-            tell(
-                host,
-                caller,
-                &format!("Sorry, but no players matched your tokens: {text}."),
-            );
+            report(&format!(
+                "Sorry, but no players matched your tokens: {text}."
+            ));
             Resolution::Reported
         }
         Lookup::Ambiguous(players) => {
-            tell(
-                host,
-                caller,
-                &format!(
-                    "A total of ^6{}^7 players matched for {text}:",
-                    players.len()
-                ),
-            );
+            report(&format!(
+                "A total of ^6{}^7 players matched for {text}:",
+                players.len()
+            ));
             let listing = players
                 .iter()
                 .map(|player| format!("  {}^6:^7 {}", player.client_id, player.name))
                 .collect::<Vec<_>>()
                 .join("\n");
-            tell(host, caller, &listing);
+            report(&listing);
             Resolution::Reported
         }
     }
@@ -256,14 +256,14 @@ impl Candidate {
 
 /// Tells the caller who matched a name, at most ten of them.
 pub fn tell_candidates(host: &dyn Host, caller: ClientId, text: &str, candidates: &[Candidate]) {
-    tell(
-        host,
-        caller,
-        &format!(
-            "A total of ^6{}^7 players matched for {text}:",
-            candidates.len()
-        ),
-    );
+    report_candidates(text, candidates, &|message| tell(host, caller, message));
+}
+
+fn report_candidates(text: &str, candidates: &[Candidate], report: &dyn Fn(&str)) {
+    report(&format!(
+        "A total of ^6{}^7 players matched for {text}:",
+        candidates.len()
+    ));
     let mut lines = candidates
         .iter()
         .take(LISTED_CANDIDATES)
@@ -272,7 +272,7 @@ pub fn tell_candidates(host: &dyn Host, caller: ClientId, text: &str, candidates
     if let Some(more @ 1..) = candidates.len().checked_sub(LISTED_CANDIDATES) {
         lines.push(format!("  and ^6{more}^7 more, please be more precise."));
     }
-    tell(host, caller, &lines.join("\n"));
+    report(&lines.join("\n"));
 }
 
 /// The players who left lately, so that a command still finds them by name.
@@ -318,19 +318,31 @@ pub fn resolve_with_departures(
     text: &str,
     departures: &RecentDepartures,
 ) -> Resolution {
+    resolve_with_departures_reporting(host, text, departures, &|message| {
+        tell(host, caller, message);
+    })
+}
+
+/// [`resolve_with_departures`] with the report to the caller in the hands of `report`.
+pub(crate) fn resolve_with_departures_reporting(
+    host: &dyn Host,
+    text: &str,
+    departures: &RecentDepartures,
+    report: &dyn Fn(&str),
+) -> Resolution {
     let text = text.trim();
     if !matches_no_connected_player(host, text) {
-        return resolve(host, caller, text);
+        return resolve_reporting(host, text, report);
     }
 
     let mut departed = departures.matching(text);
     if departed.len() > 1 {
-        tell_candidates(host, caller, text, &departed);
+        report_candidates(text, &departed, report);
         return Resolution::Reported;
     }
     match departed.pop() {
         Some(found) => Resolution::Target(found.into_target(host)),
-        None => resolve(host, caller, text),
+        None => resolve_reporting(host, text, report),
     }
 }
 
