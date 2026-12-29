@@ -3,6 +3,7 @@
 use core::error::Error;
 use core::fmt;
 
+use crate::arguments::{Arguments, Failure};
 use crate::host::Host;
 use crate::targets::{
     RecentDepartures, Resolution, resolve_reporting, resolve_with_departures_reporting,
@@ -253,6 +254,12 @@ impl<'a> CommandContext<'a> {
         &self.words
     }
 
+    /// The words after the name of the command, to be read as the values the command needs.
+    #[must_use]
+    pub const fn args(&self) -> Arguments<'_, 'a> {
+        Arguments::new(self)
+    }
+
     /// The host, to read the server or to act on it.
     #[must_use]
     pub fn host(&self) -> &'a dyn Host {
@@ -316,8 +323,9 @@ pub trait CommandHandler: Send + Sync {
 
 /// What the closure of a command may return: the [`CommandOutcome`] itself, or a [`Result`] of it.
 ///
-/// A `Result` that failed is not handled by every command on its own: the caller is told what went
-/// wrong, privately and in a sentence, and the command ends with [`CommandOutcome::StopAll`].
+/// A `Result` that failed is not handled by every command on its own. The error is a [`Failure`], or
+/// a [`HostError`], which becomes one: a missing word shows the usage, anything else tells the caller
+/// what went wrong, privately, and the command ends with [`CommandOutcome::StopAll`].
 ///
 /// ```
 /// use std::sync::Arc;
@@ -357,11 +365,19 @@ impl IntoCommandOutcome for CommandOutcome {
     }
 }
 
-impl<E: fmt::Display> IntoCommandOutcome for Result<CommandOutcome, E> {
+impl<E: Into<Failure>> IntoCommandOutcome for Result<CommandOutcome, E> {
     fn into_outcome(self, context: &CommandContext<'_>) -> CommandOutcome {
-        self.unwrap_or_else(|error| {
-            context.tell_caller(&sentence(&error.to_string()));
-            CommandOutcome::StopAll
+        self.unwrap_or_else(|error| match error.into() {
+            Failure::Usage => CommandOutcome::Usage,
+            Failure::Reported => CommandOutcome::StopAll,
+            Failure::Invalid(message) => {
+                context.tell_caller(&message);
+                CommandOutcome::StopAll
+            }
+            Failure::Host(error) => {
+                context.tell_caller(&sentence(&error.to_string()));
+                CommandOutcome::StopAll
+            }
         })
     }
 }
@@ -460,7 +476,7 @@ mod command_tests {
 
     use super::{
         Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome,
-        CommandSpec, IntoCommandOutcome, Priority, sentence,
+        CommandSpec, Failure, IntoCommandOutcome, Priority, sentence,
     };
     use crate::targets::{RecentDepartures, Resolution};
     use crate::testing::MemoryHost;
@@ -485,7 +501,8 @@ mod command_tests {
         let reply = |text: &str| replies.borrow_mut().push(text.to_owned());
         let context = CommandContext::new(ada, Channel::Chat, vec!["!demo"], &host, &reply);
 
-        let outcome = Err::<CommandOutcome, _>("no luck today").into_outcome(&context);
+        let outcome =
+            Err::<CommandOutcome, _>(Failure::invalid("No luck today.")).into_outcome(&context);
 
         assert_eq!(outcome, CommandOutcome::StopAll);
         assert_eq!(host.tells_to(ada), ["No luck today."]);
@@ -499,7 +516,7 @@ mod command_tests {
         let reply = |_: &str| {};
         let context = CommandContext::new(ada, Channel::Chat, vec!["!demo"], &host, &reply);
 
-        let kept = Ok::<_, &str>(CommandOutcome::Usage).into_outcome(&context);
+        let kept = Ok::<_, Failure>(CommandOutcome::Usage).into_outcome(&context);
 
         assert_eq!(kept, CommandOutcome::Usage);
         assert_eq!(

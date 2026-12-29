@@ -159,6 +159,7 @@ extern crate alloc;
 
 #[doc(hidden)]
 pub mod abi;
+mod arguments;
 mod codec;
 mod command;
 mod cvars;
@@ -180,6 +181,7 @@ mod timers;
 mod types;
 mod variables;
 
+pub use arguments::{Arguments, Failure, FromWord};
 pub use command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
     IntoCommandOutcome, Priority, ReplyId,
