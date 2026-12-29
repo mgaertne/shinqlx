@@ -8,6 +8,41 @@
 //!
 //! The methods of a host that has no database answer [`HostError::EngineUnavailable`]; one whose
 //! database does not answer says [`HostError::Database`].
+//!
+//! ```
+//! use shinqlx_plugin_api::database::{Database, Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
+//! use shinqlx_plugin_api::testing::MemoryHost;
+//! use shinqlx_plugin_api::HostError;
+//!
+//! fn forget_the_player(database: &dyn Database, key: &str) -> Result<bool, HostError> {
+//!     database.del(key)
+//! }
+//!
+//! # fn main() -> Result<(), HostError> {
+//! let host = MemoryHost::default();
+//!
+//! host.set("greeting", "hello")?;
+//! assert_eq!(host.get("greeting")?, Some("hello".to_owned()));
+//! assert_eq!(host.incr_by("visits", 2)?, 2);
+//!
+//! host.sadd("admins", "76561198000000001")?;
+//! assert!(host.sismember("admins", "76561198000000001")?);
+//!
+//! host.hset("player:1", "name", "Ada")?;
+//! assert_eq!(host.hget("player:1", "name")?, Some("Ada".to_owned()));
+//!
+//! host.zadd("scores", "Ada", 12.0)?;
+//! assert_eq!(host.zscore("scores", "Ada")?, Some(12.0));
+//!
+//! host.rpush("log", "started")?;
+//! assert_eq!(host.lrange("log", 0, -1)?, ["started"]);
+//!
+//! assert_eq!(host.key_type("scores")?, KeyType::SortedSet);
+//! assert!(forget_the_player(&host, "player:1")?);
+//! assert_eq!(host.key_type("player:1")?, KeyType::Missing);
+//! # Ok(())
+//! # }
+//! ```
 
 use crate::HostError;
 

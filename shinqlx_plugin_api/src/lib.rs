@@ -1,9 +1,116 @@
 //! The API for plugins of shinqlx that are written in Rust.
 //!
-//! A plugin implements [`Plugin`] and reacts to the events it cares about. The server hands it a
-//! [`Host`] with every event, to read the cvars and the players and to act on the server. A plugin
-//! registers its commands with [`Host::register_command`]. The crate does not depend on shinqlx, so
-//! a plugin is tested without a server, with the [`testing::MemoryHost`].
+//! A Rust plugin is a small library that the server loads at runtime. It depends on this crate only,
+//! implements [`Plugin`] for the events it cares about and hands itself to the server with
+//! [`export_plugin!`]. With every event and every command the server hands the plugin a [`Host`], to
+//! read the cvars, the players and the game and to act on the server. The crate does not depend on
+//! shinqlx, so a plugin is tested without a server, with the [`testing::MemoryHost`].
+//!
+//! The interface is young: its version, 0.1, can still change, and the server does not load a
+//! library that was built for another version of it.
+//!
+//! # A plugin
+//!
+//! The library is built as a `cdylib` and names this crate as its only dependency:
+//!
+//! ```toml
+//! [lib]
+//! crate-type = ["cdylib"]
+//!
+//! [dependencies]
+//! shinqlx_plugin_api = { path = "../shinqlx/shinqlx_plugin_api" }
+//! ```
+//!
+//! The plugin below counts the kills of a game and answers the command `!kills`. The events come as
+//! methods of [`Plugin`], a command is registered with the [`Host`] in [`Plugin::init`], and
+//! [`export_plugin!`] makes the entry point that the server looks up:
+//!
+//! ```
+//! use std::sync::Arc;
+//! use std::sync::atomic::{AtomicU32, Ordering};
+//!
+//! use shinqlx_plugin_api::testing::MemoryHost;
+//! use shinqlx_plugin_api::{
+//!     Channel, ClientId, CommandContext, CommandOutcome, CommandSpec, DeathEvent, DeathKind, Host,
+//!     NewGameEvent, Plugin,
+//! };
+//!
+//! #[derive(Default)]
+//! struct KillCounter {
+//!     kills: Arc<AtomicU32>,
+//! }
+//!
+//! impl Plugin for KillCounter {
+//!     fn name(&self) -> &str {
+//!         "kill_counter"
+//!     }
+//!
+//!     fn init(&self, host: &dyn Host) {
+//!         let kills = Arc::clone(&self.kills);
+//!         let ask = move |context: &CommandContext<'_>| {
+//!             let count = kills.load(Ordering::Relaxed);
+//!             context.reply(&format!("^7{count} kills in this game."));
+//!             CommandOutcome::Done
+//!         };
+//!         if let Err(error) = host.register_command(CommandSpec::new(["kills"]), Arc::new(ask)) {
+//!             let _ = host.print(&format!("kill_counter: {error}\n"));
+//!         }
+//!     }
+//!
+//!     fn new_game(&self, _host: &dyn Host, _event: &NewGameEvent) {
+//!         self.kills.store(0, Ordering::Relaxed);
+//!     }
+//!
+//!     fn kill(&self, _host: &dyn Host, event: &DeathEvent<'_>) {
+//!         if event.kind == DeathKind::Kill {
+//!             self.kills.fetch_add(1, Ordering::Relaxed);
+//!         }
+//!     }
+//! }
+//!
+//! shinqlx_plugin_api::export_plugin!(KillCounter::default());
+//!
+//! // A test needs no server: the MemoryHost stands in for it.
+//! # fn main() {
+//! let host = MemoryHost::default();
+//! let plugin = KillCounter::default();
+//! plugin.init(&host);
+//!
+//! let death = DeathEvent::new(ClientId::new(1), Some(ClientId::new(2)), "ROCKET", DeathKind::Kill);
+//! plugin.kill(&host, &death);
+//! plugin.kill(&host, &death);
+//!
+//! let run = host
+//!     .run_command(ClientId::new(2), Channel::Chat, "!kills")
+//!     .expect("the command is registered");
+//! assert_eq!(run.replies, ["^72 kills in this game."]);
+//! # }
+//! ```
+//!
+//! The server loads the file when the cvar `qlx_rustPlugins` names it, and looks for it in the folder
+//! `shinqlx-rust-plugins` of its working directory.
+//!
+//! # What a plugin can do
+//!
+//! | To | Look at |
+//! |----|---------|
+//! | react to chat, connections, deaths, votes, rounds, items and the rest of the game | the methods of [`Plugin`] and their events, [`ChatEvent`], [`DeathEvent`] and [`VoteCalledEvent`] for example |
+//! | add a command | [`CommandSpec`], [`Host::register_command`], [`CommandContext`] |
+//! | read and set cvars, with types, defaults and limits | [`Host::cvar`], [`Host::set_cvar`], [`CvarsExt`], [`Cvar`] |
+//! | read the players and the game | [`Host::players`], [`Host::player`], [`Host::player_state`], [`Host::game`], [`PlayerVariablesExt`] |
+//! | act on players and the game | [`Host::change_player`], [`Host::kick`], [`GameControlExt`] |
+//! | talk to the players | [`Host::say`], [`Host::tell`], [`Host::center_print`], [`Host::print`] |
+//! | find a player by a name or a number | [`resolve`], [`Target`] |
+//! | read and change the entities and items of the map | [`Host::entities`], [`Host::change_entity`], [`Host::spawn_entity`], [`EntityInfo`] |
+//! | keep data between games | the [`database`], and [`permissions`] for the levels of the players |
+//! | do something later, or a long calculation off the game thread | [`Timers`], [`timed`] |
+//! | ask for maps, demos and other plugins | [`Host::votable_maps`], [`Host::recordings`], [`Host::loaded_plugins`] |
+//!
+//! # Verdicts
+//!
+//! A few events let the plugin decide: a chat message is let through or blocked, a client is let in
+//! or turned away. The plugin answers with [`ChatVerdict`] or [`ConnectVerdict`], and with [`Verdict`]
+//! or [`TextVerdict`] for the rest:
 //!
 //! ```
 //! use shinqlx_plugin_api::testing::MemoryHost;
@@ -33,6 +140,20 @@
 //! assert_eq!(WordFilter.chat(&host, &event), ChatVerdict::Block);
 //! assert_eq!(host.printed(), ["blocked a message"]);
 //! ```
+//!
+//! # Errors
+//!
+//! Every call that can fail answers a [`HostError`], and the `# Errors` section of the method says
+//! which ones. A host that has no engine answers [`HostError::EngineUnavailable`], a slot without a
+//! client [`HostError::NoSuchPlayer`], and a database that does not answer [`HostError::Database`].
+//! The [`testing::MemoryHost`] answers like a server that runs, so a test sets up what the plugin
+//! reads.
+//!
+//! # The game thread
+//!
+//! The server calls a plugin on its game thread, so a method that takes long stops the game. A long
+//! calculation goes to [`Timers::background`], which hands its result back to the game thread in a
+//! frame.
 
 extern crate alloc;
 

@@ -219,6 +219,38 @@ pub enum ConnectVerdict {
 /// Every method but [`name`](Plugin::name) has a default that does nothing, so a plugin implements
 /// the events it cares about. The methods take `&self` because the server may call them from more
 /// than one place; a plugin that keeps state guards it with a mutex or an atomic.
+///
+/// A plugin that turns bots away:
+///
+/// ```
+/// use shinqlx_plugin_api::testing::MemoryHost;
+/// use shinqlx_plugin_api::{ClientId, ClientKind, ConnectEvent, ConnectVerdict, Host, Plugin};
+///
+/// struct NoBots;
+///
+/// impl Plugin for NoBots {
+///     fn name(&self) -> &str {
+///         "no_bots"
+///     }
+///
+///     fn client_connect(&self, _host: &dyn Host, event: &ConnectEvent) -> ConnectVerdict {
+///         match event.kind {
+///             ClientKind::Bot => ConnectVerdict::Reject("no bots on this server".to_owned()),
+///             _ => ConnectVerdict::Allow,
+///         }
+///     }
+/// }
+///
+/// let host = MemoryHost::default();
+/// let bot = ConnectEvent::new(ClientId::new(3), ClientKind::Bot);
+/// let human = ConnectEvent::new(ClientId::new(4), ClientKind::Human);
+///
+/// assert_eq!(
+///     NoBots.client_connect(&host, &bot),
+///     ConnectVerdict::Reject("no bots on this server".to_owned())
+/// );
+/// assert_eq!(NoBots.client_connect(&host, &human), ConnectVerdict::Allow);
+/// ```
 pub trait Plugin: Send + Sync {
     /// The name of the plugin, as it shows in the logs.
     fn name(&self) -> &str;

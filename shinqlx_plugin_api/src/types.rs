@@ -199,6 +199,25 @@ pub struct PlayerInfo {
 }
 
 /// What a plugin can change about a player in the game.
+///
+/// ```
+/// use shinqlx_plugin_api::testing::MemoryHost;
+/// use shinqlx_plugin_api::{ClientId, Host, PlayerChange, PlayerInfo, Team, Weapon};
+///
+/// let id = ClientId::new(1);
+/// let host = MemoryHost::default().with_player(PlayerInfo::new(id, "Ada", 1, Team::Red));
+///
+/// host.change_player(id, PlayerChange::Health(200)).expect("the player is there");
+/// host.change_player(id, PlayerChange::Weapon(Weapon::Railgun)).expect("the player is there");
+///
+/// assert_eq!(
+///     host.changes(),
+///     [
+///         (id, PlayerChange::Health(200)),
+///         (id, PlayerChange::Weapon(Weapon::Railgun)),
+///     ]
+/// );
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum PlayerChange {

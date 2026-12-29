@@ -46,6 +46,30 @@ pub enum Priority {
 }
 
 /// What a command is called, where it runs and who may run it.
+///
+/// The command that a plugin registers answers in the channel the player used:
+///
+/// ```
+/// use std::sync::Arc;
+///
+/// use shinqlx_plugin_api::testing::MemoryHost;
+/// use shinqlx_plugin_api::{Channel, ClientId, CommandContext, CommandOutcome, CommandSpec, Host};
+///
+/// let host = MemoryHost::default();
+/// let spec = CommandSpec::new(["echo", "say_back"])
+///     .with_permission(0)
+///     .with_usage("echo <text>");
+/// let handler = |context: &CommandContext<'_>| {
+///     context.reply(&context.words()[1..].join(" "));
+///     CommandOutcome::Done
+/// };
+/// host.register_command(spec, Arc::new(handler)).expect("the name is free");
+///
+/// let run = host
+///     .run_command(ClientId::new(1), Channel::Chat, "!echo hello world")
+///     .expect("the command is registered");
+/// assert_eq!(run.replies, ["hello world"]);
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CommandSpec {

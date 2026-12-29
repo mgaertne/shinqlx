@@ -1566,11 +1566,12 @@ extern "C" fn release(state: *mut c_void) {
 ///
 /// The expression builds the plugin, once, when the server loads the library:
 ///
-/// ```ignore
+/// ```text
 /// shinqlx_plugin_api::export_plugin!(WordFilter::default());
 /// ```
 ///
-/// The library has to be built as a `cdylib` and depends on `shinqlx_plugin_api` only.
+/// The library has to be built as a `cdylib` and depends on `shinqlx_plugin_api` only. The
+/// [crate documentation](crate) shows a complete plugin with its test.
 #[macro_export]
 macro_rules! export_plugin {
     ($build:expr) => {

@@ -172,6 +172,25 @@ fn by_number(host: &dyn Host, number: i64) -> Resolution {
 /// Turns the text of a command into a target. A number is a client ID if it is below 64, otherwise
 /// a Steam ID; anything else is a part of the name of a player on the server. When the text names
 /// nobody or too many, the caller is told so and the answer is [`Resolution::Reported`].
+///
+/// ```
+/// use shinqlx_plugin_api::testing::MemoryHost;
+/// use shinqlx_plugin_api::{ClientId, PlayerInfo, Resolution, Target, Team, resolve};
+///
+/// let ada = PlayerInfo::new(ClientId::new(2), "Ada", 76_561_198_000_000_001, Team::Red);
+/// let bob = PlayerInfo::new(ClientId::new(5), "Bob", 76_561_198_000_000_002, Team::Blue);
+/// let caller = bob.client_id;
+/// let host = MemoryHost::default().with_player(ada.clone()).with_player(bob);
+///
+/// assert_eq!(resolve(&host, caller, "2"), Resolution::Target(Target::Connected(ada.clone())));
+/// assert_eq!(resolve(&host, caller, "ad"), Resolution::Target(Target::Connected(ada)));
+/// assert_eq!(
+///     resolve(&host, caller, "76561198000000077"),
+///     Resolution::Target(Target::SteamId(76_561_198_000_000_077))
+/// );
+/// assert_eq!(resolve(&host, caller, "nobody"), Resolution::Reported);
+/// assert_eq!(host.tells_to(caller).len(), 1);
+/// ```
 pub fn resolve(host: &dyn Host, caller: ClientId, text: &str) -> Resolution {
     let text = text.trim();
     if let Ok(number) = text.parse::<i64>() {

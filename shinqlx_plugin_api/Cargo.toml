@@ -9,6 +9,9 @@ authors.workspace = true
 description = "The API for plugins of shinqlx that are written in Rust, and a host to test them without a server"
 publish = false
 
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu"]
+
 [dev-dependencies]
 pretty_assertions = { workspace = true }
 rstest = { workspace = true }

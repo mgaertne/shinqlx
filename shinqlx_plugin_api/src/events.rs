@@ -386,6 +386,17 @@ impl<'a> UserinfoEvent<'a> {
     }
 
     /// The changed values as pairs of key and value. A key without a value is left out.
+    ///
+    /// ```
+    /// use shinqlx_plugin_api::{ClientId, UserinfoEvent};
+    ///
+    /// let event = UserinfoEvent::new(ClientId::new(1), r"\name\Anna\rate\25000");
+    ///
+    /// assert_eq!(
+    ///     event.pairs().collect::<Vec<_>>(),
+    ///     [("name", "Anna"), ("rate", "25000")]
+    /// );
+    /// ```
     pub fn pairs(&self) -> impl Iterator<Item = (&'a str, &'a str)> + use<'a> {
         let mut parts = self
             .changed

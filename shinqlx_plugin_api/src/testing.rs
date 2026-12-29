@@ -4,6 +4,22 @@
 //! does to the server. A test calls the methods of the plugin with the events it wants to see, and
 //! runs commands with [`MemoryHost::run_command`]. Permission levels are not simulated: every
 //! caller may run every command.
+//!
+//! A test sets up what the plugin reads with the `with_*` builders and reads what the plugin did
+//! with the accessors, `printed()`, `tells_to()`, `changes()`, `executed()` and the like:
+//!
+//! ```
+//! use shinqlx_plugin_api::testing::MemoryHost;
+//! use shinqlx_plugin_api::{ClientId, CvarsExt, Host};
+//!
+//! let host = MemoryHost::default().with_cvar("sample_limit", "15");
+//!
+//! assert_eq!(host.cvar_or("sample_limit", 10_i32), 15);
+//! assert_eq!(host.cvar_or("sample_missing", 10_i32), 10);
+//!
+//! host.execute("map campgrounds").expect("the console is there");
+//! assert_eq!(host.executed(), ["map campgrounds"]);
+//! ```
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;

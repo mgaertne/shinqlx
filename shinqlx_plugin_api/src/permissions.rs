@@ -2,6 +2,19 @@
 //!
 //! The levels live at `minqlx:players:<steam id>:permission`, the key of the Python plugin
 //! `permission`. The owner of the server, `qlx_owner`, always has [`OWNER_LEVEL`].
+//!
+//! ```
+//! use shinqlx_plugin_api::testing::MemoryHost;
+//! use shinqlx_plugin_api::{OWNER_LEVEL, permissions};
+//!
+//! let host = MemoryHost::default()
+//!     .with_cvar("qlx_owner", "76561198000000009")
+//!     .with_text(&permissions::key(76_561_198_000_000_001), "2");
+//!
+//! assert_eq!(permissions::level_of(&host, 76_561_198_000_000_001), Ok(2));
+//! assert_eq!(permissions::level_of(&host, 76_561_198_000_000_009), Ok(OWNER_LEVEL));
+//! assert_eq!(permissions::level_of(&host, 76_561_198_000_000_002), Ok(0));
+//! ```
 
 use crate::host::{Host, HostError};
 use crate::types::OWNER_LEVEL;

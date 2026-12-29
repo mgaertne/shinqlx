@@ -56,6 +56,27 @@ impl fmt::Display for HostError {
 impl Error for HostError {}
 
 /// The server as a plugin sees it. The server hands it to every event and every command.
+///
+/// A [`Host`] is also a [`Database`], so a plugin keeps data with `host.set(..)` and the other calls
+/// of the [`database`](crate::database) traits that it imports. A method that needs the game answers
+/// [`HostError::EngineUnavailable`] where there is no engine, and the methods about a player answer
+/// [`HostError::NoSuchPlayer`] for a slot without a client.
+///
+/// ```
+/// use shinqlx_plugin_api::testing::MemoryHost;
+/// use shinqlx_plugin_api::{ClientId, Host, PlayerInfo, Team};
+///
+/// let host = MemoryHost::default()
+///     .with_cvar("g_gametype", "4")
+///     .with_player(PlayerInfo::new(ClientId::new(2), "Ada", 76_561_198_000_000_001, Team::Red));
+///
+/// assert_eq!(host.cvar("g_gametype"), Ok(Some("4".to_owned())));
+/// assert_eq!(host.players().len(), 1);
+/// assert!(host.player(ClientId::new(3)).is_none());
+///
+/// host.tell(ClientId::new(2), "welcome").expect("the player is there");
+/// assert_eq!(host.tells_to(ClientId::new(2)), ["welcome"]);
+/// ```
 pub trait Host: Database + Send + Sync {
     /// The value of the cvar, `None` if there is no such cvar.
     ///
