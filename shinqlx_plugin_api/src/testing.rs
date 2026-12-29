@@ -34,6 +34,7 @@ use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, String
 use crate::demos::{DemoStatus, RecordedDemo};
 use crate::entities::{EntityChange, EntityInfo, check_spawn};
 use crate::host::{Host, HostError};
+use crate::logging::LogLevel;
 use crate::maps::MapEntry;
 use crate::plugins::PluginError;
 use crate::types::{
@@ -72,6 +73,7 @@ struct State {
     next_reply: u64,
     later_replies: Vec<(ReplyId, String)>,
     printed: Vec<String>,
+    logged: Vec<(LogLevel, String, String)>,
     broadcasts: Vec<String>,
     said: Vec<String>,
     tells: Vec<(ClientId, String)>,
@@ -434,6 +436,12 @@ impl MemoryHost {
     #[must_use]
     pub fn printed(&self) -> Vec<String> {
         self.state().printed.clone()
+    }
+
+    /// The lines that the plugin wrote to the log, with the level and the name of the plugin.
+    #[must_use]
+    pub fn logged(&self) -> Vec<(LogLevel, String, String)> {
+        self.state().logged.clone()
     }
 
     /// The server commands that the plugin sent to every client.
@@ -1332,6 +1340,12 @@ impl Host for MemoryHost {
     fn print(&self, text: &str) -> Result<(), HostError> {
         self.state().printed.push(text.to_owned());
         Ok(())
+    }
+
+    fn log(&self, level: LogLevel, plugin: &str, message: &str) {
+        self.state()
+            .logged
+            .push((level, plugin.to_owned(), message.to_owned()));
     }
 
     fn broadcast(&self, command: &str) -> Result<(), HostError> {

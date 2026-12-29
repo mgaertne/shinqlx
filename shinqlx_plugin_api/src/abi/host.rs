@@ -3029,6 +3029,28 @@ mod bridge_tests {
     }
 
     #[test]
+    fn a_plugin_logs_with_its_name_and_the_level_through_the_table() {
+        use crate::{LogExt, LogLevel};
+
+        let remote = RemoteHost::new(host_table(Arc::new(MemoryHost::default()), log));
+
+        remote.error("sentinel_demo", "went wrong");
+        remote.warn("sentinel_demo", "careful");
+        remote.info("sentinel_demo", "fyi");
+        remote.log(LogLevel::Debug, "sentinel_demo", "details");
+
+        assert_eq!(
+            logged("sentinel_demo"),
+            [
+                (level::ERROR, "sentinel_demo: went wrong".to_owned()),
+                (level::WARN, "sentinel_demo: careful".to_owned()),
+                (level::INFO, "sentinel_demo: fyi".to_owned()),
+                (level::DEBUG, "sentinel_demo: details".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
     fn a_plugin_tells_a_bot_from_a_player_over_the_network_through_the_table() {
         let server = Arc::new(
             MemoryHost::default()

@@ -169,6 +169,7 @@ mod entities;
 mod events;
 mod game_control;
 mod host;
+mod logging;
 mod maps;
 pub mod permissions;
 mod plugin;
@@ -199,6 +200,7 @@ pub use events::{
 };
 pub use game_control::GameControlExt;
 pub use host::{Host, HostError};
+pub use logging::{LogExt, LogLevel};
 pub use maps::MapEntry;
 pub use plugin::{
     ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,

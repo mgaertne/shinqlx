@@ -1049,6 +1049,16 @@ impl api::Host for PluginHost {
         composition::console().print(text).map_err(unavailable)
     }
 
+    fn log(&self, level: api::LogLevel, plugin: &str, message: &str) {
+        let level = match level {
+            api::LogLevel::Error => log::Level::Error,
+            api::LogLevel::Warn => log::Level::Warn,
+            api::LogLevel::Info => log::Level::Info,
+            _ => log::Level::Debug,
+        };
+        log::log!(target: "shinqlx", level, "{plugin}: {message}");
+    }
+
     fn broadcast(&self, command: &str) -> Result<(), api::HostError> {
         composition::console()
             .broadcast(command)
@@ -2527,6 +2537,40 @@ mod rust_plugins_tests {
         assert_eq!(PluginHost.player(api::ClientId::new(2)), None);
         assert_eq!(PluginHost.player(api::ClientId::new(0)), None);
         assert_eq!(PluginHost.players(), [bob, eve]);
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_writes_to_the_log_of_the_server_with_its_name() {
+        use shinqlx_plugin_api::LogExt;
+
+        use crate::logging::capture;
+
+        capture::install();
+        let mark = capture::mark();
+
+        PluginHost.warn("demo_plugin", "careful");
+        PluginHost.debug("demo_plugin", "details");
+
+        let lines = capture::records_since(mark)
+            .into_iter()
+            .filter(|(_, _, message)| message.starts_with("demo_plugin: "))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            lines,
+            [
+                (
+                    log::Level::Warn,
+                    "shinqlx".to_owned(),
+                    "demo_plugin: careful".to_owned()
+                ),
+                (
+                    log::Level::Debug,
+                    "shinqlx".to_owned(),
+                    "demo_plugin: details".to_owned()
+                ),
+            ]
+        );
     }
 
     #[test]

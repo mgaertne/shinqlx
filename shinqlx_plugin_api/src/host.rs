@@ -314,6 +314,10 @@ pub trait Host: Database + Send + Sync {
     /// [`HostError::EngineUnavailable`] if the engine is not there.
     fn print(&self, text: &str) -> Result<(), HostError>;
 
+    /// Writes a line to the log of the server, led by the name of the plugin. A host that has no log
+    /// drops it.
+    fn log(&self, _level: crate::logging::LogLevel, _plugin: &str, _message: &str) {}
+
     /// Sends the server command to every client.
     ///
     /// # Errors

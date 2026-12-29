@@ -14,6 +14,10 @@ Changes since 0.9.3.
   of the command, and `clan` and `motd` end the command with `StopAll` instead of `StopEvent` then. `HostExt` of the
   built-in plugins has `tell_quietly`, and `MemoryHost` has `with_players` and `with_command_prefix`. SemVer: additive
   for the plugin API; a closure whose return type cannot be inferred may need a type.
+* **Logging for the Rust plugins.** `Host::log` and the methods `error`, `warn`, `info` and `debug` of `LogExt` write a line
+  to the log of the server, led by the name of the plugin, through the same log configuration as the Python plugins
+  (`MemoryHost::logged` in a test). It uses the log entry that the library table has had all along, so the ABI does not
+  change.
 * **Names for the Rust plugins.** `Team`, `Weapon` and `Holdable` have `name()`, `Display` and `FromStr`: `"rg".parse::<Weapon>()`,
   `"Rocket Launcher"`, `"spec".parse::<Team>()`, with the new error `ParseNameError`. `Plugin::name` has a default, the
   name of the type, so a plugin does not need to write it (SemVer: additive).

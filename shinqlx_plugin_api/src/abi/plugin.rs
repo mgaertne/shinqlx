@@ -37,6 +37,7 @@ use crate::events::{
     VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
 use crate::host::{Host, HostError};
+use crate::logging::LogLevel;
 use crate::maps::{MapEntry, decode_maps};
 use crate::plugin::{
     ChatEvent, ChatVerdict, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent, DisconnectEvent,
@@ -60,7 +61,7 @@ impl RemoteHost {
         Self { table }
     }
 
-    fn log(self, level: i32, text: &str) {
+    fn log_line(self, level: i32, text: &str) {
         (self.table.log)(self.table.context, level, Text::new(text));
     }
 
@@ -701,6 +702,16 @@ impl Host for RemoteHost {
         done((self.table.print)(self.table.context, Text::new(text)))
     }
 
+    fn log(&self, level: LogLevel, plugin: &str, message: &str) {
+        let code = match level {
+            LogLevel::Error => level::ERROR,
+            LogLevel::Warn => level::WARN,
+            LogLevel::Info => level::INFO,
+            LogLevel::Debug => level::DEBUG,
+        };
+        Self::log_line(*self, code, &format!("{plugin}: {message}"));
+    }
+
     fn broadcast(&self, command: &str) -> Result<(), HostError> {
         done((self.table.broadcast)(
             self.table.context,
@@ -1088,7 +1099,7 @@ extern "C" fn run_handler(data: *mut c_void, call: *const CallRecord) -> i32 {
         outcome_code(slot.handler.run(&context))
     };
     panic::catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|payload| {
-        slot.host.log(
+        slot.host.log_line(
             level::ERROR,
             &format!("A command panicked: {}", panic_message(payload.as_ref())),
         );
@@ -1161,7 +1172,7 @@ pub unsafe fn entry(
             0
         }
         Err(payload) => {
-            host.log(
+            host.log_line(
                 level::ERROR,
                 &format!(
                     "The plugin could not be made: {}",
@@ -1179,7 +1190,7 @@ fn guarded(state: *mut c_void, event: &str, run: impl FnOnce(&Slot) -> i32) -> i
         return PANICKED;
     };
     panic::catch_unwind(AssertUnwindSafe(|| run(slot))).unwrap_or_else(|payload| {
-        slot.host.log(
+        slot.host.log_line(
             level::ERROR,
             &format!(
                 "Panic at the event {event}: {}",
