@@ -88,7 +88,7 @@ A command to even out the teams by hand can use :meth:`Plugin.put`, which accept
 
 .. code-block:: python
 
-       @shinqlx.command("spec", permission=shinqlx.Permissions.MODERATOR, usage="<id>")
+       @shinqlx.command("spec", permission=shinqlx.Permissions.MODERATOR, usage="<player>")
        def cmd_spec(self, player, msg, channel):
            target = self.player(msg[1]) if len(msg) > 1 else None
            if target is None:
@@ -188,7 +188,7 @@ The player stays connected to the server and respawns as usual, which is what di
 
 
    class slayer(shinqlx.Plugin):
-       @shinqlx.command("slay", permission=shinqlx.Permissions.GAME_ADMIN, usage="<id>")
+       @shinqlx.command("slay", permission=shinqlx.Permissions.GAME_ADMIN, usage="<player>")
        def cmd_slay(self, player, msg, channel):
            target = self.player(msg[1]) if len(msg) > 1 else None
            if target is None:

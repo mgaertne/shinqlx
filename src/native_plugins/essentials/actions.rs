@@ -75,7 +75,7 @@ fn on_player(
     (
         CommandSpec::new(names)
             .with_permission(permission)
-            .with_usage("<id>"),
+            .with_usage("<player>"),
         Arc::new(move |context: &CommandContext<'_>| act_on_player(context, action)),
     )
 }
@@ -324,19 +324,19 @@ pub(super) fn commands() -> Vec<Command> {
         (
             CommandSpec::new(["slap"])
                 .with_permission(2)
-                .with_usage("<id> [damage]"),
+                .with_usage("<player> [damage]"),
             Arc::new(slap),
         ),
         (
             CommandSpec::new(["slay"])
                 .with_permission(2)
-                .with_usage("<id>"),
+                .with_usage("<player>"),
             Arc::new(slay),
         ),
         (
             CommandSpec::new(["kick"])
                 .with_permission(2)
-                .with_usage("<id>"),
+                .with_usage("<player>"),
             Arc::new(kick),
         ),
         on_player(["kickban", "tempban"], 2, |host, player| {
@@ -351,7 +351,7 @@ pub(super) fn commands() -> Vec<Command> {
         (
             CommandSpec::new(["switch"])
                 .with_permission(1)
-                .with_usage("<id> <id>"),
+                .with_usage("<player> <player>"),
             Arc::new(switch),
         ),
         on_player(["red"], 1, |host, player| put(host, player, "red")),
@@ -372,7 +372,7 @@ pub(super) fn commands() -> Vec<Command> {
         (
             CommandSpec::new(["mute"])
                 .with_permission(1)
-                .with_usage("<id>"),
+                .with_usage("<player>"),
             Arc::new(mute),
         ),
         on_player(["unmute"], 1, |host, player| {

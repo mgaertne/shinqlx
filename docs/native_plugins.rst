@@ -14,6 +14,14 @@ They are drop-in replacements: they keep the commands, the cvars and the databas
 data of an existing server is kept, and other plugins that read these keys, for example the ``alias`` and ``ip``
 plugins from tjone270, keep working.
 
+Naming a player
+===============
+
+Wherever a command below takes a ``<player>``, the same four forms work: the client ID (``2``, also ``id:2``), the
+Steam ID, or a part of the name without colors, ignoring the case. A name that several players have is not guessed:
+the caller is told who matched. The same forms work on the console of the server, where the answers are printed as
+well. The commands of the Python plugins of minqlx took the client ID and, depending on the plugin, the name.
+
 Loading
 =======
 
@@ -70,13 +78,13 @@ permission
 
 Gets and sets the permission levels of players, independent of the database used.
 
-========================= ======= ====================================================
-command                   level   description
-========================= ======= ====================================================
-``!setperm <id> <level>`` 5       Sets the permission level of a player.
-``!getperm <id>``         5       Shows the permission level of a player.
-``!myperm``               0       Shows your own permission level, in game only.
-========================= ======= ====================================================
+============================= ======= ====================================================
+command                       level   description
+============================= ======= ====================================================
+``!setperm <player> <level>`` 5       Sets the permission level of a player.
+``!getperm <player>``         5       Shows the permission level of a player.
+``!myperm``                   0       Shows your own permission level, in game only.
+============================= ======= ====================================================
 
 The owner (``qlx_owner``) always has all permissions, whatever level is stored for them in the database.
 
@@ -95,14 +103,14 @@ Bans players temporarily, also across server restarts, and optionally for leavin
 someone who left lately, ``!unban`` and ``!checkban`` also players who are not on the server, by the names the database
 knows them by, and answer as a private message once the search is done.
 
-=========================================== ======= =======================================================
-command                                     level   description
-=========================================== ======= =======================================================
-``!ban <id> <length> <unit> [reason]``      2       Bans a player for the given time, e.g. ``1 hour``.
-``!unban <id>``                             2       Lifts all active bans of a player.
-``!checkban <id>``                          0       Shows the active bans of a player.
-``!forgive <id> [leaves_to_forgive]``       2       Forgives leaves of a player.
-=========================================== ======= =======================================================
+============================================== ======= =======================================================
+command                                        level   description
+============================================== ======= =======================================================
+``!ban <player> <length> <unit> [reason]``     2       Bans a player for the given time, e.g. ``1 hour``.
+``!unban <player>``                            2       Lifts all active bans of a player.
+``!checkban <player>``                         0       Shows the active bans of a player.
+``!forgive <player> [leaves_to_forgive]``      2       Forgives leaves of a player.
+============================================== ======= =======================================================
 
 ================================ ========= ====================================================================
 cvar                             default   description
@@ -132,13 +140,13 @@ silence
 
 Mutes players temporarily, also across server restarts.
 
-=========================================== ======= =======================================================
-command                                     level   description
-=========================================== ======= =======================================================
-``!silence <id> <length> <unit> [reason]``  2       Silences a player for the given time.
-``!unsilence <id>``                         2       Lifts all active silences of a player.
-``!checksilence <id>``                      0       Shows the active silences of a player.
-=========================================== ======= =======================================================
+============================================== ======= =======================================================
+command                                        level   description
+============================================== ======= =======================================================
+``!silence <player> <length> <unit> [reason]`` 2       Silences a player for the given time.
+``!unsilence <player>``                        2       Lifts all active silences of a player.
+``!checksilence <player>``                     0       Shows the active silences of a player.
+============================================== ======= =======================================================
 
 Other plugins can ask the plugin through ``self.plugins["silence"]``: ``is_silenced(steam_id)`` returns the expiry as
 :class:`datetime.datetime`, the score and the reason of the longest active silence, or ``None``.
@@ -160,34 +168,34 @@ plugins like ``alias`` and ``ip`` read.
 ========================================== ======= =============================================================
 command                                    level   description
 ========================================== ======= =============================================================
-``!id [part_of_name] ...``                 1       Lists the ids of the players matching the names.
+``!id [player] ...``                       1       Lists the ids of the players matching the names.
 ``!players``                               1       Lists the connected players with their ids, Steam IDs and IPs.
 ``!disconnects``, ``!dcs``                 1       Shows the most recent player disconnects.
 ``!commands``, ``!cmds``                   2       Shows the most recent commands that were executed.
 ``!db <key>``                              5       Prints a value of the database.
-``!seen <steam_id>|<name>``                0       Tells when a player was last seen.
+``!seen <player>``                         0       Tells when a player was last seen.
 ``!time [timezone_offset]``                0       Tells the current time.
 ``!help``, ``!about``, ``!version``        0       Tells the version of shinqlx.
 ``!rcon <command>``                        5       Runs a console command, with the output sent to you.
 ``!shuffle``                               1       Shuffles the teams.
 ``!pause``, ``!timeout``                   1       Pauses the game.
 ``!unpause``, ``!timein``                  1       Resumes the game.
-``!slap <id> [damage]``                    2       Slaps a player.
-``!slay <id>``                             2       Kills a player.
+``!slap <player> [damage]``                2       Slaps a player.
+``!slay <player>``                         2       Kills a player.
 ``!sound <path>``, ``!music <path>``       1       Plays a sound or music for all who enabled sounds.
 ``!stopsound``, ``!stopmusic``             1       Stops the sound or music.
 ``!sounds``                                0       Toggles whether you hear sounds and music.
-``!kick <id> [reason]``                    2       Kicks a player.
-``!kickban <id>``, ``!tempban <id>``       2       Kicks a player for the remainder of the map.
+``!kick <player> [reason]``                2       Kicks a player.
+``!kickban <player>``, ``!tempban``        2       Kicks a player for the remainder of the map.
 ``!yes``, ``!no``                          2       Passes or vetoes the current vote.
 ``!random <limit>``                        1       Announces a random number.
-``!switch <id> <id>``                      1       Swaps the teams of two players.
-``!red <id>``, ``!blue <id>``              1       Moves a player to a team.
-``!free <id>``                             1       Moves a player to the free team.
-``!spectate <id>``, ``!spec``              1       Moves a player to the spectators.
-``!addmod <id>``, ``!addadmin <id>``       5       Gives a player moderator or admin status.
-``!demote <id>``                           5       Takes all permissions away from a player.
-``!mute <id>``, ``!unmute <id>``           1       Mutes or unmutes a player.
+``!switch <player> <player>``              1       Swaps the teams of two players.
+``!red <player>``, ``!blue``               1       Moves a player to a team.
+``!free <player>``                         1       Moves a player to the free team.
+``!spectate <player>``, ``!spec``          1       Moves a player to the spectators.
+``!addmod <player>``, ``!addadmin``        5       Gives a player moderator or admin status.
+``!demote <player>``                       5       Takes all permissions away from a player.
+``!mute <player>``, ``!unmute``            1       Mutes or unmutes a player.
 ``!lock [team]``, ``!unlock [team]``       1       Locks or unlocks a team, or all teams.
 ``!allready``                              2       Forces all players to ready up.
 ``!abort``                                 2       Sends a running game back to warm-up.

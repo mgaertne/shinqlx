@@ -103,14 +103,14 @@ impl Plugin for Permission {
             (
                 CommandSpec::new(["setperm"])
                     .with_permission(OWNER_LEVEL)
-                    .with_usage("<id> <level>"),
+                    .with_usage("<player> <level>"),
                 Arc::new(|context: &CommandContext<'_>| answered(context, set_permission))
                     as Arc<dyn CommandHandler>,
             ),
             (
                 CommandSpec::new(["getperm"])
                     .with_permission(OWNER_LEVEL)
-                    .with_usage("<id>"),
+                    .with_usage("<player>"),
                 Arc::new(move |context: &CommandContext<'_>| {
                     answered(context, |context| get_permission(&searches, context))
                 }),

@@ -519,7 +519,7 @@ impl Plugin for Ban {
             (
                 CommandSpec::new(["ban"])
                     .with_permission(2)
-                    .with_usage("<id> <length> seconds|minutes|hours|days|... [reason]"),
+                    .with_usage("<player> <length> seconds|minutes|hours|days|... [reason]"),
                 Arc::new(move |context: &CommandContext<'_>| {
                     answered(context, |context| ban.ban(context))
                 }),
@@ -527,13 +527,13 @@ impl Plugin for Ban {
             (
                 CommandSpec::new(["unban"])
                     .with_permission(2)
-                    .with_usage("<id>"),
+                    .with_usage("<player>"),
                 Arc::new(move |context: &CommandContext<'_>| {
                     answered(context, |context| unban.unban(context))
                 }),
             ),
             (
-                CommandSpec::new(["checkban"]).with_usage("<id>"),
+                CommandSpec::new(["checkban"]).with_usage("<player>"),
                 Arc::new(move |context: &CommandContext<'_>| {
                     answered(context, |context| check.check(context))
                 }),
@@ -541,7 +541,7 @@ impl Plugin for Ban {
             (
                 CommandSpec::new(["forgive"])
                     .with_permission(2)
-                    .with_usage("<id> [leaves_to_forgive]"),
+                    .with_usage("<player> [leaves_to_forgive]"),
                 Arc::new(move |context: &CommandContext<'_>| {
                     answered(context, |context| forgive.forgive(context))
                 }),

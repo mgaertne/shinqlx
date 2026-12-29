@@ -266,7 +266,7 @@ impl Plugin for Silence {
             (
                 CommandSpec::new(["silence"])
                     .with_permission(2)
-                    .with_usage("<id> <length> seconds|minutes|hours|days|... [reason]"),
+                    .with_usage("<player> <length> seconds|minutes|hours|days|... [reason]"),
                 Arc::new(move |context: &CommandContext<'_>| {
                     answered(context, |context| silence.silence(context))
                 }),
@@ -274,13 +274,13 @@ impl Plugin for Silence {
             (
                 CommandSpec::new(["unsilence"])
                     .with_permission(2)
-                    .with_usage("<id>"),
+                    .with_usage("<player>"),
                 Arc::new(move |context: &CommandContext<'_>| {
                     answered(context, |context| unsilence.unsilence(context))
                 }),
             ),
             (
-                CommandSpec::new(["checksilence"]).with_usage("<id>"),
+                CommandSpec::new(["checksilence"]).with_usage("<player>"),
                 Arc::new(move |context: &CommandContext<'_>| {
                     answered(context, |context| check.check(context))
                 }),

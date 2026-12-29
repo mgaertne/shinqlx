@@ -150,6 +150,10 @@ Changes since 0.9.3.
 * **Added (Rust plugin API):** `CommandContext::tell_caller` for such answers, and `CommandContext::resolve` and
   `CommandContext::resolve_with_departures`, which report to the caller in the same way as `resolve` and
   `resolve_with_departures`, but also on the console. A minor-version bump of `shinqlx_plugin_api` (new methods only).
+* **Fixed:** `!id` found players by client ID and by name, but not by Steam ID. Every command of the built-in Rust plugins
+  that takes a player now understands the same forms, the client ID (also `id:2`), the Steam ID and a part of the name;
+  a test runs all of these commands with all of these forms. Their usage text says `<player>` instead of `<id>` now,
+  and the page about the built-in plugins explains what it stands for.
 
 ### plugin_migration
 

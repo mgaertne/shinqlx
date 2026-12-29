@@ -28,8 +28,8 @@ plugin and name:
 
 .. code-block:: text
 
-    !ban (plugin ban, permission 5)  <id> <length> [reason]
-    !unban (plugin ban, permission 5)  <id>
+    !ban (plugin ban, permission 5)  <player> <length> [reason]
+    !unban (plugin ban, permission 5)  <player>
     version (plugin plugin, permission 0)
     3 plugin commands
 

@@ -18,4 +18,6 @@ pub(crate) mod permission;
 pub(crate) mod plugin_manager;
 pub(crate) mod silence;
 mod sounds;
+#[cfg(test)]
+mod target_forms;
 pub(crate) mod workshop;

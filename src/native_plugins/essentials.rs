@@ -114,9 +114,13 @@ fn listing(players: &[PlayerInfo]) -> String {
 fn matching_players(host: &dyn Host, words: &[&str]) -> Vec<PlayerInfo> {
     let mut found: Vec<PlayerInfo> = Vec::new();
     for word in words {
-        let matches = match find_connected(host, word) {
-            Lookup::Found(player) => vec![player],
-            Lookup::Ambiguous(players) => players,
+        let with_steam_id = word
+            .parse::<u64>()
+            .ok()
+            .and_then(|steam_id| host.players().into_iter().find(|p| p.steam_id == steam_id));
+        let matches = match (with_steam_id, find_connected(host, word)) {
+            (Some(player), _) | (None, Lookup::Found(player)) => vec![player],
+            (None, Lookup::Ambiguous(players)) => players,
             _ => Vec::new(),
         };
         for player in matches {
@@ -351,7 +355,7 @@ impl Plugin for Essentials {
             (
                 CommandSpec::new(["id"])
                     .with_permission(1)
-                    .with_usage("[part_of_name] ..."),
+                    .with_usage("[player] ..."),
                 Arc::new(player_ids),
             ),
             (
@@ -369,7 +373,7 @@ impl Plugin for Essentials {
                 Arc::new(move |context: &CommandContext<'_>| earlier.recent_commands(context)),
             ),
             (
-                CommandSpec::new(["seen"]).with_usage("<steam_id>|<name>"),
+                CommandSpec::new(["seen"]).with_usage("<player>"),
                 Arc::new(move |context: &CommandContext<'_>| {
                     answered(context, |context| seen.last_seen(context))
                 }),
