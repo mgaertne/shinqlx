@@ -1128,6 +1128,7 @@ mod handle_server_command_tests {
 #[cfg(test)]
 mod derived_event_handler_tests {
     use alloc::collections::BTreeMap;
+    use core::sync::atomic::Ordering;
     use std::sync::LazyLock;
 
     use arc_swap::ArcSwapOption;
@@ -1137,12 +1138,12 @@ mod derived_event_handler_tests {
     use rstest::rstest;
 
     use super::{
-        handle_chat, handle_game_countdown, handle_map, handle_round_countdown, handle_round_start,
-        handle_team_switch_attempt, handle_userinfo_change, handle_vote, handle_vote_called,
-        handle_vote_ended, handle_vote_started, try_handle_chat, try_handle_game_countdown,
-        try_handle_map, try_handle_round_countdown, try_handle_round_start,
-        try_handle_team_switch_attempt, try_handle_userinfo_change, try_handle_vote,
-        try_handle_vote_called, try_handle_vote_ended, try_handle_vote_started,
+        IS_FIRST_GAME, handle_chat, handle_game_countdown, handle_map, handle_round_countdown,
+        handle_round_start, handle_team_switch_attempt, handle_userinfo_change, handle_vote,
+        handle_vote_called, handle_vote_ended, handle_vote_started, try_handle_chat,
+        try_handle_game_countdown, try_handle_map, try_handle_round_countdown,
+        try_handle_round_start, try_handle_team_switch_attempt, try_handle_userinfo_change,
+        try_handle_vote, try_handle_vote_called, try_handle_vote_ended, try_handle_vote_started,
     };
     use crate::domain::game_events::{ChatScope, Team, TeamChoice, UserinfoDecision, VoteResult};
     use crate::engine::types::{CS_VOTE_STRING, team_t};
@@ -1166,6 +1167,7 @@ mod derived_event_handler_tests {
     use crate::test_prelude::*;
 
     fn mocked_engine() -> impl Sized {
+        IS_FIRST_GAME.store(false, Ordering::Release);
         (
             replace_cvars(MemoryCvars::default().with("zmq_stats_enable", "1")),
             replace_players(
