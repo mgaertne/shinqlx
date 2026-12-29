@@ -338,6 +338,12 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
 * ``cvar``, ``set_cvar``, and with ``use shinqlx_plugin_api::CvarsExt`` on every host ``set_cvar_once`` (sets a cvar
   unless it exists, ``true`` if it was created), ``cvar_text`` and ``cvar_number`` (the cvar, or the default if there is
   none, it is empty or no number)
+* With ``use shinqlx_plugin_api::GameControlExt`` every host controls the game and its players with methods instead of
+  console commands to put together: ``abort``, ``shuffle``, ``pause``, ``unpause``, ``timeout``, ``timein``,
+  ``allready``, ``lock`` and ``unlock`` (a team or both), ``set_match_time``, ``add_team_score``, ``add_score``,
+  ``opsay``, ``change_map(map, factory)``, ``put``, ``ban``, ``tempban``, ``unban``, ``mute``, ``unmute``,
+  ``add_admin``, ``add_mod`` and ``demote``. The ones about a player answer ``NoSuchPlayer`` for an empty slot, and
+  ``change_map`` answers ``InvalidArgument`` for a map or factory with a ``;``, a ``"`` or a line break.
 * ``create_cvar(name, value, flags)`` creates a cvar with the ``CvarFlags`` unless it exists, and
   ``create_limited_cvar(name, value, minimum, maximum, flags)`` creates one that keeps its value between the limits, or
   gives an existing one the limits and leaves its value; both answer ``true`` if the cvar was created.

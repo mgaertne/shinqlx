@@ -6,6 +6,11 @@ Changes since 0.9.3.
 
 ### shinqlx
 
+* **Game controls for the Rust plugins.** `GameControlExt` gives every `Host` the commands an admin uses on the game and
+  its players as methods: abort, shuffle, pause and timeout, lock and unlock, the match time and the scores, `opsay`,
+  `change_map`, `put`, ban, mute and the admin rights. A map or factory with a `;`, a `"` or a line break is refused with
+  the new `HostError::InvalidArgument`, and a player slot that is empty with `NoSuchPlayer`, so a plugin cannot be made
+  to run a second command.
 * **Cvar helpers for the Rust plugins.** `CvarsExt` gives every `Host` `set_cvar_once`, `cvar_text` and `cvar_number`,
   the Rust counterparts of `set_cvar_once` and of reading a cvar with a fallback, so a plugin no longer needs a helper
   module of its own for them. `Host::create_cvar` and `Host::create_limited_cvar` create a cvar with `CvarFlags`, and

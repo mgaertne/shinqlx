@@ -44,6 +44,7 @@ mod cvars;
 pub mod database;
 mod demos;
 mod events;
+mod game_control;
 mod host;
 mod maps;
 pub mod permissions;
@@ -70,6 +71,7 @@ pub use events::{
     TeamSwitchEvent, TextVerdict, UserinfoEvent, Verdict, VoteCalledEvent, VoteEndedEvent,
     VoteEvent, VoteStartedEvent, WeaponFiredEvent,
 };
+pub use game_control::GameControlExt;
 pub use host::{Host, HostError};
 pub use maps::MapEntry;
 pub use plugin::{

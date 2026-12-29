@@ -29,6 +29,8 @@ pub enum HostError {
     Database,
     /// There is no kept channel with that id, because the plugin gave it up or it never existed.
     NoSuchReply,
+    /// An argument holds a character that the console would take as the end of the command.
+    InvalidArgument,
 }
 
 impl fmt::Display for HostError {
@@ -39,6 +41,9 @@ impl fmt::Display for HostError {
             Self::NothingToChange => f.write_str("there is nothing to change"),
             Self::Database => f.write_str("the database did not answer"),
             Self::NoSuchReply => f.write_str("there is no kept channel with that id"),
+            Self::InvalidArgument => {
+                f.write_str("an argument holds a character that would end the command")
+            }
         }
     }
 }
@@ -585,6 +590,14 @@ mod host_tests {
         assert_eq!(
             HostError::Database.to_string(),
             "the database did not answer"
+        );
+        assert_eq!(
+            HostError::NoSuchReply.to_string(),
+            "there is no kept channel with that id"
+        );
+        assert_eq!(
+            HostError::InvalidArgument.to_string(),
+            "an argument holds a character that would end the command"
         );
     }
 
