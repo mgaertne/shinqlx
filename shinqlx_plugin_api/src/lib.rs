@@ -222,3 +222,8 @@ pub use types::{
     PlayerState, Powerups, PrivilegeLevel, RoundState, Team, TeamChoice, VoteCount, Weapon,
 };
 pub use variables::{PlayerVariablesExt, Variables};
+
+/// Compiles the example of the README, so that it does not go out of date.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;

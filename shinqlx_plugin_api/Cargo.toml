@@ -7,6 +7,11 @@ edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 description = "The API for plugins of shinqlx that are written in Rust, and a host to test them without a server"
+readme = "README.md"
+repository = "https://github.com/mgaertne/shinqlx"
+license = "BSD-3-Clause"
+keywords = ["quake", "quake-live", "shinqlx", "plugin", "game-server"]
+categories = ["game-development", "api-bindings"]
 publish = false
 
 [package.metadata.docs.rs]

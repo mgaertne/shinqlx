@@ -217,6 +217,9 @@ Changes since 0.9.3.
   test, a table of what a plugin can do and examples for `Host`, `Plugin`, `CommandSpec`, the database, the permissions,
   `PlayerChange` and `resolve`. A job of the CI builds it with warnings as errors, runs the examples and builds the
   example plugin; the two `cargo doc` steps of the lint job fail on warnings now, too.
+* **`shinqlx_plugin_api` is ready for a release on crates.io.** The crate has a README (its example is compiled as a
+  doctest), a repository, the license `BSD-3-Clause`, keywords and categories. `publish = false` stays until the API is
+  released on purpose.
 * **Less copying in the plugin API and the built-in plugins.** The text of the lists that cross the plugin ABI (the
   separators, `clean` and the lines of names) lives in one module instead of three, and the lines of names now lose their
   control characters in the plugin lists, too. The built-in plugins register their commands and report their errors
