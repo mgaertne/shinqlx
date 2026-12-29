@@ -61,7 +61,7 @@ pub use command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
     Priority, ReplyId,
 };
-pub use cvars::CvarsExt;
+pub use cvars::{Cvar, CvarsExt};
 pub use demos::{DemoRequest, DemoState, DemoStatus, RecordedDemo};
 pub use events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
