@@ -153,7 +153,7 @@ fn request(context: &CommandContext<'_>) -> CommandOutcome {
             let running = status
                 .current
                 .is_some_and(|current| current.name == recording.name);
-            let days = host.cvar_number("qlx_demoKeepRequestedDays", DEFAULT_KEEP_DAYS);
+            let days = host.cvar_or("qlx_demoKeepRequestedDays", DEFAULT_KEEP_DAYS);
             kept_notice(&recording.name, running, days)
         }
         Ok(None) => "There is no recording to keep.".to_owned(),
@@ -230,7 +230,7 @@ impl Plugin for Demos {
             &DEFAULT_REQUEST_PERMISSION.to_string(),
         );
         let request_permission =
-            host.cvar_number("qlx_demoRequestPermission", DEFAULT_REQUEST_PERMISSION);
+            host.cvar_or("qlx_demoRequestPermission", DEFAULT_REQUEST_PERMISSION);
         register(
             host,
             "request",

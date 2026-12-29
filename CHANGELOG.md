@@ -11,7 +11,7 @@ Changes since 0.9.3.
   `change_map`, `put`, ban, mute and the admin rights. A map or factory with a `;`, a `"` or a line break is refused with
   the new `HostError::InvalidArgument`, and a player slot that is empty with `NoSuchPlayer`, so a plugin cannot be made
   to run a second command.
-* **Cvar helpers for the Rust plugins.** `CvarsExt` gives every `Host` `set_cvar_once`, `cvar_text` and `cvar_number`,
+* **Cvar helpers for the Rust plugins.** `CvarsExt` gives every `Host` `set_cvar_once` and the generic `cvar_or`,
   the Rust counterparts of `set_cvar_once` and of reading a cvar with a fallback, so a plugin no longer needs a helper
   module of its own for them. `Host::create_cvar` and `Host::create_limited_cvar` create a cvar with `CvarFlags`, and
   with a minimum and a maximum, like `set_cvar_once` and `set_cvar_limit` of the Python plugins.

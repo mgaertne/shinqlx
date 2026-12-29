@@ -96,12 +96,12 @@ impl Shared {
 }
 
 fn list_files(host: &dyn Host) -> ListFiles {
-    let homepath = host.cvar_text("fs_homepath", "");
-    let basepath = host.cvar_text("fs_basepath", "");
-    let gamedir = host.cvar_text("fs_game", GAME_DIR);
-    let file_name = host.cvar_text("sv_workshopFile", "workshop.txt");
+    let homepath = host.cvar_or("fs_homepath", "".to_owned());
+    let basepath = host.cvar_or("fs_basepath", "".to_owned());
+    let gamedir = host.cvar_or("fs_game", GAME_DIR.to_owned());
+    let file_name = host.cvar_or("sv_workshopFile", "workshop.txt".to_owned());
     item::locate_list(
-        &host.cvar_text("qlx_workshopFile", ""),
+        &host.cvar_or("qlx_workshopFile", "".to_owned()),
         Path::new(&homepath),
         Path::new(&basepath),
         &gamedir,
@@ -110,8 +110,8 @@ fn list_files(host: &dyn Host) -> ListFiles {
 }
 
 fn content_root(host: &dyn Host) -> Option<PathBuf> {
-    let homepath = PathBuf::from(host.cvar_text("fs_homepath", ""));
-    let basepath = PathBuf::from(host.cvar_text("fs_basepath", ""));
+    let homepath = PathBuf::from(host.cvar_or("fs_homepath", "".to_owned()));
+    let basepath = PathBuf::from(host.cvar_or("fs_basepath", "".to_owned()));
     let working_directory = std::env::current_dir().unwrap_or_default();
     item::content_root(&[&basepath, &working_directory, &homepath])
 }
@@ -154,8 +154,8 @@ fn installed_pk3s(root: &Path, id: u64) -> Option<Vec<Pk3Maps>> {
 /// The limits of the engine that the mounted items are close to, judged by what the engine holds
 /// now.
 fn limit_findings(host: &dyn Host) -> Vec<limits::Finding> {
-    let paks = host.cvar_text("sv_paks", "");
-    let pak_names = host.cvar_text("sv_pakNames", "");
+    let paks = host.cvar_or("sv_paks", "".to_owned());
+    let pak_names = host.cvar_or("sv_pakNames", "".to_owned());
     limits::info_string(&paks, &pak_names)
         .into_iter()
         .chain(limits::slots(
@@ -186,7 +186,7 @@ fn say_limit_findings(host: &dyn Host, say: Say<'_>) {
 /// The warning for a server with so many `.pk3` files that the engine may become unstable, if the
 /// limit is set.
 fn pk3_warning(host: &dyn Host, root: &Path, list: &WorkshopList) -> Option<String> {
-    let limit = host.cvar_number("qlx_workshopWarnPk3", 350_usize);
+    let limit = host.cvar_or("qlx_workshopWarnPk3", 350_usize);
     let total = list
         .entries()
         .map(|(id, _)| item::pk3_count(root, id))
@@ -397,7 +397,7 @@ fn remove_item(shared: &Shared, context: &CommandContext<'_>) -> io::Result<Comm
         Some("purge") => true,
         Some("keep") => false,
         Some(_) => return Ok(CommandOutcome::Usage),
-        None => host.cvar_text("qlx_workshopPurge", "0") == "1",
+        None => host.cvar_or("qlx_workshopPurge", "0".to_owned()) == "1",
     };
     if shared.is_downloading(id) {
         context.reply(&format!(
@@ -494,7 +494,7 @@ fn run_command(shared: &Arc<Shared>, context: &CommandContext<'_>) -> CommandOut
 /// The ids in the cvar `qlx_workshopReferences`, which is a list separated by commas; what is no id
 /// is left out.
 fn references(host: &dyn Host) -> Vec<u64> {
-    host.cvar_text("qlx_workshopReferences", "")
+    host.cvar_or("qlx_workshopReferences", "".to_owned())
         .split(',')
         .filter_map(|item| item.trim().parse().ok())
         .collect()
@@ -562,7 +562,7 @@ impl Plugin for Workshop {
         let _ = host.set_cvar_once("qlx_workshopPurge", "0");
         let _ = host.set_cvar_once("qlx_workshopWarnPk3", "350");
         let _ = host.set_cvar_once("qlx_workshopPermission", &DEFAULT_PERMISSION.to_string());
-        let permission = host.cvar_number("qlx_workshopPermission", DEFAULT_PERMISSION);
+        let permission = host.cvar_or("qlx_workshopPermission", DEFAULT_PERMISSION);
 
         let shared = Arc::clone(&self.shared);
         let spec = CommandSpec::new(["workshop"])

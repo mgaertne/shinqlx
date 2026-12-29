@@ -83,8 +83,8 @@ impl ChatLog {
             .flatten()
             .filter(|path| !path.is_empty())
             .ok_or("cvar fs_homepath is not set")?;
-        let count = host.cvar_number(COUNT_CVAR, DEFAULT_COUNT);
-        let size = host.cvar_number(SIZE_CVAR, DEFAULT_SIZE);
+        let count = host.cvar_or(COUNT_CVAR, DEFAULT_COUNT);
+        let size = host.cvar_or(SIZE_CVAR, DEFAULT_SIZE);
         RotatingFile::open(
             &Path::new(&home_path).join("chatlogs").join("chat.log"),
             size,

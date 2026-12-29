@@ -9,8 +9,8 @@
 //!
 //! assert_eq!(host.set_cvar_once("qlx_greetingDelay", "10"), Ok(false));
 //! assert_eq!(host.set_cvar_once("qlx_greeting", "hello"), Ok(true));
-//! assert_eq!(host.cvar_number("qlx_greetingDelay", 5_u32), 30);
-//! assert_eq!(host.cvar_text("qlx_greeting", ""), "hello");
+//! assert_eq!(host.cvar_or("qlx_greetingDelay", 5_u32), 30);
+//! assert_eq!(host.cvar_or("qlx_greeting", "".to_owned()), "hello");
 //! ```
 
 use core::str::FromStr;
@@ -53,25 +53,16 @@ pub trait CvarsExt: Host {
         self.create_limited_cvar(name, value, minimum, maximum, flags)
     }
 
-    /// The text of the cvar, or `default` if there is no such cvar, it is empty or the engine is
-    /// not there.
+    /// The value of the cvar as a `T`, a `String` or a number for example, or `default` if there is
+    /// no such cvar, it is empty, it does not parse or the engine is not there. A value that does
+    /// not parse as it is gets parsed again without the blanks around it.
     #[must_use]
-    fn cvar_text(&self, name: &str, default: &str) -> String {
+    fn cvar_or<T: FromStr>(&self, name: &str, default: T) -> T {
         self.cvar(name)
             .ok()
             .flatten()
             .filter(|value| !value.is_empty())
-            .unwrap_or_else(|| default.to_owned())
-    }
-
-    /// The value of the cvar as a number, or `default` if there is no such cvar, it is no number or
-    /// the engine is not there.
-    #[must_use]
-    fn cvar_number<T: FromStr>(&self, name: &str, default: T) -> T {
-        self.cvar(name)
-            .ok()
-            .flatten()
-            .and_then(|value| value.trim().parse().ok())
+            .and_then(|value| value.parse().ok().or_else(|| value.trim().parse().ok()))
             .unwrap_or(default)
     }
 }
@@ -104,9 +95,9 @@ mod cvars_tests {
             .with_cvar("sample_set", "value")
             .with_cvar("sample_empty", "");
 
-        assert_eq!(host.cvar_text("sample_set", "other"), "value");
-        assert_eq!(host.cvar_text("sample_empty", "other"), "other");
-        assert_eq!(host.cvar_text("sample_missing", "other"), "other");
+        assert_eq!(host.cvar_or("sample_set", "other".to_owned()), "value");
+        assert_eq!(host.cvar_or("sample_empty", "other".to_owned()), "other");
+        assert_eq!(host.cvar_or("sample_missing", "other".to_owned()), "other");
     }
 
     #[test]
@@ -116,10 +107,10 @@ mod cvars_tests {
             .with_cvar("sample_float", "0.25")
             .with_cvar("sample_word", "many");
 
-        assert_eq!(host.cvar_number("sample_int", 3_i64), 12);
-        assert_eq!(host.cvar_number("sample_float", 1.0_f64), 0.25);
-        assert_eq!(host.cvar_number("sample_word", 3_i64), 3);
-        assert_eq!(host.cvar_number("sample_missing", 3_i64), 3);
+        assert_eq!(host.cvar_or("sample_int", 3_i64), 12);
+        assert_eq!(host.cvar_or("sample_float", 1.0_f64), 0.25);
+        assert_eq!(host.cvar_or("sample_word", 3_i64), 3);
+        assert_eq!(host.cvar_or("sample_missing", 3_i64), 3);
     }
 
     #[test]
@@ -148,7 +139,7 @@ mod cvars_tests {
         let host = MemoryHost::default().with_cvar("sample_int", "4");
         let dynamic: &dyn Host = &host;
 
-        assert_eq!(dynamic.cvar_number("sample_int", 0_i32), 4);
+        assert_eq!(dynamic.cvar_or("sample_int", 0_i32), 4);
         assert_eq!(dynamic.set_cvar_once("sample_int", "9"), Ok(false));
     }
 }

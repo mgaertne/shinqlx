@@ -113,7 +113,7 @@ fn leave_status(
     host: &dyn Host,
     steam_id: u64,
 ) -> Result<Option<(Option<LeaveAction>, f64)>, HostError> {
-    if host.cvar_number(LEAVER_BAN_CVAR, 0_i64) == 0 {
+    if host.cvar_or(LEAVER_BAN_CVAR, 0_i64) == 0 {
         return Ok(None);
     }
 
@@ -127,10 +127,10 @@ fn leave_status(
     Ok(leave_action(
         completed,
         left,
-        host.cvar_number(MINIMUM_GAMES_CVAR, DEFAULT_MINIMUM_GAMES),
-        host.cvar_number(WARN_THRESHOLD_CVAR, DEFAULT_WARN_THRESHOLD)
+        host.cvar_or(MINIMUM_GAMES_CVAR, DEFAULT_MINIMUM_GAMES),
+        host.cvar_or(WARN_THRESHOLD_CVAR, DEFAULT_WARN_THRESHOLD)
             .clamp(0.0, 1.0),
-        host.cvar_number(THRESHOLD_CVAR, DEFAULT_THRESHOLD)
+        host.cvar_or(THRESHOLD_CVAR, DEFAULT_THRESHOLD)
             .clamp(0.0, 1.0),
     ))
 }
@@ -581,7 +581,7 @@ impl Plugin for Ban {
     }
 
     fn game_countdown(&self, host: &dyn Host) {
-        if host.cvar_number(LEAVER_BAN_CVAR, 0_i64) != 0 {
+        if host.cvar_or(LEAVER_BAN_CVAR, 0_i64) != 0 {
             let _ =
                 host.say("Leavers are being kept track of. Repeat offenders ^6will^7 be banned.");
         }

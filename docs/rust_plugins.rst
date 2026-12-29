@@ -336,7 +336,7 @@ The host
 Every event and every command gets a ``Host`` that reads and acts on the server:
 
 * ``cvar``, ``set_cvar``, and with ``use shinqlx_plugin_api::CvarsExt`` on every host ``set_cvar_once`` (sets a cvar
-  unless it exists, ``true`` if it was created), ``cvar_text`` and ``cvar_number`` (the cvar, or the default if there is
+  unless it exists, ``true`` if it was created), ``cvar_or`` (the cvar as a ``String`` or a number, or the default if there is
   none, it is empty or no number)
 * With ``use shinqlx_plugin_api::GameControlExt`` every host controls the game and its players with methods instead of
   console commands to put together: ``abort``, ``shuffle``, ``pause``, ``unpause``, ``timeout``, ``timein``,

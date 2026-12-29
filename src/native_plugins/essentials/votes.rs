@@ -112,7 +112,7 @@ impl Votes {
     fn enforced_mappool(&self, host: &dyn Host) -> Option<&Mappool> {
         self.mappool
             .get()
-            .filter(|_| host.cvar_number("qlx_enforceMappool", 0_i64) != 0)
+            .filter(|_| host.cvar_or("qlx_enforceMappool", 0_i64) != 0)
     }
 
     pub(super) fn vote_called(
@@ -141,8 +141,8 @@ impl Votes {
 
     fn check_teamsize(&self, host: &dyn Host, caller: ClientId, size: i64) -> Verdict {
         let (minimum, maximum) = (
-            host.cvar_number("qlx_teamsizeMinimum", 1_i64),
-            host.cvar_number("qlx_teamsizeMaximum", 8_i64),
+            host.cvar_or("qlx_teamsizeMinimum", 1_i64),
+            host.cvar_or("qlx_teamsizeMaximum", 8_i64),
         );
         if size > maximum {
             tell(
@@ -164,13 +164,13 @@ impl Votes {
     }
 
     fn pass_later(self: &Arc<Self>, host: &dyn Host) {
-        if host.cvar_number("qlx_votepass", 1_i64) == 0 {
+        if host.cvar_or("qlx_votepass", 1_i64) == 0 {
             return;
         }
         let vote_id = self.count.fetch_add(1, Ordering::SeqCst);
         self.last.store(vote_id, Ordering::SeqCst);
         let threshold = host
-            .cvar_number("qlx_votepassThreshold", 0.33_f64)
+            .cvar_or("qlx_votepassThreshold", 0.33_f64)
             .clamp(0.0, 1.0);
         let votes = Arc::clone(self);
         self.timers.after(
