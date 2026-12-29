@@ -22,6 +22,11 @@ build.
    Depend on shinqlx with a path or a git dependency, and build the plugin with the same Rust toolchain as shinqlx
    (see ``rust-toolchain.toml``).
 
+The reference of the API, with a complete plugin and its test, an example for the larger types and the table of what a
+plugin can do, is the documentation of the crate: ``cargo doc -p shinqlx_plugin_api --no-deps --open``. Its examples are
+tests that run with ``cargo test -p shinqlx_plugin_api --doc``, and the CI builds the documentation with warnings as
+errors and runs them.
+
 How a plugin gets into the server
 =================================
 

@@ -69,7 +69,11 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
       - run: cargo doc --workspace --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
       - run: cargo doc --workspace --no-deps --no-default-features
+        env:
+          RUSTDOCFLAGS: -D warnings
 
   test:
     name: Test & coverage
@@ -109,6 +113,37 @@ jobs:
         with:
           name: llvm-coverage-report
           path: lcov.info
+
+  api-docs:
+    name: Plugin API docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [ plan ]
+    if: needs.plan.outputs.fast == 'true'
+    env:
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v7
+      - name: Install toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: nightly
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Build the documentation of the plugin API
+        run: cargo doc -p shinqlx_plugin_api --no-deps --all-features
+      - name: Run the examples of the documentation
+        run: cargo test -p shinqlx_plugin_api --doc
+      - name: Build the example plugin as a library of its own
+        run: cargo build -p shinqlx_example_library
+      - name: Archive the documentation
+        uses: actions/upload-artifact@v7
+        with:
+          name: shinqlx-plugin-api-docs
+          path: target/doc
 
   python-checks:
     name: Python checks

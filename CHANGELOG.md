@@ -140,6 +140,10 @@ Changes since 0.9.3.
 
 ### Internal
 
+* **Documentation of the plugin API.** The crate documentation of `shinqlx_plugin_api` holds a complete plugin with its
+  test, a table of what a plugin can do and examples for `Host`, `Plugin`, `CommandSpec`, the database, the permissions,
+  `PlayerChange` and `resolve`. A job of the CI builds it with warnings as errors, runs the examples and builds the
+  example plugin; the two `cargo doc` steps of the lint job fail on warnings now, too.
 * **Less copying in the plugin API and the built-in plugins.** The text of the lists that cross the plugin ABI (the
   separators, `clean` and the lines of names) lives in one module instead of three, and the lines of names now lose their
   control characters in the plugin lists, too. The built-in plugins register their commands and report their errors
