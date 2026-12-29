@@ -448,6 +448,12 @@ pub struct HostTable {
     pub cvar: extern "C" fn(*const c_void, Text, TextSink) -> i32,
     /// Sets a cvar.
     pub set_cvar: extern "C" fn(*const c_void, Text, Text) -> i32,
+    /// Creates a cvar with the flags unless it exists: `0` if it was created, [`NONE`] if it
+    /// existed.
+    pub create_cvar: extern "C" fn(*const c_void, Text, Text, i32) -> i32,
+    /// Creates a cvar with the value (after the name), the minimum, the maximum and the flags, or
+    /// gives an existing one the limits: `0` if it was created, [`NONE`] if it existed.
+    pub create_limited_cvar: extern "C" fn(*const c_void, Text, Text, Text, Text, i32) -> i32,
     /// Runs a command in the console of the server.
     pub execute: extern "C" fn(*const c_void, Text) -> i32,
     /// Runs a command in the console of the server and gives what the console printed meanwhile.

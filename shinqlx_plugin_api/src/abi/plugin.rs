@@ -40,7 +40,7 @@ use crate::plugin::{
 };
 use crate::plugins::{self, PluginError};
 use crate::types::{
-    ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, TeamChoice, VoteCount,
+    ClientId, CvarFlags, GameInfo, PlayerChange, PlayerInfo, PlayerState, TeamChoice, VoteCount,
 };
 
 /// The server as a library sees it, a [`Host`] that calls the table of the server.
@@ -79,6 +79,15 @@ fn done(code: i32) -> Result<(), HostError> {
         Ok(())
     } else {
         Err(HostError::EngineUnavailable)
+    }
+}
+
+/// `0` for a yes, [`NONE`] for a no.
+fn created(code: i32) -> Result<bool, HostError> {
+    match code {
+        0 => Ok(true),
+        NONE => Ok(false),
+        _ => Err(HostError::EngineUnavailable),
     }
 }
 
@@ -642,6 +651,33 @@ impl Host for RemoteHost {
             self.table.context,
             Text::new(name),
             Text::new(value),
+        ))
+    }
+
+    fn create_cvar(&self, name: &str, value: &str, flags: CvarFlags) -> Result<bool, HostError> {
+        created((self.table.create_cvar)(
+            self.table.context,
+            Text::new(name),
+            Text::new(value),
+            flags.bits(),
+        ))
+    }
+
+    fn create_limited_cvar(
+        &self,
+        name: &str,
+        value: &str,
+        minimum: &str,
+        maximum: &str,
+        flags: CvarFlags,
+    ) -> Result<bool, HostError> {
+        created((self.table.create_limited_cvar)(
+            self.table.context,
+            Text::new(name),
+            Text::new(value),
+            Text::new(minimum),
+            Text::new(maximum),
+            flags.bits(),
         ))
     }
 

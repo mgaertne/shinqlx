@@ -338,6 +338,11 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
 * ``cvar``, ``set_cvar``, and with ``use shinqlx_plugin_api::CvarsExt`` on every host ``set_cvar_once`` (sets a cvar
   unless it exists, ``true`` if it was created), ``cvar_text`` and ``cvar_number`` (the cvar, or the default if there is
   none, it is empty or no number)
+* ``create_cvar(name, value, flags)`` creates a cvar with the ``CvarFlags`` unless it exists, and
+  ``create_limited_cvar(name, value, minimum, maximum, flags)`` creates one that keeps its value between the limits, or
+  gives an existing one the limits and leaves its value; both answer ``true`` if the cvar was created.
+  ``create_limited_cvar_once`` of ``CvarsExt`` leaves an existing cvar alone. A ``MemoryHost`` tells ``cvar_flags_of``
+  and ``cvar_limits_of``.
 * ``load_plugin``, ``unload_plugin``, ``reload_plugin``, ``load_preset_plugins`` and ``loaded_plugins``: the plugins of
   the server. A plugin that is reloaded runs Python code, so do it in the next frame, for example with ``Timers``. A
   failed change answers with the message of the plugin loader.

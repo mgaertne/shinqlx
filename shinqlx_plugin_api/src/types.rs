@@ -575,11 +575,72 @@ impl PlayerInfo {
     }
 }
 
+/// The flags of a cvar that is created, as the engine knows them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CvarFlags(i32);
+
+impl CvarFlags {
+    /// The value is kept in the config file of the server.
+    pub const ARCHIVE: Self = Self(1);
+    /// The value can be changed with cheats on only.
+    pub const CHEAT: Self = Self(512);
+    /// The value can be set at the start of the server only.
+    pub const INIT: Self = Self(16);
+    /// A new value takes effect at the next start of the game.
+    pub const LATCH: Self = Self(32);
+    /// No flag.
+    pub const NONE: Self = Self(0);
+    /// The value stays when the game restarts.
+    pub const NORESTART: Self = Self(1024);
+    /// The value cannot be changed from the console.
+    pub const ROM: Self = Self(64);
+    /// The value is part of the info that a server query shows.
+    pub const SERVERINFO: Self = Self(4);
+    /// The value is part of the system info.
+    pub const SYSTEMINFO: Self = Self(8);
+    /// The cvar does not live longer than the game.
+    pub const TEMP: Self = Self(256);
+    /// The value is part of the user info of a client.
+    pub const USERINFO: Self = Self(2);
+
+    /// The flags as the engine writes them.
+    #[must_use]
+    pub const fn bits(self) -> i32 {
+        self.0
+    }
+
+    /// The flags from the number that the engine writes.
+    #[must_use]
+    pub const fn from_bits(bits: i32) -> Self {
+        Self(bits)
+    }
+}
+
+impl core::ops::BitOr for CvarFlags {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
 #[cfg(test)]
 mod types_tests {
     use pretty_assertions::assert_eq;
 
-    use super::{ClientId, ConnectionState, PlayerInfo, PlayerState, PrivilegeLevel, Team, Weapon};
+    use super::{
+        ClientId, ConnectionState, CvarFlags, PlayerInfo, PlayerState, PrivilegeLevel, Team, Weapon,
+    };
+
+    #[test]
+    fn cvar_flags_combine_and_keep_the_numbers_of_the_engine() {
+        let flags = CvarFlags::ARCHIVE | CvarFlags::LATCH;
+
+        assert_eq!(flags.bits(), 33);
+        assert_eq!(CvarFlags::from_bits(33), flags);
+        assert_eq!(CvarFlags::default(), CvarFlags::NONE);
+        assert_eq!(CvarFlags::NORESTART.bits(), 1024);
+    }
 
     #[test]
     fn every_weapon_has_its_own_number_and_is_found_by_it() {

@@ -37,7 +37,7 @@ use crate::plugin::{
     NewGameEvent, Plugin,
 };
 use crate::plugins::{self, PluginError};
-use crate::types::{ClientId, PlayerInfo, PlayerState, TeamChoice, Weapon};
+use crate::types::{ClientId, CvarFlags, PlayerInfo, PlayerState, TeamChoice, Weapon};
 
 /// Where the log lines of a library go: the level as [`level`] numbers it, and the line.
 pub type LogFn = fn(i32, &str);
@@ -58,6 +58,8 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         log: log_line,
         cvar,
         set_cvar,
+        create_cvar,
+        create_limited_cvar,
         execute,
         execute_with_output,
         demo_status,
@@ -787,6 +789,37 @@ extern "C" fn set_cvar(context: *const c_void, name: Text, value: Text) -> i32 {
             slot.host
                 .set_cvar(unsafe { name.as_str() }, unsafe { value.as_str() }),
         )
+    })
+}
+
+extern "C" fn create_cvar(context: *const c_void, name: Text, value: Text, flags: i32) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        database_answer(slot.host.create_cvar(
+            unsafe { name.as_str() },
+            unsafe { value.as_str() },
+            CvarFlags::from_bits(flags),
+        ))
+    })
+}
+
+extern "C" fn create_limited_cvar(
+    context: *const c_void,
+    name: Text,
+    value: Text,
+    minimum: Text,
+    maximum: Text,
+    flags: i32,
+) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        database_answer(slot.host.create_limited_cvar(
+            unsafe { name.as_str() },
+            unsafe { value.as_str() },
+            unsafe { minimum.as_str() },
+            unsafe { maximum.as_str() },
+            CvarFlags::from_bits(flags),
+        ))
     })
 }
 
@@ -1891,8 +1924,8 @@ mod bridge_tests {
     };
     use crate::testing::MemoryHost;
     use crate::types::{
-        ChatScope, ClientId, ConnectionState, GameInfo, GameState, MeansOfDeath, PlayerChange,
-        PlayerInfo, PlayerState, PrivilegeLevel, RoundState, Team, VoteCount, Weapon,
+        ChatScope, ClientId, ConnectionState, CvarFlags, GameInfo, GameState, MeansOfDeath,
+        PlayerChange, PlayerInfo, PlayerState, PrivilegeLevel, RoundState, Team, VoteCount, Weapon,
     };
 
     static LOG: Mutex<Vec<(thread::ThreadId, i32, String)>> = Mutex::new(Vec::new());
@@ -2688,6 +2721,35 @@ mod bridge_tests {
         fn unregister_command(&self, _id: CommandId) -> bool {
             false
         }
+    }
+
+    #[test]
+    fn a_plugin_creates_cvars_with_flags_and_limits_through_the_table() {
+        let server = Arc::new(MemoryHost::default().with_cvar("there", "7"));
+        let table: &'static HostTable = host_table(server.clone(), log);
+        let remote = RemoteHost::new(table);
+
+        assert_eq!(
+            remote.create_cvar("there", "1", CvarFlags::ARCHIVE),
+            Ok(false)
+        );
+        assert_eq!(remote.create_cvar("new", "2", CvarFlags::ARCHIVE), Ok(true));
+        assert_eq!(
+            remote.create_limited_cvar("limited", "3", "1", "9", CvarFlags::ROM),
+            Ok(true)
+        );
+        assert_eq!(
+            remote.create_limited_cvar("there", "3", "1", "9", CvarFlags::ROM),
+            Ok(false)
+        );
+
+        assert_eq!(server.cvar("there"), Ok(Some("7".to_owned())));
+        assert_eq!(server.cvar_flags_of("new"), Some(CvarFlags::ARCHIVE));
+        assert_eq!(server.cvar_flags_of("limited"), Some(CvarFlags::ROM));
+        assert_eq!(
+            server.cvar_limits_of("there"),
+            Some(("1".to_owned(), "9".to_owned()))
+        );
     }
 
     #[test]

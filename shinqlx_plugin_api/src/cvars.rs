@@ -16,6 +16,7 @@
 use core::str::FromStr;
 
 use crate::host::{Host, HostError};
+use crate::types::CvarFlags;
 
 /// The comfort functions of the cvars, for every [`Host`].
 pub trait CvarsExt: Host {
@@ -30,6 +31,26 @@ pub trait CvarsExt: Host {
         }
         self.set_cvar(name, value)?;
         Ok(true)
+    }
+
+    /// Creates the cvar with the value and the limits unless it exists already, `true` if it was
+    /// created. An existing cvar gets no limits.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the engine is not there.
+    fn create_limited_cvar_once(
+        &self,
+        name: &str,
+        value: &str,
+        minimum: &str,
+        maximum: &str,
+        flags: CvarFlags,
+    ) -> Result<bool, HostError> {
+        if self.cvar(name)?.is_some() {
+            return Ok(false);
+        }
+        self.create_limited_cvar(name, value, minimum, maximum, flags)
     }
 
     /// The text of the cvar, or `default` if there is no such cvar, it is empty or the engine is
@@ -64,6 +85,7 @@ mod cvars_tests {
     use super::CvarsExt;
     use crate::host::Host;
     use crate::testing::MemoryHost;
+    use crate::types::CvarFlags;
 
     #[test]
     fn a_cvar_is_created_only_when_it_is_missing() {
@@ -98,6 +120,27 @@ mod cvars_tests {
         assert_eq!(host.cvar_number("sample_float", 1.0_f64), 0.25);
         assert_eq!(host.cvar_number("sample_word", 3_i64), 3);
         assert_eq!(host.cvar_number("sample_missing", 3_i64), 3);
+    }
+
+    #[test]
+    fn a_limited_cvar_is_created_only_when_it_is_missing_and_gets_its_flags() {
+        let host = MemoryHost::default().with_cvar("sample_there", "7");
+
+        assert_eq!(
+            host.create_limited_cvar_once("sample_there", "1", "0", "5", CvarFlags::ARCHIVE),
+            Ok(false)
+        );
+        assert_eq!(
+            host.create_limited_cvar_once("sample_new", "2", "0", "5", CvarFlags::ARCHIVE),
+            Ok(true)
+        );
+
+        assert_eq!(host.cvar_limits_of("sample_there"), None);
+        assert_eq!(
+            host.cvar_limits_of("sample_new"),
+            Some(("0".to_owned(), "5".to_owned()))
+        );
+        assert_eq!(host.cvar_flags_of("sample_new"), Some(CvarFlags::ARCHIVE));
     }
 
     #[test]

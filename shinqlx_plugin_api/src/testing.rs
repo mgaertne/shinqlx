@@ -19,7 +19,9 @@ use crate::demos::{DemoStatus, RecordedDemo};
 use crate::host::{Host, HostError};
 use crate::maps::MapEntry;
 use crate::plugins::PluginError;
-use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
+use crate::types::{
+    ClientId, CvarFlags, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount,
+};
 
 struct Registered {
     id: CommandId,
@@ -30,6 +32,8 @@ struct Registered {
 #[derive(Default)]
 struct State {
     cvars: BTreeMap<String, String>,
+    cvar_flags: BTreeMap<String, CvarFlags>,
+    cvar_limits: BTreeMap<String, (String, String)>,
     players: Vec<PlayerInfo>,
     player_states: BTreeMap<ClientId, PlayerState>,
     game: Option<GameInfo>,
@@ -364,6 +368,18 @@ impl MemoryHost {
     #[must_use]
     pub fn executed(&self) -> Vec<String> {
         self.state().executed.clone()
+    }
+
+    /// The flags that the cvar was created with, `None` if the plugin did not create it.
+    #[must_use]
+    pub fn cvar_flags_of(&self, name: &str) -> Option<CvarFlags> {
+        self.state().cvar_flags.get(name).copied()
+    }
+
+    /// The minimum and the maximum that the plugin gave the cvar.
+    #[must_use]
+    pub fn cvar_limits_of(&self, name: &str) -> Option<(String, String)> {
+        self.state().cvar_limits.get(name).cloned()
     }
 
     /// The texts that the plugin printed on the console.
@@ -1000,6 +1016,36 @@ impl Host for MemoryHost {
     fn set_cvar(&self, name: &str, value: &str) -> Result<(), HostError> {
         self.state().cvars.insert(name.to_owned(), value.to_owned());
         Ok(())
+    }
+
+    fn create_cvar(&self, name: &str, value: &str, flags: CvarFlags) -> Result<bool, HostError> {
+        let mut state = self.state();
+        if state.cvars.contains_key(name) {
+            return Ok(false);
+        }
+        state.cvars.insert(name.to_owned(), value.to_owned());
+        state.cvar_flags.insert(name.to_owned(), flags);
+        Ok(true)
+    }
+
+    fn create_limited_cvar(
+        &self,
+        name: &str,
+        value: &str,
+        minimum: &str,
+        maximum: &str,
+        flags: CvarFlags,
+    ) -> Result<bool, HostError> {
+        let mut state = self.state();
+        let created = !state.cvars.contains_key(name);
+        if created {
+            state.cvars.insert(name.to_owned(), value.to_owned());
+            state.cvar_flags.insert(name.to_owned(), flags);
+        }
+        state
+            .cvar_limits
+            .insert(name.to_owned(), (minimum.to_owned(), maximum.to_owned()));
+        Ok(created)
     }
 
     fn execute(&self, command: &str) -> Result<(), HostError> {

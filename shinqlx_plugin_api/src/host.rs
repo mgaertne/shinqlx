@@ -10,7 +10,9 @@ use crate::database::Database;
 use crate::demos::{DemoStatus, RecordedDemo};
 use crate::maps::MapEntry;
 use crate::plugins::PluginError;
-use crate::types::{ClientId, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount};
+use crate::types::{
+    ClientId, CvarFlags, GameInfo, PlayerChange, PlayerInfo, PlayerState, VoteCount,
+};
 
 /// Why the server could not do what a plugin asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +60,36 @@ pub trait Host: Database + Send + Sync {
     ///
     /// [`HostError::EngineUnavailable`] if the engine is not there.
     fn set_cvar(&self, name: &str, value: &str) -> Result<(), HostError>;
+
+    /// Creates the cvar with the value and the flags unless it exists already, `true` if it was
+    /// created. An existing cvar keeps its value and its flags.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the engine is not there, which is also the answer of a
+    /// host that cannot create cvars.
+    fn create_cvar(&self, _name: &str, _value: &str, _flags: CvarFlags) -> Result<bool, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Creates the cvar with the value and the flags, and keeps its value between the minimum and
+    /// the maximum from now on. A cvar that exists already keeps its value and gets the limits.
+    /// `true` if it was created.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the engine is not there, which is also the answer of a
+    /// host that cannot limit cvars.
+    fn create_limited_cvar(
+        &self,
+        _name: &str,
+        _value: &str,
+        _minimum: &str,
+        _maximum: &str,
+        _flags: CvarFlags,
+    ) -> Result<bool, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
 
     /// Runs the command in the console of the server.
     ///

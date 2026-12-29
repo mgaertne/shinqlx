@@ -765,6 +765,38 @@ impl api::Host for PluginHost {
             .map_err(unavailable)
     }
 
+    fn create_cvar(
+        &self,
+        name: &str,
+        value: &str,
+        flags: api::CvarFlags,
+    ) -> Result<bool, api::HostError> {
+        let cvars = composition::cvars();
+        if cvars.get(name).map_err(unavailable)?.is_some() {
+            return Ok(false);
+        }
+        cvars
+            .create(name, value, Some(flags.bits()))
+            .map_err(unavailable)?;
+        Ok(true)
+    }
+
+    fn create_limited_cvar(
+        &self,
+        name: &str,
+        value: &str,
+        minimum: &str,
+        maximum: &str,
+        flags: api::CvarFlags,
+    ) -> Result<bool, api::HostError> {
+        let cvars = composition::cvars();
+        let created = cvars.get(name).map_err(unavailable)?.is_none();
+        cvars
+            .create_limited(name, value, minimum, maximum, Some(flags.bits()))
+            .map_err(unavailable)?;
+        Ok(created)
+    }
+
     fn execute(&self, command: &str) -> Result<(), api::HostError> {
         composition::console().execute(command).map_err(unavailable)
     }
@@ -2079,6 +2111,38 @@ mod rust_plugins_tests {
         assert_eq!(
             PluginHost.cvar("sv_hostname"),
             Ok(Some("crimson".to_owned()))
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn a_plugin_creates_cvars_with_flags_and_limits_through_the_port() {
+        let cvars = MemoryCvars::default().with("sv_hostname", "arena");
+        let _reset = composition::replace_cvars(cvars.clone());
+
+        assert_eq!(
+            PluginHost.create_cvar("sv_hostname", "x", api::CvarFlags::ARCHIVE),
+            Ok(false)
+        );
+        assert_eq!(
+            PluginHost.create_cvar("sample_new", "1", api::CvarFlags::ARCHIVE),
+            Ok(true)
+        );
+        assert_eq!(
+            PluginHost.create_limited_cvar("sample_ranged", "5", "1", "9", api::CvarFlags::ROM),
+            Ok(true)
+        );
+        assert_eq!(
+            PluginHost.create_limited_cvar("sv_hostname", "x", "1", "9", api::CvarFlags::ROM),
+            Ok(false)
+        );
+
+        assert_eq!(PluginHost.cvar("sv_hostname"), Ok(Some("arena".to_owned())));
+        assert_eq!(cvars.flags_of("sample_new"), Some(1));
+        assert_eq!(cvars.flags_of("sample_ranged"), Some(64));
+        assert_eq!(
+            cvars.limits_of("sample_ranged"),
+            Some(("1".to_owned(), "9".to_owned()))
         );
     }
 
