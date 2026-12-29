@@ -37,7 +37,7 @@ use crate::plugin::{
     NewGameEvent, Plugin,
 };
 use crate::plugins::{self, PluginError};
-use crate::types::{ClientId, CvarFlags, PlayerInfo, PlayerState, TeamChoice, Weapon};
+use crate::types::{ClientId, CvarFlags, Holdable, PlayerInfo, PlayerState, TeamChoice, Weapon};
 
 /// Where the log lines of a library go: the level as [`level`] numbers it, and the line.
 pub type LogFn = fn(i32, &str);
@@ -1034,6 +1034,11 @@ fn player_state_record(state: &PlayerState) -> PlayerStateRecord {
         damage_taken: state.damage_taken,
         time_on_team: state.time_on_team,
         ping: state.ping,
+        weapons: state.weapons.map(i32::from),
+        ammo: state.ammo,
+        powerups: state.powerups.to_array(),
+        holdable: state.holdable.map_or(0, Holdable::number),
+        flight: state.flight.to_array(),
     }
 }
 
@@ -1924,8 +1929,9 @@ mod bridge_tests {
     };
     use crate::testing::MemoryHost;
     use crate::types::{
-        ChatScope, ClientId, ConnectionState, CvarFlags, GameInfo, GameState, MeansOfDeath,
-        PlayerChange, PlayerInfo, PlayerState, PrivilegeLevel, RoundState, Team, VoteCount, Weapon,
+        ChatScope, ClientId, ConnectionState, CvarFlags, Flight, GameInfo, GameState, Holdable,
+        MeansOfDeath, PlayerChange, PlayerInfo, PlayerState, Powerups, PrivilegeLevel, RoundState,
+        Team, VoteCount, Weapon,
     };
 
     static LOG: Mutex<Vec<(thread::ThreadId, i32, String)>> = Mutex::new(Vec::new());
@@ -3145,6 +3151,12 @@ mod bridge_tests {
         state.damage_taken = 400;
         state.time_on_team = 61_000;
         state.ping = 33;
+        state.weapons[4] = true;
+        state.weapons[6] = true;
+        state.ammo[4] = 25;
+        state.powerups = Powerups::from_array([30_000, 0, 5_000, 0, 0, 1_000]);
+        state.holdable = Some(Holdable::Teleporter);
+        state.flight = Flight::from_array([16_000, 16_000, 800, 200]);
         let host = Arc::new(MemoryHost::default().with_player_state(ClientId::new(2), state));
         let remote = RemoteHost::new(host_table(host, log));
 

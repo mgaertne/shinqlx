@@ -302,6 +302,16 @@ fn api_player_state(
     state.privilege = api_privilege(privilege);
     state.position = [view.position.0, view.position.1, view.position.2];
     state.velocity = [view.velocity.0, view.velocity.1, view.velocity.2];
+    state.weapons = view.weapons.map(|held| held != 0);
+    state.ammo = view.ammo;
+    state.powerups = api::Powerups::from_array(view.powerups);
+    state.holdable = api::Holdable::from_number(view.holdable);
+    state.flight = api::Flight::from_array([
+        view.flight_fuel,
+        view.flight_max_fuel,
+        view.flight_thrust,
+        view.flight_refuel,
+    ]);
     if let Some(stats) = stats {
         state.score = stats.score;
         state.kills = stats.kills;
@@ -2957,14 +2967,14 @@ mod rust_plugins_tests {
             health: 80,
             armor: 25,
             weapon: Some(Weapon::RocketLauncher),
-            weapons: [0; 15],
-            ammo: [0; 15],
-            powerups: [0; 6],
-            holdable: 0,
-            flight_fuel: 0,
-            flight_max_fuel: 0,
-            flight_thrust: 0,
-            flight_refuel: 0,
+            weapons: [0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+            ammo: [0, 0, 0, 0, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            powerups: [30_000, 0, 5_000, 0, 0, 1_000],
+            holdable: 27,
+            flight_fuel: 16_000,
+            flight_max_fuel: 16_000,
+            flight_thrust: 800,
+            flight_refuel: 200,
         }
     }
 
@@ -3004,6 +3014,12 @@ mod rust_plugins_tests {
         expected.damage_taken = 400;
         expected.time_on_team = 61_000;
         expected.ping = 33;
+        expected.weapons[4] = true;
+        expected.weapons[6] = true;
+        expected.ammo[4] = 25;
+        expected.powerups = api::Powerups::from_array([30_000, 0, 5_000, 0, 0, 1_000]);
+        expected.holdable = Some(api::Holdable::Teleporter);
+        expected.flight = api::Flight::from_array([16_000, 16_000, 800, 200]);
 
         assert_eq!(
             PluginHost.player_state(api::ClientId::new(1)),

@@ -6,6 +6,8 @@ Changes since 0.9.3.
 
 ### shinqlx
 
+* **More about a player for the Rust plugins.** `Host::player_state` also tells the weapons a player holds and their ammo,
+  the times of the powerups, the holdable item and the flight, with the new types `Powerups`, `Flight` and `Holdable`.
 * **Game controls for the Rust plugins.** `GameControlExt` gives every `Host` the commands an admin uses on the game and
   its players as methods: abort, shuffle, pause and timeout, lock and unlock, the match time and the scores, `opsay`,
   `change_map`, `put`, ban, mute and the admin rights. A map or factory with a `;`, a `"` or a line break is refused with

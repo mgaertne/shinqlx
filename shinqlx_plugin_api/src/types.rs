@@ -279,6 +279,143 @@ pub struct PlayerState {
     pub time_on_team: i32,
     /// The ping of the player in milliseconds.
     pub ping: i32,
+    /// Which weapons the player holds, in the order of [`Weapon::number`] from the gauntlet on.
+    pub weapons: [bool; 15],
+    /// The ammo of the player for each weapon, in the order of [`Weapon::number`].
+    pub ammo: [i32; 15],
+    /// How long the powerups of the player last, in milliseconds.
+    pub powerups: Powerups,
+    /// The holdable item the player carries, `None` if there is none.
+    pub holdable: Option<Holdable>,
+    /// The flight of the player.
+    pub flight: Flight,
+}
+
+/// How long each powerup of a player lasts, in milliseconds, `0` for none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub struct Powerups {
+    /// Quad damage.
+    pub quad: i32,
+    /// The battle suit.
+    pub battlesuit: i32,
+    /// Haste.
+    pub haste: i32,
+    /// Invisibility.
+    pub invisibility: i32,
+    /// Regeneration.
+    pub regeneration: i32,
+    /// Invulnerability.
+    pub invulnerability: i32,
+}
+
+impl Powerups {
+    /// The times in the order of the game: quad, battle suit, haste, invisibility, regeneration,
+    /// invulnerability.
+    #[must_use]
+    pub const fn to_array(self) -> [i32; 6] {
+        [
+            self.quad,
+            self.battlesuit,
+            self.haste,
+            self.invisibility,
+            self.regeneration,
+            self.invulnerability,
+        ]
+    }
+
+    /// The powerups from the times in the order of [`to_array`](Self::to_array).
+    #[must_use]
+    pub const fn from_array(times: [i32; 6]) -> Self {
+        Self {
+            quad: times[0],
+            battlesuit: times[1],
+            haste: times[2],
+            invisibility: times[3],
+            regeneration: times[4],
+            invulnerability: times[5],
+        }
+    }
+}
+
+/// The flight of a player who carries the flight holdable item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub struct Flight {
+    /// The fuel that is left.
+    pub fuel: i32,
+    /// The fuel of a full tank.
+    pub max_fuel: i32,
+    /// How strong the thrust is.
+    pub thrust: i32,
+    /// How fast the tank fills up again.
+    pub refuel: i32,
+}
+
+impl Flight {
+    /// The values in the order of the game: fuel, tank, thrust, refuel.
+    #[must_use]
+    pub const fn to_array(self) -> [i32; 4] {
+        [self.fuel, self.max_fuel, self.thrust, self.refuel]
+    }
+
+    /// The flight from the values in the order of [`to_array`](Self::to_array).
+    #[must_use]
+    pub const fn from_array(values: [i32; 4]) -> Self {
+        Self {
+            fuel: values[0],
+            max_fuel: values[1],
+            thrust: values[2],
+            refuel: values[3],
+        }
+    }
+}
+
+/// The holdable items.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Holdable {
+    /// The personal teleporter.
+    Teleporter,
+    /// The medkit.
+    MedKit,
+    /// Flight.
+    Flight,
+    /// Kamikaze.
+    Kamikaze,
+    /// The portal.
+    Portal,
+    /// Invulnerability.
+    Invulnerability,
+}
+
+impl Holdable {
+    /// The number the game gives the item.
+    #[must_use]
+    pub const fn number(self) -> i32 {
+        match self {
+            Self::Teleporter => 27,
+            Self::MedKit => 28,
+            Self::Flight => 34,
+            Self::Kamikaze => 37,
+            Self::Portal => 38,
+            Self::Invulnerability => 39,
+        }
+    }
+
+    /// The item with the number, `None` for none or an unknown one.
+    #[must_use]
+    pub const fn from_number(number: i32) -> Option<Self> {
+        match number {
+            27 => Some(Self::Teleporter),
+            28 => Some(Self::MedKit),
+            34 => Some(Self::Flight),
+            37 => Some(Self::Kamikaze),
+            38 => Some(Self::Portal),
+            39 => Some(Self::Invulnerability),
+            _ => None,
+        }
+    }
 }
 
 impl PlayerState {
@@ -629,8 +766,22 @@ mod types_tests {
     use pretty_assertions::assert_eq;
 
     use super::{
-        ClientId, ConnectionState, CvarFlags, PlayerInfo, PlayerState, PrivilegeLevel, Team, Weapon,
+        ClientId, ConnectionState, CvarFlags, Flight, Holdable, PlayerInfo, PlayerState, Powerups,
+        PrivilegeLevel, Team, Weapon,
     };
+
+    #[test]
+    fn the_powerups_the_flight_and_the_holdable_keep_the_order_of_the_game() {
+        let powerups = Powerups::from_array([1, 2, 3, 4, 5, 6]);
+
+        assert_eq!(powerups.haste, 3);
+        assert_eq!(powerups.to_array(), [1, 2, 3, 4, 5, 6]);
+        assert_eq!(Flight::from_array([9, 8, 7, 6]).max_fuel, 8);
+        assert_eq!(Flight::from_array([9, 8, 7, 6]).to_array(), [9, 8, 7, 6]);
+        assert_eq!(Holdable::from_number(34), Some(Holdable::Flight));
+        assert_eq!(Holdable::from_number(0), None);
+        assert_eq!(Holdable::Portal.number(), 38);
+    }
 
     #[test]
     fn cvar_flags_combine_and_keep_the_numbers_of_the_engine() {

@@ -14,8 +14,8 @@ use core::slice;
 use crate::command::{Channel, Priority};
 use crate::plugin::{ClientKind, DeathKind, GameStart};
 use crate::types::{
-    ChatScope, ConnectionState, GameInfo, GameState, MeansOfDeath, PlayerChange, PlayerState,
-    PrivilegeLevel, RoundState, Team, Weapon,
+    ChatScope, ConnectionState, Flight, GameInfo, GameState, Holdable, MeansOfDeath, PlayerChange,
+    PlayerState, Powerups, PrivilegeLevel, RoundState, Team, Weapon,
 };
 
 pub mod host;
@@ -307,6 +307,16 @@ pub struct PlayerStateRecord {
     pub time_on_team: i32,
     /// The ping of the player in milliseconds.
     pub ping: i32,
+    /// Which weapons the player holds, `1` or `0` for each in the order of [`Weapon::number`].
+    pub weapons: [i32; 15],
+    /// The ammo of the player for each weapon, in the order of [`Weapon::number`].
+    pub ammo: [i32; 15],
+    /// How long the powerups last, in the order of [`Powerups::to_array`].
+    pub powerups: [i32; 6],
+    /// The holdable item as [`Holdable::number`] numbers it, `0` for none.
+    pub holdable: i32,
+    /// The flight in the order of [`Flight::to_array`].
+    pub flight: [i32; 4],
 }
 
 /// Where a call puts the state of a player it returns.
@@ -345,6 +355,11 @@ impl PlayerStateSink {
             state.damage_taken = record.damage_taken;
             state.time_on_team = record.time_on_team;
             state.ping = record.ping;
+            state.weapons = record.weapons.map(|held| held != 0);
+            state.ammo = record.ammo;
+            state.powerups = Powerups::from_array(record.powerups);
+            state.holdable = Holdable::from_number(record.holdable);
+            state.flight = Flight::from_array(record.flight);
             *out = Some(state);
         }
         Self {

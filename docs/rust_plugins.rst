@@ -407,8 +407,10 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   for a bot) of a player. A client that is still connecting has the name of its user info.
 * ``player_state(client_id)``, how a player is doing: alive or frozen, health, armor, the weapon in use
   (``Weapon``, ``None`` for none), how far the client is connected (``ConnectionState``) and its ``PrivilegeLevel``, the
-  position and the velocity, and the score, kills, deaths, damage dealt and taken, the time on the team and the ping.
-  It is ``None`` for a free slot. ``Weapon``, ``ConnectionState`` and ``PrivilegeLevel`` are ``#[non_exhaustive]`` and
+  position and the velocity, the weapons the player holds (``weapons``, one flag for each weapon in the order of
+  ``Weapon::number``) and their ``ammo``, the times of the ``powerups``, the ``holdable`` item (``Holdable``, ``None``
+  for none), the ``flight`` (``Flight``: fuel, tank, thrust, refuel), and the score, kills, deaths, damage dealt and
+  taken, the time on the team and the ping. It is ``None`` for a free slot. ``Weapon``, ``ConnectionState`` and ``PrivilegeLevel`` are ``#[non_exhaustive]`` and
   know the numbers of the game with ``number()`` and ``from_number()``. A test gives a ``MemoryHost`` the state of a player with
   ``with_player_state``.
 * ``game()``, the game that runs: the map, the factory, the state of the game and of the round, the scores of both teams
