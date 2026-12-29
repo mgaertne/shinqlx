@@ -172,6 +172,7 @@ mod host;
 mod logging;
 mod maps;
 pub mod permissions;
+mod player_handle;
 mod plugin;
 mod plugins;
 mod targets;
@@ -202,6 +203,7 @@ pub use game_control::GameControlExt;
 pub use host::{Host, HostError};
 pub use logging::{LogExt, LogLevel};
 pub use maps::MapEntry;
+pub use player_handle::{PlayerHandle, PlayerHandleExt};
 pub use plugin::{
     ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
     DeathKind, DisconnectEvent, GameStart, NewGameEvent, Plugin,

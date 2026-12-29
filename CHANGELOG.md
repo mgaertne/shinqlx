@@ -14,6 +14,9 @@ Changes since 0.9.3.
   of the command, and `clan` and `motd` end the command with `StopAll` instead of `StopEvent` then. `HostExt` of the
   built-in plugins has `tell_quietly`, and `MemoryHost` has `with_players` and `with_command_prefix`. SemVer: additive
   for the plugin API; a closure whose return type cannot be inferred may need a type.
+* **Player handle for the Rust plugins.** `host.handle(client_id)?` (`PlayerHandleExt`) gives a `PlayerHandle` with `tell`,
+  `center_print`, `kick`, `put`, `change`, `play_sound`, `play_music`, `stop_sound` and `stop_music` for one player, so a
+  plugin does not hand the slot to every call. `Timers::background` has an example now.
 * **Logging for the Rust plugins.** `Host::log` and the methods `error`, `warn`, `info` and `debug` of `LogExt` write a line
   to the log of the server, led by the name of the plugin, through the same log configuration as the Python plugins
   (`MemoryHost::logged` in a test). It uses the log entry that the library table has had all along, so the ABI does not

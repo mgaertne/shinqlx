@@ -37,7 +37,7 @@ fn console_text(text: &str) -> String {
 }
 
 /// A word that has to reach the console as it is, such as a map name.
-fn console_word(word: &str) -> Result<&str, HostError> {
+pub(crate) fn console_word(word: &str) -> Result<&str, HostError> {
     if word.contains([';', '"', '\n', '\r']) {
         Err(HostError::InvalidArgument)
     } else {

@@ -95,6 +95,37 @@ impl Timers {
     /// The work must not touch the host: the engine is not made for more than one thread. A thread
     /// whose work panics never calls `done`.
     ///
+    /// ```
+    /// use std::sync::Arc;
+    /// use std::thread;
+    /// use std::time::Duration;
+    ///
+    /// use shinqlx_plugin_api::testing::MemoryHost;
+    /// use shinqlx_plugin_api::{Host, Timers};
+    ///
+    /// let timers = Arc::new(Timers::default());
+    /// let host = MemoryHost::default();
+    ///
+    /// timers
+    ///     .background(
+    ///         || (1..=100).sum::<u32>(),
+    ///         |host, sum| {
+    ///             let _ = host.print(&format!("the sum is {sum}"));
+    ///         },
+    ///     )
+    ///     .expect("the system starts the thread");
+    ///
+    /// // The frame of the game, which a plugin does not run itself, hands the result on.
+    /// for _ in 0..1000 {
+    ///     timers.run(&host);
+    ///     if !host.printed().is_empty() {
+    ///         break;
+    ///     }
+    ///     thread::sleep(Duration::from_millis(1));
+    /// }
+    /// assert_eq!(host.printed(), ["the sum is 5050"]);
+    /// ```
+    ///
     /// # Errors
     ///
     /// Answers the error of the system if it cannot start the thread.

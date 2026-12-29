@@ -350,6 +350,12 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   ``opsay``, ``change_map(map, factory)``, ``put``, ``ban``, ``tempban``, ``unban``, ``mute``, ``unmute``,
   ``add_admin``, ``add_mod`` and ``demote``. The ones about a player answer ``NoSuchPlayer`` for an empty slot, and
   ``change_map`` answers ``InvalidArgument`` for a map or factory with a ``;``, a ``"`` or a line break.
+* With ``use shinqlx_plugin_api::PlayerHandleExt`` ``host.handle(client_id)?`` looks a player up once and gives a
+  ``PlayerHandle`` with what a plugin does to them: ``tell``, ``center_print``, ``kick``, ``put``, ``change``,
+  ``play_sound``, ``play_music``, ``stop_sound`` and ``stop_music`` (the last four reach this player only, as
+  ``Player.play_sound`` does in Python), and ``info()`` for what the server told about them.
+* For work that takes long, ``Timers::background(work, done)`` runs ``work`` on a thread of its own and hands the result
+  to ``done`` in the next frame, on the thread of the game, with the host. ``work`` must not touch the host.
 * ``create_cvar(name, value, flags)`` creates a cvar with the ``CvarFlags`` unless it exists, and
   ``create_limited_cvar(name, value, minimum, maximum, flags)`` creates one that keeps its value between the limits, or
   gives an existing one the limits and leaves its value; both answer ``true`` if the cvar was created.
