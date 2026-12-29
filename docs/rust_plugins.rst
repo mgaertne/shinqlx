@@ -388,6 +388,21 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   and with ``use shinqlx_plugin_api::PlayerVariablesExt`` ``player_variables(client_id)`` and
   ``set_player_variables(client_id, &Variables)`` read and write what the clients see of a player: the name ``n``, the
   team ``t``, the clan ``cn`` and ``xcn`` and the rest.
+* ``entities(in_use_only)`` lists the entities of the game (``EntityInfo``: the number, the classname, the type, the
+  position and whether it is in use; ``is_item()`` says whether it is an item that lies in the map).
+  ``change_entity(entity_id, change)`` frees an entity, puts it at a standstill at a position or turns an item into
+  another one (``EntityChange``, which is ``#[non_exhaustive]``; item ``0`` removes the item). The slots of the players
+  are no entities a plugin can change: they answer ``HostError::NoSuchEntity``, as does a slot that is not in use, and
+  replacing an entity that is no item answers ``HostError::InvalidArgument``.
+* ``spawn_entity(classname, keys)`` spawns an entity like the entity string of a map does and answers the new entity,
+  ``None`` if the game spawned none. The keys are passed on as they are, without a check against the keys that the
+  classname reads; ``check_spawn`` is what the call refuses (an empty classname, the key ``classname``, a control
+  character). ``item_classnames()`` lists the classnames of the items (the item ``n`` is at ``n - 1``),
+  ``spawn_item(item_id, position)`` spawns one at a position, ``remove_dropped_items()`` frees the items that players
+  dropped, ``destroy_kamikaze_timers()`` frees the timers of the kamikazes and ``set_weapon_respawn_time(milliseconds)``
+  sets the respawn time of the weapons that wait for it. A test gives a ``MemoryHost`` entities with ``with_entity()``
+  and items with ``with_item_classnames()`` and reads ``entity_changes()``, ``spawned_entities()``, ``spawned_items()``
+  and ``world_calls()``.
 * ``set_player_name(client_id, name)`` changes the name of a player the way the player would, so the userinfo event
   follows; it answers ``HostError::NoSuchPlayer`` if there is no client in the slot. A test reads what a ``MemoryHost``
   renamed with ``renames()``.

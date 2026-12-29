@@ -33,12 +33,34 @@ pub const NONE: i32 = 1;
 pub const UNAVAILABLE: i32 = -1;
 /// The player is as the change wants it already, or has nothing the change could act on.
 pub const NOTHING_TO_CHANGE: i32 = 4;
+/// The call named something of another kind than it wants, an entity that is no item for example.
+pub const INVALID_ARGUMENT: i32 = 5;
 /// The plugin panicked in the call.
 pub const PANICKED: i32 = -2;
 /// The database did not answer, or refused the command.
 pub const DATABASE: i32 = -3;
 /// The entry point of a library refuses a table of another version of the interface.
 pub const VERSION_MISMATCH: i32 = 2;
+
+/// The changes of an entity as the numbers that cross the border.
+pub mod entity_change {
+    /// Frees the entity.
+    pub const FREE: i32 = 0;
+    /// Moves the entity; the text holds the three coordinates, divided by blanks.
+    pub const MOVE: i32 = 1;
+    /// Replaces the item; the text holds the number of the new item.
+    pub const REPLACE_ITEM: i32 = 2;
+}
+
+/// The things done to the whole world of the game, as the numbers that cross the border.
+pub mod world {
+    /// Frees all items that players dropped.
+    pub const REMOVE_DROPPED_ITEMS: i32 = 0;
+    /// Frees the timers of the kamikazes.
+    pub const DESTROY_KAMIKAZE_TIMERS: i32 = 1;
+    /// Sets the respawn time of the weapons; the number is the time in milliseconds.
+    pub const WEAPON_RESPAWN_TIME: i32 = 2;
+}
 
 /// The levels of a log line, as the numbers that cross the border.
 pub mod level {
@@ -513,6 +535,24 @@ pub struct HostTable {
     /// The same for the changes that take a list of numbers, which come as text with blanks
     /// between them.
     pub change_player_values: extern "C" fn(*const c_void, i32, i32, Text) -> i32,
+    /// Writes the entities, a line for each: the number, the classname, the type, the position as
+    /// three numbers and whether it is in use. The number says whether only those in use count: `0`
+    /// or [`UNAVAILABLE`] without a game module.
+    pub entities: extern "C" fn(*const c_void, i32, TextSink) -> i32,
+    /// Changes the entity as [`entity_change`] numbers it, with the text that belongs to the change:
+    /// `0`, [`NONE`] for an entity that is not in use, [`INVALID_ARGUMENT`], or [`UNAVAILABLE`].
+    pub change_entity: extern "C" fn(*const c_void, i32, i32, Text) -> i32,
+    /// Spawns an entity of a classname with keys, written as the key, a tab and the value, the
+    /// pairs separated by unit separators, and writes the new entity like [`HostTable::entities`]:
+    /// `0`, [`NONE`] if the game did not spawn one, [`INVALID_ARGUMENT`], or [`UNAVAILABLE`].
+    pub spawn_entity: extern "C" fn(*const c_void, Text, Text, TextSink) -> i32,
+    /// Writes the classnames of the items, a line for each: `0`, or [`UNAVAILABLE`].
+    pub item_classnames: extern "C" fn(*const c_void, TextSink) -> i32,
+    /// Spawns the item with the number at the position: `0`, [`INVALID_ARGUMENT`] for a number that
+    /// is no item, or [`UNAVAILABLE`].
+    pub spawn_item: extern "C" fn(*const c_void, i32, i32, i32, i32) -> i32,
+    /// Does what [`world`] numbers with the number: `0`, [`INVALID_ARGUMENT`], or [`UNAVAILABLE`].
+    pub world_action: extern "C" fn(*const c_void, i32, i32) -> i32,
     /// Reads the permission level of a client into the number behind the pointer: [`NONE`] if the
     /// slot is free.
     pub permission: extern "C" fn(*const c_void, i32, *mut i32) -> i32,

@@ -9,6 +9,12 @@ Changes since 0.9.3.
 * **The variables of a player for the Rust plugins.** `Variables` parses and writes the `key\value` strings of the game,
   and `PlayerVariablesExt` reads and writes the variables the clients see of a player, so a plugin does not parse the
   configstring of a player on its own. The built-in `clan` plugin uses it, too.
+* **Entities and items for the Rust plugins.** `Host::entities` lists the entities of the game, `change_entity` frees,
+  moves or replaces one, `spawn_entity` spawns one like the entity string of a map does, and `item_classnames`,
+  `spawn_item`, `remove_dropped_items`, `destroy_kamikaze_timers` and `set_weapon_respawn_time` cover the items and the
+  clean-up, the same things the Python functions `entities`, `spawn_entity`, `remove_entity`, `move_entity`,
+  `replace_items`, `spawn_item`, `remove_dropped_items`, `destroy_kamikaze_timers` and `force_weapon_respawn_time` do.
+  `HostError` has the new variant `NoSuchEntity`, and the message of `InvalidArgument` no longer names the console.
 * **More changes of a player for the Rust plugins.** `PlayerChange` also sets the weapon in use, the weapons held, the
   ammo, the powerups, the holdable item (or drops it), the flight, the invulnerability, the velocity, the position and
   the privileges, the same things the Python `Player` sets. The lists cross the ABI as text in a second table entry,

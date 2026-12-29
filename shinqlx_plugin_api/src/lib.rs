@@ -43,6 +43,7 @@ mod command;
 mod cvars;
 pub mod database;
 mod demos;
+mod entities;
 mod events;
 mod game_control;
 mod host;
@@ -64,6 +65,7 @@ pub use command::{
 };
 pub use cvars::{Cvar, CvarsExt};
 pub use demos::{DemoRequest, DemoState, DemoStatus, RecordedDemo};
+pub use entities::{ENTITY_TYPE_ITEM, EntityChange, EntityInfo, check_spawn};
 pub use events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
     CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,

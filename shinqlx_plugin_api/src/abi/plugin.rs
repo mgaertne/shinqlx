@@ -12,11 +12,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use super::{
     ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChangeCode,
     ChatRecord, ConnectRecord, DATABASE, DamageRecord, DeathRecord, DisconnectRecord, EventRecord,
-    GameSink, HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PASS, PlayerSink,
-    PlayerStateSink, PluginTable, REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE,
+    GameSink, HandlerRecord, HostTable, INVALID_ARGUMENT, NONE, NOTHING_TO_CHANGE, PANICKED, PASS,
+    PlayerSink, PlayerStateSink, PluginTable, REPLACE, SpecRecord, Text, TextSink, UNAVAILABLE,
     VERSION_MISMATCH, cause_from_code, change_code, channel_code, channel_from_code,
     death_kind_from_code, event, join_ids, kind_from_code, level, outcome_code, priority_code,
-    scope_from_code, split_ids, start_from_code, team_from_code,
+    scope_from_code, split_ids, start_from_code, team_from_code, world,
 };
 use crate::codec::decode_names;
 use crate::command::{
@@ -24,6 +24,10 @@ use crate::command::{
 };
 use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
 use crate::demos::{DemoStatus, RecordedDemo, decode_demo, decode_demos, decode_status};
+use crate::entities::{
+    EntityChange, EntityInfo, change_code as entity_change_code, check_spawn, decode_entities,
+    encode_keys,
+};
 use crate::events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
     CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
@@ -105,6 +109,14 @@ fn database_answer(code: i32) -> Result<bool, HostError> {
         0 => Ok(true),
         NONE => Ok(false),
         _ => Err(about_database(code)),
+    }
+}
+
+fn about_entity(code: i32) -> Result<(), HostError> {
+    match code {
+        NONE => Err(HostError::NoSuchEntity),
+        INVALID_ARGUMENT => Err(HostError::InvalidArgument),
+        _ => done(code),
     }
 }
 
@@ -750,6 +762,88 @@ impl Host for RemoteHost {
                 Text::new(&values),
             ),
         })
+    }
+
+    fn entities(&self, in_use_only: bool) -> Result<Vec<EntityInfo>, HostError> {
+        let mut text = String::new();
+        let code = (self.table.entities)(
+            self.table.context,
+            i32::from(in_use_only),
+            TextSink::appending_to(&mut text),
+        );
+        done(code).map(|()| decode_entities(&text))
+    }
+
+    fn change_entity(&self, entity_id: i32, change: EntityChange) -> Result<(), HostError> {
+        let (kind, text) = entity_change_code(change);
+        about_entity((self.table.change_entity)(
+            self.table.context,
+            entity_id,
+            kind,
+            Text::new(&text),
+        ))
+    }
+
+    fn spawn_entity(
+        &self,
+        classname: &str,
+        keys: &[(&str, &str)],
+    ) -> Result<Option<EntityInfo>, HostError> {
+        check_spawn(classname, keys)?;
+        let mut text = String::new();
+        let code = (self.table.spawn_entity)(
+            self.table.context,
+            Text::new(classname),
+            Text::new(&encode_keys(keys)),
+            TextSink::appending_to(&mut text),
+        );
+        match code {
+            0 => Ok(decode_entities(&text).into_iter().next()),
+            NONE => Ok(None),
+            _ => about_entity(code).map(|()| None),
+        }
+    }
+
+    fn item_classnames(&self) -> Result<Vec<String>, HostError> {
+        let mut text = String::new();
+        let code =
+            (self.table.item_classnames)(self.table.context, TextSink::appending_to(&mut text));
+        done(code).map(|()| decode_names(&text))
+    }
+
+    fn spawn_item(&self, item_id: i32, position: [i32; 3]) -> Result<(), HostError> {
+        let [x, y, z] = position;
+        about_entity((self.table.spawn_item)(
+            self.table.context,
+            item_id,
+            x,
+            y,
+            z,
+        ))
+    }
+
+    fn remove_dropped_items(&self) -> Result<(), HostError> {
+        about_entity((self.table.world_action)(
+            self.table.context,
+            world::REMOVE_DROPPED_ITEMS,
+            0,
+        ))
+    }
+
+    fn destroy_kamikaze_timers(&self) -> Result<(), HostError> {
+        about_entity((self.table.world_action)(
+            self.table.context,
+            world::DESTROY_KAMIKAZE_TIMERS,
+            0,
+        ))
+    }
+
+    fn set_weapon_respawn_time(&self, respawn_time: i32) -> Result<(), HostError> {
+        about_entity((self.table.world_action)(
+            self.table.context,
+            world::WEAPON_RESPAWN_TIME,
+            respawn_time,
+        ))
     }
 
     fn permission(&self, client_id: ClientId) -> Option<i32> {

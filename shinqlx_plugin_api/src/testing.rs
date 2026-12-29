@@ -16,6 +16,7 @@ use crate::command::{
 };
 use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
 use crate::demos::{DemoStatus, RecordedDemo};
+use crate::entities::{EntityChange, EntityInfo, check_spawn};
 use crate::host::{Host, HostError};
 use crate::maps::MapEntry;
 use crate::plugins::PluginError;
@@ -66,6 +67,12 @@ struct State {
     client_commands: Vec<(ClientId, String)>,
     unix_time: Option<f64>,
     changes: Vec<(ClientId, PlayerChange)>,
+    entities: Vec<EntityInfo>,
+    item_names: Vec<String>,
+    entity_changes: Vec<(i32, EntityChange)>,
+    spawned: Vec<(String, Vec<(String, String)>)>,
+    spawned_items: Vec<(i32, [i32; 3])>,
+    world_calls: Vec<String>,
     permissions: BTreeMap<ClientId, i32>,
     texts: BTreeMap<String, String>,
     sets: BTreeMap<String, BTreeSet<String>>,
@@ -476,6 +483,45 @@ impl MemoryHost {
     #[must_use]
     pub fn changes(&self) -> Vec<(ClientId, PlayerChange)> {
         self.state().changes.clone()
+    }
+
+    /// Adds an entity of the game; a spawned entity gets the number above the highest one.
+    #[must_use]
+    pub fn with_entity(self, entity: EntityInfo) -> Self {
+        self.state().entities.push(entity);
+        self
+    }
+
+    /// Sets the classnames of the items; the first one is the item `1`.
+    #[must_use]
+    pub fn with_item_classnames(self, classnames: &[&str]) -> Self {
+        self.state().item_names = classnames.iter().map(|name| (*name).to_owned()).collect();
+        self
+    }
+
+    /// The changes that the plugin made to entities, in order.
+    #[must_use]
+    pub fn entity_changes(&self) -> Vec<(i32, EntityChange)> {
+        self.state().entity_changes.clone()
+    }
+
+    /// The classnames and keys of the entities that the plugin spawned, in order.
+    #[must_use]
+    pub fn spawned_entities(&self) -> Vec<(String, Vec<(String, String)>)> {
+        self.state().spawned.clone()
+    }
+
+    /// The items that the plugin spawned, with the position, in order.
+    #[must_use]
+    pub fn spawned_items(&self) -> Vec<(i32, [i32; 3])> {
+        self.state().spawned_items.clone()
+    }
+
+    /// What the plugin did to the whole world, in order: `remove_dropped_items`,
+    /// `destroy_kamikaze_timers` and `weapon_respawn_time` with the time.
+    #[must_use]
+    pub fn world_calls(&self) -> Vec<String> {
+        self.state().world_calls.clone()
     }
 
     /// The commands that are registered, in the order of their registration.
@@ -1090,6 +1136,99 @@ impl Host for MemoryHost {
 
     fn factory_ids(&self) -> Vec<String> {
         self.state().factories.clone()
+    }
+
+    fn entities(&self, in_use_only: bool) -> Result<Vec<EntityInfo>, HostError> {
+        Ok(self
+            .state()
+            .entities
+            .iter()
+            .filter(|entity| !in_use_only || entity.in_use)
+            .cloned()
+            .collect())
+    }
+
+    fn change_entity(&self, entity_id: i32, change: EntityChange) -> Result<(), HostError> {
+        let mut state = self.state();
+        let entity = state
+            .entities
+            .iter_mut()
+            .find(|entity| entity.id == entity_id && entity.in_use)
+            .ok_or(HostError::NoSuchEntity)?;
+        match change {
+            EntityChange::Free => entity.in_use = false,
+            EntityChange::Move(position) => entity.position = position,
+            EntityChange::ReplaceItem(_) if !entity.is_item() => {
+                return Err(HostError::InvalidArgument);
+            }
+            EntityChange::ReplaceItem(_) => {}
+        }
+        state.entity_changes.push((entity_id, change));
+        Ok(())
+    }
+
+    fn spawn_entity(
+        &self,
+        classname: &str,
+        keys: &[(&str, &str)],
+    ) -> Result<Option<EntityInfo>, HostError> {
+        check_spawn(classname, keys)?;
+        let mut state = self.state();
+        let id = state
+            .entities
+            .iter()
+            .map(|entity| entity.id + 1)
+            .max()
+            .unwrap_or(0)
+            .max(64);
+        let entity = EntityInfo::new(id, classname, 0, [0.0; 3], true);
+        state.entities.push(entity.clone());
+        state.spawned.push((
+            classname.to_owned(),
+            keys.iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect(),
+        ));
+        Ok(Some(entity))
+    }
+
+    fn item_classnames(&self) -> Result<Vec<String>, HostError> {
+        Ok(self.state().item_names.clone())
+    }
+
+    fn spawn_item(&self, item_id: i32, position: [i32; 3]) -> Result<(), HostError> {
+        let mut state = self.state();
+        let known =
+            usize::try_from(item_id).is_ok_and(|id| (1..=state.item_names.len()).contains(&id));
+        if !known {
+            return Err(HostError::InvalidArgument);
+        }
+        state.spawned_items.push((item_id, position));
+        Ok(())
+    }
+
+    fn remove_dropped_items(&self) -> Result<(), HostError> {
+        self.state()
+            .world_calls
+            .push("remove_dropped_items".to_owned());
+        Ok(())
+    }
+
+    fn destroy_kamikaze_timers(&self) -> Result<(), HostError> {
+        self.state()
+            .world_calls
+            .push("destroy_kamikaze_timers".to_owned());
+        Ok(())
+    }
+
+    fn set_weapon_respawn_time(&self, respawn_time: i32) -> Result<(), HostError> {
+        if respawn_time < 0 {
+            return Err(HostError::InvalidArgument);
+        }
+        self.state()
+            .world_calls
+            .push(format!("weapon_respawn_time {respawn_time}"));
+        Ok(())
     }
 
     fn recordings(&self) -> Result<Vec<RecordedDemo>, HostError> {

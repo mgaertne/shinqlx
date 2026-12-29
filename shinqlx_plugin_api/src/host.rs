@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::command::{CommandError, CommandHandler, CommandId, CommandSpec, ReplyId};
 use crate::database::Database;
 use crate::demos::{DemoStatus, RecordedDemo};
+use crate::entities::{EntityChange, EntityInfo};
 use crate::maps::MapEntry;
 use crate::plugins::PluginError;
 use crate::types::{
@@ -29,8 +30,11 @@ pub enum HostError {
     Database,
     /// There is no kept channel with that id, because the plugin gave it up or it never existed.
     NoSuchReply,
-    /// An argument holds a character that the console would take as the end of the command.
+    /// An argument holds a character that the console would take as the end of the command, or
+    /// the entity or item that a call names is of another kind than the call wants.
     InvalidArgument,
+    /// There is no entity in use with that number.
+    NoSuchEntity,
 }
 
 impl fmt::Display for HostError {
@@ -42,8 +46,9 @@ impl fmt::Display for HostError {
             Self::Database => f.write_str("the database did not answer"),
             Self::NoSuchReply => f.write_str("there is no kept channel with that id"),
             Self::InvalidArgument => {
-                f.write_str("an argument holds a character that would end the command")
+                f.write_str("an argument is of a kind that the call does not take")
             }
+            Self::NoSuchEntity => f.write_str("there is no entity in use with that number"),
         }
     }
 }
@@ -150,6 +155,92 @@ pub trait Host: Database + Send + Sync {
     /// The ids of the factories of the server, for example `ca`.
     fn factory_ids(&self) -> Vec<String> {
         Vec::new()
+    }
+
+    /// The entities of the game in the order of their numbers; with `in_use_only` only those that
+    /// are in use.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the game module is not there.
+    fn entities(&self, _in_use_only: bool) -> Result<Vec<EntityInfo>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Changes the entity that is in use.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::NoSuchEntity`] if there is no such entity in use,
+    /// [`HostError::InvalidArgument`] if the entity is no item for replacing it, and
+    /// [`HostError::EngineUnavailable`] if the game module is not there or the moved entity could
+    /// not be put into the world again.
+    fn change_entity(&self, _entity_id: i32, _change: EntityChange) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Spawns an entity like the entity string of a map does, with the keys and values given, and
+    /// answers the new entity, `None` if the game did not spawn one. The keys are passed on as
+    /// they are; [`check_spawn`](crate::check_spawn) says what a call refuses.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::InvalidArgument`] if [`check_spawn`](crate::check_spawn) refuses the classname
+    /// or the keys, and [`HostError::EngineUnavailable`] if the game module is not there.
+    fn spawn_entity(
+        &self,
+        _classname: &str,
+        _keys: &[(&str, &str)],
+    ) -> Result<Option<EntityInfo>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// The classnames of the items of the game: the item with the number `n` has the one at
+    /// `n - 1`, the number `0` is no item.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the game module is not there.
+    fn item_classnames(&self) -> Result<Vec<String>, HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Spawns the item with the number at the position.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::InvalidArgument`] if the number is no item of the game, and
+    /// [`HostError::EngineUnavailable`] if the game module is not there.
+    fn spawn_item(&self, _item_id: i32, _position: [i32; 3]) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Frees all items that players dropped.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the game module is not there.
+    fn remove_dropped_items(&self) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Removes the kamikaze flag of the dead and frees the timers of the kamikazes.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::EngineUnavailable`] if the game module is not there.
+    fn destroy_kamikaze_timers(&self) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
+    }
+
+    /// Sets the respawn time, in milliseconds, of all weapons that are waiting to respawn.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::InvalidArgument`] for a negative time, and [`HostError::EngineUnavailable`] if
+    /// the game module is not there.
+    fn set_weapon_respawn_time(&self, _respawn_time: i32) -> Result<(), HostError> {
+        Err(HostError::EngineUnavailable)
     }
 
     /// Loads the plugin. The name may carry the source: `p!name` for a Python plugin and `r!name`
@@ -597,7 +688,7 @@ mod host_tests {
         );
         assert_eq!(
             HostError::InvalidArgument.to_string(),
-            "an argument holds a character that would end the command"
+            "an argument is of a kind that the call does not take"
         );
     }
 

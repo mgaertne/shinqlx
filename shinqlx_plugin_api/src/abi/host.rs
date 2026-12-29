@@ -12,16 +12,17 @@ use std::panic;
 use super::{
     ABI_VERSION, ANY_TEAM, BLOCK, COMMAND_NO_NAME, COMMAND_REGISTERED, CallRecord, ChatRecord,
     ConnectRecord, DATABASE, DamageRecord, DeathRecord, DisconnectRecord, EventRecord, GameRecord,
-    GameSink, HandlerRecord, HostTable, NONE, NOTHING_TO_CHANGE, PANICKED, PlayerRecord,
-    PlayerSink, PlayerStateRecord, PlayerStateSink, PluginTable, REPLACE, SpecRecord, Text,
-    TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_code, change_from_code, change_from_values,
-    channel_code, channel_from_code, death_kind_code, event, game_state_code, join_ids, kind_code,
-    level, outcome_from_code, priority_from_code, round_state_code, scope_code, split_ids,
-    start_code, team_code,
+    GameSink, HandlerRecord, HostTable, INVALID_ARGUMENT, NONE, NOTHING_TO_CHANGE, PANICKED,
+    PlayerRecord, PlayerSink, PlayerStateRecord, PlayerStateSink, PluginTable, REPLACE, SpecRecord,
+    Text, TextSink, UNAVAILABLE, VERSION_MISMATCH, cause_code, change_from_code,
+    change_from_values, channel_code, channel_from_code, death_kind_code, event, game_state_code,
+    join_ids, kind_code, level, outcome_from_code, priority_from_code, round_state_code,
+    scope_code, split_ids, start_code, team_code, world,
 };
 use crate::codec::encode_names;
 use crate::command::{CommandContext, CommandError, CommandHandler, CommandOutcome, CommandSpec};
 use crate::demos::{encode_demo, encode_demos, encode_status};
+use crate::entities::{change_from_code as entity_change_from_code, decode_keys, encode_entities};
 use crate::events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,
     CvarChangedEvent, DemoFinishedEvent, FlagStatusEvent, GameEndEvent, GameStartEvent, ItemEvent,
@@ -78,6 +79,12 @@ pub fn host_table(host: Arc<dyn Host>, log: LogFn) -> &'static HostTable {
         local_time,
         change_player,
         change_player_values,
+        entities,
+        change_entity,
+        spawn_entity,
+        item_classnames,
+        spawn_item,
+        world_action,
         permission,
         db_get,
         db_exists,
@@ -912,6 +919,87 @@ extern "C" fn change_player_values(
         // SAFETY: the text is valid for this call.
         change_from_values(kind, unsafe { values.as_str() }).map_or(UNAVAILABLE, |change| {
             about_player(slot.host.change_player(ClientId::new(client_id), change))
+        })
+    })
+}
+
+fn about_entity(result: Result<(), HostError>) -> i32 {
+    match result {
+        Ok(()) => 0,
+        Err(HostError::NoSuchEntity) => NONE,
+        Err(HostError::InvalidArgument) => INVALID_ARGUMENT,
+        Err(_) => UNAVAILABLE,
+    }
+}
+
+extern "C" fn entities(context: *const c_void, in_use_only: i32, out: TextSink) -> i32 {
+    guarded(context, |slot| match slot.host.entities(in_use_only != 0) {
+        Ok(entities) => {
+            out.push(&encode_entities(&entities));
+            0
+        }
+        Err(_) => UNAVAILABLE,
+    })
+}
+
+extern "C" fn change_entity(context: *const c_void, entity_id: i32, kind: i32, text: Text) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the text is valid for this call.
+        entity_change_from_code(kind, unsafe { text.as_str() }).map_or(UNAVAILABLE, |change| {
+            about_entity(slot.host.change_entity(entity_id, change))
+        })
+    })
+}
+
+extern "C" fn spawn_entity(
+    context: *const c_void,
+    classname: Text,
+    keys: Text,
+    out: TextSink,
+) -> i32 {
+    guarded(context, |slot| {
+        // SAFETY: the texts are valid for this call.
+        let (classname, keys) = unsafe { (classname.as_str(), keys.as_str()) };
+        let keys = decode_keys(keys);
+        let keys: Vec<(&str, &str)> = keys
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
+        match slot.host.spawn_entity(classname, &keys) {
+            Ok(Some(entity)) => {
+                out.push(&encode_entities(&[entity]));
+                0
+            }
+            Ok(None) => NONE,
+            Err(HostError::InvalidArgument) => INVALID_ARGUMENT,
+            Err(_) => UNAVAILABLE,
+        }
+    })
+}
+
+extern "C" fn item_classnames(context: *const c_void, out: TextSink) -> i32 {
+    guarded(context, |slot| match slot.host.item_classnames() {
+        Ok(names) => {
+            out.push(&encode_names(&names));
+            0
+        }
+        Err(_) => UNAVAILABLE,
+    })
+}
+
+extern "C" fn spawn_item(context: *const c_void, item_id: i32, x: i32, y: i32, z: i32) -> i32 {
+    guarded(context, |slot| {
+        about_entity(slot.host.spawn_item(item_id, [x, y, z]))
+    })
+}
+
+extern "C" fn world_action(context: *const c_void, kind: i32, value: i32) -> i32 {
+    guarded(context, |slot| {
+        about_entity(match kind {
+            world::REMOVE_DROPPED_ITEMS => slot.host.remove_dropped_items(),
+            world::DESTROY_KAMIKAZE_TIMERS => slot.host.destroy_kamikaze_timers(),
+            world::WEAPON_RESPAWN_TIME => slot.host.set_weapon_respawn_time(value),
+            _ => Err(HostError::EngineUnavailable),
         })
     })
 }
@@ -1938,6 +2026,7 @@ mod bridge_tests {
     };
     use crate::database::{Hashes, KeyType, Keyspace, Lists, Sets, SortedSets, Strings};
     use crate::demos::{DemoRequest, DemoState, DemoStatus, RecordedDemo};
+    use crate::entities::{EntityChange, EntityInfo};
     use crate::host::{Host, HostError};
     use crate::plugin::{
         ChatEvent, ChatVerdict, ClientKind, ConnectEvent, ConnectVerdict, DamageEvent, DeathEvent,
@@ -2743,6 +2832,154 @@ mod bridge_tests {
         fn unregister_command(&self, _id: CommandId) -> bool {
             false
         }
+    }
+
+    #[test]
+    fn a_plugin_reads_and_changes_the_entities_through_the_table() {
+        let server = Arc::new(
+            MemoryHost::default()
+                .with_entity(EntityInfo::new(
+                    70,
+                    "item_armor_body",
+                    2,
+                    [64.5, -8.0, 16.0],
+                    true,
+                ))
+                .with_entity(EntityInfo::new(71, "func_door", 4, [0.0; 3], true))
+                .with_entity(EntityInfo::new(72, "", 0, [0.0; 3], false)),
+        );
+        let remote = RemoteHost::new(host_table(server.clone(), log));
+
+        let in_use = remote.entities(true).expect("the entities");
+        assert_eq!(
+            in_use.iter().map(|entity| entity.id).collect::<Vec<_>>(),
+            [70, 71]
+        );
+        assert_eq!(in_use[0].position, [64.5, -8.0, 16.0]);
+        assert!(in_use[0].is_item());
+        assert_eq!(remote.entities(false).map(|all| all.len()), Ok(3));
+
+        assert_eq!(
+            remote.change_entity(70, EntityChange::Move([1.0, 2.0, 3.0])),
+            Ok(())
+        );
+        assert_eq!(
+            remote.change_entity(70, EntityChange::ReplaceItem(4)),
+            Ok(())
+        );
+        assert_eq!(
+            remote.change_entity(71, EntityChange::ReplaceItem(4)),
+            Err(HostError::InvalidArgument)
+        );
+        assert_eq!(
+            remote.change_entity(72, EntityChange::Free),
+            Err(HostError::NoSuchEntity)
+        );
+        assert_eq!(remote.change_entity(71, EntityChange::Free), Ok(()));
+        assert_eq!(
+            server.entity_changes(),
+            [
+                (70, EntityChange::Move([1.0, 2.0, 3.0])),
+                (70, EntityChange::ReplaceItem(4)),
+                (71, EntityChange::Free),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_plugin_spawns_entities_and_items_through_the_table() {
+        let server = Arc::new(MemoryHost::default().with_item_classnames(&["item_a", "item_b"]));
+        let remote = RemoteHost::new(host_table(server.clone(), log));
+
+        let spawned = remote
+            .spawn_entity("func_door", &[("wait", "2"), ("target", "spot one")])
+            .expect("the spawn");
+        assert_eq!(
+            spawned.map(|entity| entity.classname),
+            Some("func_door".to_owned())
+        );
+        assert_eq!(
+            server.spawned_entities(),
+            [(
+                "func_door".to_owned(),
+                vec![
+                    ("wait".to_owned(), "2".to_owned()),
+                    ("target".to_owned(), "spot one".to_owned())
+                ]
+            )]
+        );
+        assert_eq!(
+            remote.spawn_entity("", &[]),
+            Err(HostError::InvalidArgument)
+        );
+        assert_eq!(
+            remote.spawn_entity("func_door", &[("wait", "2\n3")]),
+            Err(HostError::InvalidArgument)
+        );
+
+        assert_eq!(
+            remote.item_classnames(),
+            Ok(vec!["item_a".to_owned(), "item_b".to_owned()])
+        );
+        assert_eq!(remote.spawn_item(2, [1, 2, 3]), Ok(()));
+        assert_eq!(
+            remote.spawn_item(3, [1, 2, 3]),
+            Err(HostError::InvalidArgument)
+        );
+        assert_eq!(
+            remote.spawn_item(0, [1, 2, 3]),
+            Err(HostError::InvalidArgument)
+        );
+        assert_eq!(server.spawned_items(), [(2, [1, 2, 3])]);
+    }
+
+    #[test]
+    fn a_plugin_acts_on_the_whole_world_through_the_table() {
+        let server = Arc::new(MemoryHost::default());
+        let remote = RemoteHost::new(host_table(server.clone(), log));
+
+        assert_eq!(remote.remove_dropped_items(), Ok(()));
+        assert_eq!(remote.destroy_kamikaze_timers(), Ok(()));
+        assert_eq!(remote.set_weapon_respawn_time(250), Ok(()));
+        assert_eq!(
+            remote.set_weapon_respawn_time(-1),
+            Err(HostError::InvalidArgument)
+        );
+        let table = host_table(server.clone(), log);
+        assert_eq!((table.world_action)(table.context, 99, 0), UNAVAILABLE);
+
+        assert_eq!(
+            server.world_calls(),
+            [
+                "remove_dropped_items",
+                "destroy_kamikaze_timers",
+                "weapon_respawn_time 250"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_host_without_a_game_module_has_no_entities_across_the_table() {
+        let remote = RemoteHost::new(host_table(Arc::new(Down), log));
+
+        assert_eq!(remote.entities(true), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            remote.change_entity(70, EntityChange::Free),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            remote.spawn_entity("func_door", &[]),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(remote.item_classnames(), Err(HostError::EngineUnavailable));
+        assert_eq!(
+            remote.spawn_item(1, [0; 3]),
+            Err(HostError::EngineUnavailable)
+        );
+        assert_eq!(
+            remote.remove_dropped_items(),
+            Err(HostError::EngineUnavailable)
+        );
     }
 
     #[test]
