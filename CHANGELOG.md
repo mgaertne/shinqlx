@@ -74,7 +74,7 @@ Changes since 0.9.3.
 * **Long work for the Rust plugins.** `Timers::background(work, done)` runs `work` on a thread of its own and hands the
   result to `done` in the first frame after it, on the thread of the game, so a plugin can calculate for long without
   stopping the server and still answer with the `Host`. A `Timers` kept in an `Arc` is all it needs.
-* **Plugins in Rust (API 0.1, can still change).** A plugin can be written in Rust: the new crate `shinqlx_plugin_api`
+* **Plugins in Rust (the API has the version of shinqlx, can still change).** A plugin can be written in Rust: the new crate `shinqlx_plugin_api`
   (re-exported as `shinqlx::plugin_api`) has the `Plugin` trait with the events chat, client connect, client
   disconnect, new game, damage, death and kill, a `Host` to read and set cvars, use the console and read the players,
   and commands that run without Python (`plugincmds` lists them as `native`). The damage comes with its cause as a
@@ -218,8 +218,8 @@ Changes since 0.9.3.
   `PlayerChange` and `resolve`. A job of the CI builds it with warnings as errors, runs the examples and builds the
   example plugin; the two `cargo doc` steps of the lint job fail on warnings now, too.
 * **`shinqlx_plugin_api` is ready for a release on crates.io.** The crate has a README (its example is compiled as a
-  doctest), a repository, the license `BSD-3-Clause`, keywords and categories. `publish = false` stays until the API is
-  released on purpose.
+  doctest), a repository, the license `BSD-3-Clause`, keywords and categories. Its version is the one of shinqlx now
+  instead of its own `0.1.0`. `publish = false` stays until the API is released on purpose.
 * **Less copying in the plugin API and the built-in plugins.** The text of the lists that cross the plugin ABI (the
   separators, `clean` and the lines of names) lives in one module instead of three, and the lines of names now lose their
   control characters in the plugin lists, too. The built-in plugins register their commands and report their errors
