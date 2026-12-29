@@ -383,7 +383,11 @@ Every event and every command gets a ``Host`` that reads and acts on the server:
   what a ``MemoryHost`` sent with ``server_commands()``.
 * ``configstring(index)`` reads a configstring of the game, empty if it was never set, and ``set_configstring(index,
   value)`` replaces it and sends it to the clients; the plugins do not see that as the event ``set_configstring``. A test
-  gives a ``MemoryHost`` a configstring with ``with_configstring()``.
+  gives a ``MemoryHost`` a configstring with ``with_configstring()``. ``Variables`` reads and writes the form
+  ``key\value\key\value`` that the game uses for them (``parse``, ``get``, ``set``, ``remove``, ``iter`` and ``Display``),
+  and with ``use shinqlx_plugin_api::PlayerVariablesExt`` ``player_variables(client_id)`` and
+  ``set_player_variables(client_id, &Variables)`` read and write what the clients see of a player: the name ``n``, the
+  team ``t``, the clan ``cn`` and ``xcn`` and the rest.
 * ``set_player_name(client_id, name)`` changes the name of a player the way the player would, so the userinfo event
   follows; it answers ``HostError::NoSuchPlayer`` if there is no client in the slot. A test reads what a ``MemoryHost``
   renamed with ``renames()``.

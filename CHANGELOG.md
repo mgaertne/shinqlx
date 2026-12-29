@@ -6,6 +6,9 @@ Changes since 0.9.3.
 
 ### shinqlx
 
+* **The variables of a player for the Rust plugins.** `Variables` parses and writes the `key\value` strings of the game,
+  and `PlayerVariablesExt` reads and writes the variables the clients see of a player, so a plugin does not parse the
+  configstring of a player on its own. The built-in `clan` plugin uses it, too.
 * **More changes of a player for the Rust plugins.** `PlayerChange` also sets the weapon in use, the weapons held, the
   ammo, the powerups, the holdable item (or drops it), the flight, the invulnerability, the velocity, the position and
   the privileges, the same things the Python `Player` sets. The lists cross the ABI as text in a second table entry,

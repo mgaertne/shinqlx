@@ -56,6 +56,7 @@ mod text;
 pub mod timed;
 mod timers;
 mod types;
+mod variables;
 
 pub use command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
@@ -91,3 +92,4 @@ pub use types::{
     Holdable, MAX_CLIENTS, MeansOfDeath, OWNER_LEVEL, PlayerChange, PlayerInfo, PlayerState,
     Powerups, PrivilegeLevel, RoundState, Team, TeamChoice, VoteCount, Weapon,
 };
+pub use variables::{PlayerVariablesExt, Variables};

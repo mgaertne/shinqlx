@@ -9,7 +9,7 @@ use alloc::sync::Arc;
 
 use shinqlx_plugin_api::{
     CS_PLAYERS, ClientId, CommandContext, CommandOutcome, CommandSpec, ConfigstringEvent, Host,
-    HostError, MAX_CLIENTS, Plugin, TextVerdict, clean_text, without_excessive_colors,
+    HostError, MAX_CLIENTS, Plugin, TextVerdict, Variables, clean_text, without_excessive_colors,
 };
 
 use super::host_ext::HostExt;
@@ -29,39 +29,25 @@ fn client_of(index: u32) -> Option<ClientId> {
         .map(ClientId::new)
 }
 
-fn pairs_of(configstring: &str) -> Vec<(&str, &str)> {
-    let mut fields = configstring
-        .strip_prefix('\\')
-        .unwrap_or(configstring)
-        .split('\\');
-    let mut pairs = Vec::new();
-    while let Some(key) = fields.next().filter(|key| !key.is_empty()) {
-        pairs.push((key, fields.next().unwrap_or_default()));
-    }
-    pairs
-}
-
 /// The configstring without the clan tag, in the form that the game writes it.
 fn without_clan_tag(configstring: &str) -> String {
-    let remaining = pairs_of(configstring)
-        .iter()
-        .filter(|(key, _)| !TAG_KEYS.contains(key))
-        .map(|(key, value)| format!("\\{key}\\{value}"))
-        .collect::<String>();
-    remaining
-        .strip_prefix('\\')
-        .map_or(remaining.clone(), str::to_owned)
+    let mut variables = Variables::parse(configstring);
+    for key in TAG_KEYS {
+        variables.remove(key);
+    }
+    variables.to_string()
 }
 
 /// The configstring with the clan tag at the end, in the place of the one that was there.
 fn with_clan_tag(configstring: &str, tag: &str) -> String {
-    let mut pairs = pairs_of(configstring);
-    pairs.retain(|(key, _)| !TAG_KEYS.contains(key));
-    pairs.extend(TAG_KEYS.map(|key| (key, tag)));
-    pairs
-        .iter()
-        .map(|(key, value)| format!("\\{key}\\{value}"))
-        .collect()
+    let mut variables = Variables::parse(configstring);
+    for key in TAG_KEYS {
+        variables.remove(key);
+    }
+    for key in TAG_KEYS {
+        variables.set(key, tag);
+    }
+    format!("\\{variables}")
 }
 
 fn tell(host: &dyn Host, client_id: ClientId, message: &str) {
