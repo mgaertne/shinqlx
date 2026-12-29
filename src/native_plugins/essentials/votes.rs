@@ -9,13 +9,12 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use shinqlx_plugin_api::{
-    ClientId, CommandContext, CommandOutcome, CommandSpec, Host, Team, Timers, Verdict,
+    ClientId, CommandContext, CommandOutcome, CommandSpec, CvarsExt, Host, Team, Timers, Verdict,
     VoteCalledEvent,
 };
 
 use super::actions::Command;
 use super::{command_prefix, tell};
-use crate::native_plugins::cvars;
 
 const VOTE_RESOLUTION_DELAY: f64 = 29.0;
 const NO_POOL: &str = "No map pool is being enforced. You are free to vote any map.";
@@ -96,11 +95,11 @@ pub(super) struct Votes {
 
 impl Votes {
     pub(super) fn init(&self, host: &dyn Host) {
-        cvars::create(host, "qlx_votepass", "1");
-        cvars::create(host, "qlx_votepassThreshold", "0.33");
-        cvars::create(host, "qlx_teamsizeMinimum", "1");
-        cvars::create(host, "qlx_teamsizeMaximum", "8");
-        cvars::create(host, "qlx_enforceMappool", "0");
+        let _ = host.set_cvar_once("qlx_votepass", "1");
+        let _ = host.set_cvar_once("qlx_votepassThreshold", "0.33");
+        let _ = host.set_cvar_once("qlx_teamsizeMinimum", "1");
+        let _ = host.set_cvar_once("qlx_teamsizeMaximum", "8");
+        let _ = host.set_cvar_once("qlx_enforceMappool", "0");
         if let Some(mappool) = load_mappool(host) {
             let _ = self.mappool.set(mappool);
         }
@@ -113,7 +112,7 @@ impl Votes {
     fn enforced_mappool(&self, host: &dyn Host) -> Option<&Mappool> {
         self.mappool
             .get()
-            .filter(|_| cvars::number(host, "qlx_enforceMappool", 0_i64) != 0)
+            .filter(|_| host.cvar_number("qlx_enforceMappool", 0_i64) != 0)
     }
 
     pub(super) fn vote_called(
@@ -142,8 +141,8 @@ impl Votes {
 
     fn check_teamsize(&self, host: &dyn Host, caller: ClientId, size: i64) -> Verdict {
         let (minimum, maximum) = (
-            cvars::number(host, "qlx_teamsizeMinimum", 1_i64),
-            cvars::number(host, "qlx_teamsizeMaximum", 8_i64),
+            host.cvar_number("qlx_teamsizeMinimum", 1_i64),
+            host.cvar_number("qlx_teamsizeMaximum", 8_i64),
         );
         if size > maximum {
             tell(
@@ -165,12 +164,14 @@ impl Votes {
     }
 
     fn pass_later(self: &Arc<Self>, host: &dyn Host) {
-        if cvars::number(host, "qlx_votepass", 1_i64) == 0 {
+        if host.cvar_number("qlx_votepass", 1_i64) == 0 {
             return;
         }
         let vote_id = self.count.fetch_add(1, Ordering::SeqCst);
         self.last.store(vote_id, Ordering::SeqCst);
-        let threshold = cvars::number(host, "qlx_votepassThreshold", 0.33_f64).clamp(0.0, 1.0);
+        let threshold = host
+            .cvar_number("qlx_votepassThreshold", 0.33_f64)
+            .clamp(0.0, 1.0);
         let votes = Arc::clone(self);
         self.timers.after(
             Duration::from_secs_f64(VOTE_RESOLUTION_DELAY),

@@ -335,7 +335,9 @@ The host
 
 Every event and every command gets a ``Host`` that reads and acts on the server:
 
-* ``cvar``, ``set_cvar``
+* ``cvar``, ``set_cvar``, and with ``use shinqlx_plugin_api::CvarsExt`` on every host ``set_cvar_once`` (sets a cvar
+  unless it exists, ``true`` if it was created), ``cvar_text`` and ``cvar_number`` (the cvar, or the default if there is
+  none, it is empty or no number)
 * ``load_plugin``, ``unload_plugin``, ``reload_plugin``, ``load_preset_plugins`` and ``loaded_plugins``: the plugins of
   the server. A plugin that is reloaded runs Python code, so do it in the next frame, for example with ``Timers``. A
   failed change answers with the message of the plugin loader.

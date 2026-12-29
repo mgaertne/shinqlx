@@ -7,7 +7,6 @@ mod answers;
 pub(crate) mod ban;
 pub(crate) mod chat_log;
 pub(crate) mod clan;
-mod cvars;
 pub(crate) mod demos;
 pub(crate) mod essentials;
 mod host_ext;

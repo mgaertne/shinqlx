@@ -15,12 +15,12 @@ use core::time::Duration;
 use std::sync::OnceLock;
 
 use shinqlx_plugin_api::{
-    ClientEvent, ClientId, CommandContext, CommandOutcome, CommandSpec, Host, HostError, Plugin,
-    Timers,
+    ClientEvent, ClientId, CommandContext, CommandOutcome, CommandSpec, CvarsExt, Host, HostError,
+    Plugin, Timers,
 };
 
 use super::host_ext::HostExt;
-use super::{cvars, sounds};
+use super::sounds;
 
 const MOTD_SET_KEY: &str = "minqlx:motd";
 const SOUND_CVAR: &str = "qlx_motdSound";
@@ -307,8 +307,8 @@ impl Plugin for Motd {
         if host.sadd(MOTD_SET_KEY, &server.home).is_err() {
             let _ = host.print("motd: could not register the server in the database\n");
         }
-        cvars::create(host, SOUND_CVAR, DEFAULT_SOUND);
-        cvars::create(host, HEADER_CVAR, DEFAULT_HEADER);
+        let _ = host.set_cvar_once(SOUND_CVAR, DEFAULT_SOUND);
+        let _ = host.set_cvar_once(HEADER_CVAR, DEFAULT_HEADER);
     }
 
     fn client_loaded(&self, _host: &dyn Host, event: &ClientEvent) {

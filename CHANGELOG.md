@@ -6,6 +6,9 @@ Changes since 0.9.3.
 
 ### shinqlx
 
+* **Cvar helpers for the Rust plugins.** `CvarsExt` gives every `Host` `set_cvar_once`, `cvar_text` and `cvar_number`,
+  the Rust counterparts of `set_cvar_once` and of reading a cvar with a fallback, so a plugin no longer needs a helper
+  module of its own for them.
 * **Long work for the Rust plugins.** `Timers::background(work, done)` runs `work` on a thread of its own and hands the
   result to `done` in the first frame after it, on the thread of the game, so a plugin can calculate for long without
   stopping the server and still answer with the `Host`. A `Timers` kept in an `Arc` is all it needs.

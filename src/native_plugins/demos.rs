@@ -8,11 +8,10 @@
 use alloc::sync::Arc;
 
 use shinqlx_plugin_api::{
-    Channel, CommandContext, CommandOutcome, CommandSpec, DemoRequest, DemoState, Host, Plugin,
-    RecordedDemo,
+    Channel, CommandContext, CommandOutcome, CommandSpec, CvarsExt, DemoRequest, DemoState, Host,
+    Plugin, RecordedDemo,
 };
 
-use super::cvars;
 use super::host_ext::HostExt;
 
 const LISTED_BY_DEFAULT: usize = 10;
@@ -154,7 +153,7 @@ fn request(context: &CommandContext<'_>) -> CommandOutcome {
             let running = status
                 .current
                 .is_some_and(|current| current.name == recording.name);
-            let days = cvars::number(host, "qlx_demoKeepRequestedDays", DEFAULT_KEEP_DAYS);
+            let days = host.cvar_number("qlx_demoKeepRequestedDays", DEFAULT_KEEP_DAYS);
             kept_notice(&recording.name, running, days)
         }
         Ok(None) => "There is no recording to keep.".to_owned(),
@@ -226,16 +225,12 @@ impl Plugin for Demos {
     }
 
     fn init(&self, host: &dyn Host) {
-        cvars::create(
-            host,
+        let _ = host.set_cvar_once(
             "qlx_demoRequestPermission",
             &DEFAULT_REQUEST_PERMISSION.to_string(),
         );
-        let request_permission = cvars::number(
-            host,
-            "qlx_demoRequestPermission",
-            DEFAULT_REQUEST_PERMISSION,
-        );
+        let request_permission =
+            host.cvar_number("qlx_demoRequestPermission", DEFAULT_REQUEST_PERMISSION);
         register(
             host,
             "request",

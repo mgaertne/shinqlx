@@ -40,6 +40,7 @@ extern crate alloc;
 pub mod abi;
 mod codec;
 mod command;
+mod cvars;
 pub mod database;
 mod demos;
 mod events;
@@ -59,6 +60,7 @@ pub use command::{
     Channel, CommandContext, CommandError, CommandHandler, CommandId, CommandOutcome, CommandSpec,
     Priority, ReplyId,
 };
+pub use cvars::CvarsExt;
 pub use demos::{DemoRequest, DemoState, DemoStatus, RecordedDemo};
 pub use events::{
     ClientCommandEvent, ClientEvent, CommandEvent, ConfigstringEvent, ConsolePrintEvent,

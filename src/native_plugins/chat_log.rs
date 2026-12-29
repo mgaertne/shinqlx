@@ -15,11 +15,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use jiff::ZonedDateTime;
 use shinqlx_plugin_api::{
     ChatEvent, ChatScope, ChatVerdict, ClientId, CommandEvent, ConnectEvent, ConnectVerdict,
-    DisconnectEvent, Host, PlayerInfo, Plugin, clean_text,
+    CvarsExt, DisconnectEvent, Host, PlayerInfo, Plugin, clean_text,
 };
 
 use self::rotating_file::RotatingFile;
-use super::cvars;
 use super::host_ext::HostExt;
 
 const COUNT_CVAR: &str = "qlx_chatlogs";
@@ -84,8 +83,8 @@ impl ChatLog {
             .flatten()
             .filter(|path| !path.is_empty())
             .ok_or("cvar fs_homepath is not set")?;
-        let count = cvars::number(host, COUNT_CVAR, DEFAULT_COUNT);
-        let size = cvars::number(host, SIZE_CVAR, DEFAULT_SIZE);
+        let count = host.cvar_number(COUNT_CVAR, DEFAULT_COUNT);
+        let size = host.cvar_number(SIZE_CVAR, DEFAULT_SIZE);
         RotatingFile::open(
             &Path::new(&home_path).join("chatlogs").join("chat.log"),
             size,
@@ -112,8 +111,8 @@ impl Plugin for ChatLog {
     }
 
     fn init(&self, host: &dyn Host) {
-        cvars::create(host, COUNT_CVAR, &DEFAULT_COUNT.to_string());
-        cvars::create(host, SIZE_CVAR, &DEFAULT_SIZE.to_string());
+        let _ = host.set_cvar_once(COUNT_CVAR, &DEFAULT_COUNT.to_string());
+        let _ = host.set_cvar_once(SIZE_CVAR, &DEFAULT_SIZE.to_string());
         match Self::open(host) {
             Ok(file) => *self.file() = Some(file),
             Err(error) => {

@@ -12,11 +12,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use shinqlx_plugin_api::{
     ClientEvent, ClientId, CommandContext, CommandOutcome, CommandSpec, ConnectEvent,
-    ConnectVerdict, DisconnectEvent, Host, HostError, Plugin, TextVerdict, UserinfoEvent,
+    ConnectVerdict, CvarsExt, DisconnectEvent, Host, HostError, Plugin, TextVerdict, UserinfoEvent,
     clean_text, without_excessive_colors,
 };
 
-use super::cvars;
 use super::host_ext::HostExt;
 
 const ENFORCE_STEAM_NAME_CVAR: &str = "qlx_enforceSteamName";
@@ -171,7 +170,7 @@ impl Plugin for ColoredNames {
         };
         let spec = CommandSpec::new(["name", "setname"]).with_usage("<name>");
         host.register("names", spec, Arc::new(handler));
-        cvars::create(host, ENFORCE_STEAM_NAME_CVAR, "1");
+        let _ = host.set_cvar_once(ENFORCE_STEAM_NAME_CVAR, "1");
     }
 
     fn client_connect(&self, host: &dyn Host, event: &ConnectEvent) -> ConnectVerdict {

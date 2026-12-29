@@ -22,14 +22,13 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use shinqlx_plugin_api::timed::{self, Entry};
 use shinqlx_plugin_api::{
     ClientEvent, ClientId, ClientKind, CommandContext, CommandHandler, CommandOutcome, CommandSpec,
-    ConnectEvent, ConnectVerdict, DisconnectEvent, GameEndEvent, GameStartEvent, GameState, Host,
-    HostError, INVALID_CLIENT_ID, NameSearches, PlayerInfo, Plugin, RecentDepartures, Resolution,
-    Target, Team, TeamSwitchEvent, Timers, clean_text, permissions, resolve_with_departures,
-    with_known_player,
+    ConnectEvent, ConnectVerdict, CvarsExt, DisconnectEvent, GameEndEvent, GameStartEvent,
+    GameState, Host, HostError, INVALID_CLIENT_ID, NameSearches, PlayerInfo, Plugin,
+    RecentDepartures, Resolution, Target, Team, TeamSwitchEvent, Timers, clean_text, permissions,
+    resolve_with_departures, with_known_player,
 };
 
 use super::answers::answered;
-use super::cvars;
 use super::host_ext::HostExt;
 
 const LEAVER_BAN_CVAR: &str = "qlx_leaverBan";
@@ -114,7 +113,7 @@ fn leave_status(
     host: &dyn Host,
     steam_id: u64,
 ) -> Result<Option<(Option<LeaveAction>, f64)>, HostError> {
-    if cvars::number(host, LEAVER_BAN_CVAR, 0_i64) == 0 {
+    if host.cvar_number(LEAVER_BAN_CVAR, 0_i64) == 0 {
         return Ok(None);
     }
 
@@ -128,9 +127,11 @@ fn leave_status(
     Ok(leave_action(
         completed,
         left,
-        cvars::number(host, MINIMUM_GAMES_CVAR, DEFAULT_MINIMUM_GAMES),
-        cvars::number(host, WARN_THRESHOLD_CVAR, DEFAULT_WARN_THRESHOLD).clamp(0.0, 1.0),
-        cvars::number(host, THRESHOLD_CVAR, DEFAULT_THRESHOLD).clamp(0.0, 1.0),
+        host.cvar_number(MINIMUM_GAMES_CVAR, DEFAULT_MINIMUM_GAMES),
+        host.cvar_number(WARN_THRESHOLD_CVAR, DEFAULT_WARN_THRESHOLD)
+            .clamp(0.0, 1.0),
+        host.cvar_number(THRESHOLD_CVAR, DEFAULT_THRESHOLD)
+            .clamp(0.0, 1.0),
     ))
 }
 
@@ -507,14 +508,10 @@ impl Plugin for Ban {
     }
 
     fn init(&self, host: &dyn Host) {
-        cvars::create(host, LEAVER_BAN_CVAR, "0");
-        cvars::create(host, THRESHOLD_CVAR, &DEFAULT_THRESHOLD.to_string());
-        cvars::create(
-            host,
-            WARN_THRESHOLD_CVAR,
-            &DEFAULT_WARN_THRESHOLD.to_string(),
-        );
-        cvars::create(host, MINIMUM_GAMES_CVAR, &DEFAULT_MINIMUM_GAMES.to_string());
+        let _ = host.set_cvar_once(LEAVER_BAN_CVAR, "0");
+        let _ = host.set_cvar_once(THRESHOLD_CVAR, &DEFAULT_THRESHOLD.to_string());
+        let _ = host.set_cvar_once(WARN_THRESHOLD_CVAR, &DEFAULT_WARN_THRESHOLD.to_string());
+        let _ = host.set_cvar_once(MINIMUM_GAMES_CVAR, &DEFAULT_MINIMUM_GAMES.to_string());
 
         let bans = || Arc::clone(&self.bans);
         let (ban, unban, check, forgive) = (bans(), bans(), bans(), bans());
@@ -584,7 +581,7 @@ impl Plugin for Ban {
     }
 
     fn game_countdown(&self, host: &dyn Host) {
-        if cvars::number(host, LEAVER_BAN_CVAR, 0_i64) != 0 {
+        if host.cvar_number(LEAVER_BAN_CVAR, 0_i64) != 0 {
             let _ =
                 host.say("Leavers are being kept track of. Repeat offenders ^6will^7 be banned.");
         }
