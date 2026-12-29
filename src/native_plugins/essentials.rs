@@ -14,6 +14,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use jiff::Timestamp;
 use jiff::fmt::strtime;
 use jiff::tz::{Offset, TimeZone};
+use shinqlx_plugin_api::timed::whole_seconds;
 use shinqlx_plugin_api::{
     ClientId, ClientKind, CommandContext, CommandEvent, CommandOutcome, CommandSpec, ConnectEvent,
     ConnectVerdict, DisconnectEvent, Host, HostError, Lookup, NameSearches, PlayerInfo, Plugin,
@@ -64,14 +65,6 @@ fn command_prefix(host: &dyn Host) -> String {
         .ok()
         .flatten()
         .unwrap_or_default()
-}
-
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "Unix times far outside of the i64 range are rejected by the host as out of range"
-)]
-fn whole_seconds(unix_time: f64) -> i64 {
-    unix_time.floor() as i64
 }
 
 fn player_key(steam_id: u64) -> String {

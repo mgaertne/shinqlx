@@ -58,12 +58,18 @@ pub fn length_in_seconds(length: &str) -> Option<f64> {
     (number > 0.0).then_some(number * seconds)
 }
 
+/// The Unix time in whole seconds, rounded down.
+#[must_use]
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "Unix times far outside of the i64 range are rejected by the host as out of range"
+)]
+pub fn whole_seconds(unix_time: f64) -> i64 {
+    unix_time.floor() as i64
+}
+
 fn time_of(host: &dyn Host, epoch: f64) -> Result<String, HostError> {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "Unix times far outside of the i64 range are rejected by the host as out of range"
-    )]
-    host.local_time(epoch.floor() as i64)
+    host.local_time(whole_seconds(epoch))
 }
 
 /// The numbers and the expiry of the entries under the key that have not expired yet, the one that

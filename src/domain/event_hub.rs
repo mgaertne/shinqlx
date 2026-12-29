@@ -28,6 +28,13 @@ pub(crate) struct SubscriptionId(u64);
 
 #[derive(Clone)]
 struct Subscription {
+    #[cfg_attr(
+        not(test),
+        allow(
+            dead_code,
+            reason = "only the tests take a subscriber out again, the plugins stay until the server ends"
+        )
+    )]
     id: SubscriptionId,
     priority: Priority,
     subscriber: Arc<dyn GameEvents>,
@@ -90,6 +97,7 @@ impl EventHub {
     }
 
     /// Stops the events for the subscription, `false` if there was none with that id.
+    #[cfg(test)]
     pub(crate) fn unsubscribe(&self, id: SubscriptionId) -> bool {
         let mut removed = false;
         self.subscriptions.rcu(|current| {

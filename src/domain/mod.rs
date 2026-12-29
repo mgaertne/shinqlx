@@ -8,10 +8,6 @@ use core::fmt;
 
 pub(crate) mod client_commands;
 pub(crate) mod command_line;
-#[allow(
-    dead_code,
-    reason = "the plugin crate that registers commands without Python follows"
-)]
 pub(crate) mod commands;
 pub(crate) mod configstring;
 pub(crate) mod console;
@@ -22,10 +18,6 @@ pub(crate) mod demo_recorder;
 pub(crate) mod derived_events;
 pub(crate) mod entities;
 pub(crate) mod entity_control;
-#[allow(
-    dead_code,
-    reason = "the plugin crate that subscribes without Python follows"
-)]
 pub(crate) mod event_hub;
 pub(crate) mod game_events;
 pub(crate) mod game_info;

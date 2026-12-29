@@ -79,6 +79,7 @@ pub(crate) struct CommandSpec {
 
 impl CommandSpec {
     /// A command for everybody in every channel, with the command prefix and normal priority.
+    #[cfg(test)]
     pub(crate) fn new(names: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Self {
             names: names.into_iter().map(Into::into).collect(),
